@@ -95,3 +95,20 @@ export function initialPassedConnect(testScreen) {
   if (!testScreen) return false
   return testScreen !== 'S00'
 }
+
+// D107（2026-11-28。Spec-webui §4 の W-2）: 非常停止の窓は押したときの画面の上に出し、
+// 非常停止の間も画面を切り替えない（メインメニューへ移らない。どこで止まったかが分かるように）。
+// ESTOP・CARRY（機体の非常停止ボタン）は MODE_TO_SCREEN に載せない（載せると S-50 を
+// 畳む effect が走る）。代わりに、非常停止に入る直前の mode・state を覚えて、その組で
+// 画面を決める。覚えていない（非常停止の間に開き直した）ときは ESTOP のまま決めるので S-01。
+// 解除して「確認」で閉じたあとは、機体が戻した mode（押下前の方式の一時停止か IDLE）で
+// 決まる（Spec-webui §4.1・Spec-modes SM-3.1.1-11／-14。ここでは何も変えない）。
+export const ESTOP_HOLD_MODES = new Set(['ESTOP', 'CARRY'])
+
+// held: 前回までに覚えた { mode, subState }（無ければ null）。
+// 戻り値の route で resolveScreen を呼び、held を次回へ持ち越す。
+export function holdRouteForEstop(held, mode, subState) {
+  if (ESTOP_HOLD_MODES.has(mode)) return { held, route: held ?? { mode, subState } }
+  const now = { mode, subState }
+  return { held: now, route: now }
+}

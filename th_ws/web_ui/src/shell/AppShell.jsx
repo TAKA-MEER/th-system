@@ -18,6 +18,7 @@ import { stampToMs } from './effectDispatch.js'
 import { isW1Active, stopReason, showEstopRelease } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
+import { ScreenFrozenContext } from './screenFrozen.js'
 import { ESTOP_RELEASE_NOTE, ESTOP_RELEASE_BUTTON, stopReasonLabel } from '../i18n/states.js'
 import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
@@ -139,6 +140,7 @@ function AppShellInner({ screenName, screenId, children }) {
   const mode = state?.mode ?? null
   const stateName = state?.state ?? null
   const estopUi = !!state?.estop_ui
+  const frozen = mode === 'ESTOP' || mode === 'CARRY'
   const estopHw = !!state?.estop_hw
 
   // 1b-6 (SG-B2): /system/effect の guide を W-3 の帯に出す。since は
@@ -331,9 +333,13 @@ function AppShellInner({ screenName, screenId, children }) {
               {stopBanner}
             </div>
           )}
-          <main id="body">
-            <BodyErrorBoundary>{children}</BodyErrorBoundary>
-          </main>
+          {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
+              走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
+          <ScreenFrozenContext.Provider value={frozen}>
+            <main id="body" inert={frozen ? '' : undefined}>
+              <BodyErrorBoundary>{children}</BodyErrorBoundary>
+            </main>
+          </ScreenFrozenContext.Provider>
         </JogPanelContext.Provider>
       </ConfirmWindowContext.Provider>
       {isAutonomousRun(mode, stateName) && (

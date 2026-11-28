@@ -19,12 +19,16 @@ import { useJogLease } from '../ros/useJogLease.js'
 import { scaleJogCmd } from './stickGeometry.js'
 import { clampPresetForZone } from '../screens/screenZone.js'
 import { useKeyboardJog } from './useKeyboardJog.js'
+import { useScreenFrozen } from '../shell/screenFrozen.js'
 import VirtualStick from './VirtualStick.jsx'
 import SpeedPreset from './SpeedPreset.jsx'
 import preset from '../generated/speed_presets.json'
 import { SPD_SLIDER_ARIA, KBD_HINT, KBD_HINT_KEYS } from '../i18n/screens.js'
 
-export default function JogConsole({ ros, disabled = false, keyboard = false, inZone = false, onHeldChange = null }) {
+export default function JogConsole({ ros, disabled: disabledProp = false, keyboard = false, inZone = false, onHeldChange = null }) {
+  // D107: 非常停止の間は画面が残る。指令は出さない（無効化＝その場で 0 を 1 回送って止める）
+  const frozen = useScreenFrozen()
+  const disabled = disabledProp || frozen
   const [selectedPct, setSelectedPct] = useState(preset.speed_preset_mid)
   // 場内の画面（S-20・S-21）は中速までに制限する（Spec-webui.md「速度プリセット」）。
   // 選択が高速のまま場内の画面に入っても、ここで中速に落ちる（表示・送出の両方）。
