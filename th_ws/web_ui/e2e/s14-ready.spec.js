@@ -41,6 +41,9 @@ for (const [quality, reason] of [
   test(`LOCALIZE（${quality}）は「再生」が押せず、理由「${reason}」が出る`, async ({ page }) => {
     await openS14(page, 'LOCALIZE', { localize_quality: quality })
     await expect(run(page)).toBeDisabled()
+    // 理由は押したときだけ出る（§3.3.3・D16）
+    await expect(page.getByTestId('stop-run-toggle-run-reason')).toHaveCount(0)
+    await page.getByTestId('stop-run-toggle-run-why').click()
     await expect(page.getByTestId('stop-run-toggle-run-reason')).toContainText(reason)
   })
 }
@@ -48,6 +51,7 @@ for (const [quality, reason] of [
 test('LOCALIZE の未受信（古いノード）も「再生」が押せず「探しています」が出る', async ({ page }) => {
   await openS14(page, 'LOCALIZE', {})
   await expect(run(page)).toBeDisabled()
+  await page.getByTestId('stop-run-toggle-run-why').click()
   await expect(page.getByTestId('stop-run-toggle-run-reason')).toContainText('探しています')
 })
 

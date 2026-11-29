@@ -1401,6 +1401,12 @@ table.lst td.r{text-align:right}
 .reason-bubble.below{bottom:auto;top:calc(100% + 10px);margin:0}
 .reason-bubble.below::after{bottom:auto;top:-8px;border:2px solid var(--mut);border-bottom:none;border-right:none}
 .stoprun{position:relative;overflow:visible}
+/* 押せない側の受け口（parts/StopRunToggle.jsx）: disabled のボタンは押しても何も届かないので、透明の受け口を重ねて押したことを拾う */
+.stoprun .sr-why{position:absolute;top:0;bottom:0;width:50%;z-index:2;cursor:not-allowed}
+.stoprun .sr-why.stop{left:0}
+.stoprun .sr-why.run{right:0}
+.stoprun .reason-bubble{left:75%}
+.stoprun .sr-why.stop ~ .reason-bubble[data-testid$="-stop-reason"]{left:25%}
 .stoprun > button:first-child{border-radius:2px 0 0 2px}
 .stoprun > button:last-of-type{border-radius:0 2px 2px 0}
 .stoprun > button:only-of-type{border-radius:2px}

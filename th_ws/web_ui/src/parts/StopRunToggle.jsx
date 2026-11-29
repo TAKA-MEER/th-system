@@ -3,6 +3,7 @@
 // 押せる側だけ塗る（止める＝黒・走る／再開＝緑）。次に押す走行はゆっくり明滅する。
 // 「停止する」だけの形（手動系）も同じ部品で出せる（runLabel=null のとき）。
 // 判断は shell/stopRun.js。色は theme.css の .stoprun。
+import { useEffect, useState } from 'react'
 import { stopRunSides } from '../shell/stopRun.js'
 
 export default function StopRunToggle({
@@ -19,6 +20,14 @@ export default function StopRunToggle({
 }) {
   const sides = stopRunSides({ stopEnabled, runEnabled, reserved })
   const showRun = runLabel != null
+  // 理由は押せない側を押したときだけ出す（§3.3.3・D16。モックアップの .why-pop）。出しっぱなしにすると ① に重なる。
+  // 押せない側は disabled のままにし、上に透明の受け口を重ねて押したことを拾う
+  const [why, setWhy] = useState(null)
+  const stopOff = reserved || !stopEnabled
+  const runOff = reserved || !runEnabled
+  useEffect(() => {
+    if ((why === 'stop' && (!stopDenyReason || !stopOff)) || (why === 'run' && (!runDenyReason || !runOff))) setWhy(null)
+  }, [why, stopDenyReason, runDenyReason, stopOff, runOff])
   return (
     <div className={`stoprun${reserved ? ' reserved' : ''}`} data-testid={testId}>
       <button
@@ -44,9 +53,15 @@ export default function StopRunToggle({
           {runLabel}
         </button>
       )}
-      {/* 理由はそのボタンのそば（§3.3.3）。ヘッダには重ねない。 */}
-      {stopDenyReason && <span className="reason-bubble" data-testid={`${testId}-stop-reason`}>押せません　{stopDenyReason}</span>}
-      {runDenyReason && <span className="reason-bubble" data-testid={`${testId}-run-reason`}>押せません　{runDenyReason}</span>}
+      {/* 押せない側の受け口（押すと理由）。理由はそのボタンのそば（§3.3.3）。ヘッダには重ねない。 */}
+      {stopDenyReason && stopOff && (
+        <span className="sr-why stop" data-testid={`${testId}-stop-why`} onClick={() => setWhy('stop')} aria-hidden="true" />
+      )}
+      {showRun && runDenyReason && runOff && (
+        <span className="sr-why run" data-testid={`${testId}-run-why`} onClick={() => setWhy('run')} aria-hidden="true" />
+      )}
+      {why === 'stop' && stopDenyReason && <span className="reason-bubble" data-testid={`${testId}-stop-reason`}>押せません　{stopDenyReason}</span>}
+      {why === 'run' && runDenyReason && <span className="reason-bubble" data-testid={`${testId}-run-reason`}>押せません　{runDenyReason}</span>}
     </div>
   )
 }
