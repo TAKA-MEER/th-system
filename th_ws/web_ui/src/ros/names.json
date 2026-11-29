@@ -502,6 +502,7 @@
     "ui.abort",
     "ui.calib_item",
     "ui.calib_next",
+    "ui.cancel",
     "ui.carry_resume",
     "ui.check_item",
     "ui.confirm",
