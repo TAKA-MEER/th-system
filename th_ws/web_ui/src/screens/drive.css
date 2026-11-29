@@ -34,3 +34,21 @@
 /* 保存はモックアップの .b（機体が動かないので塗らない・枠 1。Spec-webui §3.3.1） */
 :is(#s12, #s13) .rcol .btn.save { background: var(--panel); border: 1px solid var(--bd-hi); color: var(--tx); font-weight: 600; }
 :is(#s12, #s13) .rcol .btn.save.dis, :is(#s12, #s13) .rcol .btn.save:disabled { background: transparent; border-color: var(--bd); color: #7d8592; }
+
+/* 手動系の操作バー（S-11・S-13）: 「自動ブレーキ」の語＋鍵の「入」200×56（モックアップの .opbar .cap・.b.lockb・.tg.sm.brk）。
+ * ON／OFF の札は語と切り替えの見た目で分かるので画面には出さない（読み上げ・試験のために要素は残す） */
+:is(#s11, #s13) [data-pos="opbar"] > .cap { margin-left: 14px; font-size: 16px; font-weight: 700; color: var(--mut); white-space: nowrap; }
+:is(#s11, #s13) [data-testid$="-auto-brake-ctl"] { display: flex; align-items: center; gap: 12px; }
+:is(#s11, #s13) [data-testid$="-auto-brake-ctl"] > .pill { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:is(#s11, #s13) .btn.lockb { min-width: 200px; min-height: 56px; gap: 10px; padding: 0 16px; font-size: 18px; font-weight: 600; justify-content: center; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 4px; }
+:is(#s11, #s13) .btn.lockb svg { width: 22px; height: 22px; }
+:is(#s11, #s13) .btn.lockb.armed { background: var(--jis-y); border-color: #a88a00; color: #161b22; }
+:is(#s11, #s13) .brake-sides { width: 200px; min-height: 60px; border: 2px solid var(--bd-hi); border-radius: 4px; background: var(--inset); }
+:is(#s11, #s13) .brake-side { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; }
+:is(#s11, #s13) .brake-side.cur { background: var(--sel-bg); color: var(--sel-tx); }
+:is(#s11, #s13) [data-testid$="-auto-brake-ctl"] > .note { margin: 0; font-size: 15px; }
+
+/* 手動系の「停止する」だけ（S-11・S-13。モックアップの .g-drv .b.stopone）: 幅いっぱい・高さ 68・字 23。押せるときだけ黒 */
+.stopone-wrap, .stopone-wrap > .help-wrap, .stopone-wrap .reason-wrap { display: flex; width: 100%; }
+.stopone-wrap .btn.stopone { width: 100%; min-height: 68px; font-size: 23px; font-weight: 800; }
+.stopone-wrap .btn.stopone:not(.dis) { background: var(--stop); border-color: var(--stop); color: #fff; }

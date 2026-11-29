@@ -267,6 +267,10 @@ export const W6_AUTO_BRAKE_OFF = 'OFF'
 export const W6_AUTO_BRAKE_UNKNOWN = '不明'
 // A-15: W-6 と自律系の画面の切替。2026-11-27 書き直し後は W-4 でなくロックの2回押し。
 export const AB_TO_OFF = 'OFF にする'
+// 手動系の操作バーの語（モックアップの .opbar .cap「自動ブレーキ」）
+export const AB_CAP = '自動ブレーキ'
+// 手動系の「停止する」（1 つだけ）を止まっている間に押したときの理由（§3.3.3）
+export const STOPONE_DENY = '止まっています'
 export const AB_LOCK_ON = '入' // 鍵の印。押してもすぐには外れない
 export const AB_LOCK_ARMED = 'もう一度押すと外す' // 黄。約3秒で戻る
 export const AB_LOCK_OPEN = '切│入' // ロックが外れた表示

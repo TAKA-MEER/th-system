@@ -19,13 +19,12 @@ import { canToggleAutoBrake, showApproachWarning, approachDistance, approachIsAr
 import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
-import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import RouteEntryCard from '../parts/RouteEntryCard.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
-import { JOG_HEADING } from '../i18n/screens.js'
+import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import attributes from '../generated/attributes.json'
@@ -136,6 +135,7 @@ export default function S13TeachManual({ onFinish }) {
                 <span>{OP_LABELS.finish}</span>
               </button>
             </HelpTip>
+            <span className="cap">{AB_CAP}</span>
             <HelpTip helpKey="brake">
               <AutoBrakeLockToggle brake={brake} canToggle={canToggle} prefix="s13" mode={state?.mode} stateName={stateName} />
             </HelpTip>
@@ -177,12 +177,22 @@ export default function S13TeachManual({ onFinish }) {
           </div>
         )}
         toggle={(
-          <StopRunToggle
-            testId="s13-stop-run"
-            runLabel={null}
-            stopEnabled={!disabledAll}
-            onStop={() => sendTrigger('ui.stop')}
-          />
+          // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（REC）間だけ押せる。
+          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          <div className="stopone-wrap" data-testid="s13-stop-run">
+            <HelpTip helpKey="toggle">
+              <ReasonButton
+                className="stopone"
+                data-testid="s13-stop-run-stop"
+                disabled={disabledAll || stateName !== 'REC'}
+                reason={STOPONE_DENY}
+                reasonTestId="s13-stop-reason"
+                onClick={() => sendTrigger('ui.stop')}
+              >
+                <span>停止する</span>
+              </ReasonButton>
+            </HelpTip>
+          </div>
         )}
         ops={(
           <HelpTip helpKey="save">

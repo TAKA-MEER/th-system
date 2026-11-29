@@ -16,12 +16,12 @@ import { useEffect } from 'react'
 import { canToggleAutoBrake, approachDistance, approachIsAround, showApproachWarning } from '../shell/autoBrake.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
-import StopRunToggle from '../parts/StopRunToggle.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
+import ReasonButton from '../parts/ReasonButton.jsx'
 import SpeedGauge from '../parts/SpeedGauge.jsx'
 import SurroundView from '../parts/SurroundView.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
-import { JOG_HEADING } from '../i18n/screens.js'
+import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
 import { guideFor, brakeCutOf } from '../parts/surroundGeom.js'
 import { rangesFromFlat } from './calibCore.js'
 import attributes from '../generated/attributes.json'
@@ -105,6 +105,7 @@ export default function S11Manual({ onFinish }) {
                 <span>{OP_LABELS.finish}</span>
               </button>
             </HelpTip>
+            <span className="cap">{AB_CAP}</span>
             <HelpTip helpKey="brake">
               <AutoBrakeLockToggle brake={brake} canToggle={canToggle} prefix="s11" mode={state?.mode} stateName={stateName} />
             </HelpTip>
@@ -128,12 +129,22 @@ export default function S11Manual({ onFinish }) {
         )}
         where={<div aria-hidden="true" />}
         toggle={(
-          <StopRunToggle
-            testId="s11-stop-run"
-            runLabel={null}
-            stopEnabled={!disabledAll}
-            onStop={() => sendTrigger('ui.stop')}
-          />
+          // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（RUN）間だけ押せる。
+          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          <div className="stopone-wrap" data-testid="s11-stop-run">
+            <HelpTip helpKey="toggle">
+              <ReasonButton
+                className="stopone"
+                data-testid="s11-stop-run-stop"
+                disabled={disabledAll || stateName !== 'RUN'}
+                reason={STOPONE_DENY}
+                reasonTestId="s11-stop-reason"
+                onClick={() => sendTrigger('ui.stop')}
+              >
+                <span>停止する</span>
+              </ReasonButton>
+            </HelpTip>
+          </div>
         )}
         ops={<div aria-hidden="true" />}
         jog={(
