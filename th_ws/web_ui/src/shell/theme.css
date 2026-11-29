@@ -48,10 +48,9 @@
   --map-unk:#3a3f4a; --pt:#0b0d12;
   color-scheme:dark;
 }
-  /* Base font size. Every font-size is written as calc(var(--fs) * n).
-     Inside #app, the container query below makes this track screen width. */
-  --fs:16px;
-}
+/* 基準の字の大きさ。#app の外（body）の既定。#app の中は下の #app > * が決める。
+   以前はこの 1 行が規則の外にはみ出していて、build で CSS の警告が出ていた。 */
+:root{--fs:16px}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
@@ -88,14 +87,14 @@ table{border-collapse:collapse;width:100%}
      (DetailedDesign-webui.md §2.4). */
   container-type:size;container-name:app;
 }
-/* DetailedDesign-webui.md §2.3: font size tracks screen width.
-   Container-query units aren't usable on #app itself, so this is applied
-   to its direct children (#hdr / #body / #winGuide / #release / #overlay).
-   420px->16 / 1120px->16 / 1400px->19 / 1920px->22.
-   WS-9X: multiplied by --fs-user (1 / 1.15 / 1.3), the "文字サイズ" choice
-   in S-50 表示タブ. parts/fontScale.js sets it on #app; AppShell restores it
-   on boot. Default 1 keeps the previous behaviour exactly. */
-#app > *{ --fs:calc(clamp(16px, calc(1.1cqi + 3.6px), 22px) * var(--fs-user, 1)); font-size:var(--fs); }
+/* 基準の字の大きさ（Spec-webui §1.3「基準文字サイズは論理 px で向きごとに一定」）。
+   D106（UIR-F1）: モックアップの基準 16 px に合わせる。以前は画面の幅で伸ばしていて
+   （clamp(16px, 1.1cqi + 3.6px, 22px)）、横長 1280 では 17.68 px になり、中身の字が
+   モックアップより 1 割大きかった。
+   WS-9X: S-50 の「文字サイズ」（--fs-user。1 / 1.15 / 1.3）をこの基準に掛ける
+   （parts/fontScale.js が #app に置き、AppShell が起動時に戻す）。既定 1 でモックアップと一致。
+   画面の中身はモックアップの px を基準にして calc(var(--fs) * n) で書く（n = モックアップの px / 16）。 */
+#app > *{ --fs:calc(16px * var(--fs-user, 1)); font-size:var(--fs); }
 
 /* ================= header (always on top, never covered) =================
    D106（2026-11-28）: モックアップ（docs/plan/spec/mockup/index.html の .hdr・.estop-top・.estop-plate。
@@ -137,6 +136,8 @@ table{border-collapse:collapse;width:100%}
 #modePill[data-tone="go"]{background:var(--ok);color:#fff;box-shadow:inset 0 0 0 2px #ffffff}
 #modePill[data-tone="warn"]{background:var(--jis-y);color:var(--tx)}
 #modePill[data-tone="estop"]{background:#b71c1c;color:#fff}
+/* 記録中は中立の札＋丸の印（Spec-webui §3.3.1 D70。モックアップ .mst.rec-neutral::before） */
+#modePill[data-rec]::before{content:'';display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:1px}
 #modePill.unknown{background:var(--warn);color:#111}
 /* 下段（84）: 異常のときだけ出す（正常は空。D45）。非常停止の板の下に潜らないよう右を空ける */
 #hdr .row2{flex:1;display:flex;align-items:stretch;min-height:0;background:var(--hdr-row2,#d1d7e0);
@@ -150,7 +151,7 @@ table{border-collapse:collapse;width:100%}
 #faultTx.em{background:#b71c1c;color:#fff}
 #faultTx svg{width:24px;height:24px;flex:none}
 /* 直近の異常（モックアップ .al.past）。押すと履歴 */
-#recentFault{display:flex;align-items:center;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);white-space:nowrap}
+#recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 自動ブレーキなし（D74。モックアップ .al.brkoff）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま */
 #autoBrakeOff{flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
   background:var(--jis-y);color:#161b22;white-space:nowrap}
@@ -175,15 +176,9 @@ table{border-collapse:collapse;width:100%}
   box-shadow:inset 0 1px 0 #ffffff55,inset 0 -3px 0 #00000033;
 }
 #estopBtn:active{filter:brightness(.85)}
-#estopBtn.engaged{background:var(--carry);border-color:#4a2a70}
-/* C-2 (WP-CARRY-01 §4.3): CARRY's own "won't do anything" look -- not
-   `.engaged` (that's reserved for a genuinely accepted press), not
-   `disabled`/hidden either (the button stays pressable; the safety-path
-   publish to /safety/estop_ui never stops -- AppShell.jsx). */
-#estopBtn.disabled-in-carry,#estopBtn.disabled-in-carry:active{
-  background:repeating-linear-gradient(135deg,var(--estop) 0 10px,#5a1414 10px 20px);
-  cursor:not-allowed;filter:none;
-}
+/* D107（Spec-webui §1「非常停止の見た目」）: 押したあとも赤に黄の地のまま（色を変えない）。
+   .engaged（画面の押下が受け付けられた）・.disabled-in-carry（機体のボタンが押されていて画面の押下は
+   機体が拒む。C-2）は class として残すが、見た目は変えない。押した結果は札「非常停止中」と W-2 の窓が示す。 */
 
 /* ================= body (the only scrolling region) ================= */
 /* scrollbar-gutter keeps body width stable across scrollbar appearance, so
@@ -212,9 +207,6 @@ table{border-collapse:collapse;width:100%}
      疎通確認の表、右列＝総合＋自動判定。2 つの列は独立した縦積み（.split-col）なので、
      片方が伸びても他方の行がずれない（本文 592px に収める）。縦長では .split-col は
      ただの縦積みで、DOM 順がそのまま上から下の順になる。 */
-  #s01{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;align-items:start}
-  #s01 .card{margin-bottom:0}
-  #s01 .split-col{display:flex;flex-direction:column;gap:10px;min-width:0}
   #s50 .tabpane.on{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
   #s50 .tabpane.on > .card{margin-bottom:0}
   /* 一般タブは区画を 1 つずつ全幅で出す（区画の切替は .s50-sections）。 */
@@ -1032,14 +1024,8 @@ table.lst td.r{text-align:right}
 .fh-l2{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:calc(var(--fs) * .8);opacity:.85}
 .fh-sev.crit{color:var(--ng-tx);font-weight:700}
 .win.fh-win > .bodyw{max-height:60vh}
-/* ヘッダの「直近の異常」。#faultBox 内で縮めるだけ（ヘッダの高さを変えない）。 */
-#recentFault{
-  flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  font-size:calc(var(--fs) * .74);font-weight:700;padding:3px 9px;border-radius:999px;
-  background:#2a2a14;border:1px solid #6a6a2a;color:var(--warn-tx);cursor:pointer;
-}
-/* W-1 の再開確認に添える「解消した異常」。 */
-.fh-resolved{color:var(--warn-tx)}
+/* ヘッダの「直近の異常」は上の #recentFault（モックアップ .al.past）。W-1 の「解消した異常」は薄い 1 行（.wl.mut）。
+   UIR-F1: ここにあった黄の丸い札の古い規則（字 11.84・地 #2a2a14）は、F0 で合わせた規則を上書きしていたので消した。 */
 
 /* ---------- 型の骨組み（shell/Layouts.jsx。W0a の部品に対応する配置。P3 で追加） ----------
    既存の .screen.two-col と同じ比率・同じ区切りで並べる（主表示と右列）。
@@ -1184,90 +1170,108 @@ table.lst td.r{text-align:right}
 .g-list .s30-basis h4{margin:0}
 .screen#s30,.screen#s31,.screen#s40{height:100%;min-height:0;overflow:hidden}
 
-/* ---------- S-01 メインメニュー（作り直し。Spec-webui §3.2・モックアップ M2） ---------- */
-#s01.screen{display:flex;flex-direction:column;min-height:0;height:100%}
-#s01 .opbar{height:68px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--bd)}
-#s01 .s01-main{flex:1;min-height:0;display:flex;gap:12px;padding:12px 14px}
-#s01 .mcol{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-#s01 .s01-banner{font-weight:800;font-size:calc(var(--fs) * 1.05);margin-bottom:10px}
-#s01 .tiles{flex:1;display:grid;gap:12px;min-height:0}
-#s01 .tiles[data-lvl="field"]{grid-template-columns:1fr 1fr}
-#s01 .tiles[data-lvl="drive"]{grid-template-columns:repeat(3,1fr)}
-#s01 .tiles[data-lvl="maint"]{grid-template-columns:1fr 1fr}
-#s01 .tile{background:var(--panel);border:1px solid var(--bd-hi);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;text-align:center;min-height:56px}
-#s01 .tile .tile-ic{display:grid;place-items:center;color:var(--tx)}
+/* ---------- S-01 メインメニュー（UIR-F1。モックアップ menuView の既定 sz-new・pal-new・theme-light・shape-role）
+   操作バー（戻る・右に接続確認）＋ .content（タイルの列 .mcol と右列 .side 340）。縦長はタイルの下に右列（2 列）。
+   タイルの格子は階層ごと・向きごとに LAYOUT（S01Main.jsx が CSS 変数で渡す） ---------- */
+.content.g-menu{display:flex;gap:12px}
+#stage[data-orientation="portrait"] .content.g-menu{flex-direction:column}
+#s01 .mcol{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#s01 .banner{display:flex;align-items:center;gap:12px;padding:0 14px;height:58px;flex:none;font-size:22px;font-weight:800;border-radius:8px;margin-bottom:12px;
+  background:color-mix(in srgb,var(--gc) 16%,transparent);color:var(--tx)}
+#s01 .banner-ic{display:flex;color:var(--gc)}
+#s01 .banner-ic svg{width:34px;height:34px}
+#s01 .tiles{flex:1;display:grid;gap:12px;min-height:0;grid-template-columns:var(--cols-l);grid-template-rows:var(--rows-l)}
+#stage[data-orientation="portrait"] #s01 .tiles{grid-template-columns:var(--cols-p);grid-template-rows:var(--rows-p)}
+#s01 .tiles > .help-wrap{display:contents}
+#s01 .tile{grid-area:var(--area-l);background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;padding:10px;text-align:center;position:relative;min-height:0;min-width:0;color:var(--tx);box-shadow:0 1px 2px #0000000f}
+#stage[data-orientation="portrait"] #s01 .tile{grid-area:var(--area-p)}
+#s01 .tile .tile-ic{display:flex;color:var(--tx)}
 #s01 .tile .tile-ic svg{width:64px;height:64px}
-#s01 .tile .nm{font-size:calc(var(--fs) * 1.5);font-weight:800;line-height:1.2}
+#s01 .tile .nm{font-size:24px;font-weight:800}
+#s01 .tile .nm .ar{font-size:18px;color:var(--mut);margin-left:4px}
 #s01 .tile.l .tile-ic svg{width:92px;height:92px}
-#s01 .tile.l .nm{font-size:calc(var(--fs) * 2)}
+#s01 .tile.l .nm{font-size:32px}
 #s01 .tile.s{flex-direction:row;gap:14px}
 #s01 .tile.s .tile-ic svg{width:36px;height:36px}
-#s01 .tile.s .nm{font-size:calc(var(--fs) * 1.25)}
-#s01 .tile.dis{background:var(--panel);border:1px solid var(--bd-hi);color:var(--mut)}
-/* S-01 の区画の色（mockup pal-new。走行は黄土。紫は使わない）。地を区画色 10% で染め、
-   アイコンを区画色にし、左の縁を区画色にする。--gc は renderTile が置く。 */
-#s01 .tile.g{background:color-mix(in srgb,var(--gc, var(--panel)) 10%, var(--panel));border-left-width:6px;border-left-color:var(--gc, var(--bd-hi))}
-#s01 .tile.g{border-left-width:1px}
-#s01 .tile.g .tile-ic{color:var(--gc, inherit)}
-#s01 .tile.g.dis{background:var(--panel);opacity:.55}
-/* 「制御系を停止する」は黄＝注意の意味と合わないので黄を外し、中立の太い縁にする。 */
-#s01 .btn.danger{border-width:3px;border-color:var(--tx)}
-/* 「押すと一覧を表示します」は説明の文なので出さない（§0 原則 7）。 */
+#s01 .tile.s .nm{font-size:20px}
+/* 区画の色（pal-new）: 地を区画色 10% で染め、アイコンを区画色に。走行は黄土（紫は使わない。D42） */
+#s01 .tile{background:color-mix(in srgb,var(--gc,var(--panel)) 10%,var(--panel))}
+#s01 .tile.g .tile-ic{color:var(--gc)}
+#s01 .tile.dis{opacity:.38;cursor:not-allowed;border-style:dashed}
 #s01 .side{width:340px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0}
-#s01 .side .card{margin-bottom:0}
-#s01 .tiles > .help-wrap{display:contents}
-@media (max-aspect-ratio: 1/1){
-  #s01 .s01-main{flex-direction:column}
-  #s01 .side{width:auto}
-  #s01 .tiles[data-lvl="drive"]{grid-template-columns:1fr 1fr}
-}
+#stage[data-orientation="portrait"] #s01 .side{width:auto;display:grid;grid-template-columns:1fr 1fr}
+#stage[data-orientation="portrait"] #s01 .side .full{grid-column:1/-1}
+#s01 .sec{padding:2px;border:1px solid transparent;border-radius:8px}
+#s01 .opbar .push{margin-left:auto}
+#s01 .sec h3{font-size:15px;color:var(--mut);font-weight:700;margin-bottom:6px;letter-spacing:.05em}
+#s01 .sec .big{font-size:22px;font-weight:800}
+#s01 .kv{display:flex;align-items:center;gap:8px;font-size:16px}
+#s01 .kv.warn{color:var(--warn-tx);font-weight:700}
+/* 異常のときだけ出る接続の区画: 横長は右列の下（order）、縦長はバッテリーの右の空き（2 列目）に 1 行で。
+   出入りしても運用の終了のボタンを動かさない */
+#s01 .sec.net{order:10;min-width:0}
+#s01 .sec.net .kv{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#s01 .sec.esc{order:11}
+#stage[data-orientation="portrait"] #s01 .sec.net{order:0;grid-column:2;grid-row:1}
+#s01 .cnt{margin-left:auto;font-size:15px;padding:2px 10px;border-radius:999px;border:1px solid var(--warn);color:var(--warn-tx)}
+#s01 .cnt.none{border-color:var(--bd-hi);color:var(--mut)}
+#s01 .sec .help-wrap{display:block}
+#s01 .btn.halt{width:100%;margin-top:10px}
+#s01 .btn.danger{border-width:3px;border-color:var(--tx)}
+/* 運用の終了の窓（W-4。モックアップ: 行＝名前と「保存」「破棄」、行の高さ 56、間 0） */
+.s01-shutdown-win .srows{display:flex;flex-direction:column;gap:12px}
+.s01-shutdown-win .srow{display:flex;align-items:center;gap:10px;min-height:60px;font-size:19px;flex-wrap:wrap}
+.s01-shutdown-win .srow .sname{flex:1;min-width:0}
+.s01-shutdown-win .srow .btn{min-width:0;padding:0 16px;font-size:18px}
+.s01-shutdown-win .srow .sdone{font-size:16px;color:var(--mut)}
+.s01-shutdown-win .serr{flex-basis:100%;font-size:15px;color:var(--warn-tx)}
+.s01-shutdown-win > footer > .btn,.s01-shutdown-win > footer .reason-wrap{flex:1 1 0;min-width:0;display:flex}
+.s01-shutdown-win > footer .reason-wrap > .btn{flex:1}
+/* 片方だけ ReasonButton の入れ物に入るので、余白で幅がずれないよう両方とも余白なしで等分 */
+.s01-shutdown-win > footer > .btn{padding:0}
 /* WindowShell が W-4 のホストの中に入ったときの二重枠を避ける（P1 追加）。 */
 #overlay .win.confirm.show:has(> .win.show){background:transparent;border:none;box-shadow:none;padding:0}
 #overlay .win.confirm.show > .win.show{width:100%;margin:0;max-height:100%}
 
 /* ---------- S-00 接続確認（作り直し。Spec-webui §3.1・モックアップ） ---------- */
-#s00.screen{display:flex;flex-direction:column;min-height:0;height:100%;padding:0}
-/* 図の区画は本文の幅いっぱい。古い 2 列（.screen.two-col / 1.25fr 1fr）が効いて
-   図が細い列に押し込まれ、SVG が縮んで名前が読めなくなるのを防ぐ。 */
-#s00 .content.g-conn{flex:1;min-height:0;width:100%;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);padding:12px 14px}
-#s00 .content.g-conn > div:first-child{grid-column:1;grid-row:1}
-#s00 .content.g-conn > .diag{grid-column:1;grid-row:2;min-height:0}
-#s00 .content.g-conn > .side2{grid-column:2;grid-row:1/-1}
-#s00 .diag{position:relative;border:1px solid var(--bd);border-radius:8px;background:var(--inset);display:flex;flex-direction:column;min-height:0;padding:10px}
-#s00 .diag svg{flex:1;min-height:0;width:100%;height:100%}
-#s00 .diag .fix{min-height:56px;display:flex;align-items:center;gap:10px;font-size:19px;padding:0 6px;color:var(--tx)}
-/* 明るい地の札（暗い地のままの .pill を S-00 の範囲で地に合わせる。
-   「自動判定の結果はまだ届いていません」は白地に濃い字で読めるようにする） */
-#s00 .pill{background:var(--panel);color:var(--tx);border:1px solid var(--bd-hi)}
-#s00 .pill.ok{border-color:var(--ok);color:var(--ok-tx)}
-#s00 .pill.ng{border-color:var(--ng-tx);color:var(--ng-tx)}
-#s00 .pill.warn{border-color:var(--warn);color:var(--warn-tx)}
-#s00 .fix{min-height:56px;display:flex;align-items:center;gap:10px;font-size:calc(var(--fs) * 1.15);padding:0 6px}
-#s00 .fix .time{margin-left:auto;color:var(--mut);font-size:max(15px,calc(var(--fs) * .82))}
-#s00 .side2{display:flex;flex-direction:column;gap:14px;min-height:0}
-#s00 .side2 .card{margin-bottom:0}
-#s00 .side2 h3{font-size:max(15px,calc(var(--fs) * .82));color:var(--mut);font-weight:700;margin-bottom:6px}
+/* ---- S-00 接続確認（UIR-F1。モックアップ connectView・.g-conn）: 空の操作バー（68）＋図（左）と右列（380）。
+   縦長は図の下に右列。字はモックアップの px ---- */
+.content.g-conn{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr)}
+#stage[data-orientation="portrait"] .content.g-conn{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+#s00 .diag{position:relative;border:1px solid var(--bd);border-radius:8px;background:var(--inset);display:flex;flex-direction:column;min-height:0;min-width:0;padding:10px}
+#s00 .diag svg{flex:1;min-height:0;width:100%}
+#s00 .fix{min-height:56px;display:flex;align-items:center;gap:10px;font-size:19px;padding:0 6px;color:var(--tx)}
+#s00 .fix .time{margin-left:auto;color:var(--mut);font-size:16px}
+#s00 .side2{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0}
+#s00 .side2 h3{font-size:15px;color:var(--mut);font-weight:700}
+#s00 .side2 .help-wrap,#s00 .side2 .reason-wrap{display:block}
+#s00 .btn.big{min-height:72px;font-size:21px;width:100%}
+#s00 .ov{font-size:16px;color:var(--mut);margin-top:6px}
 #s00 .ac{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#s00 .ac div{display:flex;align-items:center;gap:10px;font-size:calc(var(--fs) * 1.05);min-height:48px}
-#s00 .ac .mk{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;flex:none}
-#s00 .ac .mk.ok{background:var(--ok);color:#fff}
-#s00 .ac .mk.warn{background:var(--panel);border:3px solid var(--warn);color:var(--warn-tx)}
-#s00 .ac .mk.ng{background:var(--jis-y);color:#161b22}
-#s00 .ac .mk.none{background:var(--ctrl);color:var(--mut)}
+#s00 .ac > div{display:flex;align-items:center;gap:10px;font-size:18px;height:48px;min-width:0;white-space:nowrap}
+/* 理由（no_data など）は同じ行の右に小さく。行の高さを変えない */
+#s00 .ac .rs{font-size:15px;color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis}
 #s00 .push-bottom{margin-top:auto}
-@media (max-aspect-ratio: 1/1){
-  #s00 .content.g-conn{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto}
-  #s00 .content.g-conn > .side2{grid-column:1;grid-row:auto;grid-row:3}
-}
+/* 結果の印（モックアップ .mk。P1: 形で分ける。赤は使わない） */
+.mk{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;font-size:20px;font-weight:900;line-height:1}
+.mk.ok{background:var(--ok);color:#fff}
+.mk.warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
+.mk.ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.mk.none{border:2px solid var(--bd-hi);color:var(--dim)}
+.mk.sm{width:24px;height:24px;font-size:14px}
+/* 見た目に出さず読み上げにだけ残す語 */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* ---------- S-50 設定（作り直し。Spec-webui §3.15・型: 見る・変える） ---------- */
-#s50 .lst{min-height:0;display:flex;flex-direction:column;gap:4px}
-#s50 .lst > div{display:flex;flex-direction:column;gap:4px}
-#s50 .lrow{min-height:56px;display:flex;align-items:center;padding:0 14px;border:1px solid transparent;border-radius:8px;font-size:calc(var(--fs) * 1.05);width:100%;text-align:left;background:transparent}
-#s50 .lrow.on{background:var(--sel-bg);color:var(--sel-tx)}
-#s50 .pane{min-height:0;display:flex;flex-direction:column}
+/* 区分の一覧（モックアップ .g-list .lst.sec7: 行 56・間 4。縦長は 4 列）。行の形は共通の .g-list .lrow */
+.g-list .lst.sec7{gap:4px}
+.g-list .lst.sec7 > .help-wrap{display:contents}
+.g-list .lst.sec7 .lrow{min-height:56px;width:100%;text-align:left}
+#stage[data-orientation="portrait"] .g-list .lst.sec7{display:grid;grid-template-columns:1fr 1fr 1fr 1fr}
 #s50 .pbody{flex:1;min-height:0;overflow:auto}
-#s50 .when{font-size:max(15px,calc(var(--fs) * .82));color:var(--mut);padding:4px 10px;border:1px solid var(--bd-hi);border-radius:999px;white-space:nowrap}
+#s50 .pfoot .btn{min-width:200px;min-height:64px;font-size:20px}
+#s50 .when{font-size:15px;color:var(--mut);padding:4px 10px;border:1px solid var(--bd-hi);border-radius:999px;white-space:nowrap}
 #s50 .grp{display:flex;flex-direction:column;gap:16px}
 #s50 .gr{display:flex;align-items:center;gap:12px;min-height:56px}
 #s50 .gr > span{flex:1;min-width:0}
@@ -1345,6 +1349,8 @@ table.lst td.r{text-align:right}
 .btn.primary[disabled]{border:3px solid var(--bd);color:#7d8592}
 /* 終了／戻る（モックアップ .b.exit）: 片側だけ丸い・字 17 */
 .btn.exit{min-height:56px;padding:0 16px;font-size:17px;border-radius:4px 999px 999px 4px}
+/* 操作バーの中の .top-actions（S-14・S-21）は下の余白を持たない（終了が 4.5 px 上にずれていた） */
+[data-pos="opbar"] > .top-actions{margin-bottom:0}
 
 /* ---- 停止│走行（モックアップ .tg.tg2）: 塗るのは押せる側だけ。高さ 60・字 19/800・枠 2 ---- */
 .stoprun{display:flex;min-height:60px;border:2px solid var(--bd-hi);border-radius:4px;overflow:hidden;background:var(--inset);box-shadow:0 1px 3px #0000001f}
@@ -1368,12 +1374,19 @@ table.lst td.r{text-align:right}
 .win > .bodyw{padding:0;font-size:18px;line-height:1.5}
 .win > footer{padding:0;border:none;display:flex;gap:10px;flex-wrap:nowrap}
 .win > footer .btn{flex:1;min-height:64px;font-size:20px}
+/* 対処の 1 行（モックアップ .win .wl）・薄い 1 行（.wl.mut）・機体のボタンの絵（.pict） */
+.win .wl{font-size:18px;line-height:1.5;margin:0}
+.win .wl.mut{color:var(--mut);font-size:16px}
+.win .bodyw > .wl + .wl{margin-top:12px}
+.win .pict{display:flex;align-items:center;gap:18px}
+.win .pict svg{width:96px;height:96px;flex:none;color:var(--tx)}
 /* 解除の帯（D52・D53。モックアップ .relbar）: 本文の下端の中央に重ねる（以前は本文の下に段を足し、本文の高さが縮んだ）。
    白地・黒の太い枠・角なし。300×56・字 20/800。説明の文は読み上げ用に残し、見た目は帯だけ */
 #release{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);padding:0;z-index:70}
 #release .rt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #releaseBtn{width:300px;height:56px;min-height:56px;display:flex;align-items:center;justify-content:center;gap:12px;
   font-size:20px;font-weight:800;padding:0;box-shadow:0 4px 14px #0003}
+#releaseBtn svg{width:26px;height:26px;flex:none}
 
 /* ---- 押せない理由（§3.3.3・モックアップ .why-pop）: 押したボタンのすぐ上（入らなければ下）に「重ねて」出す。
    以前は文の流れの中に出し、ボタンや右列の下の段を押し下げていた（安定性の試験 layout-stability で検出）。

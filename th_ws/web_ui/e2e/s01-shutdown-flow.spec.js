@@ -20,7 +20,7 @@ async function prepareNowReturns(page, list) {
 
 test('shutdown card shows the live unsaved count from SystemState.unsaved', async ({ page }) => {
   await gotoScreen(page, 'S01', { mode: 'IDLE', unsaved: ['route', 'calib'] })
-  const card = page.locator('.card', { hasText: '運用の終了' })
+  const card = page.getByTestId('s01-shutdown-card')
   await expect(card).toContainText('2 件')
 })
 
@@ -47,8 +47,9 @@ test('5-step flow: prepare -> per-item resolve -> gated confirm -> execute -> co
   await expect(win).toContainText('教示経路')
 
   // Step 4 (checked before step 3): "停止する" starts disabled, unsaved remains.
+  // UIR-F1（Spec-webui §3.2.1「押すと理由を表示」・§3.3.3）: 押せない見た目（aria-disabled）で、押すと理由が出る
   const confirmBtn = win.getByRole('button', { name: '停止する' })
-  await expect(confirmBtn).toBeDisabled()
+  await expect(confirmBtn).toHaveAttribute('aria-disabled', 'true')
 
   // Step 3: 「保存」は ui.save を送り、/shutdown/prepare を呼び直して一覧から消えたら
   // 処理済みになる（応答だけでは済みにしない）。
@@ -57,7 +58,7 @@ test('5-step flow: prepare -> per-item resolve -> gated confirm -> execute -> co
   await expect(win).toContainText('処理済み')
   const sent = await page.evaluate(() => window.__thTriggerCalls ?? [])
   expect(sent.some((c) => c.trigger === 'ui.save')).toBe(true)
-  await expect(confirmBtn).toBeEnabled()
+  await expect(confirmBtn).not.toHaveAttribute('aria-disabled', 'true')
 
   // Step 4: press "停止する" -> /shutdown/execute (stubbed success).
   await confirmBtn.click()
@@ -65,7 +66,7 @@ test('5-step flow: prepare -> per-item resolve -> gated confirm -> execute -> co
   // Step 5 (1b-6 SG-B6): execute の成功だけでは完了を出さない。進捗表示になり、
   // 実際に止まった（接続が切れた）のを確かめてから完了を出す。
   await expect(win).toHaveCount(0)
-  const card = page.locator('.card', { hasText: '運用の終了' })
+  const card = page.getByTestId('s01-shutdown-card')
   await expect(card).toContainText('停止しています')
   await expect(card).not.toContainText('停止が完了しました')
 
@@ -86,7 +87,7 @@ test('execute が通っても接続が切れなければ完了を出さない（
   const win = page.getByTestId('s01-shutdown-window')
   await win.getByRole('button', { name: '停止する' }).click()
   await expect(win).toHaveCount(0)
-  const card = page.locator('.card', { hasText: '運用の終了' })
+  const card = page.getByTestId('s01-shutdown-card')
   await expect(card).toContainText('停止しています')
   await expect(card).not.toContainText('停止が完了しました')
 })
@@ -100,8 +101,11 @@ test('未保存が残っている間は「停止する」が押せず理由が�
 
   const win = page.getByTestId('s01-shutdown-window')
   const confirmBtn = win.getByRole('button', { name: '停止する' })
-  await expect(confirmBtn).toBeDisabled()
+  await expect(confirmBtn).toHaveAttribute('aria-disabled', 'true')
+  await confirmBtn.click({ force: true })
   await expect(win.getByTestId('shutdown-blocked-reason')).toContainText('残り 2 件')
+  // 押しても停止は呼ばない
+  expect((await stdTriggerCalls(page)).map((c) => c.service)).not.toContain('/shutdown/execute')
 })
 
 test('discard uses the two-stage armed button (§3.2.1 step 3) and calls the real discard', async ({ page }) => {
@@ -157,7 +161,7 @@ test('操作が通っても機体側の一覧から消えなければ処理済�
   await win.getByRole('button', { name: '保存', exact: true }).click()
   await expect(win.getByTestId('shutdown-error-route')).toBeVisible({ timeout: 10000 })
   await expect(win).not.toContainText('処理済み')
-  await expect(win.getByRole('button', { name: '停止する' })).toBeDisabled()
+  await expect(win.getByRole('button', { name: '停止する' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('画面から扱えない項目（校正の補正値）は保存・破棄を出さず、停止も押せない', async ({ page }) => {
@@ -169,7 +173,7 @@ test('画面から扱えない項目（校正の補正値）は保存・破棄�
   const win = page.getByTestId('s01-shutdown-window')
   await expect(win.getByTestId('shutdown-noaction-calib')).toBeVisible()
   await expect(win.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
-  await expect(win.getByRole('button', { name: '停止する' })).toBeDisabled()
+  await expect(win.getByRole('button', { name: '停止する' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('server-side rejection (unsaved_remains) is shown via i18n/reasons.js, not raised as a dialog', async ({ page }) => {

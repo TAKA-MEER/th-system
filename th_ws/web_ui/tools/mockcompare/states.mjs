@@ -14,6 +14,8 @@
 //            after    読み込み後に page で行うこと（async (page) => {...}）
 //          null のときは載せられなかった状態。why に理由を書く（報告の「載せられなかった状態」）。
 //   oris   測る向き（既定 ['L','P']）
+//   regions 比べる領域を名前で絞る（regions.mjs の name）。窓の状態（W-1・W-2）は下の画面（S-14 など）の
+//          中身を測らず、窓・ヘッダ・骨組みだけを比べる。下の画面の中身はその画面の状態（S14-run など）が測る
 //   ignore 意図して合わせない領域 { 領域名: '理由（spec の節など）' } か { 領域名: { why, only: ['x','y','w','h','字','色','背景',…] } }。表には「除外」として残り、超過に数えない。
 //          spec とモックアップが食い違う所・機体から届かない値など（brief-F0「一致させない」）だけに使う
 //
@@ -65,6 +67,9 @@ const LINK_LIDAR = {
   ...LINK_OK,
   items: { ...LINK_OK.items, lidar: { ok: false, age_ms: null, points: 0, expected_points: 720, ignored: false, excluded: false } },
 }
+const AUTO_ITEM = { result: 'OK', reason: '' }
+const AUTO_OK = { overall: 'OK', suppressed: false, items: { ESTOP: AUTO_ITEM, IMU: AUTO_ITEM, LIDAR: AUTO_ITEM } }
+const AUTO_LIDAR = { overall: 'CHECKING', suppressed: false, items: { ESTOP: AUTO_ITEM, IMU: AUTO_ITEM, LIDAR: { result: 'CHECKING', reason: '' } } }
 const CALIB_DETAIL = {
   commanded: 1.0, current: { wheel_radius_scale: 1.0 }, progress: 0.4, warnings: [],
   last_calibrated: { LINEAR: '2026-10-01T10:00:00', ROTATION: '', IMU: '' },
@@ -88,22 +93,47 @@ export const GLOBAL_IGNORE = {
   'header-title': { why: 'ロゴの幅の差（header-logo）で右へずれる', only: ['x'] },
 }
 
-const S = (name, mock, real, extra = {}) => ({ name, mock, real, ...extra })
+// 窓の状態で比べる領域（UIR-F1）。下の画面の中身（右列のボタン・計器など）はその画面の状態が測る
+const WIN_REGIONS = [
+  'header', 'header-r1', 'header-r2', 'header-logo', 'header-brand', 'header-title', 'header-zone', 'header-state', 'header-alert',
+  'estop-plate', 'estop', 'body', 'opbar', 'opbar-exit', 'content', 'main', 'rcol',
+  'scrim', 'window', 'window-btn', 'relbar',
+]
+// Spec-webui §3.3.1: 「非常停止中」の札は非常停止の組の色（赤）。モックアップの札は中立の白
+const ESTOP_CHIP = { 'header-state': { why: 'Spec-webui §3.3.1: 「非常停止中」の札は非常停止の色（モックアップは中立の白）', only: ['色', '背景'] } }
+// 解消のあとのヘッダの「直近の異常」（Spec-webui §1）を出すための履歴の種（機体の /system/fault_history の形）
+const FAULT_HISTORY = { __thTestFaultHistory: { records: [{ fault_type: 'LIDAR_LOST', started_at: Math.floor(Date.now() / 1000) - 5, duration_s: 0.1, ongoing: false, mode: 'REPLAY', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSED' }] } }
+
+// S-00・S-01 の安定性の試験の印（data-pos="main"・"ops"）が「走らせる型」の main・rcol-ops のセレクタに当たる。
+// 同じ箱は conn-diag・conn-side・menu-tiles・menu-side で比べているので、ここでは数えない（道具の対応の都合）
+const POS_HOOKS = {
+  main: '安定性の試験の印（data-pos）。同じ箱は conn-diag／menu-tiles で比べている',
+  'rcol-ops': '安定性の試験の印（data-pos）。同じ箱は conn-side／menu-side で比べている',
+}
+const S = (name, mock, real, extra = {}) => {
+  const st = { name, mock, real, ...extra }
+  if (/^S0[01]-/.test(name)) st.ignore = { ...POS_HOOKS, ...(extra.ignore ?? {}) }
+  return st
+}
 const NA = (why) => ({ na: why })
 
 export const STATES = [
   // ---------------- S-00 接続確認（見る・変える）----------------
-  S('S00-ok', "st('connect','ok')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: LINK_OK } }),
-  S('S00-lidar', "st('connect','lidar')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: LINK_LIDAR } }),
+  // UIR-F1: 「そろった」はメインメニューへ進める（mode IDLE。札なし）。自動判定の種は機体が送る項目（非常停止・IMU・LiDAR）。
+  // モックアップの「モーター」は機体の自動点検に無い（始業点検で手で確かめる）ので、印の数は 3 つ（ignore）
+  S('S00-ok', "st('connect','ok')", { screen: 'S00', state: { mode: 'IDLE', state: 'NONE' }, seeds: { __thTestLinkStatus: LINK_OK, __thTestAutoCheck: AUTO_OK } }),
+  S('S00-lidar', "st('connect','lidar')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: LINK_LIDAR, __thTestAutoCheck: AUTO_LIDAR } }),
   S('S00-camera', "st('connect','camera')", NA('実画面の接続確認にカメラの項目が無い（機体の疎通確認がカメラを見ていない）')),
-  S('S00-restart', "st('connect','restart')", NA('「再起動中」を実画面で作る種が無い（制御系の再起動はヘッダの札だけで、試験用の縫い目が無い）')),
+  S('S00-restart', "st('connect','restart')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: { ...LINK_LIDAR, restart: { attempt: 2, calls: 1 } }, __thTestAutoCheck: AUTO_OK } }),
 
   // ---------------- S-01 メインメニュー ----------------
   S('S01-top', "st('menu','top')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true } }),
   S('S01-field', "st('menu','field')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-group-field') }),
   S('S01-drive', "st('menu','drive')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-group-drive') }),
   S('S01-maint', "st('menu','maint')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-group-maint') }),
-  S('S01-shutdown', "st('menu','shutdown')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true, unsaved: ['venue_map', 'route'] }, after: click('s01-shutdown') }),
+  S('S01-shutdown', "st('menu','shutdown')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true, unsaved: ['venue_map', 'route'] },
+    seeds: { __thTestServices: { '/shutdown/prepare': { success: true, message: JSON.stringify(['venue_map', 'route']) } } }, after: click('s01-shutdown') },
+  { ignore: { 'window-btn-6': { why: 'Spec-webui §3.2.1「停止する」（モックアップは「止める」）', only: ['太さ', '色'] } } }),
   S('S01-autoask', "st('menu','autoask')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-open-auto') }),
 
   // ---------------- S-10 追従走行（走らせる）----------------
@@ -181,11 +211,16 @@ export const STATES = [
   S('S40-hist', "st('calib','hist')", NA('履歴の窓を開く操作の対応を確かめていない（実画面は一覧の「履歴」ボタンから）')),
 
   // ---------------- S-50 設定（見る・変える）----------------
+  // notify・screen・dev: 実画面は押したときに効く（保存の段を持たない）ので「保存」が無い。Spec-webui §3.15 は
+  // 下端に「保存」といつ効くかの印を求めており、ここは spec にも合っていない（報告のやり残し。保存の段を足すのは
+  // 振る舞いの変更で、見た目を合わせるこの段では行わない）
   ...['run', 'loc', 'notify', 'screen', 'link', 'log', 'blind', 'dev'].map((sec) =>
     S(`S50-${sec}`, `st('settings','${sec}')`, {
       screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true },
       after: clicks('s01-open-settings', `s50-sec-${sec}`),
-    })),
+    }, ['notify', 'screen', 'dev'].includes(sec)
+      ? { ignore: { 'foot-btn-1': '実画面は押したときに効く設定で保存の段が無い（要判断。報告のやり残し）' } }
+      : sec === 'link' ? { ignore: { 'foot-btn-1': { why: '機体から届かない値: 種にカメラのアドレスが無く、保存は押せない見た目', only: ['色', '背景'] } } } : {})),
 
   // ---------------- S-60 自律測定 ----------------
   S('S60-wait', "st('auto','wait')", NA('実機では未実装の画面（モックアップの付録）')),
@@ -194,13 +229,14 @@ export const STATES = [
 
   // ---------------- 窓（異常・非常停止・確認）----------------
   // モックアップの図解（docs/manual/tools/shots.py）と同じく、教示再生の再生中に重ねる
-  S('W1-fault', "st('replay','run'); ab('fault')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY, after: fault(LIDAR_FAULT) }),
-  S('W1-resolved', "st('replay','run'); ab('fault'); ab('resolved')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY, after: async (page) => { await fault(LIDAR_FAULT)(page); await fault({ ...LIDAR_FAULT, active: false })(page) } }),
-  // 実画面は再生中から非常停止へ移す（mode が ESTOP／CARRY の間、画面は MODE_TO_SCREEN に無いのでメインメニューに戻る。
-  // モックアップは再生の画面の上に窓を出す。この違いは表の「実画面に無い」に出る）
+  S('W1-fault', "st('replay','run'); ab('fault')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY, after: fault(LIDAR_FAULT) }, { regions: WIN_REGIONS }),
+  S('W1-resolved', "st('replay','run'); ab('fault'); ab('resolved')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: { ...REPLAY, ...FAULT_HISTORY }, after: async (page) => { await fault(LIDAR_FAULT)(page); await fault({ ...LIDAR_FAULT, active: false })(page) } }, { regions: WIN_REGIONS }),
+  // 実画面は再生中から非常停止へ移す。D107（UIR-F1）で、非常停止の間も再生の画面のまま窓を重ねる（モックアップと同じ）
   S('W2-estop', "st('replay','run'); ab('estop')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
-    after: setState({ mode: 'ESTOP', state: 'NONE', prev_mode: 'REPLAY', estop_from_ui: true, estop_ui: true, estop_hw: false }) }),
+    after: setState({ mode: 'ESTOP', state: 'NONE', prev_mode: 'REPLAY', estop_from_ui: true, estop_ui: true, estop_hw: false }) },
+    { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
   S('W2-carry', "st('replay','run'); ab('carry')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
-    after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) }),
+    after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) },
+    { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
   S('W6-jog', "st('replay','run'); act1('jog')", NA('実画面の教示再生に W-6（手動の窓）を開く操作の対応を確かめていない')),
 ]

@@ -11,12 +11,18 @@ export const STATE_NAMES = {
   NAV: '移動中',
   MAPPING: '地図作成中',
   SELECT: '対象選択中',
-  ROUTE_SEL: '経路選択中',
+  // UIR-F1（D106・モックアップの札）: 選んでいる途中・一覧を見ているだけの平常の状態は札を出さない
+  // （Spec-webui §0 原則 10「平常のときは何も出さない」。モックアップ S-12/S-13/S-14 の経路選択・
+  // S-30/S-40 の一覧に札が無い）。
+  ROUTE_SEL: '',
   DEV_CHECK: '機器確認中',
   SETUP: '準備中',
   POINT: '位置指示中',
-  LIST: '一覧確認中',
-  IDLE_P: '待機中',
+  LIST: '',
+  // UIR-F1: 教示再生の位置合わせ（モックアップ S-14 search の札）
+  LOCALIZE: '位置合わせ中',
+  // UIR-F1: 配電盤の前で止まっている（モックアップ S-21 panel の札「配電盤前」）
+  IDLE_P: '配電盤前',
   // UIR-P3: 試験（当日）のサブ状態（モード×状態）。札の語はモックアップの札に合わせる
   // （待機中・移動中・一時停止中・経路待ち・配電盤前・測定中・旋回中・位置指示中・退避待ち）。
   // Spec-webui §8・§8.1: 内部の記号（IDLE_H など）を画面に出さない。
@@ -37,7 +43,8 @@ export const STATE_NAMES = {
   BLOCKED: '経路待ち',
   // WP-UI-08: OPCHECK のサブ状態（transitions.yaml T-OPC-01〜08）。
   RUNNING_CHECK: '確認中',
-  REPAIR: '故障診断',
+  // 画面名称（S-31 故障診断）と同じ語なので札を出さない（Spec-webui §1.3 D88）
+  REPAIR: '',
   // UIR-P7: 校正の段階（T-CAL-01〜09）。札には記号（S1〜S4）を出さない（Spec-webui §8）。
   // どの段でも「校正中」の一語。モード名はヘッダの画面名が示している。
   S1: '校正中',
@@ -63,10 +70,12 @@ export const STATE_CHIP_TONE = {
   PAUSE: 'neutral', REC: 'neutral', CHECK: 'neutral', SETUP: 'neutral',
   LIST: 'neutral', IDLE_P: 'neutral', IDLE_H: 'neutral', SAVED: 'neutral', WORKING: 'neutral',
   MAPPING: 'neutral', // 地図作成中は中立の札。緑は機体が自分で動く（進む）ときだけ（§3.3.1）。
-  BLOCKED: 'warn', WAIT_CLEAR: 'warn',
+  // UIR-F1: 経路待ち・退避待ちは中立の札（モックアップ S-21 blocked・waitclear。注意の黄は地図の
+  // 塞いでいる所と W-5 の窓が受け持つ。Spec-webui §3.3.1）
+  BLOCKED: 'neutral', WAIT_CLEAR: 'neutral', LOCALIZE: 'neutral',
   REGISTER: 'neutral', EDIT: 'neutral',
   SELECT: 'neutral', ROUTE_SEL: 'neutral', DEV_CHECK: 'neutral', POINT: 'neutral',
-  RUNNING_CHECK: 'neutral', REPAIR: 'warn',
+  RUNNING_CHECK: 'neutral', REPAIR: 'neutral',
   S1: 'neutral', S2: 'neutral', S3: 'neutral', S4: 'neutral',
 }
 
@@ -106,6 +115,10 @@ export const SLAM_DISCARD_MARKER = '破棄'
 // (DetailedDesign-webui.md §6.2: "non-display doesn't require resolution").
 export const REOPEN_WINDOW_LABEL = '再表示 ▲'
 export const ESTOP_ACTIVE_LABEL = '非常停止中'
+// UIR-F1（モックアップ abAlert）: 非常停止の間、ヘッダ下段の文は札（非常停止中）と同じ語を並べず、
+// どこで押されたかを言う。機体のボタンも「非常停止」として出す（「手押し」の語を出さない。D46）
+export const ESTOP_CAUSE_UI = '画面の非常停止'
+export const ESTOP_CAUSE_HW = '機体の非常停止ボタン'
 
 // DetailedDesign-safety.md §8.3 / WP-UI-02: Wi-Fi AP is a single point of
 // failure; S-00 shows it as a device-list row, the header carries the same
@@ -116,7 +129,7 @@ export const AP_SPOF_NOTE = 'Wi-Fi AP は単一障害点です'
 // Release bar (bottom-fixed; distinct wording from the header estop button
 // per §2.2 — it must not be mistaken for the same control).
 export const ESTOP_RELEASE_NOTE = '非常停止中です。解除するには下のボタンを押してください。'
-export const ESTOP_RELEASE_BUTTON = '非常停止を解除'
+export const ESTOP_RELEASE_BUTTON = '非常停止を解除する'
 export const ESTOP_BUTTON_LABEL = '非常停止'
 
 // W-1 / W-2 window chrome.
@@ -127,7 +140,7 @@ export const WIN_RESUME_ACK = '確認'
 // UI 非常停止（重大フォルト無し）解除後の 2 択（2026-09-01。SM-3.1.1-11）
 export const WIN_ESTOP_RESUME_PREV = '元のモードに戻る'
 export const WIN_ESTOP_TO_MENU = 'メインメニューへ'
-export const WIN_ESTOP_TITLE = '非常停止中'
+export const WIN_ESTOP_TITLE = '非常停止'
 export const WIN_ESTOP_BODY = '非常停止ボタンが押されました。速度指令をゼロにしています。'
 export const WIN_ESTOP_HINT = '解除は画面下端の解除バーから。解除できたら「確認」を押してください。走行は再開しません。'
 // fault 起因の ESTOP（DRIVE_RUNAWAY 等）。「ボタンが押された」ではないので別文言（#1）。
@@ -181,7 +194,7 @@ export function WIN_SAVE_BODY_MAP({ routeId, route }) {
 export const WIN_SAVE_YES = '保存する'
 export const WIN_SAVE_NO_IDLE = '破棄する'
 export const WIN_SAVE_NO_ARMED = '本当に破棄する'
-export const WIN_CARRY_HINT = '解除方法：機体後部の赤いボタンを右へひねってください。ロックが外れて飛び出します。'
+export const WIN_CARRY_HINT = '機体後部の赤いボタンを右へひねって戻す'
 export const WIN_CARRY_RELEASED = '解除されました'
 // SM-3.1.1-14（2026-10-14）: 再開先は押下前のモードの §6 復帰先（走行中なら
 // 一時停止）。再開しただけでは機体は動き出さないことをボタンに明示する。

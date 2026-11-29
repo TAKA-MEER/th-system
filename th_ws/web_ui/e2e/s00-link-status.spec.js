@@ -93,20 +93,23 @@ test('揃わないときは押せない理由に「確認中」が出る', async
   await expect(page.getByTestId('s00-advance-reason')).toContainText('確認中')
 })
 
-// 1b-6 SG-B7: 再起動中（restart.attempt >= 2）は「制御系を再起動しています（n 回目）」。
-test('再起動中は「制御系を再起動しています（n 回目）」が出る', async ({ page }) => {
+// 1b-6 SG-B7: 再起動中（restart.attempt >= 2）。UIR-F1（Spec-webui §3.1・D21）: 表示はヘッダの札「再起動中　n 回目」。
+// 押せない理由も再起動中と言う。
+test('再起動中はヘッダの札が「再起動中　n 回目」', async ({ page }) => {
   await gotoS00(page, { mode: 'INIT' }, { ...PARTIAL, restart: { attempt: 2, calls: 1 } })
-  await expect(page.getByTestId('s00-restart')).toContainText('制御系を再起動しています（2 回目）')
+  await expect(page.locator('#modePill')).toHaveText('再起動中　2 回目')
+  await page.locator('[data-testid="s00-advance"]').click({ force: true })
+  await expect(page.getByTestId('s00-advance-reason')).toContainText('制御系を再起動しています（2 回目）')
 })
 
 test('初回起動（attempt 1）では再起動表示は出ない', async ({ page }) => {
   await gotoS00(page, { mode: 'INIT' }, { ...PARTIAL, restart: { attempt: 1, calls: 0 } })
-  await expect(page.getByTestId('s00-restart')).toHaveCount(0)
+  await expect(page.locator('#modePill', { hasText: '再起動中' })).toHaveCount(0)
 })
 
 test('再起動表示は、運用に入れる（IDLE）ようになったら消える', async ({ page }) => {
   await gotoS00(page, { mode: 'IDLE' }, { ...PARTIAL, restart: { attempt: 3, calls: 0 } })
-  await expect(page.getByTestId('s00-restart')).toHaveCount(0)
+  await expect(page.locator('#modePill', { hasText: '再起動中' })).toHaveCount(0)
 })
 
 test('全項目が疎通しているのに INIT のとき（link_ok の直前）は進めない', async ({ page }) => {

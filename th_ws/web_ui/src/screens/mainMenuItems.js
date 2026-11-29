@@ -60,8 +60,8 @@ export const GROUP_TILES = {
     { key: 'FOLLOW', kind: 'mode', mode: 'FOLLOW', icon: 'follow', size: 'l' },
     { key: 'MANUAL', kind: 'mode', mode: 'MANUAL', icon: 'manual', size: 'l' },
     { key: 'REPLAY', kind: 'mode', mode: 'REPLAY', icon: 'replay', size: '' },
-    { key: 'TEACH_FOLLOW', kind: 'mode', mode: 'TEACH_FOLLOW', icon: 'teach', size: '' },
-    { key: 'TEACH_MANUAL', kind: 'mode', mode: 'TEACH_MANUAL', icon: 'teach', size: '' },
+    { key: 'TEACH_FOLLOW', kind: 'mode', mode: 'TEACH_FOLLOW', icon: 'teachF', size: '' },
+    { key: 'TEACH_MANUAL', kind: 'mode', mode: 'TEACH_MANUAL', icon: 'teachM', size: '' },
   ],
   maint: [
     { key: 'OPCHECK', kind: 'mode', mode: 'OPCHECK', icon: 'check', size: 'l' },

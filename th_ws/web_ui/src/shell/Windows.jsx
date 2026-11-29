@@ -33,7 +33,7 @@
 // one Fragment.
 import { useEffect } from 'react'
 import { resumeChoices } from './limits.js'
-import { faultLabel, faultShortLabel } from '../i18n/faults.js'
+import { faultAction, faultShortLabel } from '../i18n/faults.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { modeLabel } from '../i18n/modes.js'
 import {
@@ -48,17 +48,16 @@ import ArmedButton from '../parts/ArmedButton.jsx'
 import GuideBanner from './GuideBanner.jsx'
 import WindowShell from './WindowShell.jsx'
 import FaultHistoryList from '../parts/FaultHistoryList.jsx'
-import { latestResolved, recordsSince, resolvedSummary } from '../ros/faultHistoryState.js'
+import { latestResolved, recordsSince, resolvedSummary, formatClock } from '../ros/faultHistoryState.js'
+import { IconEstopKnob } from '../parts/icons.jsx'
 import {
   WIN_HIDE_LABEL, WIN_RESUME_ACK, WIN_RESUME_YES, WIN_RESUME_NO,
   WIN_ESTOP_RESUME_PREV, WIN_ESTOP_TO_MENU,
   WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED,
-  WIN_ESTOP_SYSTEM_TITLE, WIN_ESTOP_SYSTEM_BODY, WIN_ESTOP_SYSTEM_HINT, WIN_ESTOP_SYSTEM_HINT_RESUMABLE,
-  WIN_ESTOP_TITLE, WIN_ESTOP_BODY, WIN_ESTOP_HINT, WIN_FAULT_TITLE, WIN_FAULT_HINT,
-  WIN_RESOLVED_LABEL, WIN_RELEASED_LABEL, WIN_ESTOP_RESOLVED_TITLE, WIN_FAULT_RESOLVED_TITLE,
+  WIN_ESTOP_TITLE, WIN_FAULT_TITLE, WIN_ESTOP_RESOLVED_TITLE, WIN_FAULT_RESOLVED_TITLE,
   WIN_PRESENCE_TITLE, WIN_PRESENCE_BODY, WIN_PREP_PAUSE_TITLE, WIN_PREP_PAUSE_BODY,
-  WIN_CARRY_TITLE, WIN_CARRY_BODY, WIN_CARRY_HINT, WIN_CARRY_RELEASED,
-  WIN_CARRY_RESUME, WIN_CARRY_DISMISS, WIN_CARRY_ESTOP_DISABLED, WIN_CARRY_ESP32_LOST,
+  WIN_CARRY_TITLE, WIN_CARRY_HINT, WIN_CARRY_ESP32_LOST,
+  ESTOP_CAUSE_UI, ESTOP_CAUSE_HW, ESTOP_ACTIVE_LABEL,
   FH_RESOLVED_PREFIX, FH_RESOLVED_MORE, FH_WIN_TITLE, FH_WIN_CLOSE,
 } from '../i18n/states.js'
 
@@ -150,6 +149,10 @@ export default function Windows({
   // estopFromUi は文言の出し分けにだけ使う。フォルト起因なら「システムが安全のため
   // 停止しました」＋フォルト名、UI ボタン起因なら「非常停止ボタンが押されました」。
   const w1IsFaultEstop = w1IsEstop && !estopFromUi
+  // 非常停止の窓の 1 行目: どこで押されたか（ヘッダの文と同じ語。Header.jsx）
+  const estopCause = estopFromUi ? ESTOP_CAUSE_UI
+    : estopHw ? ESTOP_CAUSE_HW
+    : fault?.fault_type ? faultShortLabel(fault.fault_type) : ESTOP_ACTIVE_LABEL
   const estopCanResumePrev = w1IsEstop && !estopUi && !estopHw
     && !faultActive && fault?.severity !== 'CRITICAL'
     && !_ESTOP_PREV_NONRESUMABLE.has(prevMode ?? '')
@@ -176,56 +179,52 @@ export default function Windows({
       <div id="overlay" className={hasModal ? 'has-modal' : ''}>
         <div className="backdrop" />
 
+        {/* UIR-F1（Spec-webui §4「窓の題は何が起きたか。その下に対処を 1 行」・モックアップ abWindow）:
+            題と 1 行だけにする（以前は本文・補足の箱・「解消しました」の札を重ねて、モックアップより 109 px 高かった）。
+            非常停止（W-2）は題「非常停止」の下に、どこで押されたかと時刻を薄く 1 行。解除・解消したら題が
+            「非常停止を解除しました」「異常が解消しました」に変わり、「確認」で閉じる（§4.1）。 */}
         {w1Active && (
           <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''} ${w1IsEstop ? 'em' : (w1Resolved ? '' : 'ab')}`}>
             <header data-testid="w1-title">
-              <span className={`win-mark ${w1Resolved && !w1IsEstop ? 'ok' : (w1IsEstop ? 'estop' : 'warn')}`} aria-hidden="true">{w1Resolved && !w1IsEstop ? '✓' : (w1IsEstop ? '■' : '▲')}</span>
+              {!w1IsEstop && !w1Resolved && <span className="win-mark warn" aria-hidden="true">▲</span>}
               {w1Resolved && w1IsEstop ? WIN_ESTOP_RESOLVED_TITLE
-                : w1Resolved && !w1IsPresencePause && !w1IsPrepPause && !w1IsEstop ? (fault?.fault_type ? `${faultShortLabel(fault.fault_type)}（${WIN_RESOLVED_LABEL.charAt(0)}）` : WIN_FAULT_RESOLVED_TITLE)
-                : w1IsFaultEstop ? WIN_ESTOP_SYSTEM_TITLE
+                : w1Resolved && !w1IsPresencePause && !w1IsPrepPause && !w1IsEstop ? WIN_FAULT_RESOLVED_TITLE
                 : w1IsEstop ? WIN_ESTOP_TITLE
                 : w1IsPresencePause ? WIN_PRESENCE_TITLE
                 : w1IsPrepPause ? WIN_PREP_PAUSE_TITLE
                 : (fault?.fault_type ? faultShortLabel(fault.fault_type) : WIN_FAULT_TITLE)}
             </header>
             <div className="bodyw">
-              <p>
-                {w1IsFaultEstop ? WIN_ESTOP_SYSTEM_BODY
-                  : w1IsEstop ? WIN_ESTOP_BODY
-                  : w1IsPresencePause ? WIN_PRESENCE_BODY
-                  : w1IsPrepPause ? WIN_PREP_PAUSE_BODY : faultLabel(fault?.fault_type)}
-              </p>
+              {w1IsEstop ? (
+                <>
+                  <p className="wl mut" data-testid="w1-cause">{`${estopCause}　${formatClock(w1SinceSec)}`}</p>
+                  {/* 重大フォルトで止まっている間は、そのフォルトの対処を 1 行 */}
+                  {w1IsFaultEstop && faultActive && fault?.fault_type && (
+                    <p className="wl" data-testid="w1-action">{faultAction(fault.fault_type)}</p>
+                  )}
+                </>
+              ) : w1IsPresencePause ? <p className="wl">{WIN_PRESENCE_BODY}</p>
+                : w1IsPrepPause ? <p className="wl">{WIN_PREP_PAUSE_BODY}</p>
+                : !w1Resolved ? <p className="wl" data-testid="w1-action">{faultAction(fault?.fault_type)}</p>
+                : !resolvedInfo ? <p className="wl mut">{fault?.fault_type ? faultShortLabel(fault.fault_type) : ''}</p>
+                : null}
               {resolvedInfo && (
-                <p className="hint mt fh-resolved" data-testid="w1-resolved-fault">
+                <p className="wl mut fh-resolved" data-testid="w1-resolved-fault">
                   {FH_RESOLVED_PREFIX}{resolvedInfo.label}（{resolvedInfo.duration}・{resolvedInfo.clock}）
                   {resolvedInfo.others > 0 && (
                     <span data-testid="w1-resolved-more"> {FH_RESOLVED_MORE(resolvedInfo.others)}</span>
                   )}
                 </p>
               )}
-              {w1IsFaultEstop && fault?.fault_type && (
-                <p className="hint mt">{faultLabel(fault.fault_type)}</p>
-              )}
-              {w1Resolved && (
-                <p className="pill ok mt" data-testid="w1-resolved-label">{w1IsEstop ? WIN_RELEASED_LABEL : WIN_RESOLVED_LABEL}</p>
-              )}
-              {!w1Resolved && (
-                <p className="hint mt">
-                  {w1IsFaultEstop
-                    ? (estopCanResumePrev
-                        ? WIN_ESTOP_SYSTEM_HINT_RESUMABLE : WIN_ESTOP_SYSTEM_HINT)
-                    : w1IsEstop ? WIN_ESTOP_HINT : WIN_FAULT_HINT}
-                </p>
-              )}
             </div>
-            <footer>
-              {w1Resolved && (
-                <button type="button" className="btn primary" data-testid="w1-confirm"
+            {w1Resolved && (
+              <footer>
+                <button type="button" className="btn" data-testid="w1-confirm"
                   onClick={() => fire(w1IsEstop && estopCanResumePrev ? 'ui.resume_yes' : 'ui.resume_ack')}>
                   {WIN_RESUME_ACK}
                 </button>
-              )}
-            </footer>
+              </footer>
+            )}
           </div>
         )}
 
@@ -236,16 +235,20 @@ export default function Windows({
           </WindowShell>
         )}
 
+        {/* UIR-F1（モックアップ abWindow の carry・resolved）: 題「非常停止」と、機体のボタンの絵＋戻し方を 1 行。
+            ボタンを戻したら題が「非常停止を解除しました」に変わり、「確認」で閉じる。 */}
         {carryOpen && (
-          <div className="win carry em show" data-testid="w2-window">
-            <header data-testid="w2-title"><span className="win-mark estop" aria-hidden="true">■</span>{WIN_CARRY_TITLE}</header>
+          <div className={`win carry show ${carryHwReleased ? 'resolved' : 'em'}`} data-testid="w2-window">
+            <header data-testid="w2-title">{carryHwReleased ? WIN_ESTOP_RESOLVED_TITLE : WIN_CARRY_TITLE}</header>
             <div className="bodyw">
-              <p>{WIN_CARRY_BODY}</p>
-              <p className="hint mt">{WIN_CARRY_HINT}</p>
-              {/* C-2: the UI estop button stays visible and clickable in
-                  CARRY (it must not be hidden), but it can't do anything
-                  while the drive is already cut -- say so plainly. */}
-              <p className="hint mt">{WIN_CARRY_ESTOP_DISABLED}</p>
+              {carryHwReleased ? (
+                <p className="wl mut" data-testid="w2-released">{`${ESTOP_CAUSE_HW}　${formatClock(w1SinceSec)}`}</p>
+              ) : (
+                <div className="pict">
+                  <IconEstopKnob />
+                  <p className="wl">{WIN_CARRY_HINT}</p>
+                </div>
+              )}
               {/* 2026-11-10: 手押し中に ESP32 が切れると、物理ボタンの状態が
                   分からず、戻しても解除できない。原因を W-2 の中で言う。
                   /safety/fault は最新 1 件しか持たず、LIDAR_LOST と同時に立つと
@@ -254,20 +257,20 @@ export default function Windows({
                   消える（Spec-webui.md §4 W-2）。 */}
               {(activeFaultTypes.includes('ESP32_DISCONNECTED')
                 || (faultActive && fault?.fault_type === 'ESP32_DISCONNECTED')) && (
-                <p className="hint mt" data-testid="w2-esp32-lost">{WIN_CARRY_ESP32_LOST}</p>
+                <p className="wl" data-testid="w2-esp32-lost">{WIN_CARRY_ESP32_LOST}</p>
               )}
+              {/* C-2: 画面の非常停止を押しても機体が拒む（駆動は既に切れている）。押したときだけ理由を出す */}
               {lastRejectReason === ESTOP_DISABLED_IN_CARRY && (
-                <p className="hint mt">{reasonLabel(lastRejectReason)}</p>
-              )}
-              {carryHwReleased && (
-                <div className="mt">
-                  <div className="row"><span className="pill ok" data-testid="w2-released">{WIN_RELEASED_LABEL}</span></div>
-                  <button type="button" className="btn primary wide mt" data-testid="w2-confirm" onClick={() => fire('ui.carry_resume')}>
-                    {WIN_RESUME_ACK}
-                  </button>
-                </div>
+                <p className="wl">{reasonLabel(lastRejectReason)}</p>
               )}
             </div>
+            {carryHwReleased && (
+              <footer>
+                <button type="button" className="btn" data-testid="w2-confirm" onClick={() => fire('ui.carry_resume')}>
+                  {WIN_RESUME_ACK}
+                </button>
+              </footer>
+            )}
           </div>
         )}
 

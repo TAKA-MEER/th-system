@@ -35,7 +35,8 @@ export const SCREEN_NAMES = {
 }
 
 // ---------------------------------------------------------------- S-00 ----
-export const S00_CONNECT_TITLE = '機器の接続'
+// 再起動中の札（Spec-webui §3.1「状態の札 確認中／再起動中　2 回目」・D21）
+export const S00_RESTART_CHIP = (n) => `再起動中　${n} 回目`
 export const S00_DIAG_PC = 'PC'
 export const S00_DIAG_AP = 'Wi-Fi AP（ラズパイ）'
 export const S00_DIAG_TABLET = 'タブレット'
@@ -155,7 +156,10 @@ export const S01_NET_OK = '接続・自動判定ともに正常です'
 export const S01_NET_CHECKING = '確認中…'
 export const S01_NET_WARN = '始業点検の自動判定に要確認があります'
 export const S01_NET_SUPPRESSED = '自動判定の警告を開発モードで消しています'
-export const S01_NET_OPEN = '詳細を見る'
+// モックアップ（操作バーの右）。押すと S-00 相当の詳細
+export const S01_NET_OPEN = '接続確認'
+export const S01_BATTERY_TITLE = 'バッテリー'
+export const S01_BATTERY_NA = '—'
 export const S01_NET_LINK_DOWN = '未接続: '
 
 // 運用の終了 (DetailedDesign-webui.md §8.3 / Spec-webui.md §3.2.1).
@@ -794,7 +798,8 @@ export const S50_PRESET_NOTE =
   '「保存」は走行中の値に触れません。次の起動から有効になります'
   + '（再起動後に反映）。保存済みでまだ効いていない値は「次回から」で示します。'
   + '低速≦中速≦高速でなければ保存できません（高速の上限は 100%）。'
-export const S50_PRESET_SAVE = '保存（再起動後に反映）'
+// いつ効くかは横の印（「次の起動から」など。P6）が言うので、ボタンは「保存」だけ（モックアップ）
+export const S50_PRESET_SAVE = '保存'
 export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
 export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
 export const S50_PRESET_NEXT_PREFIX = '次回から'

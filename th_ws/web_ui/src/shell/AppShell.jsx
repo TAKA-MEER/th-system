@@ -11,6 +11,7 @@ import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { TOPICS, MSG_TYPES } from '../ros/topics.js'
 import attributes from '../generated/attributes.json'
 import Header from './Header.jsx'
+import { IconRelease } from '../parts/icons.jsx'
 import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
@@ -18,6 +19,8 @@ import { stampToMs } from './effectDispatch.js'
 import { isW1Active, stopReason, showEstopRelease } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
+import { ScreenFrozenContext } from './screenFrozen.js'
+import { HeaderChipContext } from './headerChip.js'
 import { ESTOP_RELEASE_NOTE, ESTOP_RELEASE_BUTTON, stopReasonLabel } from '../i18n/states.js'
 import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
@@ -48,7 +51,7 @@ function EstopReleaseBar({ show, onRelease }) {
   return (
     <div id="release" className={show ? 'show' : ''}>
       <div className="rt">{ESTOP_RELEASE_NOTE}</div>
-      <button type="button" id="releaseBtn" onClick={onRelease}>{ESTOP_RELEASE_BUTTON}</button>
+      <button type="button" id="releaseBtn" onClick={onRelease}><IconRelease />{ESTOP_RELEASE_BUTTON}</button>
     </div>
   )
 }
@@ -98,6 +101,8 @@ function AppShellInner({ screenName, screenId, children }) {
   // holding it (DetailedDesign-safety.md §6.3 only specifies press/release
   // semantics for a single operator client).
   const [uiEngaged, setUiEngaged] = useState(false)
+  // 画面が差し替える札（shell/headerChip.js。S-00 の再起動中）
+  const [chipOverride, setChipOverride] = useState(null)
   const [estopDismissed, setEstopDismissed] = useState(false)
 
   // フォルト履歴（Spec-safety.md §3.5.5）。W-1 の再開確認に「解消した異常」を添え、
@@ -139,6 +144,7 @@ function AppShellInner({ screenName, screenId, children }) {
   const mode = state?.mode ?? null
   const stateName = state?.state ?? null
   const estopUi = !!state?.estop_ui
+  const frozen = mode === 'ESTOP' || mode === 'CARRY'
   const estopHw = !!state?.estop_hw
 
   // 1b-6 (SG-B2): /system/effect の guide を W-3 の帯に出す。since は
@@ -302,6 +308,8 @@ function AppShellInner({ screenName, screenId, children }) {
         fault={fault}
         devMode={devMode}
         estopEngaged={uiEngaged || mode === 'ESTOP'}
+        estopFromUi={!!state?.estop_from_ui}
+        estopHw={estopHw}
         onEstopClick={handleEstopClick}
         faultBadgeVisible={w1Active && estopDismissed}
         onFaultBadgeClick={() => setEstopDismissed(false)}
@@ -311,6 +319,7 @@ function AppShellInner({ screenName, screenId, children }) {
         })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
         autoBrakeOff={state?.auto_brake === false}
+        chipOverride={chipOverride}
       />
       {/* Screens (WP-UI-02+) read mode/state/stale themselves via
           useSystemState() -- see ros/useSystemState.js -- rather than
@@ -331,9 +340,15 @@ function AppShellInner({ screenName, screenId, children }) {
               {stopBanner}
             </div>
           )}
-          <main id="body">
-            <BodyErrorBoundary>{children}</BodyErrorBoundary>
-          </main>
+          {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
+              走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
+          <HeaderChipContext.Provider value={setChipOverride}>
+          <ScreenFrozenContext.Provider value={frozen}>
+            <main id="body" inert={frozen ? '' : undefined}>
+              <BodyErrorBoundary>{children}</BodyErrorBoundary>
+            </main>
+          </ScreenFrozenContext.Provider>
+          </HeaderChipContext.Provider>
         </JogPanelContext.Provider>
       </ConfirmWindowContext.Provider>
       {isAutonomousRun(mode, stateName) && (

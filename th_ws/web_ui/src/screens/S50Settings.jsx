@@ -454,18 +454,17 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     ['xlarge', S50_FONT_XLARGE],
   ]
 
+  // 「戻る」は操作バーの左（モックアップ .b.exit。D28: 印はメインメニューだけ）
   const opbar = (
-    <div className="top-actions" data-pos="opbar">
-      <HelpTip helpKey="s50-back">
-        <button type="button" className="btn" onClick={onBack} data-testid="s50-back">
-          {S50_BACK}
-        </button>
-      </HelpTip>
-    </div>
+    <HelpTip helpKey="s50-back">
+      <button type="button" className="btn exit" onClick={onBack} data-testid="s50-back">
+        <span>{S50_BACK}</span>
+      </button>
+    </HelpTip>
   )
 
   const list = (
-    <div>
+    <>
       {SECTIONS.map(([key, label, helpKey]) => (
         <HelpTip key={key} helpKey={helpKey}>
           <button
@@ -474,12 +473,14 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
             onClick={() => setSection(key)}
             data-testid={`s50-sec-${key}`}
           >
-            <span>{label}</span>
+            <span className="nm">{label}</span>
           </button>
         </HelpTip>
       ))}
-    </div>
+    </>
   )
+  // 中身の頭: 選んでいる区分の名前（モックアップ .phd .pt）
+  const head = <span className="pt">{SECTIONS.find(([k]) => k === section)?.[1]}</span>
 
   let body = null
   if (section === 'run') {
@@ -804,11 +805,11 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   const saveCfg = saveFor()
 
   const foot = (
-    <div data-pos="foot">
+    <>
       {!editable && section !== 'notify' && section !== 'screen' && section !== 'log' && section !== 'blind' && section !== 'dev' && (
         <p className="note" data-testid="s50-guard">{S50_GUARD}</p>
       )}
-      <div className="row">
+      <>
         <span className="grow" />
         {WHEN[section] && (
           <span className="when" data-testid={`s50-when-${section}`}>{WHEN[section]}</span>
@@ -817,7 +818,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
           <HelpTip helpKey="s50-save">
             <button
               type="button"
-              className="btn save"
+              className="btn"
               disabled={!editable || loading || (section === 'run' && !!presetOrderReason) || (section === 'link' && cameraUrlBad)}
               onClick={saveCfg.onSave}
               data-testid={section === 'run' ? 's50-save-run' : section === 'loc' ? 's50-save-slam_toolbox' : 's50-save-camera'}
@@ -826,13 +827,13 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
             </button>
           </HelpTip>
         )}
-      </div>
-    </div>
+      </>
+    </>
   )
 
   return (
     <div className="screen" id="s50">
-      <ViewLayout opbar={opbar} list={list} body={body} foot={foot} />
+      <ViewLayout opbar={opbar} list={list} head={head} body={body} foot={foot} listClass="sec7" />
     </div>
   )
 }

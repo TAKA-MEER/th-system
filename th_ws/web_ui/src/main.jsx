@@ -24,7 +24,7 @@ import { SCREEN_NAMES, DRIVE_MANUAL, DRIVE_LEAVE } from './i18n/screens.js'
 // 画面ルーティングの純ロジックは screens/screenRouting.js（ユニットテスト対象）。
 import {
   SCREEN_IDS, MODE_TO_SCREEN, resolveScreen, initialPassedConnect,
-  latchFirstMode, isReopenFirstMode,
+  latchFirstMode, isReopenFirstMode, holdRouteForEstop,
 } from './screens/screenRouting.js'
 
 // ?view=audience で観客向け表示 (docs/voice-and-audience.md §1)。
@@ -111,11 +111,16 @@ function Screens() {
     if (mode && MODE_TO_SCREEN[mode]) setSettingsOpen(false)
   }, [mode])
 
+  // D107: 非常停止（ESTOP・CARRY）の間は、押す前の mode・state で画面を決める（画面を切り替えない）。
+  const estopHeldRef = useRef(null)
+  const hold = holdRouteForEstop(estopHeldRef.current, mode, state?.state ?? null)
+  estopHeldRef.current = hold.held
+
   const screen = TEST_SCREEN === 'S21'
     ? 'S21'
     : resolveScreen({
-      testScreen: TEST_SCREEN, passedConnect, connectOpen, reopenPassed, mode, settingsOpen,
-      subState: state?.state ?? null,
+      testScreen: TEST_SCREEN, passedConnect, connectOpen, reopenPassed, mode: hold.route.mode, settingsOpen,
+      subState: hold.route.subState,
     })
 
   if (screen === 'DRIVE_S11') {

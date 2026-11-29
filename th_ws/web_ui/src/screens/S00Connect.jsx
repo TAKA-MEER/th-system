@@ -16,8 +16,9 @@ import { useLinkStatus } from '../ros/useLinkStatus.js'
 import { linkRowView, linkDownKeys } from '../ros/linkStatusState.js'
 import HelpTip from '../parts/HelpTip.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
+import { useHeaderChip } from '../shell/headerChip.js'
 import {
-  S00_CONNECT_TITLE, S00_DIAG_PC, S00_DIAG_AP, S00_DIAG_TABLET, S00_DIAG_LIDAR, S00_DIAG_ESP32, S00_DIAG_CAM,
+  S00_RESTART_CHIP, S00_DIAG_PC, S00_DIAG_AP, S00_DIAG_TABLET, S00_DIAG_LIDAR, S00_DIAG_ESP32, S00_DIAG_CAM,
   S00_DIAG_CHECKED_AT,
   S00_DIAG_FIX_LIDAR, S00_DIAG_FIX_ESP32, S00_DIAG_FIX_PC, S00_DIAG_FIX_AP, S00_DIAG_FIX_CAM,
   S00_LINK_TEXT, S00_ADVANCE, S00_OPEN_DEV,
@@ -49,14 +50,14 @@ function autoItemMark(result) {
   }
 }
 
-// 図の配置（テストの矩形 920x470。モックアップと同じ位置）。
+// 図の配置（モックアップ connectView と同じ。viewBox 920×470）。
 const N = {
-  pc: { x: 180, y: 250, name: S00_DIAG_PC, req: true },
-  ap: { x: 540, y: 250, name: S00_DIAG_AP, req: true },
-  tab: { x: 540, y: 70, name: S00_DIAG_TABLET, req: true },
-  lidar: { x: 910, y: 110, name: S00_DIAG_LIDAR, req: true },
-  esp: { x: 910, y: 250, name: S00_DIAG_ESP32, req: true },
-  cam: { x: 910, y: 400, name: S00_DIAG_CAM, req: false },
+  pc: { x: 140, y: 250, name: S00_DIAG_PC, req: true },
+  ap: { x: 450, y: 250, name: S00_DIAG_AP, req: true },
+  tab: { x: 450, y: 70, name: S00_DIAG_TABLET, req: true },
+  lidar: { x: 760, y: 110, name: S00_DIAG_LIDAR, req: true },
+  esp: { x: 760, y: 250, name: S00_DIAG_ESP32, req: true },
+  cam: { x: 760, y: 400, name: S00_DIAG_CAM, req: false },
 }
 const EDGES = [['pc', 'ap'], ['ap', 'tab'], ['ap', 'lidar'], ['ap', 'esp'], ['ap', 'cam']]
 
@@ -101,8 +102,12 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   }
 
   // 図の節点の実データ（リンク行の detail）。カメラは値が無いので出さない。
+  // 図の中は短く（モックアップ「0.1 秒ごと」の位置）。点数などの続き（・の後ろ）は落とす。
+  // PC は揃っているときは何も出さない（モックアップ）。足りないときだけ不足を出す。
+  const short = (t) => (t ? String(t).split('・')[0] : '')
   const DATA = {
-    pc: nodes.pc.detail, ap: '', tab: '', lidar: nodes.lidar.detail, esp: nodes.esp.detail, cam: '',
+    pc: nodes.pc.m === 'ok' ? '' : short(nodes.pc.detail), ap: '', tab: '',
+    lidar: short(nodes.lidar.detail), esp: short(nodes.esp.detail), cam: '',
   }
 
   // つながっていない機器から先の線を灰の点線に。必須でない（カメラ）の
@@ -129,9 +134,11 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   const node = (k) => {
     const n = N[k]
     const m = nodes[k].m
-    // §1.2: 名前は 15px 以上。主表示いっぱいを前提に字を大きく（SVG の縮小を踏まえる）。
-    const w = k === 'pc' ? 300 : k === 'ap' ? 400 : n.req ? 340 : 250
-    const h = n.req ? 84 : 68
+    // 大きさ・字はモックアップ（AP 270・必須 200・任意 170 ／ 高さ 76・62）。ただし実データ（受信の間隔）は
+    // モックアップの見本より長いので必須の箱を 230 にし、実データの字は §1.2 の 15 px 以上に保つ
+    // （図は横長で 0.91 倍に縮むので 17）。
+    const w = k === 'ap' ? 270 : n.req ? 230 : 170
+    const h = n.req ? 76 : 62
     const sym = { ok: '✓', ng: '×', none: '—' }[m]
     const fill = { ok: 'var(--ok)', ng: 'var(--jis-y,#ffd100)', none: 'var(--ctrl-hi)' }[m]
     return (
@@ -147,21 +154,21 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
           <circle cx={n.x - w / 2 + 26} cy={n.y} r={n.req ? 16 : 12} style={{ fill }} />
         )}
         <text
-          x={n.x - w / 2 + 26 - (m === 'ng' ? 1 : 0)} y={n.y + 8} textAnchor="middle"
-          fontSize={n.req ? 34 : 30} fontWeight="900"
+          x={n.x - w / 2 + 26 - (m === 'ng' ? 1 : 0)} y={n.y + 7} textAnchor="middle"
+          fontSize={n.req ? 20 : 16} fontWeight="900"
           style={{ fill: m === 'ok' ? '#fff' : '#161b22' }}
         >
           {sym}
         </text>
         <text
-          x={n.x - w / 2 + 56} y={n.y + (DATA[k] ? -1 : 8)}
-          fontSize={n.req ? 32 : 28} fontWeight={n.req ? 800 : 600}
+          x={n.x - w / 2 + 50} y={n.y + (DATA[k] ? -1 : 7)}
+          fontSize={n.req ? 20 : 17} fontWeight={n.req ? 800 : 600}
           style={{ fill: 'var(--tx)' }}
         >
           {n.name}
         </text>
         {DATA[k] ? (
-          <text x={n.x - w / 2 + 56} y={n.y + 24} fontSize="26" style={{ fill: 'var(--mut)' }}>
+          <text x={n.x - w / 2 + 50} y={n.y + 21} fontSize="17" style={{ fill: 'var(--mut)' }}>
             {DATA[k]}
           </text>
         ) : null}
@@ -169,7 +176,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
     )
   }
   const svg = (
-    <svg viewBox="0 30 1080 420" preserveAspectRatio="xMidYMid meet" data-testid="s00-diag">
+    <svg viewBox="0 0 920 470" preserveAspectRatio="xMidYMid meet" data-testid="s00-diag">
       {EDGES.map(([a, b]) => edge(a, b))}
       {Object.keys(N).map(node)}
     </svg>
@@ -185,28 +192,36 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   }
   const checkedAt = new Date().toLocaleTimeString('ja-JP', { hour12: false })
 
-  const st = (k) => nodes[k].m
+
+  // 札（ヘッダ）: 再起動中は「再起動中　n 回目」（Spec-webui §3.1・D21。以前は右列に文を出していた）
+  useHeaderChip(restarting ? S00_RESTART_CHIP(restartAttempt) : null)
+
+  // 自動判定は印で読む（Spec-webui §3.1「自動判定の印」・P1: ✓ 正常／! 要確認／× だめ／— まだ）。総合の語は
+  // 読み上げ用。開発モードで警告を消しているときだけ、印を出さずに 1 行で言う。
+  // 未着のときも印は出す（—）。届いても場所が動かない
+  const autoView = auto ?? { suppressed: false, items: {} }
 
   return (
-    <div className="screen" id="s00">
+    <div className="screen layout" id="s00">
+      {/* 骨組みは見る・変える型と同じ（モックアップ connectView）: 空の操作バー＋図と右列（380） */}
+      <div className="opbar" data-pos="opbar" />
       <div className="content g-conn">
-        <div><h3>{S00_CONNECT_TITLE}</h3></div>
-        <div className="diag" data-testid="s00-diagram">
+        <div className="diag" data-testid="s00-diagram" data-pos="main">
           {svg}
           <div className="fix">
             {fix && (
-              <span data-testid="s00-fix">
-                <span className="ac"><span className="mk ng" aria-hidden="true">×</span></span>
-                <span>{fix}</span>
-              </span>
+              <>
+                <span className="mk ng" aria-hidden="true">×</span>
+                <span data-testid="s00-fix">{fix}</span>
+              </>
             )}
             <span className="time" data-testid="s00-fixed-at">{S00_DIAG_CHECKED_AT(checkedAt)}</span>
           </div>
         </div>
-        <div className="side2">
+        <div className="side2" data-pos="ops">
           <HelpTip helpKey="s00-advance">
             <ReasonButton
-              className="primary wide"
+              className="big"
               data-testid="s00-advance"
               disabled={!ready}
               reason={!ready ? (restarting ? `制御系を再起動しています（${restartAttempt} 回目）` : (linkNotReady ? '必須機器が繋がっていません' : '確認中')) : null}
@@ -216,25 +231,21 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
               <span>{S00_ADVANCE}</span>
             </ReasonButton>
           </HelpTip>
-          {restarting && (
-            <div className="note" data-testid="s00-restart">
-              <span>{`制御系を再起動しています（${restartAttempt} 回目）`}</span>
-            </div>
-          )}
-          <div className="card" data-testid="s00-auto-check">
+          <div data-testid="s00-auto-check">
             <h3>{S00_AUTO_TITLE}</h3>
-            <div className="row">
-              <span className={`pill ${overall.cls === 'ok' ? 'ok' : overall.cls}`} data-testid="s00-auto-overall">
-                {overall.label}
-              </span>
-            </div>
-            {auto && !auto.suppressed && (
+            <p className={autoView.suppressed ? 'ov' : 'vh'} data-testid="s00-auto-overall">{overall.label}</p>
+            {!autoView.suppressed && (
               <div className="ac">
                 {S00_AUTO_ITEM_ORDER.map((key) => {
-                  const it = auto.items[key] ?? { result: 'CHECKING', reason: '' }
+                  const it = autoView.items[key] ?? { result: auto ? 'CHECKING' : '', reason: '' }
+                  const mk = autoItemMark(it.result)
                   return (
                     <div key={key} data-testid={`s00-auto-${key}`}>
-                      <span>{s00AutoResultLabel(it.result)}{it.reason ? ` (${it.reason})` : ''}</span>
+                      <span className={`mk sm ${mk.cls}`} aria-hidden="true">{mk.sym}</span>
+                      <span>{S00_AUTO_ITEM_LABELS[key]}</span>
+                      {/* 結果は印の形で読む（P1）。語は読み上げ用。理由（no_data など）は要確認・異常のときだけ見せる */}
+                      {it.result && <span className="vh">{s00AutoResultLabel(it.result)}</span>}
+                      {it.reason && it.result !== 'OK' ? <span className="rs">{it.reason}</span> : null}
                     </div>
                   )
                 })}
@@ -246,7 +257,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
               <HelpTip helpKey="s00-dev">
                 <button
                   type="button"
-                  className="btn wide"
+                  className="btn"
                   data-testid="s00-open-dev"
                   onClick={onOpenSettings}
                 >

@@ -233,10 +233,30 @@ export function IconCalib() {
     </Ic>
   )
 }
+// 戻る（モックアップ ic('back')。22 px の山形）
 export function IconBack() {
   return (
-    <Ic>
-      <path d="M13 8H4M8 3L3 8l5 5" {...STROKE} strokeWidth="2" />
-    </Ic>
+    <svg className="ic back" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M15 5l-7 7 7 7" />
+    </svg>
+  )
+}
+// 機体の非常停止ボタン（ひねって戻す）。モックアップ ic('estopBtn')。W-2（CARRY）の絵
+export function IconEstopKnob() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="14" width="16" height="7" rx="1" /><path d="M6 14c0-4 2.7-6 6-6s6 2 6 6" />
+      <path d="M16.5 4.5a6 6 0 0 1 3 4" /><path d="M20 5.5l-.5 3-3-.3" />
+    </svg>
+  )
+}
+
+// 解除（ぐるりと戻す矢印）。モックアップ ic('release')。非常停止を解除する帯
+export function IconRelease() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 3.5v3.5h3.5" />
+    </svg>
   )
 }
