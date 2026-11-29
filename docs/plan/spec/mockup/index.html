@@ -1241,7 +1241,7 @@ function prepView(){
   // 主表示（Spec-webui §3.10）: 作成中の地図＋レーダー（右上）＋地図の道具（左上）＋登録の帯（地図の下）
   let mainInner = mapSVG({robot:s==='return'?C(172,100,90):C(150,66,180), path:s==='return'?[C(172,100),C(172,150),C(175,176)]:null, partial:true, scan:true, pins:pinsNow, sel:p.ordering?null:p.sel, bubBody:editBody, order:true, orderList:p.ordering})
   mainInner += `<div class="mapctl">${btn('rotL','左へ回す',{icon:'rotL',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('rotR','右へ回す',{icon:'rotR',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('ordStart','順番を決める',{dis:!mapping||!!p.ordering,why:'地図作成中に決められます'})}</div>`
-  if (s!=='entry') mainInner += radarSVG(false, !S.tracker)   // レーダーは地図の右上に常に重ねる（§3.10）
+  if (s!=='entry' && p.method==='person') mainInner += radarSVG(false, !S.tracker)   // H1-5: レーダーは「人の位置で」の登録の間だけ地図の右上に重ねる（§3.10）
   if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
       ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`

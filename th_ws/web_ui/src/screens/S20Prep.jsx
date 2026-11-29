@@ -948,6 +948,9 @@ export default function S20Prep() {
                   : previewYawRad,
               } : null}
             />
+            {/* H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
+                いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。 */}
+            {method === 'person' && (
             <div className="s20-radar">
               {trackerEnabled ? (
                 <RadarSelect
@@ -970,6 +973,7 @@ export default function S20Prep() {
                 />
               )}
             </div>
+            )}
             {balloon}
           </>
         ) : entry}

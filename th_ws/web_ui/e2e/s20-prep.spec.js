@@ -697,6 +697,22 @@ test('WS-9Y: discard_map が失敗したら reset_pins を呼ばずエラーを�
 })
 
 // brief-onsite-fix F-2: レーダーに機体マーク（前方上向き三角＋中心丸）が出る。
+// H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
+test('H1-5: 方式が「いまの姿勢で」「地図をタップして」のとき人検出の窓は出ない', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  await expect(page.getByTestId('radar')).toBeVisible()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await page.locator('[data-testid="s20-method-person"]').click()
+  await expect(page.getByTestId('radar')).toBeVisible()
+})
+
 test('レーダーに機体マーク（radar-heading）が描かれる', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true })
   await page.locator('#s20').waitFor()
