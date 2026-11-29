@@ -37,12 +37,16 @@ export default function RadarSelect({
   isLost = false,
   onSelect,
   confidence,
+  // 円のまわりの余白（viewBox の単位）。S-10・S-12 の区画いっぱいのレーダーは、モックアップと同じく
+  // 外の輪（2 m）を図の 8 割にする（30）。軸の線は輪の外へ 10 だけ伸ばす。既定 0 は従来どおり。
+  pad = 0,
 }) {
+  const ax = RADAR_PX_PER_M * 2 + (pad > 0 ? 10 : 0)
   return (
     <div className="card">
       <svg
         className="radar"
-        viewBox={`0 0 ${RADAR_VB} ${RADAR_VB}`}
+        viewBox={`${-pad} ${-pad} ${RADAR_VB + pad * 2} ${RADAR_VB + pad * 2}`}
         role="group"
         aria-label={RADAR_ARIA}
         data-testid="radar"
@@ -50,8 +54,8 @@ export default function RadarSelect({
         <circle className="rv-ring" cx={CX} cy={CY} r={RADAR_PX_PER_M * 2} />
         <circle className="rv-ring" cx={CX} cy={CY} r={RADAR_PX_PER_M} />
         {/* 前方（機体 +x / 画面の上）の軸線を強調。F-2。 */}
-        <line className="rv-axis rv-axis-fwd" x1={CX} y1={CY - RADAR_PX_PER_M * 2} x2={CX} y2={CY} />
-        <line className="rv-axis" x1={CX - RADAR_PX_PER_M * 2} y1={CY} x2={CX + RADAR_PX_PER_M * 2} y2={CY} />
+        <line className="rv-axis rv-axis-fwd" x1={CX} y1={CY - ax} x2={CX} y2={CY} />
+        <line className="rv-axis" x1={CX - ax} y1={CY} x2={CX + ax} y2={CY} />
         {/* 機体マーク（中心の丸＋上向き三角。進むの色＝緑。候補より下のレイヤに描いて隠れないようにする。 */}
         <g data-testid="radar-heading">
           <polygon

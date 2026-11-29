@@ -60,23 +60,40 @@ const CASES = [
     ['状態 RUN', st({ mode: 'FOLLOW', state: 'RUN', tracker_enabled: true })],
     ['状態 PAUSE', st({ mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true })],
     ['帯あり', banner],
+    // UIR-F2: 対象までの距離の桁（0.4 m と 12.4 m）・「向く」の押せない理由
+    ['数値の桁', set('__thSetTestPersonTargets', { ...TARGETS(0), candidates: [{ x: 12.4, y: 0.4 }, { x: -0.8, y: 0.6 }] })],
+    ['押せない理由', reason('s10-face', '[data-testid="s10-face-reason"]')],
   ]],
   ['S-11 手動走行', 'S11', { mode: 'MANUAL', state: 'PAUSE', tracker_enabled: true }, {}, [
     ['状態 RUN', st({ mode: 'MANUAL', state: 'RUN', tracker_enabled: true })],
     ['数値の桁', set('__thSetTestOdomTwist', { linear: { x: 0.45, y: 0, z: 0 }, angular: { x: 0, y: 0, z: -1.25 } })],
     ['帯あり', banner],
     ['状態 PAUSE', st({ mode: 'MANUAL', state: 'PAUSE', tracker_enabled: true })],
+    // UIR-F2: 計器の値の桁・近い障害物の距離・自動ブレーキの鍵の 1 回目（語が長くなる）・停止の押せない理由
+    ['計器の桁', set('__thSetTestWheelSpeeds', { measured: [{ t: Date.now() / 1000, left: -0.35, right: 0.42 }], command: [{ t: Date.now() / 1000, left: 10.36, right: 0.44 }] })],
+    ['近い障害物', set('__thSetTestLimiterStatus', { action: 'CLAMP', applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.13, approach_warning: true, approach_clearance_m: 0.12 })],
+    ['鍵の 1 回目', click('s11-auto-brake-toggle')],
+    ['押せない理由', reason('s11-stop-run-stop', '[data-testid="s11-stop-reason"]')],
   ]],
   ['S-12 教示（追従）', 'S12', { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true },
     { __thTestRouteCatalog: ROUTES('経路A'), __thTestRoutePreview: PREVIEW, __thTestPersonTargets: TARGETS(0), __thTestRouteStatus: { recorded_m: 1.3, elapsed_sec: 9, points: 10, saved: false } }, [
     ['数値の桁', set('__thSetTestRouteStatus', { recorded_m: 12.4, elapsed_sec: 912, points: 100, saved: false })],
     ['状態 PAUSE', st({ mode: 'TEACH_FOLLOW', state: 'PAUSE', tracker_enabled: true })],
     ['状態 REC', st({ mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true })],
+    // UIR-F2: 選択の有無・保存の結果（主表示の上端に重ねる）・保存の押せない理由
+    ['選択の有無', set('__thSetTestPersonTargets', TARGETS(-1))],
+    ['状態 SAVED', st({ mode: 'TEACH_FOLLOW', state: 'SAVED', tracker_enabled: true })],
+    ['押せない理由', reason('s12-save', '[data-testid="s12-save-reason"]')],
   ]],
   ['S-13 教示（手動）', 'S13', { mode: 'TEACH_MANUAL', state: 'PAUSE', tracker_enabled: true }, { __thTestRoutePreview: PREVIEW, __thTestRouteStatus: { recorded_m: 1.3, points: 10, saved: false } }, [
     ['状態 REC', st({ mode: 'TEACH_MANUAL', state: 'REC', tracker_enabled: true })],
     ['数値の桁', set('__thSetTestRouteStatus', { recorded_m: 12.4, points: 100, saved: false })],
+    // UIR-F2: 開始時の向きの有無・近い障害物・鍵の 1 回目・保存の押せない理由（SAVED）
+    ['開始時の向き', set('__thSetTestRouteStatus', { recorded_m: 12.4, elapsed_sec: 912, points: 100, start_yaw: 1.2, saved: false })],
+    ['近い障害物', set('__thSetTestLimiterStatus', { action: 'PASS', applied_limit_mps: 0.5, approach_warning: true, approach_clearance_m: 0.12 })],
+    ['鍵の 1 回目', click('s13-auto-brake-toggle')],
     ['状態 SAVED', st({ mode: 'TEACH_MANUAL', state: 'SAVED', tracker_enabled: true })],
+    ['押せない理由', reason('s13-save', '[data-testid="s13-save-reason"]')],
   ]],
   ['S-14 教示再生', 'S14', { mode: 'REPLAY', state: 'READY', tracker_enabled: true },
     { __thTestRouteCatalog: ROUTES('A'), __thTestRoutePreview: PREVIEW, __thTestRouteStatus: { target_index: 1, cross_track_m: 0.0, cross_track_max_m: 0.0 } }, [

@@ -16,17 +16,19 @@ import { useEffect } from 'react'
 import { canToggleAutoBrake, approachDistance, approachIsAround, showApproachWarning } from '../shell/autoBrake.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
-import StopRunToggle from '../parts/StopRunToggle.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
+import ReasonButton from '../parts/ReasonButton.jsx'
 import SpeedGauge from '../parts/SpeedGauge.jsx'
 import SurroundView from '../parts/SurroundView.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
+import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
 import { guideFor, brakeCutOf } from '../parts/surroundGeom.js'
 import { rangesFromFlat } from './calibCore.js'
 import attributes from '../generated/attributes.json'
 import { S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './manualRun.css'
+import './drive.css'
 
 // 自動ブレーキの表示（T1-5）。正本は /system/state.auto_brake（機体側）。
 function useAutoBrake(state) {
@@ -103,6 +105,7 @@ export default function S11Manual({ onFinish }) {
                 <span>{OP_LABELS.finish}</span>
               </button>
             </HelpTip>
+            <span className="cap">{AB_CAP}</span>
             <HelpTip helpKey="brake">
               <AutoBrakeLockToggle brake={brake} canToggle={canToggle} prefix="s11" mode={state?.mode} stateName={stateName} />
             </HelpTip>
@@ -110,32 +113,46 @@ export default function S11Manual({ onFinish }) {
         )}
         main={(
           <div className="s11-main">
-            <HelpTip helpKey="s11-gauge"><SpeedGauge measured={measured} command={command} twist={twist} limiter={limiter} /></HelpTip>
+            {/* モックアップの S-11: まわりの図は主表示の右（左 410 を空ける）、計器は左に幅 390 の区画を重ねる */}
             <div className="surround-wrap">
               <HelpTip helpKey="s11-surround">
-              <SurroundView
-                scan={scan}
-                blindRanges={blindRanges}
-                guide={guide}
-                brakeActive={brakeActive}
-                nearText={nearText}
-              />
+                <SurroundView
+                  scan={scan}
+                  blindRanges={blindRanges}
+                  guide={guide}
+                  brakeActive={brakeActive}
+                  nearText={nearText}
+                />
               </HelpTip>
             </div>
+            <HelpTip helpKey="s11-gauge"><SpeedGauge measured={measured} command={command} twist={twist} limiter={limiter} /></HelpTip>
           </div>
         )}
         where={<div aria-hidden="true" />}
         toggle={(
-          <StopRunToggle
-            testId="s11-stop-run"
-            runLabel={null}
-            stopEnabled={!disabledAll}
-            onStop={() => sendTrigger('ui.stop')}
-          />
+          // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（RUN）間だけ押せる。
+          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          <div className="stopone-wrap" data-testid="s11-stop-run">
+            <HelpTip helpKey="toggle">
+              <ReasonButton
+                className="stopone"
+                data-testid="s11-stop-run-stop"
+                disabled={disabledAll || stateName !== 'RUN'}
+                reason={STOPONE_DENY}
+                reasonTestId="s11-stop-reason"
+                onClick={() => sendTrigger('ui.stop')}
+              >
+                <span>停止する</span>
+              </ReasonButton>
+            </HelpTip>
+          </div>
         )}
         ops={<div aria-hidden="true" />}
         jog={(
-          <JogConsole ros={ros} disabled={stale} keyboard />
+          <>
+            <h3>{JOG_HEADING}</h3>
+            <JogConsole ros={ros} disabled={stale} keyboard />
+          </>
         )}
       />
     </div>

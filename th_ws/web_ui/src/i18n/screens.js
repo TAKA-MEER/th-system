@@ -244,6 +244,8 @@ export const STICK_LABELS = {
   reverse: '後退',
 }
 export const STICK_ACTIVE = '操作中'
+// 走らせる型の右列 ④ の見出し（モックアップの <h3>手動</h3>）
+export const JOG_HEADING = '手動'
 export const STICK_FWD = '前進'
 export const STICK_BACK = '後退'
 export const STICK_LEFT = '左'
@@ -265,6 +267,10 @@ export const W6_AUTO_BRAKE_OFF = 'OFF'
 export const W6_AUTO_BRAKE_UNKNOWN = '不明'
 // A-15: W-6 と自律系の画面の切替。2026-11-27 書き直し後は W-4 でなくロックの2回押し。
 export const AB_TO_OFF = 'OFF にする'
+// 手動系の操作バーの語（モックアップの .opbar .cap「自動ブレーキ」）
+export const AB_CAP = '自動ブレーキ'
+// 手動系の「停止する」（1 つだけ）を止まっている間に押したときの理由（§3.3.3）
+export const STOPONE_DENY = '止まっています'
 export const AB_LOCK_ON = '入' // 鍵の印。押してもすぐには外れない
 export const AB_LOCK_ARMED = 'もう一度押すと外す' // 黄。約3秒で戻る
 export const AB_LOCK_OPEN = '切│入' // ロックが外れた表示
@@ -332,6 +338,8 @@ export const S11_GAUGE_NEAR_LABEL = (text) => text
 export const S10_DISTANCE_LABEL = '対象まで'
 export const S10_NO_TARGET = '対象を選んでいません'
 export const S10_DIST = (m) => `${m.toFixed(1)} m`
+// レーダーの左上の見出し（モックアップの .radar .cap）。対象を選んでいる間は番号と信頼度
+export const S10_RADAR_CAP = (n, conf) => (conf == null ? `対象: ${n} 番` : `対象: ${n} 番（信頼度 ${conf}%）`)
 export const S12_REC_LABEL = '記録'
 export const S12_REC_M = (m) => `${Number(m).toFixed(1)} m`
 export const S12_REC_TIME = (sec) => { const t = Math.max(0, Math.round(Number(sec))); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
@@ -353,17 +361,19 @@ export const S12_SAVE_DENY_SAVED = '保存しました'
 // 走行に関する見出し（障害物／後退／手動操作）は S-11 の定数を再利用する。
 export const S13_TAB_TEACH = '教示'
 export const S13_TEACH_TITLE = '教示'
-export const S13_ROUTE_NAME_LABEL = '経路名'
+export const S13_ROUTE_NAME_LABEL = '名前'
 export const S13_ROUTE_NAME_PLACEHOLDER = '経路名を入力'
 // 1b-7 S-13: 経路選択（Spec-webui.md §3.6「新規経路」／「既存経路の再設定」）。
 // 「記録開始」ボタンは無い（Spec-transit.md §3.2 手順 4）。選ぶとすぐに記録が始まる。
 export const S13_ROUTE_NEW_TITLE = '新規経路'
 export const S13_ROUTE_EXISTING_TITLE = '既存経路の再設定'
-export const S13_NEW_START = 'この名前で記録を始める'
+export const S13_NEW_START = '新しい経路'
 // 既存の録り直し・同名の新規は上書き（旧版は 1 世代残る）なので二段階アーム式
 // （Spec-webui.md §6）。parts/ArmedButton.jsx の idle/armed に渡す。
 export const S13_RESELECT = '録り直す'
-export const S13_RESELECT_ARMED = '本当に上書きする'
+export const S13_RESELECT_ARMED = 'もう一度押すと上書き'
+// 入口のカードの経路の長さ（RouteEntryCard）
+export const ROUTE_LEN = (m) => `${Number(m).toFixed(1)} m`
 export const S13_RECORDING = '記録中'
 export const S13_PAUSED = '一時停止中'
 export const S13_PAUSE_HINT = 'スティックを操作すると続きから記録します'

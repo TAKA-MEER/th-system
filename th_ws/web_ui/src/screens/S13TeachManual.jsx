@@ -19,26 +19,23 @@ import { canToggleAutoBrake, showApproachWarning, approachDistance, approachIsAr
 import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
-import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
-import ArmedButton from '../parts/ArmedButton.jsx'
+import RouteEntryCard from '../parts/RouteEntryCard.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
+import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import attributes from '../generated/attributes.json'
 import {
-  S13_ROUTE_NAME_LABEL, S13_ROUTE_NAME_PLACEHOLDER,
-  S13_RECORDING, S13_PAUSED, S13_PAUSE_HINT, S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
-  S13_RECORDED_LABEL, S13_POINTS_LABEL, S13_ELAPSED_LABEL, S13_START_YAW_LABEL, S13_SEC, S13_M, S13_DEG,
-  S13_ROUTE_NEW_TITLE, S13_ROUTE_EXISTING_TITLE,
-  S13_NEW_START, S13_RESELECT, S13_RESELECT_ARMED,
-  S14_EMPTY,
+  S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING, S13_START_YAW_LABEL, S13_DEG,
+  S12_REC_LABEL, S12_REC_M, S12_REC_TIME, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED,
   S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND,
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './manualRun.css'
+import './drive.css'
 
 function useAutoBrake(state) {
   const autoBrakeDefault = attributes?.TEACH_MANUAL?.auto_brake_default === 'on'
@@ -106,66 +103,16 @@ export default function S13TeachManual({ onFinish }) {
   const rejectKey = state?.last_reject_reason ?? ''
 
   const entry = selecting ? (
-    <div className="s13-entry">
-      <div className="card">
-        <h4>{S13_ROUTE_NEW_TITLE}</h4>
-        <div className="row mt">
-          <span className="grow sm">{S13_ROUTE_NAME_LABEL}</span>
-          <input
-            type="text"
-            data-testid="s13-route-name"
-            value={name}
-            placeholder={S13_ROUTE_NAME_PLACEHOLDER}
-            onChange={(e) => setName(e.target.value.replace(/[\\/]/g, '_'))}
-          />
-        </div>
-        <div className="mt" data-testid="s13-new-start">
-          {newCollides ? (
-            <HelpTip helpKey="s13-reselect">
-            <ArmedButton
-              idleLabel={S13_RESELECT}
-              armedLabel={S13_RESELECT_ARMED}
-              onConfirm={handleNewStart}
-              disabled={disabledAll}
-            />
-            </HelpTip>
-          ) : (
-            <HelpTip helpKey="s13-new-start">
-            <button type="button" className="btn" disabled={disabledAll} onClick={handleNewStart}>
-              {S13_NEW_START}
-            </button>
-            </HelpTip>
-          )}
-        </div>
-        <h4 className="mt">{S13_ROUTE_EXISTING_TITLE}</h4>
-        {routes.length === 0 ? (
-          <div className="note mt" data-testid="s13-empty">{S14_EMPTY}</div>
-        ) : (
-          <div className="lst-scroll">
-            <table className="lst">
-              <tbody>
-                {routes.map((r) => (
-                  <tr key={r.id} data-testid="s13-route-row">
-                    <td className="sm">{r.name}</td>
-                    <td className="r sm">
-                      <HelpTip helpKey="s13-reselect">
-                      <ArmedButton
-                        idleLabel={S13_RESELECT}
-                        armedLabel={S13_RESELECT_ARMED}
-                        onConfirm={() => handleReselect(r.id)}
-                        disabled={disabledAll}
-                        className="sm"
-                      />
-                      </HelpTip>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <RouteEntryCard
+      prefix="s13"
+      routes={routes}
+      name={name}
+      onNameChange={setName}
+      newCollides={newCollides}
+      onNew={handleNewStart}
+      onReselect={handleReselect}
+      disabled={disabledAll}
+    />
   ) : null
 
   return (
@@ -184,11 +131,10 @@ export default function S13TeachManual({ onFinish }) {
                 <span>{OP_LABELS.finish}</span>
               </button>
             </HelpTip>
+            <span className="cap">{AB_CAP}</span>
             <HelpTip helpKey="brake">
               <AutoBrakeLockToggle brake={brake} canToggle={canToggle} prefix="s13" mode={state?.mode} stateName={stateName} />
             </HelpTip>
-            {recording && <span className="pill" data-testid="s13-recording">{S13_RECORDING}</span>}
-            {paused && <span className="pill" data-testid="s13-paused">{S13_PAUSED}</span>}
           </>
         )}
         main={(
@@ -200,53 +146,76 @@ export default function S13TeachManual({ onFinish }) {
               plannedPath={routePreview ?? []}
               testId="s13-map"
             />
+            {/* 開始時の向き（必要なときだけ。§3.6）: 主表示の左下に小さく */}
+            {!selecting && st?.start_yaw != null && st?.points > 0 && (
+              <span className="drv-cap">{S13_START_YAW_LABEL} <b data-testid="s13-start-yaw">{S13_DEG((st.start_yaw * 180 / Math.PI).toFixed(0))}</b></span>
+            )}
+            {/* 近い障害物（モックアップの .nearlab）・保存の結果・拒否の理由: 主表示の上端の中央 */}
+            {(approachText || savedState || rejectKey === TEACH_SAVED_FINALIZED) && (
+              <div className="drv-notes">
+                {approachText && <span className="nearlab" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
+                {savedState && (saved
+                  ? <span className="note" data-testid="s13-saved">{S13_SAVED}</span>
+                  : <span className="note warn" data-testid="s13-save-failed">{S13_SAVE_FAILED}</span>)}
+                {savedState && mapSaveWarning && (
+                  <span className="note warn" role="alert" data-testid="s13-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
+                )}
+                {rejectKey === TEACH_SAVED_FINALIZED && (
+                  <span className="note" data-testid="s13-reject-reason">{reasonLabel(rejectKey)}</span>
+                )}
+              </div>
+            )}
             {entry}
           </div>
         )}
-        where={(
-          <div className="s13-rec" data-testid="s13-record-amount">
-            <span>{S13_RECORDED_LABEL} <span className="r" data-testid="s13-recorded-m">{st?.recorded_m != null ? S13_M(st.recorded_m.toFixed(2)) : '--'}</span></span>
-            <span>{S13_POINTS_LABEL} <span className="r" data-testid="s13-points">{st?.points != null ? st.points : '--'}</span></span>
-            <span>{S13_ELAPSED_LABEL} <span className="r" data-testid="s13-elapsed">{st?.elapsed_sec != null ? S13_SEC(st.elapsed_sec.toFixed(0)) : '--'}</span></span>
-            {st?.start_yaw != null && st?.points > 0 && (
-              <span>{S13_START_YAW_LABEL} <span className="r" data-testid="s13-start-yaw">{S13_DEG((st.start_yaw * 180 / Math.PI).toFixed(0))}</span></span>
-            )}
-            {approachText && <span className="note warn" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
-            {paused && <span className="note">{S13_PAUSE_HINT}</span>}
-            {savedState && (saved
-              ? <span className="note" data-testid="s13-saved">{S13_SAVED}</span>
-              : <span className="note" data-testid="s13-save-failed">{S13_SAVE_FAILED}</span>)}
-            {savedState && mapSaveWarning && (
-              <span className="note warn" role="alert" data-testid="s13-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
-            )}
-            {rejectKey === TEACH_SAVED_FINALIZED && (
-              <span className="note" data-testid="s13-reject-reason">{reasonLabel(rejectKey)}</span>
-            )}
-          </div>
+        where={selecting ? null : (
+          <span className="drv-rec" data-testid="s13-record-amount">
+            {/* 記録の量は距離と時間を 1 行で（S-12 と同じ。点数は出さない） */}
+            <span>{S12_REC_LABEL}</span>
+            <b data-testid="s13-record-amount-value">
+              {st?.recorded_m != null ? S12_REC_M(st.recorded_m) + '　' + (st?.elapsed_sec != null ? S12_REC_TIME(st.elapsed_sec) : '--') : '--'}
+            </b>
+          </span>
         )}
         toggle={(
-          <StopRunToggle
-            testId="s13-stop-run"
-            runLabel={null}
-            stopEnabled={!disabledAll}
-            onStop={() => sendTrigger('ui.stop')}
-          />
+          // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（REC）間だけ押せる。
+          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          <div className="stopone-wrap" data-testid="s13-stop-run">
+            <HelpTip helpKey="toggle">
+              <ReasonButton
+                className="stopone"
+                data-testid="s13-stop-run-stop"
+                disabled={disabledAll || stateName !== 'REC'}
+                reason={STOPONE_DENY}
+                reasonTestId="s13-stop-reason"
+                onClick={() => sendTrigger('ui.stop')}
+              >
+                <span>停止する</span>
+              </ReasonButton>
+            </HelpTip>
+          </div>
         )}
         ops={(
-          <HelpTip helpKey="save">
-            <ReasonButton
-              className="btn save wide"
-              data-testid="s13-save"
-              reason={null}
-              disabled={disabledAll}
-              onClick={() => sendTrigger('ui.save')}
-            >
-              <span>{OP_LABELS.save}</span>
-            </ReasonButton>
-          </HelpTip>
+          <div className="row s13-ops">
+            <HelpTip helpKey="save">
+              <ReasonButton
+                className="btn save wide"
+                data-testid="s13-save"
+                reason={savedState ? S12_SAVE_DENY_SAVED : S12_SAVE_DENY_EMPTY}
+                reasonTestId="s13-save-reason"
+                disabled={disabledAll || !(recording || paused)}
+                onClick={() => sendTrigger('ui.save')}
+              >
+                <span>{OP_LABELS.save}</span>
+              </ReasonButton>
+            </HelpTip>
+          </div>
         )}
         jog={(
-          <JogConsole ros={ros} disabled={stale} keyboard />
+          <>
+            <h3>{JOG_HEADING}</h3>
+            <JogConsole ros={ros} disabled={stale} keyboard />
+          </>
         )}
       />
     </div>

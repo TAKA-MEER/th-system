@@ -107,7 +107,8 @@ test('S-12: レーダーは区画いっぱい。小さい地図は左下の枠�
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true })
   const main = await page.locator('[data-pos="main"]').boundingBox()
   const radar = await page.getByTestId('radar').boundingBox()
-  expect(radar.width, 'レーダーが区画いっぱいでない').toBeGreaterThanOrEqual(main.width - 2)
+  // 主表示の内側 12 px の白い区画いっぱい（モックアップの .radar.big.full。UIR-F2）
+  expect(radar.width, 'レーダーが区画いっぱいでない').toBeGreaterThanOrEqual(main.width - 28)
   const mini = await page.locator('.s12-map.small').boundingBox()
   expect(mini.width).toBeGreaterThan(280)
   expect(mini.width).toBeLessThanOrEqual(310)
