@@ -739,7 +739,7 @@ const S = {
   target:0,   // 人検出の対象（レーダーの候補の番号。null＝選んでいない。見失っても自動で選び直さない）
   order:['A-1','A-2','B-2','B-1','C-1'],   // 配電盤の順番（「次の配電盤」の順。D60）   // 異常（全画面に共通。D53）
   help:{on:true},   // ヘルプ表示（2026-11-15 ユーザー案。設定で切り替え）
-  prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, tap:null, ordering:null, sub:'mapping', method:'person', reserved:'dim', reg:null, regStep:0, pins:6},
+  prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, tap:null, ordering:null, sub:'mapping', method:'pose', reserved:'dim', reg:null, regStep:0, pins:6}, // D115: 入ったときは「いまの姿勢で」
 }
 const SUBS = {
   menu:[['top','一番上'],['field','試験場 ▸'],['drive','走行 ▸'],['maint','点検と校正 ▸']],

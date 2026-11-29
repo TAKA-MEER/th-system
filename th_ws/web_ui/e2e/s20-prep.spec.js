@@ -134,6 +134,7 @@ test('終了は ui.finish が 1 回だけ送られる', async ({ page }) => {
 test('待機場所/配電盤の登録は ui.register の kind を送る', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
   await page.locator('[data-testid="s20-reg-home"]').click()
   let reg = (await triggers(page)).filter((c) => c.trigger === 'ui.register')
@@ -152,6 +153,7 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, // Step1->2 のスタブ
   })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   await expect(page.locator('[data-testid="s20-wizard"]')).not.toBeVisible()
 
   // 配電盤を選んでから REGISTER へ（purpose が PANEL になることを見る）。
@@ -447,6 +449,8 @@ test('停止│走行は予約で押せない見た目（走行も停止も送�
   expect(t.some((c) => c.trigger === 'ui.stop' || c.trigger === 'ui.run'),
     '予約の停止│走行が何か送った').toBe(false)
 
+  // 対象選択レーダーは地図の右上に重なる（対象選択タブは無い）。人の位置でを選ぶ。
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   // 対象選択レーダーは地図の右上に重なる（対象選択タブは無い）。
   await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
   await page.locator('[data-testid="radar-cand-1"]').click()
@@ -459,6 +463,7 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
   // 画面の作り直し: レーダーは地図の上に常に出る（タブは無い）。地図作成中を seed する。
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: true })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
   await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
   await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
@@ -480,6 +485,7 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
 test('見失った状態でも候補をタップして選び直せる', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: { ...TARGETS, is_lost: true }, mappingActive: true })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
   await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
   await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
@@ -725,6 +731,22 @@ test('WS-9Y: discard_map が失敗したら reset_pins を呼ばずエラーを�
 })
 
 // brief-onsite-fix F-2: レーダーに機体マーク（前方上向き三角＋中心丸）が出る。
+// D115 (H1-7): 試験準備に入ったときの登録の方式は「いまの姿勢で」を選んだ状態。
+test('D115: 入ったときは登録の方式が「いまの姿勢で」', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-method-pose"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-testid="s20-method-person"]')).toHaveAttribute('aria-pressed', 'false')
+  // 入っている間は選び直した方式を保つ。
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await expect(page.locator('[data-testid="s20-method-tap"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(300)
+  await expect(page.locator('[data-testid="s20-method-tap"]')).toHaveAttribute('aria-pressed', 'true')
+})
+
 // H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
 test('H1-5: 方式が「いまの姿勢で」「地図をタップして」のとき人検出の窓は出ない', async ({ page }) => {
   await gotoScreenWithOnsite(
@@ -732,6 +754,9 @@ test('H1-5: 方式が「いまの姿勢で」「地図をタップして」の�
     { pins: PINS, targets: TARGETS, mappingActive: true },
   )
   await page.locator('#s20').waitFor()
+  // 入ったときは「いまの姿勢で」（D115）なので窓は出ていない。
+  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await page.locator('[data-testid="s20-method-person"]').click()
   await expect(page.getByTestId('radar')).toBeVisible()
   await page.locator('[data-testid="s20-method-pose"]').click()
   await expect(page.getByTestId('radar')).toHaveCount(0)
@@ -744,6 +769,7 @@ test('H1-5: 方式が「いまの姿勢で」「地図をタップして」の�
 test('レーダーに機体マーク（radar-heading）が描かれる', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   await expect(page.locator('[data-testid="radar-heading"]')).toBeVisible()
 })
 
@@ -1077,7 +1103,8 @@ test('人の位置での登録し直しは機体に対応していない（押�
     pins: CLICK_PINS, targets: TARGETS, routeMap: ROUTE_MAP, mappingActive: true,
   })
   await page.locator('#s20').waitFor()
-  // 方式は既定で「人の位置で」。
+  // 方式は入ったとき「いまの姿勢で」（D115）。人の位置でを選ぶ。
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   await page.locator('[data-testid="s20-map-pin-p1"]').click()
   const btn = page.locator('[data-testid="s20-pin-reregister"]')
   await expect(btn).toBeDisabled()

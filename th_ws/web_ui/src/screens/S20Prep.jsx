@@ -179,8 +179,9 @@ export default function S20Prep() {
   // 正で、画面は同じ条件で事前に押せなくする。
   const mapOpAllowed = mapOrParamOpAllowed(state, stale)
 
-  // 登録の方式（前回の方式を既定にする。D5）。
-  const [method, setMethod] = useState('person')
+  // 登録の方式。試験準備に入ったときは「いまの姿勢で」を選んだ状態にする（D115）。
+  // 入っている間は選び直した方式を保つ（この state がそのまま保つ）。
+  const [method, setMethod] = useState('pose')
   // ピン（地図で選択。吹き出しで編集する）。
   const [selectedPinId, setSelectedPinId] = useState(null)
   const [pinNameDraft, setPinNameDraft] = useState('')
