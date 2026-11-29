@@ -181,7 +181,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `CARRY` | `NONE` |
 | `FOLLOW` | `SELECT` / `CONFIRM` / `RUN` / `PAUSE` |
 | `MANUAL` | `RUN` / `PAUSE` |
-| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `SAVED` |
+| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `FINISH` / `SAVED` |
 | `REPLAY` | `ROUTE_SEL` / `LOCALIZE` / `READY` / `RUN` / `PAUSE` / `SAVED` |
 | `PREP` | `MAPPING` / `REGISTER` / `RETURN` / `EDIT` / `SAVED` |
 | `PANEL_NAV` | `NAV` / `BLOCKED` / `PAUSE` / `ALIGN` |
