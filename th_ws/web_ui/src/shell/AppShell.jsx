@@ -11,6 +11,7 @@ import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { TOPICS, MSG_TYPES } from '../ros/topics.js'
 import attributes from '../generated/attributes.json'
 import Header from './Header.jsx'
+import { IconRelease } from '../parts/icons.jsx'
 import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
@@ -49,7 +50,7 @@ function EstopReleaseBar({ show, onRelease }) {
   return (
     <div id="release" className={show ? 'show' : ''}>
       <div className="rt">{ESTOP_RELEASE_NOTE}</div>
-      <button type="button" id="releaseBtn" onClick={onRelease}>{ESTOP_RELEASE_BUTTON}</button>
+      <button type="button" id="releaseBtn" onClick={onRelease}><IconRelease />{ESTOP_RELEASE_BUTTON}</button>
     </div>
   )
 }

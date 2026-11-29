@@ -1371,6 +1371,7 @@ table.lst td.r{text-align:right}
 #release .rt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #releaseBtn{width:300px;height:56px;min-height:56px;display:flex;align-items:center;justify-content:center;gap:12px;
   font-size:20px;font-weight:800;padding:0;box-shadow:0 4px 14px #0003}
+#releaseBtn svg{width:26px;height:26px;flex:none}
 
 /* ---- 押せない理由（§3.3.3・モックアップ .why-pop）: 押したボタンのすぐ上（入らなければ下）に「重ねて」出す。
    以前は文の流れの中に出し、ボタンや右列の下の段を押し下げていた（安定性の試験 layout-stability で検出）。

@@ -40,7 +40,7 @@ test('SG-C10: UI 非常停止の ESTOP では解除バーが出る（再読込�
     mode: 'ESTOP', prev_mode: 'MANUAL', estop_from_ui: true, estop_ui: true, estop_hw: false,
   })
   await expect(page.locator('#release')).toBeVisible()
-  await expect(page.locator('#releaseBtn')).toHaveText('非常停止を解除')
+  await expect(page.locator('#releaseBtn')).toHaveText('非常停止を解除する')
 })
 
 test('SG-C10: 重大フォルトの ESTOP に UI 非常停止が重なれば解除バーが出る', async ({ page }) => {

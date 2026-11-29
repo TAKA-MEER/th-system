@@ -249,3 +249,12 @@ export function IconEstopKnob() {
     </svg>
   )
 }
+
+// 解除（ぐるりと戻す矢印）。モックアップ ic('release')。非常停止を解除する帯
+export function IconRelease() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 3.5v3.5h3.5" />
+    </svg>
+  )
+}

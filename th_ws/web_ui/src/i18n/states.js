@@ -129,7 +129,7 @@ export const AP_SPOF_NOTE = 'Wi-Fi AP は単一障害点です'
 // Release bar (bottom-fixed; distinct wording from the header estop button
 // per §2.2 — it must not be mistaken for the same control).
 export const ESTOP_RELEASE_NOTE = '非常停止中です。解除するには下のボタンを押してください。'
-export const ESTOP_RELEASE_BUTTON = '非常停止を解除'
+export const ESTOP_RELEASE_BUTTON = '非常停止を解除する'
 export const ESTOP_BUTTON_LABEL = '非常停止'
 
 // W-1 / W-2 window chrome.
