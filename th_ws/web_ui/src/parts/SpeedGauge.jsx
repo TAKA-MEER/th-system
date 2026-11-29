@@ -13,13 +13,13 @@ import {
   S11_GAUGE_SPEED_UNIT, S11_GAUGE_ROT_UNIT, S11_GAUGE_NO_VALUE,
 } from '../i18n/screens.js'
 import { latestSpeed, history5, limitOf, brakeCutOf, gapOf } from './surroundGeom.js'
+import SignedSpeed from './SignedSpeed.jsx'
 
 const W = 360 // 帯と線の幅（viewBox）
 const MIN_SCALE = 0.6 // 帯の右端（m/s）。モックアップは 0〜0.6
 
-function fmt(v, digits = 2) {
-  return v == null ? S11_GAUGE_NO_VALUE : v.toFixed(digits)
-}
+// H1-3: 速度の数字は符号の幅を常に確保する（parts/SignedSpeed.jsx）。
+// fmt は符号なしの桁だけ要る場所（無い）…速度表示はすべて SignedSpeed を使う。
 
 // 帯の右端: 0.6 m/s（モックアップ）。それより速い値が来たら 0.2 刻みで広げる
 function bandScale(values) {
@@ -93,8 +93,8 @@ export default function SpeedGauge({
     const tgt = latestC?.[key] ?? null
     return (
       <div className="gauge-wheelvals" data-testid={`gauge-wheelvals-${side}`}>
-        <b className="v" style={{ gridColumn: col, gridRow: 2 }} data-testid={`gauge-${side}-actual-value`}>{fmt(act)}</b>
-        <span className="v s" style={{ gridColumn: col, gridRow: 3 }} data-testid={`gauge-${side}-target-value`}>{fmt(tgt)}</span>
+        <b className="v" style={{ gridColumn: col, gridRow: 2 }} data-testid={`gauge-${side}-actual-value`}><SignedSpeed value={act} /></b>
+        <span className="v s" style={{ gridColumn: col, gridRow: 3 }} data-testid={`gauge-${side}-target-value`}><SignedSpeed value={tgt} /></span>
         <div className="v" style={{ gridColumn: col, gridRow: 4 }}>
           <b data-testid={`gauge-${side}-output-value`}>{S11_GAUGE_NO_VALUE}%</b>
           {pwb}
@@ -130,7 +130,7 @@ export default function SpeedGauge({
       <div className="sp">
         <div className="top">
           <div className="big">
-            <b data-testid="gauge-speed">{fmt(actual)}</b>
+            <b data-testid="gauge-speed"><SignedSpeed value={actual} /></b>
             <small>{S11_GAUGE_SPEED_UNIT}</small>
           </div>
           <div className="rot" data-testid="gauge-rot">
@@ -138,7 +138,7 @@ export default function SpeedGauge({
               <path d="M30 12A13 13 0 1 0 33 24" fill="none" stroke="var(--mut)" strokeWidth="3.5" />
               <path d="M24 6L32 12L24 17Z" fill="var(--mut)" />
             </svg>
-            <b>{fmt(wz)}</b>
+            <b><SignedSpeed value={wz} /></b>
             <small>{S11_GAUGE_ROT_UNIT}</small>
           </div>
         </div>

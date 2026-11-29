@@ -8,16 +8,14 @@
 // 一例の hook の真実は ros/useWheelSpeeds.js の形 ({ measured: [{t,left,right}],
 // command: [{t,left,right}] })。
 import { useMemo } from 'react'
+import SignedSpeed from './SignedSpeed.jsx'
 
 const Ws = 250
 const Hs = 150
 const HISTORY_SEC = 15
 const MIN_SPAN_MPS = 0.15
 
-function fmtSigned(v) {
-  if (v == null) return '—'
-  return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`
-}
+// H1-3: 表示は SignedSpeed（符号の幅を常に確保）。ここは描画の丸め方向だけ合わせる。
 
 // 指令をなぞる（細い線）・実測を追う（太い線）。時刻は秒。
 function linePoints(samples, side, now, X, Y) {
@@ -77,10 +75,10 @@ export default function WheelSpeedView({ measured = [], command = [], nowSec = n
         )}
       </svg>
       <b data-testid={`wheel-speed-meas-value-${side === 'L' ? 'left' : 'right'}`}>
-        {fmtSigned(side === 'L' ? latestM?.left : latestM?.right)}
+        <SignedSpeed value={side === 'L' ? latestM?.left : latestM?.right} />
       </b>
       <small data-testid={`wheel-speed-cmd-value-${side === 'L' ? 'left' : 'right'}`}>
-        指令 {fmtSigned(side === 'L' ? latestC?.left : latestC?.right)}
+        指令 <SignedSpeed value={side === 'L' ? latestC?.left : latestC?.right} />
       </small>
     </div>
   )

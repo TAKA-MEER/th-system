@@ -47,6 +47,38 @@ test('計器は大きな速さと回転、出力・エンコーダは「—」',
   await expect(page.locator('#s11 .gauge-labels')).toContainText('目標')
 })
 
+// H1-3: 符号が付いたり消えたりしても数字の位置が動かない（符号の幅を常に確保）。
+// +0.30 / -0.30 / 0 のとき、数字の部分（.spd-digits）の bounding box が ±1 px で同じ。
+test('H1-3: 符号で速度の数字の位置が動かない（+0.30 / -0.30 / 0）', async ({ page }) => {
+  const now = Date.now() / 1000
+  await openS11(page, {
+    wheels: { measured: [{ t: now, left: 0.3, right: 0.3 }], command: [] },
+    twist: null, scan: null, limiter: null,
+  })
+  const digits = page.getByTestId('gauge-speed').locator('.spd-digits')
+  await expect(page.getByTestId('gauge-speed')).toHaveText('0.30')
+  const pos = await digits.boundingBox()
+  const neg = await page.evaluate(() => window.__thSetTestWheelSpeeds({
+    measured: [{ t: Date.now() / 1000, left: -0.3, right: -0.3 }], command: [],
+  }))
+  await expect(page.getByTestId('gauge-speed')).toHaveText('−0.30')
+  const negBox = await digits.boundingBox()
+  await page.evaluate(() => window.__thSetTestWheelSpeeds({
+    measured: [{ t: Date.now() / 1000, left: 0, right: 0 }], command: [],
+  }))
+  await expect(page.getByTestId('gauge-speed')).toHaveText('0.00')
+  const zeroBox = await digits.boundingBox()
+  // 停止付近の微小値（-0.00 になるもの）は 0 として符号を付けない。
+  await page.evaluate(() => window.__thSetTestWheelSpeeds({
+    measured: [{ t: Date.now() / 1000, left: -0.001, right: -0.001 }], command: [],
+  }))
+  await expect(page.getByTestId('gauge-speed')).toHaveText('0.00')
+  for (const b of [negBox, zeroBox]) {
+    expect(Math.abs(b.x - pos.x), '数字の左端が符号で動いた').toBeLessThanOrEqual(1)
+    expect(Math.abs((b.x + b.width) - (pos.x + pos.width)), '数字の右端が符号で動いた').toBeLessThanOrEqual(1)
+  }
+})
+
 test('まわりの図: 減速の輪・機体・ガイド線・死角の扇形が出る（死角の文は出ない）', async ({ page }) => {
   await openS11(page, {
     wheels: { measured: [{ t: Date.now() / 1000, left: 0.5, right: 0.5 }], command: [] },
