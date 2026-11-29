@@ -52,7 +52,7 @@ import { IconEstopKnob } from '../parts/icons.jsx'
 import {
   WIN_HIDE_LABEL, WIN_RESUME_ACK, WIN_RESUME_YES, WIN_RESUME_NO,
   WIN_ESTOP_RESUME_PREV, WIN_ESTOP_TO_MENU,
-  WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED,
+  WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED, WIN_FINISH_CANCEL, WIN_FINISH_NO_IDLE, WIN_FINISH_NO_ARMED, WIN_FINISH_YES,
   WIN_ESTOP_TITLE, WIN_FAULT_TITLE, WIN_ESTOP_RESOLVED_TITLE, WIN_FAULT_RESOLVED_TITLE,
   WIN_PRESENCE_TITLE, WIN_PRESENCE_BODY, WIN_PREP_PAUSE_TITLE, WIN_PREP_PAUSE_BODY,
   WIN_CARRY_TITLE, WIN_CARRY_HINT, WIN_CARRY_ESP32_LOST,
@@ -81,7 +81,7 @@ export default function Windows({
   ros, w1Active, mode, stateName, prevMode, estopUi, estopHw, estopFromUi, fault, activeFaultTypes = [], pauseReason, attributes,
   onTrigger, estopDismissed, setEstopDismissed, confirmOpen, onConfirmMount,
   lastRejectReason, jogOpen, onJogClose, guideKey, guideDetail, onGuideClose,
-  saveAsk, onSaveYes, onSaveNo, saveBusy = false, saveError = null, autoBrake, autoBrakeCanToggle = false, confirmWindow,
+  saveAsk, onSaveYes, onSaveNo, onSaveCancel, saveBusy = false, saveError = null, autoBrake, autoBrakeCanToggle = false, confirmWindow,
   faultRecords = [], w1FaultType = '', w1SinceSec = 0, historyOpen = false, onHistoryClose,
   screenId,
 }) {
@@ -289,8 +289,14 @@ export default function Windows({
             title={saveAsk.venueMap ? (saveAsk.route ? WIN_SAVE_TITLE_BOTH : WIN_SAVE_TITLE_MAP) : WIN_SAVE_TITLE}
             footer={<>
               {/* 進む側（保存）は右（Spec-webui §4 W-4）。どちらも塗らない枠（モックアップ .win .b） */}
-              <ArmedButton idleLabel={WIN_SAVE_NO_IDLE} armedLabel={WIN_SAVE_NO_ARMED} onConfirm={onSaveNo} />
-              <button type="button" className="btn" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{WIN_SAVE_YES}</button>
+              {/* 教示の「終了」（機体が FINISH で待っている間。D112）: 左から やめる／破棄して終了／保存して終了 */}
+              {saveAsk.finish && (
+                <button type="button" className="btn" data-testid="w4-save-cancel" disabled={saveBusy} onClick={onSaveCancel}>{WIN_FINISH_CANCEL}</button>
+              )}
+              <ArmedButton idleLabel={saveAsk.finish ? WIN_FINISH_NO_IDLE : WIN_SAVE_NO_IDLE}
+                armedLabel={saveAsk.finish ? WIN_FINISH_NO_ARMED : WIN_SAVE_NO_ARMED}
+                disabled={saveBusy} onConfirm={onSaveNo} />
+              <button type="button" className="btn" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{saveAsk.finish ? WIN_FINISH_YES : WIN_SAVE_YES}</button>
             </>}>
             {/* 記録だけのときは経路の名前の 1 行（モックアップ .wl）。地図を含むときは何が捨てられるかを文で */}
             <p className="wl" data-testid="w4-save-body">

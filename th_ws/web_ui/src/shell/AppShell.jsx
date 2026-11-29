@@ -153,8 +153,11 @@ function AppShellInner({ screenName, screenId, children }) {
 
   // 1b-7 (SG-B3): /system/effect の ask_save／ask_save_if_unsaved を W-4 の
   // 保存確認に出す。「はい」→ ui.save（保存）、「いいえ」→ ui.discard（破棄）。
-  const { saveAsk, saveBusy, saveError, closeSaveAsk, saveYes: handleSaveYes, saveNo: handleSaveNo } =
-    useSaveConfirm(ros, state?.unsaved, sendTrigger)
+  // D112: 教示の「終了」は機体が FINISH（保存の確認待ち）で止まる。その間は W-4 を状態から出す。
+  const finishPending = stateName === 'FINISH'
+  const { saveAsk, saveBusy, saveError, closeSaveAsk, saveYes: handleSaveYes, saveNo: handleSaveNo,
+    saveCancel: handleSaveCancel } =
+    useSaveConfirm(ros, state?.unsaved, sendTrigger, finishPending)
 
   // W-6 bottom edge floats above the estop release bar: --dock-h feeds
   // #jogWin's `bottom: calc(var(--dock-h, 0px) + 10px)` (theme.css, ported
@@ -382,6 +385,7 @@ function AppShellInner({ screenName, screenId, children }) {
         saveAsk={saveAsk}
         onSaveYes={handleSaveYes}
         onSaveNo={handleSaveNo}
+        onSaveCancel={handleSaveCancel}
         saveBusy={saveBusy}
         saveError={saveError}
         autoBrake={state?.auto_brake}

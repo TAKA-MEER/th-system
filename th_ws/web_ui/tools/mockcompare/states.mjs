@@ -280,14 +280,12 @@ export const STATES = [
   S('W2-carry', "st('replay','run'); ab('carry')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
     after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) },
     { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
-  // W-4（記録の保存の確認）: モックアップは教示（手動）の記録中に「終了」。実画面は機体が ui.finish で IDLE へ移ってから
-  // ask_save_if_unsaved を出し（transitions.yaml C-08）、メインメニューの上に W-4 を出す。下の画面が違うので窓だけを比べる
-  S('W4-save', "st('manual','drive',{teach:true}); act1('exit')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true },
+  // W-4（記録の保存の確認）: モックアップは教示（手動）の記録中に「終了」。実画面も同じく、機体は「終了」で
+  // FINISH（保存の確認待ち）に止まり、教示の画面の上に W-4 を出す（D112。transitions.yaml T-TEACH-07）。
+  // 「やめる」「破棄して終了」「保存して終了」の 3 つ。
+  S('W4-save', "st('manual','drive',{teach:true}); act1('exit')", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'FINISH', tracker_enabled: true },
     seeds: { __thTestSystemEffect: { name: 'ask_save_if_unsaved', dest: 'WebUI', args_json: JSON.stringify({ route_id: '経路 4' }) }, __thTestRouteStatus: { points: 12, saved: false, state: 'REC', recorded_m: 8.6, elapsed_sec: 30 } } },
-    { regions: ['scrim', 'window', 'window-btn'], ignore: (() => {
-      const why = '機体が受け付ける順: 「終了」（ui.finish）で機体は先に IDLE へ移ってから保存を聞く（C-08）ので、記録に戻る「やめる」が無い。ボタンが 2 つで幅が広い'
-      return { 'window-btn-1': { why, only: ['w'] }, 'window-btn-2': { why, only: ['x', 'w'] }, 'window-btn-3': why }
-    })() }),
+    { regions: ['scrim', 'window', 'window-btn'] }),
   // W-6（手動の窓）: 教示再生の再生中に右列の「手動」で開く（モックアップ act1('jog')）
   S('W6-jog', "st('replay','run'); act1('jog')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY, after: click('s14-manual') },
     { regions: [...WIN_REGIONS, 'w6', 'w6-head', 'w6-close', 'w6-brake', 'w6-stick', 'w6-speed'] }),
