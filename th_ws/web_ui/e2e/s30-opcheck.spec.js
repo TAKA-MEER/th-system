@@ -465,3 +465,19 @@ test('判定の根拠: 根拠の無い機体(basis_json なし)は従来どお�
   await expect(panel.getByTestId('s30-basis')).toHaveCount(0)
   await expect(panel).toContainText('NG')
 })
+
+// UIR-F4: 何も選んでいなければ、まだ OK でない最初の項目を選んでおく（モックアップは常にどれかを選んでいる）。
+// 手順の文が一覧の下に最初から出るので、点検を始めても一覧と手順の枠が伸び縮みしない
+test('一覧: 開いたときにまだ OK でない最初の項目が選ばれ、手順の文が出て「確かめる」を押せる', async ({ page }) => {
+  await stubTrigger(page, { 'ui.check_item': { accepted: true } })
+  await page.addInitScript(() => {
+    window.__thTestState = { mode: 'OPCHECK', state: 'LIST' }
+    window.__thTestScreen = 'S30'
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('s30-item-ESTOP')).toHaveClass(/\bon\b/)
+  await expect(page.getByTestId('s30-steps')).toBeVisible()
+  await page.getByTestId('s30-confirm').click()
+  const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
+  expect(calls.some((c) => c.trigger === 'ui.check_item' && c.argJson?.item === 'ESTOP')).toBeTruthy()
+})
