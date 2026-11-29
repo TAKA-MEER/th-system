@@ -136,6 +136,20 @@ class TestSpeakerAnnouncer(unittest.TestCase):
                 return json.loads(self.cues[-1].data)
         raise AssertionError(f'cue={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
 
+    def _wait_cue_since(self, want, since, timeout=2.0):
+        """since 以後に届いた cue のうち want に初めに変わった時刻を返す（D119 の 0.3 秒）。"""
+        end = time.time() + timeout
+        while time.time() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+            for msg in self.cues:
+                try:
+                    obj = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if obj.get('cue') == want:
+                    return time.time()
+        raise AssertionError(f'cue={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
+
     def _set_param(self, name, ptype, value):
         req = SetParameters.Request()
         p = Parameter(name=name, value=ParameterValue(type=ptype))
@@ -253,6 +267,37 @@ class TestSpeakerAnnouncer(unittest.TestCase):
             rclpy.spin_once(self.node, timeout_sec=0.1)
         assert fut.done() and fut.result().values[0].bool_value is False, \
             'test_chime が false に戻らない'
+
+    def test_37_cue_switches_within_300ms_of_state_change(self):
+        """D119: 状態が変わったら 0.3 秒以内に cue が切り替わる（タイマ 0.5 秒待ちでない）。"""
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
+        self.cues.clear()
+        t0 = time.time()
+        self._send_state('REPLAY', 'RUN', False)
+        t1 = self._wait_cue_since('drive', t0)
+        assert t1 - t0 < 0.3, f'RUN→drive が {t1 - t0:.3f} 秒（0.3 秒超）'
+        # BLOCKED → NAV も 0.3 秒以内
+        self._send_state('SUMMON', 'BLOCKED', False)
+        assert self._wait_cue('blocked')['cue'] == 'blocked'
+        self.cues.clear()
+        t0 = time.time()
+        self._send_state('SUMMON', 'NAV', False)
+        t1 = self._wait_cue_since('drive', t0)
+        assert t1 - t0 < 0.3, f'BLOCKED→NAV→drive が {t1 - t0:.3f} 秒（0.3 秒超）'
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
+
+    def test_38_blocked_sound_released_by_odom_motion(self):
+        """D119: /system/state が BLOCKED のままでも、実際に動き出したら走行の音。"""
+        self._send_state('SUMMON', 'BLOCKED', False)
+        assert self._wait_cue_with_odom('blocked', 0.0)['cue'] == 'blocked'
+        # 実際に動き出す（オドメトリ）。状態は BLOCKED のまま。
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        # 止まれば注意の音に戻る
+        assert self._wait_cue_with_odom('blocked', 0.0)['cue'] == 'blocked'
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
 
     def test_60_invalid_volume_is_rejected(self):
         self._set_param('speaker_volume', ParameterType.PARAMETER_INTEGER, 80)

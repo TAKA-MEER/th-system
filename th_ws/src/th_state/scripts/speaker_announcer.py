@@ -10,7 +10,8 @@
   購読 `/system/state`（発行側と同じ transient_local・reliable）
   購読 `/safety/limiter_status`（発行側と同じ best_effort。reliable にすると
     QoS 不一致で届かない）
-  発行 `/speaker/cue`（transient_local・reliable・depth 1。2 Hz）
+  発行 `/speaker/cue`（transient_local・reliable・depth 1。周期 0.5 秒＝生存確認。
+    入力が変わって判定が変わったときはタイマを待たずにその場で送る（D119））
     {"cue": "none"|"drive"|"blocked"|"warning", "enabled": bool,
      "volume": 0〜100, "test": bool（試し鳴らし要求。1 回だけ true）,
      "rpi_ok": bool（再生側の応答があるか）}
@@ -48,7 +49,8 @@ from th_state.speaker_announce_core import (CUE_NONE, decide_cue,
                                             is_actually_moving,
                                             warning_audible)
 
-# 周期配信の間隔（brief の例 2 Hz）。再生側は 1 秒の途絶で止める。
+# 周期配信の間隔（生存確認。R2）。D119: 入力が変わって判定が変わったときは
+# コールバックからすぐ送るので、タイマ待ちで音が遅れることはない。
 PUBLISH_PERIOD_S = 0.5
 # オドメトリがこの秒数来なければ「止まっている」として扱う（手動のメロディを
 # 鳴らさない。分からないものは鳴らさない）。/odom は車輪の速度（約 10 Hz）。
@@ -93,6 +95,9 @@ class SpeakerAnnouncer(Node):
         self._last_no_reply_log = 0.0
         self._reply_logged = False
         self._write_warned = False
+        # D119: 最後に送った /speaker/cue の JSON。コールバックからの即時送信は
+        # 実際に変わったときだけ送る（/odom が 10 Hz 来るので無条件に送るとうるさい）。
+        self._last_payload = None
 
         self.add_on_set_parameters_callback(self._on_set_params)
 
@@ -218,25 +223,40 @@ class SpeakerAnnouncer(Node):
         # 手動のメロディ（ジョグ介入中）の材料。run_state でない所の手動
         # （試験準備・試験のジョグなど）もこれで拾う。
         self._jog_active = bool(getattr(msg, 'jog_active', False))
+        self._publish_now()
 
     def _on_odom(self, msg) -> None:
         twist = msg.twist.twist
         self._odom_twist = (float(twist.linear.x), float(twist.angular.z))
         self._odom_wall = time.time()
+        # 実際に動き出した／止まった瞬間に音を切り替える（D119。
+        # BLOCKED の注意の音を「実際に動き出したこと」でも外す）。
+        self._publish_now()
 
     def _on_limiter(self, msg: LimiterStatus) -> None:
         # 警告音は機体が動いている間だけ（Spec-safety §11。止まっているときは画面だけ）
         self._approach_warning = warning_audible(
             msg.approach_warning, msg.approach_warning_moving)
+        self._publish_now()
 
     def _on_status(self, msg: String) -> None:
         self._last_status_wall = time.time()
         if not self._reply_logged:
             self._reply_logged = True
             self.get_logger().info('スピーカー応答あり')
+        self._publish_now()
 
     # -- 周期配信 --------------------------------------------------------
     def _on_timer(self) -> None:
+        # 生存確認として無条件に送る（再生側は 1 秒の途絶で止める）。
+        self._publish_now(force=True)
+
+    def _publish_now(self, force: bool = False) -> None:
+        """いまの入力で判定して /speaker/cue を送る。
+
+        force=False のときは、前回送った JSON と同じなら送らない
+        （コールバックからの即時送信の spam 防止。タイマの生存確認は force）。
+        """
         now = time.time()
         rpi_ok = (self._last_status_wall > 0.0
                   and now - self._last_status_wall < STATUS_TIMEOUT_S)
@@ -253,11 +273,14 @@ class SpeakerAnnouncer(Node):
         self._test_pending = False
         if test:
             self.set_parameters([Parameter('test_chime', Parameter.Type.BOOL, False)])
-        self._pub.publish(String(data=json.dumps({
+        payload = json.dumps({
             'cue': cue, 'enabled': self._enabled(), 'volume': self._volume(),
             'manual_chime': self._manual_chime(),
             'test': test, 'rpi_ok': rpi_ok,
-        })))
+        })
+        if force or payload != self._last_payload:
+            self._last_payload = payload
+            self._pub.publish(String(data=payload))
 
 
 def main(args=None):

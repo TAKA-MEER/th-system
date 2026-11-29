@@ -89,11 +89,17 @@ def decide_cue(mode, state, approach_warning: bool, *,
 
     moving（実際に動いているか）はオドメトリの実速度からノードが渡す。
     手動のメロディ（D116）は、入切が ON で実際に動いている間だけ鳴る。
+
+    BLOCKED の解除は音の判定だけ /odom の実速度でも外す（D119）:
+    /system/state がまだ BLOCKED でも実際に動き出していれば走行の音にする。
+    走行・安全の判定は変えない（報知は安全装置ではない）。
     """
     if approach_warning:
         return CUE_WARNING
     if state == BLOCKED_STATE:
-        return CUE_BLOCKED
+        # 塞がれて待っている間は注意の音。実際に動き出したら走行の音に切る
+        # （障害物をどかして走り出しても注意の音のまま走らない。音だけの判定）。
+        return CUE_DRIVE if moving else CUE_BLOCKED
     if mode is not None and state is not None and (mode, state) in DRIVE_STATES:
         return CUE_DRIVE
     if (manual_chime_enabled and moving and mode is not None

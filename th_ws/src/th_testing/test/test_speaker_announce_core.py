@@ -95,6 +95,29 @@ def test_priority_warning_over_blocked_over_drive():
     assert decide_cue('REPLAY', 'RUN', False) == CUE_DRIVE
 
 
+def test_state_change_decides_immediately():
+    """D119: 状態が変わったら次の周期を待たずに判定が変わる（純コータにタイマはない）。"""
+    # RUN に変わった瞬間に drive（前の BLOCKED の判定を引きずらない）
+    assert decide_cue('SUMMON', 'NAV', False) == CUE_DRIVE
+    assert decide_cue('PANEL_NAV', 'NAV', False) == CUE_DRIVE
+    # 逆（走行→BLOCKED）も即時
+    assert decide_cue('SUMMON', 'BLOCKED', False) == CUE_BLOCKED
+
+
+def test_blocked_sound_released_by_actual_motion():
+    """D119: /system/state がまだ BLOCKED でも実際に動き出したら走行の音（音だけ）。"""
+    # 止まっている → 注意の音
+    assert decide_cue('SUMMON', 'BLOCKED', False, moving=False) == CUE_BLOCKED
+    assert decide_cue('PANEL_NAV', 'BLOCKED', False, moving=False) == CUE_BLOCKED
+    assert decide_cue('HOME_NAV', 'BLOCKED', False, moving=False) == CUE_BLOCKED
+    # 実際に動き出したら走行の音（走行・安全の判定は変えない。報知だけ）
+    assert decide_cue('SUMMON', 'BLOCKED', False, moving=True) == CUE_DRIVE
+    assert decide_cue('PANEL_NAV', 'BLOCKED', False, moving=True) == CUE_DRIVE
+    assert decide_cue('HOME_NAV', 'BLOCKED', False, moving=True) == CUE_DRIVE
+    # 優先順位は変えない（接近警告は BLOCKED＋動いているでも最優先）
+    assert decide_cue('SUMMON', 'BLOCKED', True, moving=True) == CUE_WARNING
+
+
 def test_unknown_or_missing_is_silent():
     assert decide_cue(None, None, False) == CUE_NONE
     assert decide_cue('REPLAY', None, False) == CUE_NONE
@@ -132,9 +155,13 @@ def test_manual_drive_chimes_only_while_moving():
 
 
 def test_manual_drive_priority_is_unchanged():
-    """優先順位（接近警告 → 塞がれ待ち → 走行のメロディ）は変えない。"""
+    """優先順位（接近警告 → 塞がれ待ち → 走行のメロディ）は変えない。
+
+    ただし D119 で、塞がれ待ちでも実際に動き出せば走行の音になる（音だけ）。
+    """
     assert decide_cue('MANUAL', 'RUN', True, moving=True) == CUE_WARNING
-    assert decide_cue('MANUAL', 'BLOCKED', False, moving=True) == CUE_BLOCKED
+    assert decide_cue('MANUAL', 'BLOCKED', False, moving=False) == CUE_BLOCKED
+    assert decide_cue('MANUAL', 'BLOCKED', False, moving=True) == CUE_DRIVE
     assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_DRIVE
 
 
