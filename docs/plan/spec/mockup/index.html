@@ -1099,7 +1099,7 @@ function dayView(){
   const AB = d.abortLabel
   let whyDest='', whyPanel='盤の前に着いたら押せます', runNote=''
   if (s==='unloaded'){ whyDest='会場地図を開いてから選べます'; runNote='行き先がありません' }
-  else if (choose){ E.home = !(s==='home' && d.robot==='home'); E.next=true; E.summon=S.tracker
+  else if (choose){ E.home = true; E.next=true; E.summon=S.tracker   // D111: 待機場所にいる間も「待機場所」は押せるまま（SM-3.1.2-118）
     runNote='行き先を押すと出発します'
     if (s==='panel'){ E.measure=true; E.cam=true; whyPanel='' }
     if (!S.tracker) whyDest='人検出を動かすと呼び寄せできます（左上）' }
@@ -1122,7 +1122,7 @@ function dayView(){
   }
   const runLabel = s==='paused' ? '再開' : '走行'
   // 薄いボタンを押したときに出す理由（D16）
-  const whyHome = choose && d.robot==='home' ? 'いま待機場所にいます' : whyDest
+  const whyHome = whyDest
   const whySummon = choose && !S.tracker ? '人検出を動かすと呼び寄せできます（左上）' : whyDest
   const whyAbort = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
   // 「次の配電盤」に行き先の名前（D14）。名前が無い状態でも 2 行ぶんの高さを保つ（R2）

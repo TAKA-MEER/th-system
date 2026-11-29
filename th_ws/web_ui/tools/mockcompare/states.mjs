@@ -214,8 +214,8 @@ export const STATES = [
 
   // ---------------- S-21 試験（当日）----------------
   S('S21-unloaded', "st('day','unloaded')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } } }),
-  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE },
-    { ignore: { 'rcol-btn-4': { why: '機体が受け付ける順: 待機場所の待機（AT_HOME）は行き先を選べる状態で、「待機場所」も押せる（SM-3.1.2-118。onsiteSteps の試験が縛る）。モックアップは待機場所にいるので押せない絵', only: ['色', '背景', '枠'] } } }),
+  // D111: 待機場所にいる間も「待機場所」は押せるまま（SM-3.1.2-118）。モックアップも押せる絵に直した
+  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-moving', "st('day','moving')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'NAV', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-paused', "st('day','paused')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-blocked', "st('day','blocked')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
