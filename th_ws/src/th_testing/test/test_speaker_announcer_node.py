@@ -165,6 +165,14 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         self._send_state('AT_PANEL', 'IDLE_P', False, jog=True)
         assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+        # 試験準備（PREP/MAPPING）でスティックを握って動かしている間も鳴る。
+        # （$pause_unless_prep で PAUSE に落ちず、jog_active（リース）だけが立つ。）
+        self._send_state('PREP', 'MAPPING', False, jog=True)
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+        # ジョグが無ければ（スティックを離している）鳴らない
+        self._send_state('PREP', 'MAPPING', False, jog=False)
+        assert self._wait_cue_with_odom('none', 0.2)['cue'] == 'none'
         self._send_state('IDLE', 'NONE', False)
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
 
