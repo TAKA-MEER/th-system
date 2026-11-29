@@ -4,8 +4,8 @@
  * 手動系は「停止する」だけの .b.stopone（高さ 68・字 23）。
  * 骨組み（.g-drv・右列の幅と並び）は theme.css の共通の規則のまま。
  */
-:is(#s10, #s12) .stoprun { min-height: 68px; }
-:is(#s10, #s12) .stoprun button { min-height: 64px; font-size: 23px; font-weight: 800; }
+:is(#s10, #s12, #s14, #s20, #s21) .stoprun { min-height: 68px; }
+:is(#s10, #s12, #s14, #s20, #s21) .stoprun button { min-height: 64px; font-size: 23px; font-weight: 800; }
 
 /* 教示の入口（S-12・S-13。parts/RouteEntryCard.jsx）: モックアップの .center .card.wide .rtl */
 .drv-entry { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(244, 246, 249, .78); }

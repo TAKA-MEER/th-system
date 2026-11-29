@@ -40,6 +40,9 @@ export const REGIONS = [
   { name: 'rcol-jog', mock: '[data-pos="jog"]', real: '[data-pos="jog"]' },
   { name: 'toggle', mock: '.rcol .tg', real: '.rcol .stoprun', style: true },
   { name: 'rcol-btn', group: true, style: true, mock: '.rcol .b', real: '.rcol .btn' },
+  // 右列のつながった切り替え（S-14 の再生速度など。モックアップの .mseg）
+  { name: 'rcol-seg', style: ['font', 'color', 'bg', 'radius', 'border'], mock: '.rcol .mseg', real: '.rcol .mseg' },
+  { name: 'rcol-seg-item', group: true, style: true, mock: '.rcol .mseg > div', real: '.rcol .mseg > button' },
   { name: 'telem', mock: '.telem', real: '.telem' },
   // 手順を進める型・見る・変える型
   { name: 'list', mock: '.g-list .lst', real: '[data-pos="list"]' },

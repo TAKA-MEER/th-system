@@ -65,6 +65,20 @@ export function localizeQualityText(level) {
   }
 }
 
+// level → ① に見せる短い語（Spec-webui §3.7 の確度の印: 探しています／見つかりません／経路から離れています／
+// 位置が決まりました。低いは「確度が低い」）。① は 1 行（高さ 40）なので、案内の文（localizeQualityText）は
+// 読み上げ用に添え、見た目は印と短い語だけにする（モックアップの .where .mkline）。
+export function localizeQualityLabel(level) {
+  switch (level) {
+    case 'high': return S14_QUALITY_DECIDED
+    case 'low': return `${S14_QUALITY_TITLE}が${S14_QUALITY_LOW}`
+    case 'failed': return S14_QUALITY_FAILED
+    case 'off_route': return S14_QUALITY_OFF_ROUTE
+    case 'searching': return S14_QUALITY_SEARCHING
+    default: return null
+  }
+}
+
 // A-23 ②: 「再生」を押せるか。位置が決まる前（LOCALIZE）は押せず、理由を返す。
 // READY は押せる（localize_quality='unknown'＝地図の画像が無い経路も、
 // 始点決め打ちで READY に進むので押せる）。PAUSE からの再開（一時停止の続き）も

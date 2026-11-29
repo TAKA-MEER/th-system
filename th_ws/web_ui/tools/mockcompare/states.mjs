@@ -185,14 +185,19 @@ export const STATES = [
 
   // ---------------- S-14 教示再生 ----------------
   S('S14-select', "st('replay','select')", { screen: 'S14', state: { mode: 'REPLAY', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: REPLAY }),
-  S('S14-loading', "st('replay','loading')", NA('地図の読み込み中を作る種が無い（/route/status の読み込み中の印を実画面が持たない）')),
-  S('S14-search', "st('replay','search')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: REPLAY }),
-  S('S14-notfound', "st('replay','notfound')", NA('「見つからない」を作る種を確かめていない（s14-localize-stuck の時間待ちが要る）')),
-  S('S14-far', "st('replay','far')", NA('「経路から離れている」を作る種を確かめていない')),
-  S('S14-ready', "st('replay','ready')", { screen: 'S14', state: { mode: 'REPLAY', state: 'READY', tracker_enabled: true }, seeds: REPLAY }),
+  // UIR-F3: 位置合わせの段は /route/status の localize_quality で作る（s14Localize.js）。地図の読み込み中は
+  // 地図（/route/map_view）がまだ届いていない LOCALIZE（mapLoadingVisible）
+  S('S14-loading', "st('replay','loading')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { current: { id: 'route_c2', name: '試験ブロックC2' } } } }),
+  S('S14-search', "st('replay','search')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'searching' } } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 探索中（searching）は探索と地図の読み直しの最中で、完全グローバルの探索を重ねて出さない（s14Localize.js・S14Replay の globalDisabled）', only: ['色', '背景', '枠'] } } }),
+  S('S14-notfound', "st('replay','notfound')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'failed' } } }),
+  S('S14-far', "st('replay','far')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'off_route' } } }),
+  S('S14-ready', "st('replay','ready')", { screen: 'S14', state: { mode: 'REPLAY', state: 'READY', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'high' } } }),
   S('S14-run', "st('replay','run')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { target_index: 5, cross_track_m: 0.1, cross_track_max_m: 0.3 } } }),
   S('S14-paused', "st('replay','paused')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY }),
-  S('S14-end', "st('replay','end')", NA('終点の状態を作る種を確かめていない')),
+  // 終点: 記録の終端まで走り切った一時停止（/route/status の arrived。§3.7「止まった理由」）
+  S('S14-end', "st('replay','end')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { arrived: true, current: { id: 'route_c2', name: '試験ブロックC2' } } } },
+    { ignore: { 'rcol-btn-2': { why: '機体が受け付ける順: 終点も PAUSE なので「経路を選び直す」を受ける（T-REPLAY-11・SM-3.1.2-103。モックアップは終点で押せない絵）', only: ['色', '背景', '枠'] } } }),
 
   // ---------------- S-20 試験準備 ----------------
   S('S20-entry', "st('prep','entry')", NA('実画面の試験準備に入口のカードの状態を作る種を確かめていない')),

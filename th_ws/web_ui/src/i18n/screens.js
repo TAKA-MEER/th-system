@@ -420,7 +420,7 @@ export const S14_POINTS = '点数'
 export const S14_SPEED_TITLE = '再生速度'
 // 経路からのずれ（Spec-webui.md §3.7 / Spec-transit.md §4.4）。
 // 走行中、現在位置が経路から横にどれだけ外れているか [m] とこの再生での最大値。
-export const S14_XTRACK_TITLE = '経路からのずれ'
+export const S14_XTRACK_TITLE = 'ずれ'   // モックアップの ① と同じ語（値と 1 行に収める）
 export const S14_XTRACK_EMPTY = '--'
 export const S14_XTRACK_VALUE = (nowM, maxM) => `いま ${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
 // 初期姿勢の確度（W-01 P3 / DetailedDesign-transit-localize-options.md §4）。
@@ -444,6 +444,7 @@ export const S14_QUALITY_SEARCHING = '探しています'
 export const S14_QUALITY_SEARCHING_HINT = '地図を読み込んでいます。短い経路で数秒、長い地図で30〜45秒かかります'
 // A-22: 経路を選んでから地図を読み込み終わるまで、地図の上に出す（Spec-webui.md §3.7）。
 export const S14_MAP_LOADING = '地図を読み込んでいます'
+export const S14_LOADING_CHIP = '読み込み中'   // ヘッダの札（§3.7 の地図の読み込み。モックアップ）
 // 経路一覧の「地図の画像なし」の印と、選んだときの 1 行（Spec-webui.md §3.7・A-21）。
 // 地図の有無は機体が送る /route/status の has_map で分かる（読み込んだ経路だけ）。
 export const S14_NO_MAP_TAG = '地図の画像なし'

@@ -19,12 +19,14 @@ const ORDER = [
 
 export default function ReplaySpeedControl({ value, onSelect, disabled = false }) {
   return (
-    <div className="spd" data-testid="s14-replay-speed">
+    // D106: モックアップの .mseg（つながった 3 段の切り替え）。右列のボタン（.btn）とは別の部品なので .btn を付けない
+    <div className="spd mseg" data-testid="s14-replay-speed">
       {ORDER.map(({ ratio, label }) => (
         <button
           key={label}
           type="button"
-          className={`btn sm ${value === ratio ? 'on' : ''}`}
+          className={`seg${value === ratio ? ' on' : ''}`}
+          aria-pressed={value === ratio}
           disabled={disabled}
           onClick={() => onSelect(ratio)}
         >
