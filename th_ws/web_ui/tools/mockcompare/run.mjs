@@ -212,8 +212,8 @@ function measureInPage({ root, regions }) {
   return res
 }
 
-function regionSpecs(side, frameOnly) {
-  return REGIONS.filter((g) => !frameOnly || FRAME.has(g.name)).map((g) => ({
+function regionSpecs(side, frameOnly, only = null) {
+  return REGIONS.filter((g) => (!frameOnly || FRAME.has(g.name)) && (!only || only.includes(g.name))).map((g) => ({
     name: g.name, group: !!g.group,
     sel: side === 'real' ? [`[data-mc="${g.name}"]`, g.real] : [g.mock],
   }))
@@ -364,8 +364,8 @@ async function main() {
         try {
           const mk = await openMock(browser, st, ori)
           const rl = await openReal(browser, server.url, st, ori)
-          const m = await mk.page.evaluate(measureInPage, { root: mk.root, regions: regionSpecs('mock', args.frame) })
-          const r = await rl.page.evaluate(measureInPage, { root: rl.root, regions: regionSpecs('real', args.frame) })
+          const m = await mk.page.evaluate(measureInPage, { root: mk.root, regions: regionSpecs('mock', args.frame, st.regions) })
+          const r = await rl.page.evaluate(measureInPage, { root: rl.root, regions: regionSpecs('real', args.frame, st.regions) })
           const rows = compare(m, r, args, { ...GLOBAL_IGNORE, ...(st.ignore ?? {}) })
           const over = rows.filter((x) => x.over)
           const pageErrors = [...mk.errors.map((e) => `モックアップ: ${e}`), ...rl.errors.map((e) => `実画面: ${e}`)]

@@ -14,6 +14,8 @@
 //            after    読み込み後に page で行うこと（async (page) => {...}）
 //          null のときは載せられなかった状態。why に理由を書く（報告の「載せられなかった状態」）。
 //   oris   測る向き（既定 ['L','P']）
+//   regions 比べる領域を名前で絞る（regions.mjs の name）。窓の状態（W-1・W-2）は下の画面（S-14 など）の
+//          中身を測らず、窓・ヘッダ・骨組みだけを比べる。下の画面の中身はその画面の状態（S14-run など）が測る
 //   ignore 意図して合わせない領域 { 領域名: '理由（spec の節など）' } か { 領域名: { why, only: ['x','y','w','h','字','色','背景',…] } }。表には「除外」として残り、超過に数えない。
 //          spec とモックアップが食い違う所・機体から届かない値など（brief-F0「一致させない」）だけに使う
 //
@@ -87,6 +89,17 @@ export const GLOBAL_IGNORE = {
   'header-brand': { why: 'ロゴの幅の差（header-logo）で右へずれる', only: ['x'] },
   'header-title': { why: 'ロゴの幅の差（header-logo）で右へずれる', only: ['x'] },
 }
+
+// 窓の状態で比べる領域（UIR-F1）。下の画面の中身（右列のボタン・計器など）はその画面の状態が測る
+const WIN_REGIONS = [
+  'header', 'header-r1', 'header-r2', 'header-logo', 'header-brand', 'header-title', 'header-zone', 'header-state', 'header-alert',
+  'estop-plate', 'estop', 'body', 'opbar', 'opbar-exit', 'content', 'main', 'rcol',
+  'scrim', 'window', 'window-btn', 'relbar',
+]
+// Spec-webui §3.3.1: 「非常停止中」の札は非常停止の組の色（赤）。モックアップの札は中立の白
+const ESTOP_CHIP = { 'header-state': { why: 'Spec-webui §3.3.1: 「非常停止中」の札は非常停止の色（モックアップは中立の白）', only: ['色', '背景'] } }
+// 解消のあとのヘッダの「直近の異常」（Spec-webui §1）を出すための履歴の種（機体の /system/fault_history の形）
+const FAULT_HISTORY = { __thTestFaultHistory: { records: [{ fault_type: 'LIDAR_LOST', started_at: Math.floor(Date.now() / 1000) - 5, duration_s: 0.1, ongoing: false, mode: 'REPLAY', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSED' }] } }
 
 const S = (name, mock, real, extra = {}) => ({ name, mock, real, ...extra })
 const NA = (why) => ({ na: why })
@@ -194,13 +207,14 @@ export const STATES = [
 
   // ---------------- 窓（異常・非常停止・確認）----------------
   // モックアップの図解（docs/manual/tools/shots.py）と同じく、教示再生の再生中に重ねる
-  S('W1-fault', "st('replay','run'); ab('fault')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY, after: fault(LIDAR_FAULT) }),
-  S('W1-resolved', "st('replay','run'); ab('fault'); ab('resolved')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY, after: async (page) => { await fault(LIDAR_FAULT)(page); await fault({ ...LIDAR_FAULT, active: false })(page) } }),
-  // 実画面は再生中から非常停止へ移す（mode が ESTOP／CARRY の間、画面は MODE_TO_SCREEN に無いのでメインメニューに戻る。
-  // モックアップは再生の画面の上に窓を出す。この違いは表の「実画面に無い」に出る）
+  S('W1-fault', "st('replay','run'); ab('fault')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY, after: fault(LIDAR_FAULT) }, { regions: WIN_REGIONS }),
+  S('W1-resolved', "st('replay','run'); ab('fault'); ab('resolved')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: { ...REPLAY, ...FAULT_HISTORY }, after: async (page) => { await fault(LIDAR_FAULT)(page); await fault({ ...LIDAR_FAULT, active: false })(page) } }, { regions: WIN_REGIONS }),
+  // 実画面は再生中から非常停止へ移す。D107（UIR-F1）で、非常停止の間も再生の画面のまま窓を重ねる（モックアップと同じ）
   S('W2-estop', "st('replay','run'); ab('estop')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
-    after: setState({ mode: 'ESTOP', state: 'NONE', prev_mode: 'REPLAY', estop_from_ui: true, estop_ui: true, estop_hw: false }) }),
+    after: setState({ mode: 'ESTOP', state: 'NONE', prev_mode: 'REPLAY', estop_from_ui: true, estop_ui: true, estop_hw: false }) },
+    { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
   S('W2-carry', "st('replay','run'); ab('carry')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
-    after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) }),
+    after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) },
+    { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
   S('W6-jog', "st('replay','run'); act1('jog')", NA('実画面の教示再生に W-6（手動の窓）を開く操作の対応を確かめていない')),
 ]
