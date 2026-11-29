@@ -190,7 +190,14 @@ export default function S20Prep() {
   const [wizErr, setWizErr] = useState(null)
   const [wizYaw, setWizYaw] = useState(null)
   // 機体姿勢での登録（REG-2）の結果メッセージ。
+  // H1-6: 一時的な案内なので数秒で自動で消える（W-3 と同じく条件解消で自動クローズ）。
+  // 閉じるボタンでも消せる。
   const [hereMsg, setHereMsg] = useState(null)
+  useEffect(() => {
+    if (!hereMsg) return undefined
+    const t = setTimeout(() => setHereMsg(null), 5000)
+    return () => clearTimeout(t)
+  }, [hereMsg])
   // 地図タップ登録（方式 tap）。押してドラッグ（押した所＝位置、離した所＝向き）。
   const [tapMode, setTapMode] = useState(false)
   const [pendingTap, setPendingTap] = useState(null)
@@ -981,7 +988,12 @@ export default function S20Prep() {
       {/* 登録の結果・拒否の理由: 主表示の上端の中央に重ねる（S-12・S-13 の .drv-notes と同じ置き場） */}
       {(hereMsg || returnErr) && (
         <div className="drv-notes">
-          {hereMsg && <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>}
+          {hereMsg && (
+            <>
+              <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>
+              <button type="button" className="btn sm" data-testid="s20-reg-here-msg-close" onClick={() => setHereMsg(null)}>{S20_PIN_CLOSE}</button>
+            </>
+          )}
           {returnErr && <div className="note err" role="alert" data-testid="s20-return-home-err">{returnErr}</div>}
         </div>
       )}

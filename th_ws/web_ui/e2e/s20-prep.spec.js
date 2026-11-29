@@ -318,6 +318,34 @@ test('REG-2: 機体姿勢で登録（HOME）は registerPin{method:ROBOT_POSE} �
   await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toContainText('待機場所')
 })
 
+// H1-6: 「現在の機体の姿勢で登録しました」の表示は数秒で消え、閉じることもできる。
+test('H1-6: 登録の成功表示は数秒で消える（Playwright clock）', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    window.__thTestRegisterPinHere = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
+  })
+  await page.clock.install()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toBeVisible()
+  await page.clock.fastForward(5000)
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toHaveCount(0)
+})
+
+test('H1-6: 登録の成功表示は閉じるボタンでも消せる', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    window.__thTestRegisterPinHere = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
+  })
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toBeVisible()
+  await page.locator('[data-testid="s20-reg-here-msg-close"]').click()
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toHaveCount(0)
+})
+
 test('REG-2: 機体姿勢で登録（PANEL）と失敗時の日本語表示', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
