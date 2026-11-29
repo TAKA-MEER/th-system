@@ -4,10 +4,10 @@
  * 並び（スライダ 30・スティック・速度の段 84）は走らせる型の右列 ④（.g-drv .rjog）だけをここで決める。
  * W-6・S-20 の並びはそれぞれの画面の段で決める。
  */
-.stick-ring { fill: none; stroke: var(--bd-hi); stroke-width: 2; }
-.stick-chev { fill: var(--mut); }
-.stick-knob { fill: var(--ctrl-hi); stroke: var(--mut); stroke-width: 2; }
-.stick-knob.active { fill: var(--brand); stroke: var(--brand-lt); }
+.stick .stick-ring { fill: none; stroke: var(--bd-hi); stroke-width: 2; }
+.stick .stick-chev { fill: var(--mut); }
+.stick .stick-knob { fill: var(--ctrl-hi); stroke: var(--mut); stroke-width: 2; }
+.stick .stick-knob.active { fill: var(--brand); stroke: var(--brand-lt); }
 
 /* 右列 ④: 見出し「手動」＋ スライダ｜スティック｜速度の段（右列の残りの高さいっぱい） */
 .g-drv .rjog .stickBox { flex: 1 1 auto; min-height: 0; display: flex; flex-wrap: nowrap; gap: 10px; align-items: stretch; }
