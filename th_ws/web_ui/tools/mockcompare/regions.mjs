@@ -72,7 +72,12 @@ export const REGIONS = [
   { name: 'window', mock: '.win', real: '.win.show', style: true },
   { name: 'window-btn', group: true, style: true, mock: '.win .b', real: '.win.show .btn' },
   { name: 'relbar', mock: '.relbar', real: '#release.show #releaseBtn', style: true },
-  { name: 'w6', mock: '.w6', real: '#jogWin' },
+  { name: 'w6', mock: '.w6', real: '#jogWin', style: true },
+  { name: 'w6-head', mock: '.w6 .w6h', real: '#jogWin .jw-hd', style: true },
+  { name: 'w6-close', mock: '.w6 .w6h .b', real: '#jogWin .jw-hd .btn', style: true },
+  { name: 'w6-brake', mock: '.w6 .w6b', real: '#jogWin .jw-b' },
+  { name: 'w6-stick', mock: '.w6 .stk', real: '#jogWin .stick' },
+  { name: 'w6-speed', group: true, style: true, mock: '.w6 .spp .b', real: '#jogWin .spd .btn' },
 ]
 
 // 3 つの型の骨組み（F0 で ±2 px に揃える領域）。--frame で絞れる

@@ -37,16 +37,16 @@
 
 /* 手動系の操作バー（S-11・S-13）: 「自動ブレーキ」の語＋鍵の「入」200×56（モックアップの .opbar .cap・.b.lockb・.tg.sm.brk）。
  * ON／OFF の札は語と切り替えの見た目で分かるので画面には出さない（読み上げ・試験のために要素は残す） */
-:is(#s11, #s13, #s20) [data-pos="opbar"] > .cap { margin-left: 14px; font-size: 16px; font-weight: 700; color: var(--mut); white-space: nowrap; }
-:is(#s11, #s13, #s20) [data-testid$="-auto-brake-ctl"] { display: flex; align-items: center; gap: 12px; }
-:is(#s11, #s13, #s20) [data-testid$="-auto-brake-ctl"] > .pill { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-:is(#s11, #s13, #s20) .btn.lockb { min-width: 200px; min-height: 56px; gap: 10px; padding: 0 16px; font-size: 18px; font-weight: 600; justify-content: center; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 4px; }
-:is(#s11, #s13, #s20) .btn.lockb svg { width: 22px; height: 22px; }
-:is(#s11, #s13, #s20) .btn.lockb.armed { background: var(--jis-y); border-color: #a88a00; color: #161b22; }
-:is(#s11, #s13, #s20) .brake-sides { width: 200px; min-height: 60px; border: 2px solid var(--bd-hi); border-radius: 4px; background: var(--inset); }
-:is(#s11, #s13, #s20) .brake-side { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; }
-:is(#s11, #s13, #s20) .brake-side.cur { background: var(--sel-bg); color: var(--sel-tx); }
-:is(#s11, #s13, #s20) [data-testid$="-auto-brake-ctl"] > .note { margin: 0; font-size: 15px; }
+:is(#s11, #s13, #s20, #jogWin) [data-pos="opbar"] > .cap { margin-left: 14px; font-size: 16px; font-weight: 700; color: var(--mut); white-space: nowrap; }
+:is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] { display: flex; align-items: center; gap: 12px; }
+:is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] > .pill { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb { min-width: 200px; min-height: 56px; gap: 10px; padding: 0 16px; font-size: 18px; font-weight: 600; justify-content: center; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 4px; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb svg { width: 22px; height: 22px; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb.armed { background: var(--jis-y); border-color: #a88a00; color: #161b22; }
+:is(#s11, #s13, #s20, #jogWin) .brake-sides { width: 200px; min-height: 60px; border: 2px solid var(--bd-hi); border-radius: 4px; background: var(--inset); }
+:is(#s11, #s13, #s20, #jogWin) .brake-side { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; }
+:is(#s11, #s13, #s20, #jogWin) .brake-side.cur { background: var(--sel-bg); color: var(--sel-tx); }
+:is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] > .note { margin: 0; font-size: 15px; }
 
 /* 手動系の「停止する」だけ（S-11・S-13。モックアップの .g-drv .b.stopone）: 幅いっぱい・高さ 68・字 23。押せるときだけ黒 */
 .stopone-wrap, .stopone-wrap > .help-wrap, .stopone-wrap .reason-wrap { display: flex; width: 100%; }
@@ -60,5 +60,5 @@
 :is(#s12, #s13) .rrow .row > .help-wrap, :is(#s12, #s13) .rrow .row .reason-wrap { display: flex; flex: 1 1 0; min-width: 0; }
 :is(#s12, #s13) .rrow .row .btn { flex: 1; width: 100%; min-height: 56px; }
 /* 鍵の 1 回目（黄の「もう一度押すと外す」）で幅が変わらないよう 200 に固定し、語は少し小さくする */
-:is(#s11, #s13, #s20) .btn.lockb { width: 200px; min-width: 0; white-space: nowrap; overflow: hidden; }
-:is(#s11, #s13, #s20) .btn.lockb.armed { padding: 0 8px; gap: 6px; font-size: 16px; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb { width: 200px; min-width: 0; white-space: nowrap; overflow: hidden; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb.armed { padding: 0 8px; gap: 6px; font-size: 16px; }

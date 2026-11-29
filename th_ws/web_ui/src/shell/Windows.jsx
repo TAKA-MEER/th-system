@@ -35,9 +35,8 @@ import { useEffect } from 'react'
 import { resumeChoices } from './limits.js'
 import { faultAction, faultShortLabel } from '../i18n/faults.js'
 import { reasonLabel } from '../i18n/reasons.js'
-import { modeLabel } from '../i18n/modes.js'
 import {
-  W6_TITLE, W6_CLOSE, W6_MODE, W6_REAR_BLIND, W6_AUTO_BRAKE_LABEL,
+  W6_TITLE, W6_CLOSE, W6_AUTO_BRAKE_LABEL,
   W6_AUTO_BRAKE_ON, W6_AUTO_BRAKE_OFF, W6_AUTO_BRAKE_UNKNOWN,
 } from '../i18n/screens.js'
 import { autoBrakeLabelKey } from './autoBrake.js'
@@ -335,27 +334,26 @@ export default function Windows({
           only one JogConsole per screen may set it — keep that invariant if
           a future screen ever combines both. */}
       <div id="jogWin" className={jogOpen ? 'show' : ''}>
+        {/* モックアップの .w6（UIR-F4）: 頭「手動」＋閉じる／上段に自動ブレーキの切り替え／下段に手動の一式 */}
         <div className="jw-hd">
-          <span className="jw-t">{W6_TITLE}</span>
-          <span className="grow" />
-          <button type="button" className="btn sm" onClick={onJogClose}>{W6_CLOSE}</button>
+          <b className="jw-t">{W6_TITLE}</b>
+          <button type="button" className="btn" onClick={onJogClose}>{W6_CLOSE}</button>
         </div>
-        <div className="jw-m">{W6_MODE.replace('{mode}', modeLabel(mode))}</div>
-        {/* SG-C9: ジョグ中の自動ブレーキの状態と、後方の死角（Spec-modes.md §8、
-            Spec-safety.md §2.3）。表示だけ（切替は S-11/S-13 の画面側）。 */}
-        <div className="jw-s" data-testid="w6-status">
+        {/* SG-C9: ジョグ中の自動ブレーキの状態は切り替えの見た目で分かるので、文は読み上げ用だけ残す。
+            後方の死角の文は出さない（Spec-safety §2.3: 現構成では後方に死角が無い。2026-11-23） */}
+        <div className="sr-only" data-testid="w6-status">
           <span data-testid="w6-auto-brake" data-state={autoBrakeLabelKey(autoBrake)}>
             {W6_AUTO_BRAKE_LABEL}：{{
               on: W6_AUTO_BRAKE_ON, off: W6_AUTO_BRAKE_OFF, unknown: W6_AUTO_BRAKE_UNKNOWN,
             }[autoBrakeLabelKey(autoBrake)]}
           </span>
-          <span className="warn-tx" data-testid="w6-rear-blind">{W6_REAR_BLIND}</span>
         </div>
         {/* A-15: 表示を切替にする（Spec-webui §3.5 ジョグ介入）。W-6 を開いている間は
             スティックに触れていなくても押せる（開いている間の心拍は AppShell の
             useManualPanelHeartbeat。機体が最終判断。拒否の理由は出す）。ON→OFF はロックの2回押し。
             閉じる・状態が変わる・心拍の途絶で機体が ON に戻す。 */}
-        <div className="jw-s" data-testid="w6-auto-brake-ctl">
+        <div className="jw-b">
+          <span className="cap">{W6_AUTO_BRAKE_LABEL}</span>
           <AutoBrakeToggle
             brake={autoBrake ?? null}
             canToggle={autoBrakeCanToggle && jogOpen}

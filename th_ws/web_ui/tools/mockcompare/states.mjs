@@ -280,5 +280,7 @@ export const STATES = [
   S('W2-carry', "st('replay','run'); ab('carry')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
     after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) },
     { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
-  S('W6-jog', "st('replay','run'); act1('jog')", NA('実画面の教示再生に W-6（手動の窓）を開く操作の対応を確かめていない')),
+  // W-6（手動の窓）: 教示再生の再生中に右列の「手動」で開く（モックアップ act1('jog')）
+  S('W6-jog', "st('replay','run'); act1('jog')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY, after: click('s14-manual') },
+    { regions: [...WIN_REGIONS, 'w6', 'w6-head', 'w6-close', 'w6-brake', 'w6-stick', 'w6-speed'] }),
 ]

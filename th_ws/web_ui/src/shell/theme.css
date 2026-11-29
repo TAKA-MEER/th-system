@@ -526,51 +526,26 @@ table.lst td.r{text-align:right}
    tab, so the same bottom-left float covers it (brief-onsite-ux2 F-7, real
    実機 report). See the S-20/S-21 override below (案A: dock right, capped to
    the right column's width instead). */
+/* W-6（モックアップ .w6。UIR-F4）: 本文（y 134〜）の右下、右列（幅 400＋間）の左に 420×470 で浮かせる。
+   右列（停止│走行・中断）を覆わない（Spec-webui §4.0）。縦長は主表示の上（左右 26・本文の上から 94・高さ 430） */
 #jogWin{
   position:absolute;display:none;z-index:60;
-  left:10px;bottom:calc(var(--dock-h, 0px) + 10px);
-  width:min(440px, calc(100cqw - 20px));max-height:46cqh;
-  background:var(--panel);border:1px solid #2c7a55;border-radius:10px;
-  box-shadow:0 18px 60px #000c;padding:10px 12px;
+  right:440px;bottom:26px;width:420px;height:470px;box-sizing:border-box;
+  flex-direction:column;gap:10px;padding:12px 14px;
+  background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;box-shadow:0 6px 20px #0004;
 }
-#jogWin.show{display:block}
-#jogWin .jw-hd{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
-#jogWin .jw-t{font-weight:700;font-size:calc(var(--fs) * .92);color:#8fe0bb;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#jogWin .jw-m{font-size:calc(var(--fs) * .8);color:var(--mut);margin:2px 0 4px}
-#jogWin .jw-s{display:flex;gap:12px;flex-wrap:wrap;font-size:calc(var(--fs) * .78);font-weight:700;margin:0 0 8px}
-#jogWin .jw-s .warn-tx{color:var(--warn-tx)}
-/* W-6's stick is the same component as the perpetual one, but capped a
-   little lower so the panel fits the floating card (mockup L363). */
-#jogWin .stick svg{max-height:min(30cqh,210px)}
+#jogWin.show{display:flex}
+#stage[data-orientation="portrait"] #jogWin{left:26px;right:26px;top:calc(var(--hdr) + 94px);bottom:auto;width:auto;height:430px}
+#jogWin .jw-hd{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
+#jogWin .jw-hd .jw-t{flex:1;min-width:0}
+#jogWin .jw-hd .btn{font-size:18px}
+#jogWin .jw-b{display:flex;align-items:center;gap:10px}
+#jogWin .jw-b > .cap{font-size:16px;color:var(--mut);font-weight:700;white-space:nowrap}
+#jogWin .stickBox{flex:1 1 auto;min-height:0}
 /* On a portrait screen, pad the body by the panel's height so the operation
    card can still be scrolled above it. Padding only — nothing already on
    screen moves. */
 #body.jog-pad{padding-bottom:var(--jog-h, 0px)}
-
-/* brief-onsite-ux2 F-7 (案A): S-20/S-21 だけ、W-6 を右列の幅に収めて右下へ
-   寄せる（左列＝地図の上に出さない）。#jogWin は #body の外（#app 直下の
-   Windows.jsx 出力）に在るため .screen 側のセレクタでは届かない。AppShell.jsx
-   が #app に付けた data-screen（'S-20'/'S-21'）でスコープする。
-   S-11/S-13/S-14 は無変更（e2e/w6-does-not-move-body.spec.js が緑のまま）。
-   right column の幅比は .screen.two-col の grid-template-columns（760px〜
-   1299px: 1.35fr:1fr ≒ 右列 42.6%、1300px 以上: 1.15fr:1.4fr ≒ 右列 54.9%）
-   のうち小さい方（42.6%）を基準に、余裕を持たせて 38cqw を上限にした
-   （実測 1280×720 で地図 SVG と重ならないことを screenshot + bounding-box で確認）。
-   2026-09-13: 縦長 STAGE_PORTRAIT を 9:16(720幅)から 3:4(960幅)に変えたことで
-   .screen.two-col の 760px ブレークポイントを縦長でも常に満たすようになった
-   （#app の論理幅は横長 1280 / 縦長 960 の定数で、どちらも 760 以上）。かつて
-   ここに置いていた「@container app (min-width:760px) でのみ効かせる」ガードは
-   縦長の 720 幅（旧値）で 38cqw が 253.6px しか無く .stickBox の固定幅の兄弟
-   （.spd 84px / .slider 30px）に .stick（flex:1 1 auto）が押し潰される事故を
-   避けるためのものだったが、根本原因は .stick に min-width が無いことだった
-   （下の .stick 定義で min-width:160px を追加済み）。そちらで直っているので
-   このガードは常に真になるだけの死んだ条件になり、撤去した。 */
-#app[data-screen="S-20"] #jogWin,
-#app[data-screen="S-21"] #jogWin{
-  left:auto;right:10px;
-  width:min(400px, calc(38cqw - 20px));
-}
 
 /* ---------- virtual stick (WP-UI-03) ----------
    Ported from docs/plan/spec/mockup/index.html L292-305 (#tplStick's .stickBox
