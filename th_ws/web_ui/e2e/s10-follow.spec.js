@@ -108,12 +108,13 @@ const TWO = {
   confidence: 0.87, is_lost: false, lost_reason: '',
 }
 
-test('S-10: レーダーは主表示（右列を除く本文）いっぱいで、円は短い辺いっぱい', async ({ page }) => {
+// UIR-F2（D106）: モックアップの .radar.big.full と同じく、主表示の内側 12 px の白い区画いっぱい（枠 1 を含めて 26 px 小さい）
+test('S-10: レーダーは主表示（右列を除く本文）の内側 12 px の区画いっぱい', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   const main = await page.locator('[data-pos="main"]').boundingBox()
   const radar = await page.getByTestId('radar').boundingBox()
-  expect(radar.width, 'レーダーの幅が主表示の幅いっぱいでない').toBeGreaterThanOrEqual(main.width - 2)
-  expect(radar.height, 'レーダーの高さが主表示の高さいっぱいでない').toBeGreaterThanOrEqual(main.height - 2)
+  expect(radar.width, 'レーダーの幅が主表示の区画いっぱいでない').toBeGreaterThanOrEqual(main.width - 28)
+  expect(radar.height, 'レーダーの高さが主表示の区画いっぱいでない').toBeGreaterThanOrEqual(main.height - 28)
   const vh = page.viewportSize().height
   expect(main.y + main.height, '主表示の下に大きな空きがある').toBeGreaterThan(vh - 40)
 })
@@ -123,7 +124,7 @@ test('S-10: 縦長でもレーダーは主表示の幅いっぱい', async ({ pa
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   const main = await page.locator('[data-pos="main"]').boundingBox()
   const radar = await page.getByTestId('radar').boundingBox()
-  expect(radar.width).toBeGreaterThanOrEqual(main.width - 2)
+  expect(radar.width).toBeGreaterThanOrEqual(main.width - 28)
   expect(main.width, '縦長で主表示が幅いっぱいでない').toBeGreaterThan(960 * 0.85)
 })
 

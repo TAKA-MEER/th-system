@@ -6,3 +6,31 @@
  */
 :is(#s10, #s12) .stoprun { min-height: 68px; }
 :is(#s10, #s12) .stoprun button { min-height: 64px; font-size: 23px; font-weight: 800; }
+
+/* 教示の入口（S-12・S-13。parts/RouteEntryCard.jsx）: モックアップの .center .card.wide .rtl */
+.drv-entry { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(244, 246, 249, .78); }
+.drv-entry .card.wide { min-width: 560px; max-width: 92%; margin: 0; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 8px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+.drv-entry .rtl { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.drv-entry .rtl > .help-wrap { display: flex; }
+.drv-entry .rt { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border: 1px solid var(--bd-hi); border-radius: 4px; font-size: 19px; font-weight: 700; background: var(--panel); color: var(--tx); text-align: left; justify-content: flex-start; box-shadow: 0 1px 3px #0000001f; box-sizing: border-box; }
+.drv-entry .rt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drv-entry .rt small { font-size: 15px; color: var(--mut); font-weight: 400; }
+.drv-entry .rt.danger { background: var(--jis-y); color: #161b22; border-color: #a88a00; }
+.drv-entry .rt.danger small { color: inherit; }
+/* 「新しい経路」の行: 押す所は行の左（語）、右に名前の欄 */
+.drv-entry .rt-new { padding: 0; }
+.drv-entry .rt-new > .help-wrap { flex: 1; min-width: 0; align-self: stretch; display: flex; }
+.drv-entry .rt-new .rt-go { flex: 1; min-height: 58px; padding: 0 14px; border: 0; border-radius: 4px 0 0 4px; background: transparent; font-size: 19px; font-weight: 700; color: var(--tx); justify-content: flex-start; box-shadow: none; }
+.drv-entry .rt-new .rt-go.danger { background: var(--jis-y); color: #161b22; }
+.drv-entry .rt-new small { padding-right: 14px; }
+.drv-entry .rt-new input { width: 9em; font: inherit; color: var(--tx); background: transparent; border: 0; border-bottom: 1px solid var(--bd-hi); padding: 2px 0; }
+.drv-entry .rt-empty { min-height: 60px; display: flex; align-items: center; padding: 0 14px; color: var(--mut); font-size: 15px; }
+
+/* ① 記録の量（S-12・S-13）: 語は左、値は右（モックアップの where の span・b） */
+.drv-rec { display: flex; align-items: baseline; gap: 12px; flex: 1; min-width: 0; }
+/* 保存の結果・拒否の理由: 主表示の上端の中央に重ねる（モックアップの .nearlab と同じ置き場） */
+.drv-notes { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100% - 28px); }
+.drv-notes .note { margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; }
+/* 保存はモックアップの .b（機体が動かないので塗らない・枠 1。Spec-webui §3.3.1） */
+:is(#s12, #s13) .rcol .btn.save { background: var(--panel); border: 1px solid var(--bd-hi); color: var(--tx); font-weight: 600; }
+:is(#s12, #s13) .rcol .btn.save.dis, :is(#s12, #s13) .rcol .btn.save:disabled { background: transparent; border-color: var(--bd); color: #7d8592; }

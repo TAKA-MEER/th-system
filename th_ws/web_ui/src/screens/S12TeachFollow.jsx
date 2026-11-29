@@ -25,21 +25,16 @@ import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
-import ArmedButton from '../parts/ArmedButton.jsx'
+import RouteEntryCard from '../parts/RouteEntryCard.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
-import {
-  S13_ROUTE_NAME_LABEL, S13_ROUTE_NAME_PLACEHOLDER,
-  S13_PAUSED, S13_PAUSE_HINT, S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
-  S13_ROUTE_NEW_TITLE, S13_ROUTE_EXISTING_TITLE,
-  S13_NEW_START, S13_RESELECT, S13_RESELECT_ARMED,
-  S14_EMPTY,
-} from '../i18n/screens.js'
+import { S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING } from '../i18n/screens.js'
 import {
   S12_MAP_CAPTION, S12_MAP_SWAP, S12_RUN_DENY_ROUTE, S12_REC_M, S12_REC_TIME, S12_REC_LABEL,
   S10_RUN_DENY_TARGET, S10_FACE_DENY_RUNNING, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED,
+  S10_NO_TARGET, S10_RADAR_CAP,
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './follow.css'
@@ -102,66 +97,16 @@ export default function S12TeachFollow({ onFinish }) {
   const rejectKey = state?.last_reject_reason ?? ''
 
   const entry = selecting ? (
-    <div className="s12-entry">
-      <div className="card">
-        <h4>{S13_ROUTE_NEW_TITLE}</h4>
-        <div className="row mt">
-          <span className="grow sm">{S13_ROUTE_NAME_LABEL}</span>
-          <input
-            type="text"
-            data-testid="s12-route-name"
-            value={name}
-            placeholder={S13_ROUTE_NAME_PLACEHOLDER}
-            onChange={(e) => setName(e.target.value.replace(/[\\/]/g, '_'))}
-          />
-        </div>
-        <div className="mt" data-testid="s12-new-start">
-          {newCollides ? (
-            <HelpTip helpKey="s12-reselect">
-              <ArmedButton
-                idleLabel={S13_RESELECT}
-                armedLabel={S13_RESELECT_ARMED}
-                onConfirm={handleNewStart}
-                disabled={disabledAll}
-              />
-            </HelpTip>
-          ) : (
-            <HelpTip helpKey="s12-new-start">
-              <button type="button" className="btn" disabled={disabledAll} onClick={handleNewStart}>
-                {S13_NEW_START}
-              </button>
-            </HelpTip>
-          )}
-        </div>
-        <h4 className="mt">{S13_ROUTE_EXISTING_TITLE}</h4>
-        {routes.length === 0 ? (
-          <div className="note mt" data-testid="s12-empty">{S14_EMPTY}</div>
-        ) : (
-          <div className="lst-scroll">
-            <table className="lst">
-              <tbody>
-                {routes.map((r) => (
-                  <tr key={r.id} data-testid="s12-route-row">
-                    <td className="sm">{r.name}</td>
-                    <td className="r sm">
-                      <HelpTip helpKey="s12-reselect">
-                        <ArmedButton
-                          idleLabel={S13_RESELECT}
-                          armedLabel={S13_RESELECT_ARMED}
-                          onConfirm={() => handleReselect(r.id)}
-                          disabled={disabledAll}
-                          className="sm"
-                        />
-                      </HelpTip>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <RouteEntryCard
+      prefix="s12"
+      routes={routes}
+      name={name}
+      onNameChange={setName}
+      newCollides={newCollides}
+      onNew={handleNewStart}
+      onReselect={handleReselect}
+      disabled={disabledAll}
+    />
   ) : null
 
   const mapPanel = (
@@ -207,39 +152,50 @@ export default function S12TeachFollow({ onFinish }) {
         main={(
           <div className="s12-main">
             <div className={`s12-radar ${mapLarge ? 'small' : 'large'}`}>
-              {/* レーダー（地図と同じく、カーソルのヘルプを出さない。§3.3.6） */}
-              <RadarSelect
-                candidates={candidates}
-                selectedIndex={selectedIndex}
-                isLost={personTargets?.is_lost ?? false}
-                confidence={personTargets?.confidence}
-                onSelect={handleSelectTarget}
-              />
+              {/* モックアップの .radar.big.full（S-10 と同じ）。レーダーはカーソルのヘルプを出さない（§3.3.6） */}
+              <div className="radar-full">
+                <span className="cap">
+                  {hasTarget
+                    ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
+                    : <b className="warn">{S10_NO_TARGET}</b>}
+                </span>
+                <RadarSelect
+                  candidates={candidates}
+                  selectedIndex={selectedIndex}
+                  isLost={personTargets?.is_lost ?? false}
+                  confidence={personTargets?.confidence}
+                  onSelect={handleSelectTarget}
+                  pad={30}
+                />
+              </div>
             </div>
             {/* モックアップでは入口では小地図を出さない。地図は経路選択で作り直すため。 */}
             {!selecting && mapPanel}
+            {/* 保存の結果・拒否の理由は主表示の上端の中央に重ねる（右列 ① は記録の量だけ） */}
+            {(savedState || rejectKey === TEACH_SAVED_FINALIZED) && (
+              <div className="drv-notes">
+                {savedState && (saved
+                  ? <span className="note" data-testid="s12-saved">{S13_SAVED}</span>
+                  : <span className="note warn" data-testid="s12-save-failed">{S13_SAVE_FAILED}</span>)}
+                {savedState && mapSaveWarning && (
+                  <span className="note warn" role="alert" data-testid="s12-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
+                )}
+                {rejectKey === TEACH_SAVED_FINALIZED && (
+                  <span className="note" data-testid="s12-reject-reason">{reasonLabel(rejectKey)}</span>
+                )}
+              </div>
+            )}
             {entry}
           </div>
         )}
-        where={(
-          <div className="s12-rec" data-testid="s12-record-amount">
+        where={selecting ? null : (
+          <span className="drv-rec" data-testid="s12-record-amount">
             {/* 記録の量は距離と時間を 1 行で（「12.4 m　1:32」。点数・開始時の向きは出さない） */}
             <span>{S12_REC_LABEL}</span>
             <b data-testid="s12-record-amount-value">
               {st?.recorded_m != null ? S12_REC_M(st.recorded_m) + '　' + (st?.elapsed_sec != null ? S12_REC_TIME(st.elapsed_sec) : '--') : '--'}
             </b>
-            {paused && <span className="note" data-testid="s12-paused-note">{S13_PAUSED}</span>}
-            {paused && <span className="note">{S13_PAUSE_HINT}</span>}
-            {savedState && (saved
-              ? <span className="note" data-testid="s12-saved">{S13_SAVED}</span>
-              : <span className="note" data-testid="s12-save-failed">{S13_SAVE_FAILED}</span>)}
-            {savedState && mapSaveWarning && (
-              <span className="note warn" role="alert" data-testid="s12-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
-            )}
-            {rejectKey === TEACH_SAVED_FINALIZED && (
-              <span className="note" data-testid="s12-reject-reason">{reasonLabel(rejectKey)}</span>
-            )}
-          </div>
+          </span>
         )}
         toggle={(
           <StopRunToggle
@@ -253,7 +209,7 @@ export default function S12TeachFollow({ onFinish }) {
           />
         )}
         ops={(
-          <div className="s12-ops">
+          <div className="row s12-ops">
             <HelpTip helpKey="look">
               <ReasonButton
                 className="look wide"

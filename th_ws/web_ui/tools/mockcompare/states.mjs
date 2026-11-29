@@ -118,6 +118,8 @@ const S = (name, mock, real, extra = {}) => {
 const NA = (why) => ({ na: why })
 // UIR-F2: 「向く」を押せる段の違い（機体が受け付ける順。th_state の FOLLOW は SELECT で対象があるときだけ ui.confirm を受け、
 // CONFIRM（向いた後）と PAUSE では受けない。モックアップは「選んだ」「一時停止」でも押せる絵）
+// Spec-webui §3.3.1（D90）: 押せる「向く」は薄い緑（モックアップの明るい地では --act が無く白に落ちている）
+const LOOK_GREEN = { why: 'Spec-webui §3.3.1 D90: 押せる「向く」は薄い緑（モックアップは白）', only: ['背景', '枠'] }
 const LOOK_ORDER = { 'rcol-btn-1': { why: '機体が受け付ける順: 向くは SELECT で対象があるときだけ（CONFIRM・PAUSE は押せない見た目）', only: ['色', '背景', '枠'] } }
 
 export const STATES = [
@@ -154,11 +156,14 @@ export const STATES = [
   S('S11-paused', "st('manual','paused')", { screen: 'S11', state: { mode: 'MANUAL', state: 'PAUSE', tracker_enabled: true } }),
 
   // ---------------- S-12 教示（追従）----------------
-  S('S12-entry', "st('follow','entry',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestPersonTargets: TARGETS } }),
+  S('S12-entry', "st('follow','entry',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestPersonTargets: TARGETS } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 記録の前に対象を提示する（DF-D-6）ので、入口でも対象があれば向くを押せる（薄い緑。D90）', only: ['色', '背景', '枠'] } } }),
   S('S12-pick', "st('follow','pick',{teach:true})", NA('実画面の教示（追従）は経路を選んだ直後に記録へ進み、「対象を選ぶ」の段を別に持たない（機体が受け付ける順。brief-F0 一致させない）')),
   S('S12-ready', "st('follow','ready',{teach:true})", NA('同上（「選んだ・止まっている」の段が無い）')),
-  S('S12-run', "st('follow','run',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestRoutePreview: PREVIEW, __thTestPersonTargets: TARGETS, __thTestRouteStatus: { recorded_m: 12.4, elapsed_sec: 92, points: 100, start_yaw: 0.5, saved: false } } }),
-  S('S12-paused', "st('follow','paused',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'PAUSE', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestRoutePreview: PREVIEW, __thTestPersonTargets: TARGETS } }),
+  S('S12-run', "st('follow','run',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestRoutePreview: PREVIEW, __thTestPersonTargets: TARGETS, __thTestRouteStatus: { recorded_m: 12.4, elapsed_sec: 92, points: 100, start_yaw: 0.5, saved: false } } },
+    { ignore: { 'rcol-btn-2': { why: '機体が受け付ける順: 教示は REC からも ui.save を受ける（T-TEACH-04）ので保存を押せる（モックアップは止めてから）', only: ['色', '背景', '枠'] } } }),
+  S('S12-paused', "st('follow','paused',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'PAUSE', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestRoutePreview: PREVIEW, __thTestPersonTargets: TARGETS } },
+    { ignore: { 'rcol-btn-1': LOOK_GREEN } }),
 
   // ---------------- S-13 教示（手動）----------------
   S('S13-entry', "st('manual','entry',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES } }),
