@@ -739,7 +739,7 @@ const S = {
   target:0,   // 人検出の対象（レーダーの候補の番号。null＝選んでいない。見失っても自動で選び直さない）
   order:['A-1','A-2','B-2','B-1','C-1'],   // 配電盤の順番（「次の配電盤」の順。D60）   // 異常（全画面に共通。D53）
   help:{on:true},   // ヘルプ表示（2026-11-15 ユーザー案。設定で切り替え）
-  prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, tap:null, ordering:null, sub:'mapping', method:'person', reserved:'dim', reg:null, regStep:0, pins:6},
+  prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, tap:null, ordering:null, sub:'mapping', method:'pose', reserved:'dim', reg:null, regStep:0, pins:6}, // D115: 入ったときは「いまの姿勢で」
 }
 const SUBS = {
   menu:[['top','一番上'],['field','試験場 ▸'],['drive','走行 ▸'],['maint','点検と校正 ▸']],
@@ -1241,7 +1241,7 @@ function prepView(){
   // 主表示（Spec-webui §3.10）: 作成中の地図＋レーダー（右上）＋地図の道具（左上）＋登録の帯（地図の下）
   let mainInner = mapSVG({robot:s==='return'?C(172,100,90):C(150,66,180), path:s==='return'?[C(172,100),C(172,150),C(175,176)]:null, partial:true, scan:true, pins:pinsNow, sel:p.ordering?null:p.sel, bubBody:editBody, order:true, orderList:p.ordering})
   mainInner += `<div class="mapctl">${btn('rotL','左へ回す',{icon:'rotL',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('rotR','右へ回す',{icon:'rotR',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('ordStart','順番を決める',{dis:!mapping||!!p.ordering,why:'地図作成中に決められます'})}</div>`
-  if (s!=='entry') mainInner += radarSVG(false, !S.tracker)   // レーダーは地図の右上に常に重ねる（§3.10）
+  if (s!=='entry' && p.method==='person') mainInner += radarSVG(false, !S.tracker)   // H1-5: レーダーは「人の位置で」の登録の間だけ地図の右上に重ねる（§3.10）
   if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
       ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`

@@ -21,13 +21,13 @@ import {
   RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_LOST,
   RADAR_LOST_RESELECT, RADAR_SELECTED,
 } from '../i18n/screens.js'
-import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarToSvg } from './radarGeometry.js'
+import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarToSvg, radarViewBox } from './radarGeometry.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 
-// 論理 viewBox は 240x240（radarGeometry はこの座標系が前提。変更禁止）。
+// 論理 viewBox は基準 240x240（radarGeometry はこの座標系が前提。変更禁止）。
+// 遠い候補のため広げるときは radarViewBox が決める（H1-4）。
 // 表示サイズは CSS（.radar の width:100% / max-height）が決める
 // （brief-onsite-ux UX-2-c: 固定 px で描かない）。
-const RADAR_VB = 240
 const CX = RADAR_CX
 const CY = RADAR_CY
 
@@ -46,7 +46,9 @@ export default function RadarSelect({
     <div className="card">
       <svg
         className="radar"
-        viewBox={`${-pad} ${-pad} ${RADAR_VB + pad * 2} ${RADAR_VB + pad * 2}`}
+        // H1-4: 候補が外の輪より遠くても全部見えるよう viewBox を候補に合わせる
+        // （基準内なら従来どおり。SVG が枠に合わせて縮むので縦長・横長とも見切れない）。
+        viewBox={radarViewBox(candidates, pad)}
         role="group"
         aria-label={RADAR_ARIA}
         data-testid="radar"

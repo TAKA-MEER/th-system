@@ -1,4 +1,4 @@
-// Spec-webui.md §6.1: 占有格子の描き方。未知は画面の地と同じ（透明）、
+// Spec-webui.md §6.1: 占有格子の描き方。未知は薄い灰（D117。床の白と見分けられる）、
 // 0（自由・床）＝白、100（占有・壁）＝中間の灰。
 // RoutePreview と OnsiteMap は occupancyGridToPixels() を共用する。
 import test from 'node:test'
@@ -26,17 +26,17 @@ test('renders a plain Array to RGBA with row flip', () => {
   assert.ok(out instanceof Uint8ClampedArray)
   assert.deepEqual(pixel(out, 0, 0), [191, 191, 191, 255])   // grid row1 col0 = 50（白と灰の間）
   assert.deepEqual(pixel(out, 0, 1), [128, 128, 128, 255])   // grid row1 col1 = 100 (占有/中間の灰)
-  assert.deepEqual(pixel(out, 1, 0), [0, 0, 0, 0])           // grid row0 col0 = -1 (未知/透明)
+  assert.deepEqual(pixel(out, 1, 0), [221, 221, 221, 255])   // grid row0 col0 = -1 (未知/薄い灰)
   assert.deepEqual(pixel(out, 1, 1), [255, 255, 255, 255])   // grid row0 col1 = 0 (自由/白)
 })
 
-test('renders a TypedArray (Uint8Array) identically, 255 = unknown transparent', () => {
+test('renders a TypedArray (Uint8Array) identically, 255 = unknown light grey', () => {
   const typedOut = occupancyGridToPixels(TYPED, W, H)
   const arrayOut = occupancyGridToPixels(ARRAY, W, H)
   assert.ok(typedOut instanceof Uint8ClampedArray)
   assert.deepEqual(Array.from(typedOut), Array.from(arrayOut), (
     'Uint8Array（未知=255）と素の配列（未知=-1）が同じラスタになる'))
-  // 明示的に未知セルが透明（alpha 0）であること
+  // 明示的に未知セルが不透明の薄い灰であること（D117）
   assert.deepEqual(pixel(typedOut, 0, 0), [191, 191, 191, 255])   // 50 は白と灰の間
-  assert.deepEqual(pixel(typedOut, 1, 0), [0, 0, 0, 0])           // 255 → 透明
+  assert.deepEqual(pixel(typedOut, 1, 0), [221, 221, 221, 255])   // 255 → 薄い灰
 })

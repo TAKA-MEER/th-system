@@ -149,6 +149,21 @@ export default function S20Prep() {
   const setMapping = useStdSetBool('/slam_control/set_mapping')
   const startingRef = useRef(false)
   const [mapUnlocked, setMapUnlocked] = useState(false)
+  // H1-2: 入口カードのラッチ。入口（地図作成が始まっていない）が出たあとは、
+  // /slam_control/mapping_active の揺れ（再送・順番入れ替え・slam_control の
+  // 起動直後の true 等）で勝手に消えないようにする。押すまで出し続け、
+  // 押したあと（mapUnlocked）か、機体が本当に地図作成（PREP/MAPPING）へ
+  // 入ったとき（別の状態から MAPPING への遷移）だけ消える。
+  // 初期値は「入った時点で入口が出ていたか」= mappingActive が true でないこと。
+  const [entryLatch, setEntryLatch] = useState(() => mappingActive !== true)
+  // stateName は下で定義されるので、ここでは state から直接読む（TDZ 回避）。
+  const latchStateName = state?.state ?? null
+  const prevStateNameRef = useRef(latchStateName)
+  useEffect(() => {
+    const prev = prevStateNameRef.current
+    prevStateNameRef.current = latchStateName
+    if (prev !== 'MAPPING' && latchStateName === 'MAPPING') setEntryLatch(false)
+  }, [latchStateName])
   // WS-9Y: 前回セッションの地図・ピンをまとめて消す「新しい試験日として開始」。
   // discard_map（slam_toolbox 再起動）→ reset_pins（pins.yaml を空にする）の順。
   const discardMap = useStdTrigger('/slam_control/discard_map')
@@ -164,8 +179,9 @@ export default function S20Prep() {
   // 正で、画面は同じ条件で事前に押せなくする。
   const mapOpAllowed = mapOrParamOpAllowed(state, stale)
 
-  // 登録の方式（前回の方式を既定にする。D5）。
-  const [method, setMethod] = useState('person')
+  // 登録の方式。試験準備に入ったときは「いまの姿勢で」を選んだ状態にする（D115）。
+  // 入っている間は選び直した方式を保つ（この state がそのまま保つ）。
+  const [method, setMethod] = useState('pose')
   // ピン（地図で選択。吹き出しで編集する）。
   const [selectedPinId, setSelectedPinId] = useState(null)
   const [pinNameDraft, setPinNameDraft] = useState('')
@@ -175,7 +191,14 @@ export default function S20Prep() {
   const [wizErr, setWizErr] = useState(null)
   const [wizYaw, setWizYaw] = useState(null)
   // 機体姿勢での登録（REG-2）の結果メッセージ。
+  // H1-6: 一時的な案内なので数秒で自動で消える（W-3 と同じく条件解消で自動クローズ）。
+  // 閉じるボタンでも消せる。
   const [hereMsg, setHereMsg] = useState(null)
+  useEffect(() => {
+    if (!hereMsg) return undefined
+    const t = setTimeout(() => setHereMsg(null), 5000)
+    return () => clearTimeout(t)
+  }, [hereMsg])
   // 地図タップ登録（方式 tap）。押してドラッグ（押した所＝位置、離した所＝向き）。
   const [tapMode, setTapMode] = useState(false)
   const [pendingTap, setPendingTap] = useState(null)
@@ -191,8 +214,9 @@ export default function S20Prep() {
   const homePinExists = pins.some((p) => p.kind === 'HOME')
   const panelPins = pins.filter((p) => p.kind === 'PANEL')
   const unsaved = Array.isArray(state?.unsaved) && state.unsaved.length > 0
-  // 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。
-  const showMap = mapUnlocked || mappingActive === true
+  // 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。H1-2 のラッチ中は
+  // mapping_active の後からの変化では消さない（押す／本当に MAPPING に入るまで）。
+  const showMap = mapUnlocked || (!entryLatch && mappingActive === true)
   // 入口（地図作成が止まっている間）は札「準備中」（モックアップの entry。機体の状態 MAPPING だけでは入口か分からない）
   useHeaderChip(showMap ? null : S20_ENTRY_CHIP)
   const returning = stateName === 'RETURN'
@@ -932,6 +956,10 @@ export default function S20Prep() {
                   : previewYawRad,
               } : null}
             />
+            {/* H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
+                いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。
+                登録中（REGISTER＝人の位置での 2 点指示の最中）も出す（候補を選ぶのに要る）。 */}
+            {(method === 'person' || isRegister) && (
             <div className="s20-radar">
               {trackerEnabled ? (
                 <RadarSelect
@@ -954,6 +982,7 @@ export default function S20Prep() {
                 />
               )}
             </div>
+            )}
             {balloon}
           </>
         ) : entry}
@@ -961,7 +990,12 @@ export default function S20Prep() {
       {/* 登録の結果・拒否の理由: 主表示の上端の中央に重ねる（S-12・S-13 の .drv-notes と同じ置き場） */}
       {(hereMsg || returnErr) && (
         <div className="drv-notes">
-          {hereMsg && <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>}
+          {hereMsg && (
+            <>
+              <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>
+              <button type="button" className="btn sm" data-testid="s20-reg-here-msg-close" onClick={() => setHereMsg(null)}>{S20_PIN_CLOSE}</button>
+            </>
+          )}
           {returnErr && <div className="note err" role="alert" data-testid="s20-return-home-err">{returnErr}</div>}
         </div>
       )}

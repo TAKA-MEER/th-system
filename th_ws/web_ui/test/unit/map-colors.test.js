@@ -28,8 +28,11 @@ test('進むの色は緑、注意の黄は JIS yellow（#ffd100）', () => {
   assert.ok(g > r && g > b, `進む色は緑成分が最大: ${MAP_GO}`)
 })
 
-test('未探索は画面の地（theme.css --bg #0f1117）と同じ', () => {
-  assert.equal(MAP_UNKNOWN, '#0f1117')
+test('未探索は床の白と見分けられる薄い灰（D117。壁の中間の灰より明るい）', () => {
+  assert.equal(MAP_UNKNOWN, '#dde2e8')
+  // 濃淡の順序: 床（白 255）＞ 未探索（薄い灰）＞ 壁（中間の灰 128）＞ 点群
+  assert.ok(grayOf(MAP_FREE) > grayOf(MAP_UNKNOWN) && grayOf(MAP_UNKNOWN) > grayOf(MAP_OCCUPIED),
+    `床 ${MAP_FREE} ＞ 未探索 ${MAP_UNKNOWN} ＞ 壁 ${MAP_OCCUPIED}`)
 })
 
 test('scanPointFill: 減速距離以下は黄、それより遠い点は濃い灰', () => {
@@ -41,9 +44,9 @@ test('scanPointFill: 減速距離以下は黄、それより遠い点は濃い�
   assert.equal(isNearPoint(10), false)
 })
 
-test('occupancyGray: 未知は null（透明）、0 は白、100 は中間の灰', () => {
-  assert.equal(occupancyGray(-1), null)
-  assert.equal(occupancyGray(255), null)
+test('occupancyGray: 未知は薄い灰（不透明）、0 は白、100 は中間の灰', () => {
+  assert.equal(occupancyGray(-1), 221)
+  assert.equal(occupancyGray(255), 221)
   assert.equal(occupancyGray(0), 255)
   assert.equal(occupancyGray(100), 128)
   const mid = occupancyGray(50)

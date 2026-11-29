@@ -291,6 +291,11 @@ export async function setTestOnsitePins(page, v) {
   await page.evaluate((x) => window.__thSetTestOnsitePins(x), v)
 }
 
+// /slam_control/mapping_active を送り直す（useMappingActive の test hook）。
+export async function setTestMappingActive(page, v) {
+  await page.evaluate((x) => window.__thSetTestMappingActive(x), v)
+}
+
 export async function setTestPersonTargets(page, v) {
   await page.evaluate((x) => window.__thSetTestPersonTargets(x), v)
 }

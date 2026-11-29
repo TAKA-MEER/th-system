@@ -103,7 +103,13 @@ function AppShellInner({ screenName, screenId, children }) {
   const [uiEngaged, setUiEngaged] = useState(false)
   // 画面が差し替える札（shell/headerChip.js。S-00 の再起動中）
   const [chipOverride, setChipOverride] = useState(null)
-  const [estopDismissed, setEstopDismissed] = useState(false)
+  // H1-1: 「確認」を押したあとの W-1 の閉じ。Spec-webui §4.1 は「確認」で窓を
+  // 閉じる（走行は再開しない）と言うが、従来は閉じる状態を持たず、機体が
+  // pause_reason を戻す／PAUSE を抜ける副作用にだけ頼っていた。機体がそれを
+  // しない場合（resume_state が PAUSE のまま等）は確認を押しても開き直した。
+  // ここで閉じ、新しい異常（FAULT の再発・非常停止・pause_reason の再付与）で
+  // 開き直す。ヘッダの異常バッジでも開き直せる。
+  const [w1Acked, setW1Acked] = useState(false)
 
   // フォルト履歴（Spec-safety.md §3.5.5）。W-1 の再開確認に「解消した異常」を添え、
   // ヘッダに「直近の異常」を残し、押すと一覧の窓を開く（Spec-webui.md §1・§4.1）。
@@ -223,6 +229,19 @@ function AppShellInner({ screenName, screenId, children }) {
 
   const w1Active = isW1Active(mode, stateName, !!fault?.active || faultPauseSeen,
     state?.pause_reason ?? '', !!state?.jog_active)
+  // H1-1: 確認済み（閉じた）W-1 を、新しい異常のエピソードでだけ開き直す。
+  // W-1 が出ていない間はリセットし、フォルト再発・非常停止・pause_reason の
+  // fault／presence_lost への再付与を「新しい異常」とみなす。
+  const w1PrevEpisodeRef = useRef({ fault: false, estop: false, pauseReason: '' })
+  useEffect(() => {
+    const prev = w1PrevEpisodeRef.current
+    const faultNow = !!fault?.active
+    const estopNow = mode === 'ESTOP' || estopUi || estopHw
+    const newEpisode = (!prev.fault && faultNow) || (!prev.estop && estopNow)
+      || ((pauseReason === 'fault' || pauseReason === 'presence_lost') && prev.pauseReason !== pauseReason)
+    if (!w1Active || newEpisode) setW1Acked(false)
+    w1PrevEpisodeRef.current = { fault: faultNow, estop: estopNow, pauseReason }
+  }, [w1Active, fault?.active, mode, estopUi, estopHw, pauseReason])
   // W-1 を開いた時点（PAUSE/ESTOP に入った時刻）。「解消した異常」に添えるのは
   // これ以降に起きて解消した記録だけ（Spec-webui.md §4.1。2026-11-10）。
   const w1SinceSec = Number(state?.since?.sec) || 0
@@ -237,7 +256,7 @@ function AppShellInner({ screenName, screenId, children }) {
 
   if (!w1Active) w1FaultTypeRef.current = ''
   // 履歴の窓は W-1／W-2 より下（それらが出ている間は開かない）。
-  const historyShown = historyOpen && !(w1Active && !estopDismissed) && mode !== 'CARRY'
+  const historyShown = historyOpen && !(w1Active && !w1Acked) && mode !== 'CARRY'
 
   // 1b-7 (SG-B3): W-1／W-2 が勝つ。IDLE を離れたら（別の方式に入った）W-4 は
   // 閉じる（答えの送り先 T-IDLE-01/-02 は IDLE でしか受けない）。
@@ -314,8 +333,8 @@ function AppShellInner({ screenName, screenId, children }) {
         estopFromUi={!!state?.estop_from_ui}
         estopHw={estopHw}
         onEstopClick={handleEstopClick}
-        faultBadgeVisible={w1Active && estopDismissed}
-        onFaultBadgeClick={() => setEstopDismissed(false)}
+        faultBadgeVisible={w1Active && w1Acked}
+        onFaultBadgeClick={() => setW1Acked(false)}
         recentFaultText={(()=>{
           const rec = latestRecord(faultRecords)
           return rec && isWithinRecentWindow(rec, Math.floor(Date.now()/1000)) ? recentFaultText(rec) : null
@@ -372,8 +391,8 @@ function AppShellInner({ screenName, screenId, children }) {
         pauseReason={state?.pause_reason ?? ''}
         attributes={attributes}
         onTrigger={sendTrigger}
-        estopDismissed={estopDismissed}
-        setEstopDismissed={setEstopDismissed}
+        w1Acked={w1Acked}
+        setW1Acked={setW1Acked}
         confirmOpen={confirmOpen}
         onConfirmMount={setConfirmMount}
         lastRejectReason={lastRejectReason}

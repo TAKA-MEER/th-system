@@ -37,6 +37,9 @@ async function openS20(page, state = PREP_OFF) {
     pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true,
   })
   await page.locator('#s20').waitFor()
+  // このスペックは人検出の窓を確かめるもの。人検出の窓は「人の位置で」の間だけ出る
+  // （H1-5）。入ったときは「いまの姿勢で」（D115）なので先に選ぶ。
+  await page.locator('[data-testid="s20-method-person"]').click()
 }
 
 async function openS21(page, state = SUMMON_ON) {

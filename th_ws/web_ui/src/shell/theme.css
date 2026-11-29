@@ -233,7 +233,7 @@ table{border-collapse:collapse;width:100%}
    幅なりに縦へ伸びると操作カードや初期姿勢カードを画面外へ押し出す。canvas は
    論理 600x380 で描画済みなので object-fit:contain で歪まず内側に収まる。 */
 .route-preview{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
-  object-fit:contain;background:var(--inset);
+  object-fit:contain;background:var(--map-unk); /* 地図の外側＝未探索の薄い灰（D117） */
   border:1px solid var(--bd);border-radius:var(--r)}
 /* WS-6.4 / demo-teach-replay: 経路プレビューは ロボット中心・固定倍率（半径7m）。
    canvas は常時マウントし、データが無い間だけオーバレイ文言を重ねる（DOM を差し替えない
@@ -261,6 +261,11 @@ table{border-collapse:collapse;width:100%}
 /* §1.2: 小さい文字は 15 以上。--fs の倍率だけだと 15 未満になるので下限を明示する。 */
 .sm{font-size:max(15px,calc(var(--fs) * .82))}.xs{font-size:max(15px,calc(var(--fs) * .74))}
 .mono{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-variant-numeric:tabular-nums}
+/* H1-3: 符号の幅を常に確保する速度の数字（parts/SignedSpeed.jsx）。符号の有無で
+   数字の位置が動かないよう符号の枠を固定し、等幅数字で桁を揃える。 */
+.spd-num{display:inline-block;white-space:nowrap;font-variant-numeric:tabular-nums}
+.spd-num .spd-sign{display:inline-block;width:1em;text-align:center}
+.spd-num .spd-digits{display:inline-block;font-variant-numeric:tabular-nums}
 .b{font-weight:700}
 .tone-ok{color:var(--ok-tx)}.tone-ng{color:var(--ng-tx)}.tone-warn{color:var(--warn-tx)}
 .mt{margin-top:8px}.mb{margin-bottom:8px}

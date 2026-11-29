@@ -73,13 +73,15 @@ const _ESTOP_PREV_NONRESUMABLE = new Set(['', 'INIT', 'IDLE', 'ESTOP', 'CARRY'])
 // only reads it back out, it never calls a service to get it.
 const ESTOP_DISABLED_IN_CARRY = 'estop_disabled_in_carry'
 
-// estopDismissed / setEstopDismissed are lifted to AppShell so the header's
-// "reopen" badge (outside this component, in the always-on-top layer) can
-// control the same flag. It now doubles as "W-1 dismissed", covering both
-// the ESTOP and fault-caused-PAUSE cases below.
+// w1Acked / setW1Acked are lifted to AppShell so the header's "reopen"
+// badge (outside this component, in the always-on-top layer) can control
+// the same flag. It is the local "確認を押した" state (H1-1): pressing
+// 確認 closes W-1 without waiting for the machine to leave PAUSE or clear
+// pause_reason (Spec-webui §4.1). AppShell reopens it on a new fault /
+// estop episode, covering both the ESTOP and fault-caused-PAUSE cases.
 export default function Windows({
   ros, w1Active, mode, stateName, prevMode, estopUi, estopHw, estopFromUi, fault, activeFaultTypes = [], pauseReason, attributes,
-  onTrigger, estopDismissed, setEstopDismissed, confirmOpen, onConfirmMount,
+  onTrigger, w1Acked, setW1Acked, confirmOpen, onConfirmMount,
   lastRejectReason, jogOpen, onJogClose, guideKey, guideDetail, onGuideClose,
   saveAsk, onSaveYes, onSaveNo, onSaveCancel, saveBusy = false, saveError = null, autoBrake, autoBrakeCanToggle = false, confirmWindow,
   faultRecords = [], w1FaultType = '', w1SinceSec = 0, historyOpen = false, onHistoryClose,
@@ -111,15 +113,11 @@ export default function Windows({
     if ((mode === 'ESTOP' || faultActive) && jogOpen) onJogClose()
   }, [mode, faultActive, jogOpen, onJogClose])
 
-  // A fresh W-1 occurrence always starts shown (§6.2: "non-display can be
-  // done regardless of resolution", but each new fault re-opens it).
-  useEffect(() => {
-    if (w1Active) setEstopDismissed(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [w1IsEstop, stateName, faultActive, pauseReason, setEstopDismissed])
-
-  // §4.1: W-1 は隠せない（旧「非表示」は廃止）。dismissed フラグは残すが表示を止めない。
-  const w1Open = w1Active
+  // §4.1: W-1 は隠せない（旧「非表示」は廃止）＝異常が続く間は出し続ける。
+  // 解消後に「確認」を押したときだけ閉じる（H1-1。閉じた状態は AppShell の
+  // w1Acked が持つ。従来は w1Open が w1Active をそのまま見ており、確認を
+  // 押しても機体の応答が無い限り閉じなかった）。
+  const w1Open = w1Active && !w1Acked
   const carryOpen = mode === 'CARRY'
   // W-4（保存確認。1b-7 SG-B3）はシェル所有。W-1／W-2 と同じ modal 扱い。
   const saveOpen = !!saveAsk
@@ -219,7 +217,10 @@ export default function Windows({
             {w1Resolved && (
               <footer>
                 <button type="button" className="btn" data-testid="w1-confirm"
-                  onClick={() => fire(w1IsEstop && estopCanResumePrev ? 'ui.resume_yes' : 'ui.resume_ack')}>
+                  onClick={() => {
+                    fire(w1IsEstop && estopCanResumePrev ? 'ui.resume_yes' : 'ui.resume_ack')
+                    setW1Acked?.(true) // H1-1: 機体の応答を待たずに窓を閉じる（§4.1）
+                  }}>
                   {WIN_RESUME_ACK}
                 </button>
               </footer>

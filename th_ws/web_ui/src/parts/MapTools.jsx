@@ -9,7 +9,7 @@
 //   - 「左へ回す」「右へ回す」＝地図の向きを 15° ずつ回す（試験準備だけ）。
 // 地図にはカーソルのヘルプを出さないので、この部品にも data-help を付けない。
 import { useState } from 'react'
-import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
+import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_UNKNOWN } from './mapColors.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所'
 export const MAP_TOOLS_LEGEND_LABEL = '凡例'
@@ -55,7 +55,7 @@ const LEGEND_ITEMS = [
   { label: '通れる床', style: { background: MAP_FREE } },
   { label: '入れない所', style: { background: MAP_COST } },
   { label: '壁', style: { background: MAP_OCCUPIED } },
-  { label: 'まだ見ていない所', style: { background: 'var(--bg)' } }, // 未探索は画面の地と同じ（§6.1）
+  { label: 'まだ見ていない所', style: { background: MAP_UNKNOWN } }, // 未探索は床の白と見分けられる薄い灰（D117。§6.1）
   { label: 'いま見えている物', style: { background: MAP_SCAN } },
   { label: '近い物', style: { background: MAP_NEAR } },
   { label: '経路を塞いでいる所', ring: MAP_WARN },
