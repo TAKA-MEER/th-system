@@ -166,6 +166,31 @@ test('試験準備（S-20）: 「左へ回す」「右へ回す」で地図の�
   await expect(page.locator('[data-testid="s21-map-rotate-right"]')).toHaveCount(0)
 })
 
+// H2-1: 機体の三角の先端は機体の向きを指す。yaw 0（map の +x）なら画面の右、
+// yaw 90°（map の +y）なら画面の上。先端のローカル点 (9, 0) を、path の CTM で
+// 画面へ落として角度を測る（H2-1 で先端が上向きのまま yawToSvgDeg(0)=0 と組み合わさり 90° ずれた）。
+const robotHeadScreenDeg = (loc) => loc.evaluate((el) => {
+  const m = el.getCTM()
+  const p0 = el.getPointAtLength(0) // path の先頭点＝三角の先端（ローカル座標）
+  const tip = { x: p0.x * m.a + p0.y * m.c + m.e, y: p0.x * m.b + p0.y * m.d + m.f }
+  const ctr = { x: m.e, y: m.f }
+  const d = Math.round((Math.atan2(tip.y - ctr.y, tip.x - ctr.x) * 180) / Math.PI)
+  return ((d % 360) + 360) % 360
+})
+test('H2-1: 地図上の機体の三角は機体の向きを指す（yaw 0 は右・90° は上）', async ({ page }) => {
+  for (const [yaw, expected] of [[0, 0], [Math.PI / 2, 270], [Math.PI, 180], [-Math.PI / 2, 90]]) {
+    await gotoScreenWithOnsite(
+      page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+      { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw }, routeMap: ROUTE_MAP, mappingActive: true },
+    )
+    await page.locator('#s20').waitFor()
+    await unlockOnsiteMap(page)
+    const head = page.locator('[data-testid="s20-map-robot-head"]')
+    await expect(head).toBeVisible()
+    expect(await robotHeadScreenDeg(head), `yaw=${yaw}`).toBe(expected)
+  }
+})
+
 // UIR-F4: ピンの中の番号と名前は、ピンの向き・地図の回転に関わらず正立（モックアップ）。
 // 画面上の向きは getScreenCTM の回転成分（atan2(b, a)）で測る。0° でなければ横倒し・斜め
 const screenDeg = (loc) => loc.evaluate((el) => {

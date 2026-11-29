@@ -634,9 +634,12 @@ export default function OnsiteMap({
             fill="none" stroke={MAP_GO} strokeWidth={2}
             data-testid={`${testId}-map-robot-footprint`}
           />
+          {/* 先端は +x（map の yaw 0 の向き）。yawToSvgDeg は yaw 0 を rotate(0) にするので、
+              先端が上（+y＝yaw 90°）だと 90° ずれる。ピン（+x の三角）と揃えた。 */}
           <path
-            d="M0 -9 L-7 7 L7 7 Z"
+            d="M9 0 L-7 -7 L-7 7 Z"
             fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth={1.5} strokeLinejoin="round"
+            data-testid={`${testId}-map-robot-head`}
           />
         </g>
       ) : (
