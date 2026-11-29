@@ -3,6 +3,7 @@
 
 標準ライブラリだけ（numpy 無し）で wav を作る。各 22.05 kHz・モノラル・16 bit。
   drive.wav   … 穏やかなメロディ（搬送ロボット風。880→660 Hz のチャイム）
+  manual.wav  … 手動のメロディ（D119。drive と聞き分けられる上昇 3 音）
   blocked.wav … drive と聞き分けられる注意音（520 Hz 系の 2 鳴り）
   warning.wav … 短い断続の警告音（1200 Hz の 3 連）
 試し鳴らしは drive.wav を 1 回鳴らす（rpi_speaker_play.py）。
@@ -40,6 +41,17 @@ def drive():
     return (_tone([880.0], 0.35) + _silence(0.12) + _tone([660.0], 0.55, decay_end=0.2))
 
 
+def manual():
+    # D119。手動のメロディは自律の走行のメロディ（drive）と別の曲にする。
+    # drive（880→660 Hz の 2 音下降のチャイム）と聞き分けられるよう、
+    # 下の音域から上がる 3 音（392→523.25→659.25 Hz。G-C-E の分散和音）と
+    # 短い等間隔のリズムにする。blocked（523＋784 Hz の和音の 3 鳴り）・
+    # warning（1175 Hz の短い連続）とも音域・リズムが重ならない。
+    return (_tone([392.0, 784.0], 0.16) + _silence(0.06)
+            + _tone([523.25, 1046.5], 0.16) + _silence(0.06)
+            + _tone([659.25, 1318.5], 0.30, decay_end=0.2))
+
+
 def blocked():
     # 523＋784 Hz の和音を 3 鳴り（drive の単音チャイムと聞き分けられる）
     one = _tone([523.25, 784.0], 0.25) + _silence(0.15)
@@ -67,8 +79,8 @@ def main():
         'audio', 'speaker'))
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
-    for name, fn in (('drive.wav', drive), ('blocked.wav', blocked),
-                     ('warning.wav', warning)):
+    for name, fn in (('drive.wav', drive), ('manual.wav', manual),
+                     ('blocked.wav', blocked), ('warning.wav', warning)):
         path = os.path.join(args.out, name)
         write_wav(path, fn())
         print(f'{path}: {os.path.getsize(path)} bytes')

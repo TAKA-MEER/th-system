@@ -8,9 +8,10 @@ rclpy を import しない（`th_testing` から直接 pytest できる。follow
 # 鳴らすものの集合（ラズパイ側と JSON の文字列で合意する）。
 CUE_NONE = "none"
 CUE_DRIVE = "drive"
+CUE_MANUAL = "manual"
 CUE_BLOCKED = "blocked"
 CUE_WARNING = "warning"
-CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_BLOCKED, CUE_WARNING})
+CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_MANUAL, CUE_BLOCKED, CUE_WARNING})
 
 # Spec-safety.md §11 の表の転記。「自律で走っている間」に鳴る (mode, state)。
 # 写し間違いを防ぐため、FSM 側の定義との対応をコメントに残す:
@@ -41,8 +42,9 @@ NON_DRIVE_RUN_STATES = frozenset({
     ("PREP", "MAPPING"),
 })
 
-# 手動で走行している間も自律と同じ走行のメロディを鳴らす（Spec-safety.md §11。
-# 2026-11-30 D116）。判定は「機体が実際に動いている」ときだけ（止まったら鳴らない。
+# 手動で走行している間も鳴らす（Spec-safety.md §11。
+# 2026-11-30 D116 で追加、D119 で自律の走行のメロディと別の曲になった）。
+# 判定は「機体が実際に動いている」ときだけ（止まったら鳴らない。
 # 入切 `manual_chime_enabled`（既定 ON。S-50）はノードが持つ）。
 # 手動系すべて（手動走行・教示（手動）・試験準備や試験（当日）のジョグ など）が
 # 対象。手動走行・教示（手動）の走行状態（DRIVE_STATES の外）＋ジョグ介入中
@@ -82,21 +84,27 @@ def warning_audible(approach_warning: bool, approach_warning_moving: bool) -> bo
 def decide_cue(mode, state, approach_warning: bool, *,
                moving: bool = False, jog_active: bool = False,
                manual_chime_enabled: bool = True) -> str:
-    """「いま鳴らすもの」を返す。優先は warning > blocked > drive（§11）。
+    """「いま鳴らすもの」を返す。優先は warning > blocked > drive > manual（§11）。
 
     mode/state が未受信（None）や未知の組合せのときは "none"
    （分からないものは鳴らさない。安全側＝沈黙）。
 
     moving（実際に動いているか）はオドメトリの実速度からノードが渡す。
-    手動のメロディ（D116）は、入切が ON で実際に動いている間だけ鳴る。
+    手動のメロディ（D119）は、入切が ON で実際に動いている間だけ鳴る。
+
+    BLOCKED の解除は音の判定だけ /odom の実速度でも外す（D119）:
+    /system/state がまだ BLOCKED でも実際に動き出していれば走行の音にする。
+    走行・安全の判定は変えない（報知は安全装置ではない）。
     """
     if approach_warning:
         return CUE_WARNING
     if state == BLOCKED_STATE:
-        return CUE_BLOCKED
+        # 塞がれて待っている間は注意の音。実際に動き出したら走行の音に切る
+        # （障害物をどかして走り出しても注意の音のまま走らない。音だけの判定）。
+        return CUE_DRIVE if moving else CUE_BLOCKED
     if mode is not None and state is not None and (mode, state) in DRIVE_STATES:
         return CUE_DRIVE
     if (manual_chime_enabled and moving and mode is not None
             and ((mode, state) in MANUAL_DRIVE_STATES or jog_active)):
-        return CUE_DRIVE
+        return CUE_MANUAL
     return CUE_NONE

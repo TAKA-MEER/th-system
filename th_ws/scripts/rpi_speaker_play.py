@@ -219,6 +219,9 @@ class SpeakerPlayer(Node):
             if parsed['test'] and not self._last_test:
                 self._player.play_once(CUE_DRIVE, parsed['volume'])
             self._last_test = parsed['test']
+            # D119: 1 秒タイマまで待たず、受信した瞬間に再生を切り替える
+            # （タイマは途絶で止める生存確認として残す）。
+            self._player.set_want(resolve_playback(parsed, 0.0), self._volume)
 
     def _on_timer(self):
         now = time.time()

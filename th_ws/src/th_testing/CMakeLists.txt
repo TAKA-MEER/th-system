@@ -594,6 +594,12 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_speaker_announcer_node
     test/test_speaker_announcer_node.py
     TIMEOUT 300)
+  # ラズパイ側も Docker 起動しない（rpi_speaker_play の SpeakerPlayer を
+  # rclpy の最小スタブで起こして、_on_cue がタイマを呼ばず即座に set_want を
+  # 呼ぶことを縛る。D119 の差し戻し対応）
+  ament_add_pytest_test(test_rpi_speaker_on_cue
+    test/test_rpi_speaker_on_cue.py
+    TIMEOUT 60)
   # LOCALIZATION_LOST の Docker launch テスト（WP-SAFE-05 §完了条件1〜3。
   # 継続で発火・単発で発火せず・途絶で発火。CRITICAL の確認を含む）
   ament_add_pytest_test(test_localization_lost
