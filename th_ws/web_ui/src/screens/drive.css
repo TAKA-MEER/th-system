@@ -7,18 +7,22 @@
 :is(#s10, #s12, #s14, #s20, #s21) .stoprun { min-height: 68px; }
 :is(#s10, #s12, #s14, #s20, #s21) .stoprun button { min-height: 64px; font-size: 23px; font-weight: 800; }
 
-/* 教示の入口（S-12・S-13。parts/RouteEntryCard.jsx）: モックアップの .center .card.wide .rtl */
+/* 教示の入口（S-12・S-13。parts/RouteEntryCard.jsx）: モックアップの .center .card.wide。D120: 一覧だけをスクロールし「新しい経路」は固定。 */
 .drv-entry { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(244, 246, 249, .78); }
-.drv-entry .card.wide { min-width: 560px; max-width: 92%; margin: 0; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 8px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+.drv-entry .card.wide { min-width: 560px; max-width: 92%; max-height: 100%; min-height: 0; margin: 0; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 8px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; overflow: hidden; }
+/* 一覧だけが縦にスクロールする（overflow-y:auto・min-height:0）。タッチでは縦のスクロールだけを許し、
+   ドラッグを押下と取り違えない（touch-action:pan-y。スクロール中の指の動きは click にならない）。 */
+.drv-entry .rtl-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .drv-entry .rtl { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.drv-entry .rtl-list .rt { flex: 0 0 auto; }
 .drv-entry .rtl > .help-wrap { display: flex; }
 .drv-entry .rt { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border: 1px solid var(--bd-hi); border-radius: 4px; font-size: 19px; font-weight: 700; background: var(--panel); color: var(--tx); text-align: left; justify-content: flex-start; box-shadow: 0 1px 3px #0000001f; box-sizing: border-box; }
 .drv-entry .rt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drv-entry .rt small { font-size: 15px; color: var(--mut); font-weight: 400; }
 .drv-entry .rt.danger { background: var(--jis-y); color: #161b22; border-color: #a88a00; }
 .drv-entry .rt.danger small { color: inherit; }
-/* 「新しい経路」の行: 押す所は行の左（語）、右に名前の欄 */
-.drv-entry .rt-new { padding: 0; }
+/* 「新しい経路」の行: 押す所は行の左（語）、右に名前の欄。スクロールの外に固定するので高さは内容だけ（flex:0 0 auto） */
+.drv-entry .rt-new { padding: 0; flex: 0 0 auto; }
 .drv-entry .rt-new > .help-wrap { flex: 1; min-width: 0; align-self: stretch; display: flex; }
 .drv-entry .rt-new .rt-go { flex: 1; min-height: 58px; padding: 0 14px; border: 0; border-radius: 4px 0 0 4px; background: transparent; font-size: 19px; font-weight: 700; color: var(--tx); justify-content: flex-start; box-shadow: none; }
 .drv-entry .rt-new .rt-go.danger { background: var(--jis-y); color: #161b22; }
