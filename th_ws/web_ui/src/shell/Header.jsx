@@ -5,11 +5,12 @@
 // project name / zone pill / screen-name tail may shrink (§2.5, U-10).
 import { LOGO_DATA_URI } from './logo.js'
 import { stateLabel, UNKNOWN_STATE_LABEL, stateChipTone, AUTO_BRAKE_OFF_LABEL, ZONE_LIMIT_LABEL } from '../i18n/states.js'
-import { faultLabel } from '../i18n/faults.js'
+import { faultShortLabel } from '../i18n/faults.js'
 import { headerTone } from './limits.js'
 import {
   CONNECTED_LABEL, DISCONNECTED_LABEL, ESTOP_ACTIVE_LABEL, ESTOP_BUTTON_LABEL,
   PROJECT_NAME_JA, REOPEN_WINDOW_LABEL, ZONE_LABELS, DEV_MODE_LABEL, AP_SPOF_NOTE,
+  ESTOP_CAUSE_UI, ESTOP_CAUSE_HW,
 } from '../i18n/states.js'
 
 // 注意の印（モックアップの ic('warn')）。異常の文と「自動ブレーキなし」の頭に付ける
@@ -28,6 +29,8 @@ export default function Header({
   fault,
   devMode,
   estopEngaged,
+  estopFromUi = false,
+  estopHw = false,
   onEstopClick,
   faultBadgeVisible,
   onFaultBadgeClick,
@@ -37,7 +40,9 @@ export default function Header({
 }) {
   // §1: the header reports the current state, never merely the mode.  A
   // mode with no meaningful state deliberately has no pill.
-  const stateText = stale ? UNKNOWN_STATE_LABEL : (stateName && stateName !== 'NONE'
+  // 非常停止（ESTOP・CARRY）の間は札「非常停止中」（Spec-webui §4 W-2。機体のボタンでも同じ。D46）
+  const inEstop = mode === 'ESTOP' || mode === 'CARRY'
+  const stateText = stale ? UNKNOWN_STATE_LABEL : inEstop ? ESTOP_ACTIVE_LABEL : (stateName && stateName !== 'NONE'
     ? stateLabel(stateName) : '')
   const chipTone = stale ? 'warn' : (mode === 'ESTOP' || mode === 'CARRY' ? 'estop' : stateChipTone(stateName))
   const showZone = zone === 'IN'
@@ -62,12 +67,17 @@ export default function Header({
     faultText = DISCONNECTED_LABEL
     faultDotClass = 'ng'
     faultTone = 'em'
-  } else if (mode === 'ESTOP') {
-    faultText = ESTOP_ACTIVE_LABEL
+  } else if (inEstop) {
+    // 札（非常停止中）と同じ語を並べず、どこで押されたかを言う（モックアップ abAlert）。
+    // 重大フォルトで入ったときはフォルトの短い名前
+    faultText = mode === 'CARRY' || (estopHw && !estopFromUi) ? ESTOP_CAUSE_HW
+      : estopFromUi ? ESTOP_CAUSE_UI
+      : fault?.fault_type ? faultShortLabel(fault.fault_type) : ESTOP_ACTIVE_LABEL
     faultDotClass = 'ng'
     faultTone = 'em'
   } else if (fault?.active) {
-    faultText = faultLabel(fault.fault_type)
+    // 短い名前（モックアップ「LiDAR 途絶」）。原因と対処は W-1 の窓が言う
+    faultText = faultShortLabel(fault.fault_type)
     faultDotClass = fault.severity === 'CRITICAL' ? 'ng' : 'warn'
     faultTone = 'ab'
   }
@@ -89,7 +99,8 @@ export default function Header({
             <span className="d-short">{DEV_MODE_LABEL.short}</span>
           </div>
         )}
-        {stateText && <div id="modePill" data-tone={chipTone} className={stale ? 'unknown' : ''}>{stateText}</div>}
+        {stateText && <div id="modePill" data-tone={chipTone} className={stale ? 'unknown' : ''}
+          data-rec={!stale && !inEstop && stateName === 'REC' ? '' : undefined}>{stateText}</div>}
       </div>
       <div className="row2">
         <div id="faultBox" title={AP_SPOF_NOTE}>

@@ -137,6 +137,8 @@ table{border-collapse:collapse;width:100%}
 #modePill[data-tone="go"]{background:var(--ok);color:#fff;box-shadow:inset 0 0 0 2px #ffffff}
 #modePill[data-tone="warn"]{background:var(--jis-y);color:var(--tx)}
 #modePill[data-tone="estop"]{background:#b71c1c;color:#fff}
+/* 記録中は中立の札＋丸の印（Spec-webui §3.3.1 D70。モックアップ .mst.rec-neutral::before） */
+#modePill[data-rec]::before{content:'';display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:1px}
 #modePill.unknown{background:var(--warn);color:#111}
 /* 下段（84）: 異常のときだけ出す（正常は空。D45）。非常停止の板の下に潜らないよう右を空ける */
 #hdr .row2{flex:1;display:flex;align-items:stretch;min-height:0;background:var(--hdr-row2,#d1d7e0);

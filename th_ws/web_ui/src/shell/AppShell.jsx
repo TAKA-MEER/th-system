@@ -304,6 +304,8 @@ function AppShellInner({ screenName, screenId, children }) {
         fault={fault}
         devMode={devMode}
         estopEngaged={uiEngaged || mode === 'ESTOP'}
+        estopFromUi={!!state?.estop_from_ui}
+        estopHw={estopHw}
         onEstopClick={handleEstopClick}
         faultBadgeVisible={w1Active && estopDismissed}
         onFaultBadgeClick={() => setEstopDismissed(false)}
