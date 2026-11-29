@@ -49,6 +49,13 @@ const ROUTES = [
   { id: 'route_a', name: '経路A', length_m: 8.2, point_count: 60, start_yaw: 0.1, recorded_at: 0 },
   { id: 'route_b', name: '経路B', length_m: 12.4, point_count: 90, start_yaw: 0.1, recorded_at: 0 },
 ]
+// 経路が多い状態（D120: 一覧だけをスクロールし、操作を固定することの確認用。30 件）
+const ROUTES_MANY = [
+  ...ROUTES,
+  ...Array.from({ length: 27 }, (_, i) => ({
+    id: `route_m${i}`, name: `経路 ${i + 3}`, length_m: 3 + (i + 3) * 0.1, point_count: 10 + i, start_yaw: 0, recorded_at: 0,
+  })),
+]
 const PREVIEW = Array.from({ length: 40 }, (_, i) => ({ x: i * 0.2, y: Math.sin(i / 5) }))
 const SCAN = {
   angle_min: -3.14, angle_increment: 0.0175, range_min: 0.1, range_max: 12,
@@ -166,6 +173,9 @@ export const STATES = [
   // ---------------- S-12 教示（追従）----------------
   S('S12-entry', "st('follow','entry',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestPersonTargets: TARGETS } },
     { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 記録の前に対象を提示する（DF-D-6）ので、入口でも対象があれば向くを押せる（薄い緑。D90）', only: ['色', '背景', '枠'] } } }),
+  // 経路が多い状態（D120: 一覧だけをスクロールし「新しい経路」は固定する。mock 側は S.many で 30 件を出す）
+  S('S12-entry-many', "S.many=true; st('follow','entry',{teach:true}); render()", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES_MANY, __thTestPersonTargets: TARGETS } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 記録の前に対象を提示する（DF-D-6）ので、入口でも対象があれば向くを押せる（薄い緑。D90）', only: ['色', '背景', '枠'] } } }),
   S('S12-pick', "st('follow','pick',{teach:true})", NA('実画面の教示（追従）は経路を選んだ直後に記録へ進み、「対象を選ぶ」の段を別に持たない（機体が受け付ける順。brief-F0 一致させない）')),
   S('S12-ready', "st('follow','ready',{teach:true})", NA('同上（「選んだ・止まっている」の段が無い）')),
   S('S12-run', "st('follow','run',{teach:true})", { screen: 'S12', state: { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES, __thTestRoutePreview: PREVIEW, __thTestPersonTargets: TARGETS, __thTestRouteStatus: { recorded_m: 12.4, elapsed_sec: 92, points: 100, start_yaw: 0.5, saved: false } } },
@@ -175,6 +185,7 @@ export const STATES = [
 
   // ---------------- S-13 教示（手動）----------------
   S('S13-entry', "st('manual','entry',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES } }),
+  S('S13-entry-many', "S.many=true; st('manual','entry',{teach:true}); render()", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES_MANY } }),
   // UIR-F2: モックアップの「止まっている」は記録中の札（経路を選ぶと REC。スティックを離しても REC のまま）
   S('S13-idle', "st('manual','idle',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'REC', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW } },
     { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 記録中（REC）は動いていなくても ui.stop で一時停止にできる（T-TEACH-02）', only: ['色', '背景', '枠'] } } }),
@@ -185,6 +196,8 @@ export const STATES = [
 
   // ---------------- S-14 教示再生 ----------------
   S('S14-select', "st('replay','select')", { screen: 'S14', state: { mode: 'REPLAY', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: REPLAY }),
+  // 経路が多い状態（D120: 一覧だけをスクロールし、トグル・進む・削除は固定する）
+  S('S14-select-many', "S.many=true; st('replay','select'); render()", { screen: 'S14', state: { mode: 'REPLAY', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteCatalog: ROUTES_MANY } }),
   // UIR-F3: 位置合わせの段は /route/status の localize_quality で作る（s14Localize.js）。地図の読み込み中は
   // 地図（/route/map_view）がまだ届いていない LOCALIZE（mapLoadingVisible）
   S('S14-loading', "st('replay','loading')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { current: { id: 'route_c2', name: '試験ブロックC2' } } } }),

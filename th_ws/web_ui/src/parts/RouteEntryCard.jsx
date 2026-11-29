@@ -1,7 +1,9 @@
-// parts/RouteEntryCard.jsx — 教示（S-12・S-13）の入口のカード（Spec-webui §3.6「入口」。D106）。
+// parts/RouteEntryCard.jsx — 教示（S-12・S-13）の入口のカード（Spec-webui §3.6「入口」。D106・D120）。
 //
-// モックアップの .center .card.wide .rtl と同じ形: 主表示の中央に 1 枚のカード、
+// モックアップの .center .card.wide と同じ形: 主表示の中央に 1 枚のカード。
 // 行は高さ 60 の「新しい経路」（右に名前）と「録り直す　〈経路名〉」（右に長さ）。
+// D120: 既存の経路の一覧だけをカードの中でスクロールし、「新しい経路」はスクロールの外に固定する
+// （経路が多いと一覧が主表示を押し出して下の方を選べなかった実機の指摘）。
 // 録り直す（既存の上書き）と、同じ名前での新規は二段階（1 回目で黄の「もう一度押すと上書き」）。
 // 選んだらすぐに記録が始まる（SM-3.1.2-012。「記録開始」ボタンは無い）。
 import ArmedButton from './ArmedButton.jsx'
@@ -21,9 +23,9 @@ export default function RouteEntryCard({
   )
   return (
     <div className={`center drv-entry ${prefix}-entry`}>
-      <div className="card wide">
-        <div className="rtl">
-          <div className="rt rt-new" data-testid={`${prefix}-new-start`}>
+      <div className="card wide" data-mc="entry-card">
+        {/* D120: 「新しい経路」はスクロールの外に固定（カードの上）。一覧だけが下でスクロールする。 */}
+        <div className="rt rt-new" data-mc="entry-new" data-testid={`${prefix}-new-start`}>
             <HelpTip helpKey={newCollides ? `${prefix}-reselect` : `${prefix}-new-start`}>
               {newCollides ? (
                 <ArmedButton
@@ -51,7 +53,8 @@ export default function RouteEntryCard({
                 />
               </label>
             </small>
-          </div>
+        </div>
+        <div className="rtl rtl-list" data-mc="entry-list" data-testid={`${prefix}-route-list`}>
           {routes.length === 0 ? (
             <div className="rt-empty" data-testid={`${prefix}-empty`}>{S14_EMPTY}</div>
           ) : routes.map((r) => (
