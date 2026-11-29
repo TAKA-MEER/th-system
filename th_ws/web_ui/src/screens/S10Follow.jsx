@@ -23,7 +23,7 @@ import HelpTip from '../parts/HelpTip.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING } from '../i18n/screens.js'
 import {
-  S10_DISTANCE_LABEL, S10_NO_TARGET, S10_DIST,
+  S10_DISTANCE_LABEL, S10_NO_TARGET, S10_DIST, S10_RADAR_CAP,
   S10_RUN_DENY_TARGET, S10_RUN_DENY_FACE,
   S10_FACE_DENY_RUNNING, S10_FACE_DENY_FACED, S10_FACE_DENY_STOPPED,
 } from '../i18n/screens.js'
@@ -99,31 +99,38 @@ export default function S10Follow({ onFinish }) {
         )}
         main={(
           <div className="s10-main">
-            {/* レーダー（地図と同じく、カーソルのヘルプを出さない。§3.3.6） */}
-            <RadarSelect
-              candidates={candidates}
-              selectedIndex={selectedIndex}
-              isLost={personTargets?.is_lost ?? false}
-              confidence={personTargets?.confidence}
-              onSelect={handleSelectTarget}
-            />
+            {/* モックアップの .radar.big.full: 主表示の中に 12 px 空けた白い区画。左上に見出し */}
+            <div className="radar-full">
+              <span className="cap" data-testid="s10-radar-cap">
+                {hasTarget
+                  ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
+                  : <b className="warn">{S10_NO_TARGET}</b>}
+              </span>
+              {/* レーダー（地図と同じく、カーソルのヘルプを出さない。§3.3.6） */}
+              <RadarSelect
+                candidates={candidates}
+                selectedIndex={selectedIndex}
+                isLost={personTargets?.is_lost ?? false}
+                confidence={personTargets?.confidence}
+                onSelect={handleSelectTarget}
+                pad={30}
+              />
+            </div>
           </div>
         )}
         where={(
-          <div className="s10-where" data-testid="s10-distance">
-            <HelpTip helpKey="s10-distance">
-              <span>
-                {dist != null && Number.isFinite(dist) ? (
-                  <>
-                    <span>{S10_DISTANCE_LABEL} </span>
-                    <b data-testid="s10-distance-value">{S10_DIST(dist)}</b>
-                  </>
-                ) : (
-                  <span className="note warn" data-testid="s10-no-target">{S10_NO_TARGET}</span>
-                )}
-              </span>
-            </HelpTip>
-          </div>
+          <HelpTip helpKey="s10-distance">
+            <span className="s10-where" data-testid="s10-distance">
+              {dist != null && Number.isFinite(dist) ? (
+                <>
+                  <span>{S10_DISTANCE_LABEL}</span>
+                  <b data-testid="s10-distance-value">{S10_DIST(dist)}</b>
+                </>
+              ) : (
+                <span className="warn" data-testid="s10-no-target">{S10_NO_TARGET}</span>
+              )}
+            </span>
+          </HelpTip>
         )}
         toggle={(
           <StopRunToggle
