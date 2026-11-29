@@ -896,6 +896,12 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_teach_estop_resume_node
     test/test_teach_estop_resume_node.py
     TIMEOUT 120)
+  # D112: 教示の「終了」は保存の確認待ち FINISH で止まり、W-4 の答え（保存／破棄／
+  # やめる）で IDLE／IDLE／PAUSE へ。state_manager＋route_recorder の本番の経路。
+  # rclpy 要＝ホスト除外
+  ament_add_pytest_test(test_teach_finish_node
+    test/test_teach_finish_node.py
+    TIMEOUT 150)
   # 1b-7 SG-B18: 記録の連続性切れで evt.record_broken が出ること
   # （route_recorder 単体の本番の経路。rclpy 要＝ホスト除外）
   ament_add_pytest_test(test_teach_record_broken_node
