@@ -1,0 +1,8 @@
+/* screens/drive.css — 追従走行・手動走行・教示（追従）・教示（手動）（S-10〜S-13）に共通の中身（D106）。
+ *
+ * モックアップの drvView（.g-drv）の右列: ② 停止│走行は .tg.big（高さ 68・字 23）、
+ * 手動系は「停止する」だけの .b.stopone（高さ 68・字 23）。
+ * 骨組み（.g-drv・右列の幅と並び）は theme.css の共通の規則のまま。
+ */
+:is(#s10, #s12) .stoprun { min-height: 68px; }
+:is(#s10, #s12) .stoprun button { min-height: 64px; font-size: 23px; font-weight: 800; }

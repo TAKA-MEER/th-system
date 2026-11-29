@@ -24,6 +24,7 @@ import VirtualStick from './VirtualStick.jsx'
 import SpeedPreset from './SpeedPreset.jsx'
 import preset from '../generated/speed_presets.json'
 import { SPD_SLIDER_ARIA, KBD_HINT, KBD_HINT_KEYS } from '../i18n/screens.js'
+import './jogConsole.css'
 
 export default function JogConsole({ ros, disabled: disabledProp = false, keyboard = false, inZone = false, onHeldChange = null }) {
   // D107: 非常停止の間は画面が残る。指令は出さない（無効化＝その場で 0 を 1 回送って止める）
@@ -73,6 +74,8 @@ export default function JogConsole({ ros, disabled: disabledProp = false, keyboa
   return (
     <div className="stickBox">
       <div className="slider">
+        {/* 塗り（いまの速さの割合）。見た目は走らせる型の右列だけ（jogConsole.css） */}
+        <i className="sl-fill" style={{ height: `${speedPct * 100}%` }} aria-hidden="true" />
         <input
           type="range"
           min="0"

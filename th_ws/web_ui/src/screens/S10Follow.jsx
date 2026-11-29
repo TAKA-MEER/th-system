@@ -21,6 +21,7 @@ import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
+import { JOG_HEADING } from '../i18n/screens.js'
 import {
   S10_DISTANCE_LABEL, S10_NO_TARGET, S10_DIST,
   S10_RUN_DENY_TARGET, S10_RUN_DENY_FACE,
@@ -28,6 +29,7 @@ import {
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './follow.css'
+import './drive.css'
 
 export default function S10Follow({ onFinish }) {
   const { ros, state, stale } = useSystemState()
@@ -149,7 +151,10 @@ export default function S10Follow({ onFinish }) {
           </HelpTip>
         )}
         jog={(
-          <JogConsole ros={ros} disabled={stale} keyboard />
+          <>
+            <h3>{JOG_HEADING}</h3>
+            <JogConsole ros={ros} disabled={stale} keyboard />
+          </>
         )}
       />
     </div>

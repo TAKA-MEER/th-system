@@ -6,7 +6,6 @@
  * （モックアップの .opbar・.content）。
  */
 /* D106: 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める。ここには中身だけを書く。 */
-#s10 .stick svg, #s12 .stick svg { max-height: 170px; }
 
 /* S-10 主表示: 区画いっぱいのレーダー（円は区画の短い辺いっぱい）。
  * 共通の .radar は max-height:min(42cqh,300px) なので、この 2 画面では外す。 */
@@ -44,9 +43,6 @@
 .s12-entry { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; }
 .s12-entry .card { max-width: 420px; width: 100%; }
 
-@media (max-aspect-ratio: 1/1) {
-  #s10 .g-drv .rjog .stick svg, #s12 .g-drv .rjog .stick svg { max-height: 220px; }
-}
 
 #s10 [data-pos="ops"] .reason-wrap, #s12 [data-pos="ops"] .reason-wrap { display: block; width: 100%; }
 #s10 [data-pos="ops"] > *, #s12 .s12-ops > * { display: block; }

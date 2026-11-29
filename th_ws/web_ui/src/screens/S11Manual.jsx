@@ -21,12 +21,14 @@ import HelpTip from '../parts/HelpTip.jsx'
 import SpeedGauge from '../parts/SpeedGauge.jsx'
 import SurroundView from '../parts/SurroundView.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
+import { JOG_HEADING } from '../i18n/screens.js'
 import { guideFor, brakeCutOf } from '../parts/surroundGeom.js'
 import { rangesFromFlat } from './calibCore.js'
 import attributes from '../generated/attributes.json'
 import { S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './manualRun.css'
+import './drive.css'
 
 // 自動ブレーキの表示（T1-5）。正本は /system/state.auto_brake（機体側）。
 function useAutoBrake(state) {
@@ -135,7 +137,10 @@ export default function S11Manual({ onFinish }) {
         )}
         ops={<div aria-hidden="true" />}
         jog={(
-          <JogConsole ros={ros} disabled={stale} keyboard />
+          <>
+            <h3>{JOG_HEADING}</h3>
+            <JogConsole ros={ros} disabled={stale} keyboard />
+          </>
         )}
       />
     </div>

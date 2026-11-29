@@ -25,6 +25,7 @@ import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
+import { JOG_HEADING } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import attributes from '../generated/attributes.json'
@@ -39,6 +40,7 @@ import {
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './manualRun.css'
+import './drive.css'
 
 function useAutoBrake(state) {
   const autoBrakeDefault = attributes?.TEACH_MANUAL?.auto_brake_default === 'on'
@@ -246,7 +248,10 @@ export default function S13TeachManual({ onFinish }) {
           </HelpTip>
         )}
         jog={(
-          <JogConsole ros={ros} disabled={stale} keyboard />
+          <>
+            <h3>{JOG_HEADING}</h3>
+            <JogConsole ros={ros} disabled={stale} keyboard />
+          </>
         )}
       />
     </div>

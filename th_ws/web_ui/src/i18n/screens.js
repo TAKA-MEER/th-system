@@ -244,6 +244,8 @@ export const STICK_LABELS = {
   reverse: '後退',
 }
 export const STICK_ACTIVE = '操作中'
+// 走らせる型の右列 ④ の見出し（モックアップの <h3>手動</h3>）
+export const JOG_HEADING = '手動'
 export const STICK_FWD = '前進'
 export const STICK_BACK = '後退'
 export const STICK_LEFT = '左'

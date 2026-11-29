@@ -27,6 +27,7 @@ import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
+import { JOG_HEADING } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import {
@@ -42,6 +43,7 @@ import {
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './follow.css'
+import './drive.css'
 
 const TEACH_SAVED_FINALIZED = 'teach_saved_finalized'
 
@@ -283,7 +285,10 @@ export default function S12TeachFollow({ onFinish }) {
           </div>
         )}
         jog={(
-          <JogConsole ros={ros} disabled={stale} keyboard />
+          <>
+            <h3>{JOG_HEADING}</h3>
+            <JogConsole ros={ros} disabled={stale} keyboard />
+          </>
         )}
       />
     </div>
