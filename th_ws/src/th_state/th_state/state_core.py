@@ -31,8 +31,8 @@ MODE_STATES: Dict[str, Set[str]] = {
     "CARRY": {"NONE"},
     "FOLLOW": {"SELECT", "CONFIRM", "RUN", "PAUSE"},
     "MANUAL": {"RUN", "PAUSE"},
-    "TEACH_FOLLOW": {"ROUTE_SEL", "REC", "PAUSE", "SAVED"},
-    "TEACH_MANUAL": {"ROUTE_SEL", "REC", "PAUSE", "SAVED"},
+    "TEACH_FOLLOW": {"ROUTE_SEL", "REC", "PAUSE", "FINISH", "SAVED"},
+    "TEACH_MANUAL": {"ROUTE_SEL", "REC", "PAUSE", "FINISH", "SAVED"},
     "REPLAY": {"ROUTE_SEL", "LOCALIZE", "READY", "RUN", "PAUSE", "SAVED"},
     "PREP": {"MAPPING", "REGISTER", "RETURN", "EDIT", "SAVED", "PAUSE"},
     "PANEL_NAV": {"NAV", "BLOCKED", "PAUSE", "ALIGN"},
@@ -142,6 +142,8 @@ def is_driving(mode: str, state: str, attrs: Dict[str, dict],
 # PREP/RETURN も別の行（C-09c-prep-return 等）が先に拾う。
 ESTOP_RESUME_PAUSE_EXTRA: Set[Tuple[str, str]] = {
     ("PANEL_NAV", "BLOCKED"), ("HOME_NAV", "BLOCKED"), ("PANEL_NAV", "ALIGN"),
+    # D112: 教示の「終了」の保存確認待ち。非常停止のあとは記録を残したまま PAUSE へ。
+    ("TEACH_FOLLOW", "FINISH"), ("TEACH_MANUAL", "FINISH"),
 }
 
 
