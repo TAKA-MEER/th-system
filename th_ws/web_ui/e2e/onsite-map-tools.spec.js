@@ -136,6 +136,9 @@ test('試験準備（S-20）: 「左へ回す」「右へ回す」で地図の�
   const right = page.locator('[data-testid="s20-map-rotate-right"]')
   await expect(left).toHaveAttribute('aria-label', '左へ回す')
   await expect(right).toHaveAttribute('aria-label', '右へ回す')
+  // アイコンはモックアップ（.b.ico svg）と同じ 26 px（地図の svg を広げる規則で 54 px に広がり線が太く見えていた）
+  const ib = await left.locator('svg').boundingBox()
+  expect([Math.round(ib.width), Math.round(ib.height)]).toEqual([26, 26])
   const content = page.locator('[data-testid="s20-map"] > g')
   const tf = () => content.evaluate((el) => el.getAttribute('transform') ?? '')
   await expect.poll(tf).toBe('')
