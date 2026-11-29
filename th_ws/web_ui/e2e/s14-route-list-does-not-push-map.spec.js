@@ -24,10 +24,11 @@ test('S-14 入口のカードは枠内スクロールで、地図を押し出さ
   await gotoScreenWithRouteCatalog(page, 'S14', { mode: 'REPLAY', state: 'ROUTE_SEL' }, makeRoutes(30))
   await page.locator('#s14').waitFor()
 
-  // 一覧は中央のカードの中にあり、カードが枠内スクロールで頭打ちになる。
+  // D120: 一覧だけが中央のカードの中をスクロールする（カード全体はスクロールしない）。
   const box = page.getByTestId('s14-select-card')
   await expect(box).toBeVisible()
-  const { clientH, scrollH } = await box.evaluate((el) => ({
+  const list = page.getByTestId('s14-route-list')
+  const { clientH, scrollH } = await list.evaluate((el) => ({
     clientH: el.clientHeight,
     scrollH: el.scrollHeight,
   }))

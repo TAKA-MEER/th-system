@@ -213,12 +213,13 @@ export default function S14Replay({ onFinish }) {
         testId="s14"
       />
       {selecting && (
-        <div className="card s14-select-card" data-testid="s14-select-card">
+        <div className="card s14-select-card" data-mc="entry-card" data-testid="s14-select-card">
           <h3>{S14_SELECT_TITLE}</h3>
           {empty ? (
             <div className="note" data-testid="s14-empty">{S14_EMPTY}</div>
           ) : (
-            <div className="rtl" data-testid="s14-route-list">
+            /* D120: 経路の一覧だけをスクロールする。トグル・進む・削除は下の固定の区画にある。 */
+            <div className="rtl rtl-list" data-mc="entry-list" data-testid="s14-route-list">
               {routes.map((r) => (
                 <div
                   key={r.id}
@@ -245,6 +246,7 @@ export default function S14Replay({ onFinish }) {
               ))}
             </div>
           )}
+          <div className="s14-fixed" data-mc="entry-fixed">
           {selectedNoMap && (
             <div className="note mt" data-testid="s14-select-no-map">{S14_NO_MAP_LINE}</div>
           )}
@@ -301,6 +303,7 @@ export default function S14Replay({ onFinish }) {
           {deleteMsg && (
             <div className="note warn" role="alert" data-testid="s14-delete-msg">{deleteMsg}</div>
           )}
+          </div>
         </div>
       )}
     </div>
