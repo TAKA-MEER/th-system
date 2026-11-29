@@ -19,11 +19,11 @@
 // time, so a re-render while dragging still calls the newest handler.
 import { useEffect, useRef, useState } from 'react'
 import { stickToCmd } from './stickGeometry.js'
-import { STICK_ACTIVE, STICK_FWD, STICK_BACK, STICK_LEFT, STICK_RIGHT } from '../i18n/screens.js'
+import { STICK_ACTIVE } from '../i18n/screens.js'
 
 const SIZE = 200
 const C = SIZE / 2
-const KNOB_R = 30
+const KNOB_R = 34
 const TRAVEL = C - KNOB_R - 4 // ノブ中心の可動半径 (SVG 論理座標)
 
 export default function VirtualStick({ disabled = false, onChange, onRelease }) {
@@ -96,16 +96,11 @@ export default function VirtualStick({ disabled = false, onChange, onRelease }) 
         onPointerCancel={disabled ? undefined : handleUp}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <circle cx={C} cy={C} r={C - 8} className="stick-plate" />
-        <g className="stick-guide">
-          <path d={`M${C} 8 V60 M${C} 140 V${SIZE - 8} M8 ${C} H60 M140 ${C} H${SIZE - 8}`} />
-          <path d={`M35 35 L70 70 M165 35 L130 70 M35 165 L70 130 M165 165 L130 130`} />
-        </g>
-        <circle cx={C} cy={C} r={C * 0.15} className="stick-dead" />
-        <text x={C} y="30" textAnchor="middle" className="stick-hint">{STICK_FWD}</text>
-        <text x={C} y={SIZE - 18} textAnchor="middle" className="stick-hint">{STICK_BACK}</text>
-        <text x="28" y={C + 4} textAnchor="middle" className="stick-hint">{STICK_LEFT}</text>
-        <text x={SIZE - 28} y={C + 4} textAnchor="middle" className="stick-hint">{STICK_RIGHT}</text>
+        {/* モックアップの jogKit と同じ絵（D106）: 外周の輪・8 方向の印・中心のつまみ */}
+        <circle cx={C} cy={C} r={92} className="stick-ring" />
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+          <path key={a} d={`M${C} 22l9 10h-18z`} className="stick-chev" transform={`rotate(${a} ${C} ${C})`} />
+        ))}
         <circle
           cx={C + stick.x} cy={C + stick.y} r={KNOB_R}
           className={`stick-knob ${stick.active ? 'active' : ''}`}
