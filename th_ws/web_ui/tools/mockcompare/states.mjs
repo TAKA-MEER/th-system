@@ -116,6 +116,9 @@ const S = (name, mock, real, extra = {}) => {
   return st
 }
 const NA = (why) => ({ na: why })
+// UIR-F2: 「向く」を押せる段の違い（機体が受け付ける順。th_state の FOLLOW は SELECT で対象があるときだけ ui.confirm を受け、
+// CONFIRM（向いた後）と PAUSE では受けない。モックアップは「選んだ」「一時停止」でも押せる絵）
+const LOOK_ORDER = { 'rcol-btn-1': { why: '機体が受け付ける順: 向くは SELECT で対象があるときだけ（CONFIRM・PAUSE は押せない見た目）', only: ['色', '背景', '枠'] } }
 
 export const STATES = [
   // ---------------- S-00 接続確認（見る・変える）----------------
@@ -138,9 +141,9 @@ export const STATES = [
 
   // ---------------- S-10 追従走行（走らせる）----------------
   S('S10-pick', "st('follow','pick')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true }, seeds: { ...ONSITE, __thTestPersonTargets: TARGETS_NONE } }),
-  S('S10-ready', "st('follow','ready')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'CONFIRM', tracker_enabled: true }, seeds: ONSITE }),
+  S('S10-ready', "st('follow','ready')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'CONFIRM', tracker_enabled: true }, seeds: ONSITE }, { ignore: LOOK_ORDER }),
   S('S10-run', "st('follow','run')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'RUN', tracker_enabled: true }, seeds: ONSITE }),
-  S('S10-paused', "st('follow','paused')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true }, seeds: ONSITE }),
+  S('S10-paused', "st('follow','paused')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true }, seeds: ONSITE }, { ignore: LOOK_ORDER }),
 
   // ---------------- S-11 手動走行（走らせる）----------------
   S('S11-idle', "st('manual','idle')", { screen: 'S11', state: { mode: 'MANUAL', state: 'PAUSE', tracker_enabled: true } }),
