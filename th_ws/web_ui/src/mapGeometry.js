@@ -151,6 +151,15 @@ export function unrotateViewPoint(x, y, cx, cy, deg) {
   return rotateViewPoint(x, y, cx, cy, -deg)
 }
 
+// ドラッグの移動量（画面の向きのベクトル）を、回した地図の座標系へ戻す。
+// 回した表示では地図の中身が SVG の rotate(deg) で回っているので、画面で
+// 右へ動かした量をそのまま pan に足すと、地図の座標系では斜め／逆向きに
+// 動いて指と地図が合わなくなる。逆回転したベクトルを足すと指に付いて動く（H2-2）。
+export function unrotateDelta(dx, dy, deg) {
+  const rad = (-deg * Math.PI) / 180
+  return [dx * Math.cos(rad) - dy * Math.sin(rad), dx * Math.sin(rad) + dy * Math.cos(rad)]
+}
+
 // 配電盤ピンの順番（1 から）。PinList の並び（配列の順）で数える。
 // 順番を決める並べ替えの機体側は別（ブリーフ R）。ここでは並びの順に振るだけ。
 // 配電盤でなければ null。

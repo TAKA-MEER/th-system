@@ -31,7 +31,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   canvasToWorld, onsiteMapTransform, yawToSvgDeg, quatToYaw,
-  MAP_ROTATE_STEP_DEG, unrotateViewPoint, panelOrderOf,
+  MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
 } from '../mapGeometry.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
@@ -301,7 +301,10 @@ export default function OnsiteMap({
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
       panRef.current = { last: pos }
-      setPan((p) => ({ x: p.x + dx, y: p.y + dy }))
+      // 回した地図の中身は rotate(rotDeg) で回っているので、画面の移動量を
+      // 逆回転してから pan に足す（指と地図が同じ向きに動く。H2-2）。
+      const [pdx, pdy] = unrotateDelta(dx, dy, rotDeg)
+      setPan((p) => ({ x: p.x + pdx, y: p.y + pdy }))
     }
   }
 
@@ -685,7 +688,10 @@ export default function OnsiteMap({
       {overlayText ? (
         // WS-9Y: slam_toolbox の再起動待ち（discard_map）／読み直し待ち
         // （reload。最大 45s+30s）の間、地図が無反応に見えるのを防ぐ。
-        <g data-testid={`${testId}-map-overlay`}>
+        // 全面の帯は回転の外側（画面の全体）で出す。回転の内側だと四隅が
+        // 覆えず地図の回転ごと斜めに欠ける（H2-2）。
+        <g data-testid={`${testId}-map-overlay`}
+          transform={rotDeg ? `rotate(${-rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
           <rect width={MAP_VB_W} height={MAP_VB_H} fill="#000" opacity={0.6} />
           <text x={MAP_VB_W / 2} y={MAP_VB_H / 2} textAnchor="middle" fill="#fff" fontSize="13">
             {overlayText}
@@ -709,7 +715,10 @@ export default function OnsiteMap({
         // brief-MAPTAP-FRONTEND: ジェスチャー中の自前プレビュー（表示用）。
         // 保存される yaw はバックエンドが two_point_core.two_point_yaw() で
         // 計算し直すので、ここの角度は目安でよい。
-        <g data-testid={`${testId}-map-tapline`} pointerEvents="none">
+        // drag の座標は画面の viewBox そのもの。回転の内側にそのまま置くと
+        // 指の位置から回転して描かれるので、逆回転で画面の向きに戻す（H2-2）。
+        <g data-testid={`${testId}-map-tapline`} pointerEvents="none"
+          transform={rotDeg ? `rotate(${-rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
           <line
             x1={drag.start[0]} y1={drag.start[1]}
             x2={drag.cur[0]} y2={drag.cur[1]}

@@ -9,7 +9,7 @@ import {
   setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
   stubServices,
 } from './helpers.js'
-import { onsiteMapTransform } from '../src/mapGeometry.js'
+import { canvasToWorld, onsiteMapTransform, unrotateViewPoint } from '../src/mapGeometry.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
 function pin(id, name, kind, x, y, yawDeg = 90) {
@@ -912,6 +912,52 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   expect(reg.request.tap1_y).toBeCloseTo(worldTap1.y, 1)
   expect(reg.request.tap2_x).toBeCloseTo(worldTap2.x, 1)
   expect(reg.request.tap2_y).toBeCloseTo(worldTap2.y, 1)
+})
+
+// H2-2: 地図を 90° 回した状態でも、地図タップ登録の位置と向きは画面で見たとおりに届く。
+// 画面の viewBox の 2 点をドラッグしたら、その 2 点を逆回転して canvasToWorld
+// した値が tap1/tap2 として届く（回転を戻し忘れると違う world 座標になる）。
+test('H2-2: 地図を 90° 回してもタップ登録の位置と向きは見たとおりに届く', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    {
+      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      mappingActive: true,
+    },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: 'ok' }
+  })
+  const right = page.locator('[data-testid="s20-map-rotate-right"]')
+  for (let i = 0; i < 6; i += 1) await right.click()
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+
+  const t = onsiteMapTransform(ROUTE_MAP, 340, 250, 24, 22)
+  const vb1 = [150, 110], vb2 = [190, 110]
+  const exp1 = canvasToWorld(...unrotateViewPoint(vb1[0], vb1[1], 170, 125, 90), ROUTE_MAP.info, t.view)
+  const exp2 = canvasToWorld(...unrotateViewPoint(vb2[0], vb2[1], 170, 125, 90), ROUTE_MAP.info, t.view)
+  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
+  const scale = Math.min(box.width / 340, box.height / 250)
+  const drawW = 340 * scale, drawH = 250 * scale
+  const offX = box.x + (box.width - drawW) / 2
+  const offY = box.y + (box.height - drawH) / 2
+  await page.mouse.move(offX + vb1[0] * scale, offY + vb1[1] * scale)
+  await page.mouse.down()
+  await page.mouse.move(offX + vb2[0] * scale, offY + vb2[1] * scale, { steps: 5 })
+  await page.mouse.up()
+
+  await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()
+  await page.locator('[data-testid="s20-maptap-confirm"]').click()
+  const calls = await onsiteServiceCalls(page)
+  const reg = calls[calls.length - 1]
+  expect(reg.request.method).toBe('MAP_TAP')
+  expect(reg.request.tap1_x).toBeCloseTo(exp1[0], 1)
+  expect(reg.request.tap1_y).toBeCloseTo(exp1[1], 1)
+  expect(reg.request.tap2_x).toBeCloseTo(exp2[0], 1)
+  expect(reg.request.tap2_y).toBeCloseTo(exp2[1], 1)
 })
 
 // 実機確認（2026-09-15）: 「タブレット操作で地図の拡大ができない」の回帰テスト。
