@@ -16,7 +16,9 @@ from th_state import state_core  # noqa: E402
 from th_state.speaker_announce_core import (warning_audible, BLOCKED_STATE, CUE_BLOCKED,  # noqa: E402
                                             CUE_DRIVE, CUE_NONE,
                                             CUE_WARNING, DRIVE_STATES,
+                                            MANUAL_DRIVE_STATES,
                                             NON_DRIVE_RUN_STATES,
+                                            is_actually_moving,
                                             decide_cue)
 
 TH_STATE_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'th_state')
@@ -42,13 +44,16 @@ def test_blocked_modes_are_covered_by_state_name():
 
 
 def test_every_run_state_is_classified():
-    """attributes.yaml の run_state（非 null）は DRIVE か NON_DRIVE のどちらかに
-    載っていること。FSM 側に走行状態を足したらここが落ちる。"""
+    """attributes.yaml の run_state（非 null）は DRIVE / NON_DRIVE /
+    MANUAL_DRIVE のどれか片方だけに載っていること（D116 で手動走行・教示（手動）が
+    MANUAL_DRIVE へ移った）。FSM 側に走行状態を足したらここが落ちる。"""
     attrs = _attrs()
     run_states = {(m, a['run_state']) for m, a in attrs.items() if a.get('run_state')}
     for combo in sorted(run_states):
-        assert (combo in DRIVE_STATES) != (combo in NON_DRIVE_RUN_STATES), \
-            f'{combo}: DRIVE_STATES と NON_DRIVE_RUN_STATES のどちらか片方だけに載せる'
+        hits = [combo in DRIVE_STATES, combo in NON_DRIVE_RUN_STATES,
+                combo in MANUAL_DRIVE_STATES]
+        assert sum(hits) == 1, \
+            f'{combo}: DRIVE / NON_DRIVE / MANUAL のどれか片方だけに載せる（{hits}）'
     for combo in sorted(NON_DRIVE_RUN_STATES):
         mode, state = combo
         assert attrs.get(mode, {}).get('run_state', state) == state or True
@@ -104,3 +109,38 @@ def test_warning_sound_only_while_moving():
     assert warning_audible(True, False) is False
     assert warning_audible(False, True) is False
     assert warning_audible(False, False) is False
+
+
+def test_manual_drive_chimes_only_while_moving():
+    """D116: 手動で走行している間（実際に動いている間）だけ走行のメロディ。"""
+    # 手動・動いている → drive
+    assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_DRIVE
+    assert decide_cue('TEACH_MANUAL', 'REC', False, moving=True) == CUE_DRIVE
+    # 手動・止まっている → none（指令があっても実速度が 0 なら鳴らさない）
+    assert decide_cue('MANUAL', 'RUN', False, moving=False) == CUE_NONE
+    assert decide_cue('TEACH_MANUAL', 'REC', False, moving=False) == CUE_NONE
+    assert decide_cue('MANUAL', 'PAUSE', False, moving=False) == CUE_NONE
+    # ジョグ介入中の手動（自律の走行状態でない所）も対象
+    assert decide_cue('MANUAL', 'PAUSE', False, moving=True, jog_active=True) == CUE_DRIVE
+    assert decide_cue('AT_PANEL', 'IDLE_P', False, moving=True, jog_active=True) == CUE_DRIVE
+    assert decide_cue('AT_PANEL', 'IDLE_P', False, moving=True, jog_active=False) == CUE_NONE
+    # 入切 OFF → none
+    assert decide_cue('MANUAL', 'RUN', False, moving=True,
+                      manual_chime_enabled=False) == CUE_NONE
+    assert decide_cue('MANUAL', 'PAUSE', False, moving=True, jog_active=True,
+                      manual_chime_enabled=False) == CUE_NONE
+
+
+def test_manual_drive_priority_is_unchanged():
+    """優先順位（接近警告 → 塞がれ待ち → 走行のメロディ）は変えない。"""
+    assert decide_cue('MANUAL', 'RUN', True, moving=True) == CUE_WARNING
+    assert decide_cue('MANUAL', 'BLOCKED', False, moving=True) == CUE_BLOCKED
+    assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_DRIVE
+
+
+def test_actually_moving_thresholds():
+    """「実際に動いている」はオドメトリ実速度の大きさで見る（指令ではない）。"""
+    assert is_actually_moving(0.1, 0.0) is True
+    assert is_actually_moving(0.0, 0.1) is True
+    assert is_actually_moving(0.0, 0.0) is False
+    assert is_actually_moving(0.001, 0.001) is False

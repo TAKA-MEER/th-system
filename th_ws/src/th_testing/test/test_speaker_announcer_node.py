@@ -25,6 +25,7 @@ from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import GetParameters, SetParameters
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
+from nav_msgs.msg import Odometry
 from std_msgs.msg import String
 from th_system_msgs.msg import LimiterStatus, SystemState
 
@@ -36,6 +37,7 @@ def generate_test_description():
     node = launch_ros.actions.Node(
         package='th_state', executable='speaker_announcer.py', name='speaker_announcer',
         parameters=[{'speaker_enabled': True, 'speaker_volume': 60,
+                     'manual_chime_enabled': True,
                      'speaker_settings_dir': _DIR}],
         output='screen')
     return launch.LaunchDescription([
@@ -64,6 +66,11 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         cls.p_state = cls.node.create_publisher(SystemState, '/system/state', _STATE_QOS)
         cls.p_limiter = cls.node.create_publisher(LimiterStatus, '/safety/limiter_status', _BE1)
         cls.p_status = cls.node.create_publisher(String, '/speaker/status', _LATCH1)
+        # /odom は esp32_bridge が RELIABLE で出す（ノードの購読も RELIABLE）。
+        # BEST_EFFORT で出すと QoS 不一致で届かない。
+        _ODOM_QOS = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
+                               history=QoSHistoryPolicy.KEEP_LAST)
+        cls.p_odom = cls.node.create_publisher(Odometry, '/odom', _ODOM_QOS)
         cls.cli_set = cls.node.create_client(SetParameters, '/speaker_announcer/set_parameters')
         cls.cli_get = cls.node.create_client(GetParameters, '/speaker_announcer/get_parameters')
         assert cls.cli_set.wait_for_service(timeout_sec=30.0), 'speaker_announcer 未起動'
@@ -81,15 +88,23 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         rclpy.shutdown()
 
     @classmethod
-    def _send_state(cls, mode, state, warning, moving=None):
+    def _send_state(cls, mode, state, warning, moving=None, jog=False):
         msg = SystemState()
         msg.mode = mode
         msg.state = state
+        msg.jog_active = jog
         cls.p_state.publish(msg)
         lim = LimiterStatus()
         lim.approach_warning = warning
         lim.approach_warning_moving = warning if moving is None else moving
         cls.p_limiter.publish(lim)
+
+    @classmethod
+    def _send_odom(cls, linear, angular=0.0):
+        msg = Odometry()
+        msg.twist.twist.linear.x = linear
+        msg.twist.twist.angular.z = angular
+        cls.p_odom.publish(msg)
 
     @classmethod
     def _last_cue(cls):
@@ -111,6 +126,16 @@ class TestSpeakerAnnouncer(unittest.TestCase):
                 return json.loads(self.cues[-1].data)
         raise AssertionError(f'cue={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
 
+    def _wait_cue_with_odom(self, want, linear, timeout=10.0):
+        """オドメトリを出し続けながら cue を待つ（ノード側の途絶 0.5s を超えないため）。"""
+        end = time.time() + timeout
+        while time.time() < end:
+            self._send_odom(linear)
+            rclpy.spin_once(self.node, timeout_sec=0.1)
+            if self.cues and json.loads(self.cues[-1].data).get('cue') == want:
+                return json.loads(self.cues[-1].data)
+        raise AssertionError(f'cue={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
+
     def _set_param(self, name, ptype, value):
         req = SetParameters.Request()
         p = Parameter(name=name, value=ParameterValue(type=ptype))
@@ -124,6 +149,35 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         while time.time() < end and not fut.done():
             rclpy.spin_once(self.node, timeout_sec=0.1)
         assert fut.done() and fut.result().results[0].successful, f'{name} の set が失敗'
+
+    def test_35_manual_chime_only_while_moving(self):
+        """D116: 手動・動いている → drive、手動・止まっている → none。"""
+        # 手動・実際に動いている（オドメトリ実速度）→ drive
+        self._send_state('MANUAL', 'RUN', False)
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        # 手動・止まっている（スティックを離している）→ none
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+        # 教示（手動）・動いている → drive
+        self._send_state('TEACH_MANUAL', 'REC', False)
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+        # ジョグ介入中（自律の走行状態でない所）の手動も対象
+        self._send_state('AT_PANEL', 'IDLE_P', False, jog=True)
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+        self._send_state('IDLE', 'NONE', False)
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+
+    def test_36_manual_chime_off_suppresses(self):
+        """D116: 入切 OFF では手動でも鳴らない。ON に戻すと鳴る。"""
+        self._send_state('MANUAL', 'RUN', False)
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        self._set_param('manual_chime_enabled', ParameterType.PARAMETER_BOOL, False)
+        assert self._wait_cue_with_odom('none', 0.2)['cue'] == 'none'
+        self._set_param('manual_chime_enabled', ParameterType.PARAMETER_BOOL, True)
+        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        self._send_state('IDLE', 'NONE', False)
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
 
     def test_10_initial_is_none_and_no_reply(self):
         self._send_state('IDLE', 'NONE', False)
@@ -171,7 +225,7 @@ class TestSpeakerAnnouncer(unittest.TestCase):
             raise AssertionError('volume を変えても配信に反映されない')
         with open(os.path.join(_DIR, 'settings.json'), encoding='utf-8') as f:
             saved = json.load(f)
-        assert saved == {'enabled': True, 'volume': 80}, saved
+        assert saved == {'enabled': True, 'volume': 80, 'manual_chime': True}, saved
         self._set_param('speaker_volume', ParameterType.PARAMETER_INTEGER, 60)
 
     def test_50_test_chime_sends_once_and_resets(self):

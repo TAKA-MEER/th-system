@@ -2046,3 +2046,12 @@
   consumers: [speaker_announcer]
   spec_ref: "Spec-safety.md §11"
   note: "機体スピーカーの音量（0〜100 の整数）。S-50 で変えられる。既定は実機で決める。出発点の 60 は暫定値"
+
+- name: manual_chime_enabled
+  unit: null
+  class: b
+  status: given
+  value: true
+  consumers: [speaker_announcer]
+  spec_ref: "Spec-safety.md §11"
+  note: "手動で走行している間（機体が実際に動いている間）にも走行のメロディを鳴らすか（D116）。S-50 で変えられる。変えた値は機体のファイル（speaker_settings_dir の settings.json）に残り再起動後も維持する"
