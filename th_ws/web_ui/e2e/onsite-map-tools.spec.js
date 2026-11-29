@@ -150,3 +150,38 @@ test('試験準備（S-20）: 「左へ回す」「右へ回す」で地図の�
   await expect(page.locator('[data-testid="s21-map-rotate-left"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="s21-map-rotate-right"]')).toHaveCount(0)
 })
+
+// UIR-F4: ピンの中の番号と名前は、ピンの向き・地図の回転に関わらず正立（モックアップ）。
+// 画面上の向きは getScreenCTM の回転成分（atan2(b, a)）で測る。0° でなければ横倒し・斜め
+const screenDeg = (loc) => loc.evaluate((el) => {
+  const m = el.getScreenCTM()
+  const d = Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI)
+  return ((d % 360) + 360) % 360
+})
+test('地図のピンの番号と名前は、ピンが横を向いていても地図を回しても正立（0°）', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+    { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  const order = page.locator('[data-testid="s20-map-pin-order-p1"]')
+  const label = page.locator('[data-testid="s20-map-pin-label-p1"]')
+  const shape = page.locator('[data-testid="s20-map-pin-shape-p1"]')
+  await expect(order).toHaveText('1')
+  // ピンの形はピンの向き（92°）に回っている＝試験が回転を測れている
+  expect(await screenDeg(shape)).not.toBe(0)
+  expect(await screenDeg(order)).toBe(0)
+  expect(await screenDeg(label)).toBe(0)
+  const right = page.locator('[data-testid="s20-map-rotate-right"]')
+  for (let i = 0; i < 3; i += 1) {
+    await right.click()
+    await expect.poll(() => screenDeg(order)).toBe(0)
+    expect(await screenDeg(label)).toBe(0)
+  }
+  // 試験（当日）も同じ部品（回すボタンは無い）
+  await goto21(page)
+  await expect(page.locator('[data-testid="s21-map-pin-order-p1"]')).toHaveText('1')
+  expect(await screenDeg(page.locator('[data-testid="s21-map-pin-order-p1"]'))).toBe(0)
+  expect(await screenDeg(page.locator('[data-testid="s21-map-pin-label-p3"]'))).toBe(0)
+})
