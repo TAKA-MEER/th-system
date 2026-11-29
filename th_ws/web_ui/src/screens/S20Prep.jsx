@@ -957,8 +957,9 @@ export default function S20Prep() {
               } : null}
             />
             {/* H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
-                いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。 */}
-            {method === 'person' && (
+                いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。
+                登録中（REGISTER＝人の位置での 2 点指示の最中）も出す（候補を選ぶのに要る）。 */}
+            {(method === 'person' || isRegister) && (
             <div className="s20-radar">
               {trackerEnabled ? (
                 <RadarSelect
