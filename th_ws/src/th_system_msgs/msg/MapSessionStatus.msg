@@ -9,3 +9,7 @@ bool   dirty
 # 継承する。ピン（pins.yaml の同名フィールド／PinList.map_instance_id）と
 # 突き合わせて、bringup 再起動をまたいだ取り違えを検知する。
 string instance_id
+# D118(2026-11-30): 会場地図の表示の向き（15° 刻み・度。[0, 360)）。試験準備の
+# 「回す」で回した向きを会場地図と一緒に保存し、試験（当日）・再開した試験準備で
+# 同じ向きで出すための値。slot:VENUE のときだけ有効で、ROUTE では 0。
+float32 view_rotation_deg

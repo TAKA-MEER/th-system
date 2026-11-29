@@ -166,6 +166,61 @@ test('試験準備（S-20）: 「左へ回す」「右へ回す」で地図の�
   await expect(page.locator('[data-testid="s21-map-rotate-right"]')).toHaveCount(0)
 })
 
+// H2-1: 機体の三角の先端は機体の向きを指す。yaw 0（map の +x）なら画面の右、
+// yaw 90°（map の +y）なら画面の上。先端のローカル点 (9, 0) を、path の CTM で
+// 画面へ落として角度を測る（H2-1 で先端が上向きのまま yawToSvgDeg(0)=0 と組み合わさり 90° ずれた）。
+const robotHeadScreenDeg = (loc) => loc.evaluate((el) => {
+  const m = el.getCTM()
+  const p0 = el.getPointAtLength(0) // path の先頭点＝三角の先端（ローカル座標）
+  const tip = { x: p0.x * m.a + p0.y * m.c + m.e, y: p0.x * m.b + p0.y * m.d + m.f }
+  const ctr = { x: m.e, y: m.f }
+  const d = Math.round((Math.atan2(tip.y - ctr.y, tip.x - ctr.x) * 180) / Math.PI)
+  return ((d % 360) + 360) % 360
+})
+test('H2-1: 地図上の機体の三角は機体の向きを指す（yaw 0 は右・90° は上）', async ({ page }) => {
+  for (const [yaw, expected] of [[0, 0], [Math.PI / 2, 270], [Math.PI, 180], [-Math.PI / 2, 90]]) {
+    await gotoScreenWithOnsite(
+      page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+      { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw }, routeMap: ROUTE_MAP, mappingActive: true },
+    )
+    await page.locator('#s20').waitFor()
+    await unlockOnsiteMap(page)
+    const head = page.locator('[data-testid="s20-map-robot-head"]')
+    await expect(head).toBeVisible()
+    expect(await robotHeadScreenDeg(head), `yaw=${yaw}`).toBe(expected)
+  }
+})
+
+// H2-3: 機体から届いた向き（/map_session/status の view_rotation_deg）で
+// S-21 の地図が回っている（D118。画面で使わないと 0° のままになる）。
+test('H2-3: 機体から届いた向きで S-21 の地図が回っている', async ({ page }) => {
+  await goto21(page)
+  const content = page.locator('[data-testid="s21-map"] > g')
+  const tf = () => content.evaluate((el) => el.getAttribute('transform') ?? '')
+  await expect.poll(tf).toBe('')
+  await page.evaluate(() => window.__thSetTestMapSession(
+    { slot: 'VENUE', session_id: 'venue', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 90 }))
+  await expect.poll(tf).toContain('rotate(90 ')
+  await page.evaluate(() => window.__thSetTestMapSession(
+    { slot: 'VENUE', session_id: 'venue', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 0 }))
+  await expect.poll(tf).toBe('')
+})
+
+// H2-3: S-20 で回したらその向きを機体へ送る（/venue/map_view_rotation）。
+test('H2-3: S-20 で回したら機体へその向きを送る', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+    { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([])
+  await page.locator('[data-testid="s20-map-rotate-right"]').click()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([15])
+  await page.locator('[data-testid="s20-map-rotate-right"]').click()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([15, 30])
+})
+
 // UIR-F4: ピンの中の番号と名前は、ピンの向き・地図の回転に関わらず正立（モックアップ）。
 // 画面上の向きは getScreenCTM の回転成分（atan2(b, a)）で測る。0° でなければ横倒し・斜め
 const screenDeg = (loc) => loc.evaluate((el) => {
@@ -173,6 +228,69 @@ const screenDeg = (loc) => loc.evaluate((el) => {
   const d = Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI)
   return ((d % 360) + 360) % 360
 })
+// H2-2: 回した地図でもドラッグは指に付く。回していない・45°・90° の各状態で
+// 画面の右へ 60px 動かしたら・地図ラスタ（<image>）の原点の画面位置が
+// 右へ 60px・下へ 0 動く（getScreenCTM の e/f。回転を戻し忘れると 90° で下へ動く）。
+test('H2-2: 回した地図でも右へドラッグすると地図の中身が右へ動く（0°・45°・90°）', async ({ page }) => {
+  // 機体の印（グループ）の原点＝機体の中心の画面位置。地図の中身が動くとこれが動く。
+  const rasterOrigin = () => page.locator('[data-testid="s20-map-robot"]').evaluate((el) => {
+    const m = el.getScreenCTM()
+    return { x: m.e, y: m.f }
+  })
+  for (const clicks of [0, 3, 6]) {
+    await gotoScreenWithOnsite(
+      page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+      { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+    )
+    await page.locator('#s20').waitFor()
+    await unlockOnsiteMap(page)
+    const right = page.locator('[data-testid="s20-map-rotate-right"]')
+    for (let i = 0; i < clicks; i += 1) await right.click()
+    const before = await rasterOrigin()
+    const box = await page.locator('[data-testid="s20-map"]').boundingBox()
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + 60, cy, { steps: 6 })
+    await page.mouse.up()
+    const after = await rasterOrigin()
+    expect(after.x - before.x, `回転 ${clicks * 15}° の x`).toBeCloseTo(60, 0)
+    expect(after.y - before.y, `回転 ${clicks * 15}° の y`).toBeCloseTo(0, 0)
+  }
+})
+
+// H2-2: 回した地図（90°）でも 2 本指ピンチの拡大は見たとおりに効く
+// （距離の比だけを見るので回転に依存しないが、回した状態で縮尺が変わることを縛る）。
+test('H2-2: 地図を 90° 回してもピンチでズームできる', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+    { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  const right = page.locator('[data-testid="s20-map-rotate-right"]')
+  for (let i = 0; i < 6; i += 1) await right.click()
+  const parseM = (s) => (s.includes('cm') ? parseFloat(s) / 100 : parseFloat(s))
+  const beforeM = parseM(await page.locator('[data-testid="s20-map-scale"]').innerText())
+  await page.evaluate(() => {
+    const svg = document.querySelector('[data-testid="s20-map"]')
+    const rect = svg.getBoundingClientRect()
+    const cy = rect.top + rect.height / 2
+    const cx = rect.left + rect.width / 2
+    const mk = (id, x, y, type) => new PointerEvent(type, {
+      pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true,
+    })
+    svg.dispatchEvent(mk(1, cx - 10, cy, 'pointerdown'))
+    svg.dispatchEvent(mk(2, cx + 10, cy, 'pointerdown'))
+    svg.dispatchEvent(mk(1, cx - 60, cy, 'pointermove'))
+    svg.dispatchEvent(mk(2, cx + 60, cy, 'pointermove'))
+    svg.dispatchEvent(mk(1, cx - 60, cy, 'pointerup'))
+    svg.dispatchEvent(mk(2, cx + 60, cy, 'pointerup'))
+  })
+  const afterM = parseM(await page.locator('[data-testid="s20-map-scale"]').innerText())
+  expect(afterM).toBeLessThan(beforeM)
+})
+
 test('地図のピンの番号と名前は、ピンが横を向いていても地図を回しても正立（0°）', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },

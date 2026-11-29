@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   canvasToWorld, computeMapView, onsiteMapTransform, worldToCanvas, yawToSvgDeg,
-  MAP_ROTATE_STEP_DEG, rotateViewPoint, unrotateViewPoint, panelOrderOf,
+  MAP_ROTATE_STEP_DEG, rotateViewPoint, unrotateViewPoint, unrotateDelta, panelOrderOf,
 } from '../../src/mapGeometry.js'
 
 test('yawToSvgDeg: 0 は 0', () => {
@@ -49,6 +49,21 @@ test('map rotate: 表示を 15° 回した点の逆回転で地図タップの�
   const [bw, bh] = canvasToWorld(ux, uy, info, t.view)
   assert.ok(Math.abs(bw - wx) < 1e-9 && Math.abs(bh - wy) < 1e-9,
     `逆回転→canvasToWorld で元に: (${bw}, ${bh})`)
+})
+
+// H2-2: 回した地図でドラッグするとき、画面の移動量を逆回転して pan に足す。
+// 0° のときは素通し、90° では右へ動かした分が地図座標の下向きになる
+// （回した表示の中身は rotate(90) されているため右は地図の「下」に対応する）。
+test('unrotateDelta: 回した地図のドラッグ量は逆回転して pan へ', () => {
+  const r = (dx, dy, deg) => unrotateDelta(dx, dy, deg).map((v) => (Math.abs(v) < 1e-9 ? 0 : Math.round(v)))
+  assert.deepEqual(r(10, 0, 0), [10, 0])
+  assert.deepEqual(r(10, 0, 90), [0, -10])
+  assert.deepEqual(r(10, 0, 180), [-10, 0])
+  assert.deepEqual(r(10, 0, 45), [7, -7])
+  // 往復: 逆回転した量を回転で戻すと元の画面量になる
+  const [pdx, pdy] = unrotateDelta(10, 4, 90)
+  const [bx, by] = rotateViewPoint(pdx, pdy, 0, 0, 90)
+  assert.ok(Math.abs(bx - 10) < 1e-9 && Math.abs(by - 4) < 1e-9, `往復で元に: (${bx}, ${by})`)
 })
 
 test('panelOrderOf: 配電盤は PinList の並びに 1 から振る', () => {

@@ -31,7 +31,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   canvasToWorld, onsiteMapTransform, yawToSvgDeg, quatToYaw,
-  MAP_ROTATE_STEP_DEG, unrotateViewPoint, panelOrderOf,
+  MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
 } from '../mapGeometry.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
@@ -92,8 +92,13 @@ export default function OnsiteMap({
   onTapConfirm = null,
   previewPose = null,
   // §3.10: 地図の向きを変えられるのは試験準備だけ。「左へ回す」「右へ回す」で
-  // 15° ずつ。回すのは表示だけで、ピンや経路の座標・機体へ送る値は変えない。
+  // 15° ずつ。回すのは表示だけで、ピンや経路の座標は変えない。
   rotateEnabled = false,
+  // D118: 機体に保存済みの会場地図の表示の向き（度。/map_session/status の
+  // view_rotation_deg）。届くまで null で、その間は 0°。ユーザーが回したら
+  // その向きを優先し、onRotationChange(deg) で機体へ送る（親が保存する）。
+  rotationDeg = null,
+  onRotationChange = null,
   // §6.1: 経路が塞がれた（BLOCKED）の間だけ、塞いでいる所を注意の黄の円で示す。
   // 位置は機体から届かないので、経路の先の最初の通れない点（コストマップの
   // 「入れない所」のセル上の最初の経路点）で出せる範囲で描く。コストマップが
@@ -163,11 +168,22 @@ export default function OnsiteMap({
     setCostmapOn((v) => writeCostmapVisible(!v))
   }
 
-  // 地図の向き（回転表示）。画面を開き直したら 0° に戻る（保存は未決）。
-  const [rotSteps, setRotSteps] = useState(0)
-  const rotDeg = rotSteps * MAP_ROTATE_STEP_DEG
-  const handleRotateLeft = () => setRotSteps((s) => (s - 1 + 24) % 24)
-  const handleRotateRight = () => setRotSteps((s) => (s + 1) % 24)
+  // 地図の向き（回転表示）。機体に保存済みの向き（rotationDeg）を初期値とし、
+  // ユーザーが回したらそちらを優先する（D118。S-21 は回せないので保存済みの
+  // 向きのまま出す）。
+  const storedSteps = typeof rotationDeg === 'number' && Number.isFinite(rotationDeg)
+    ? (((Math.round(rotationDeg / MAP_ROTATE_STEP_DEG) % 24) + 24) % 24)
+    : null
+  const [rotSteps, setRotSteps] = useState(null)
+  const effSteps = rotSteps ?? storedSteps ?? 0
+  const rotDeg = effSteps * MAP_ROTATE_STEP_DEG
+  const turnMap = (delta) => {
+    const next = (effSteps + delta + 24) % 24
+    setRotSteps(next)
+    onRotationChange?.(next * MAP_ROTATE_STEP_DEG)
+  }
+  const handleRotateLeft = () => turnMap(-1)
+  const handleRotateRight = () => turnMap(1)
 
   // UX-7: 縁のピンのラベル（丸の下 26px）が SVG の外で切れないよう内側に寄せる。
   // brief-MAPTAP-FRONTEND: 内部 zoom/pan state を第6引数に配線する
@@ -301,7 +317,10 @@ export default function OnsiteMap({
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
       panRef.current = { last: pos }
-      setPan((p) => ({ x: p.x + dx, y: p.y + dy }))
+      // 回した地図の中身は rotate(rotDeg) で回っているので、画面の移動量を
+      // 逆回転してから pan に足す（指と地図が同じ向きに動く。H2-2）。
+      const [pdx, pdy] = unrotateDelta(dx, dy, rotDeg)
+      setPan((p) => ({ x: p.x + pdx, y: p.y + pdy }))
     }
   }
 
@@ -634,9 +653,12 @@ export default function OnsiteMap({
             fill="none" stroke={MAP_GO} strokeWidth={2}
             data-testid={`${testId}-map-robot-footprint`}
           />
+          {/* 先端は +x（map の yaw 0 の向き）。yawToSvgDeg は yaw 0 を rotate(0) にするので、
+              先端が上（+y＝yaw 90°）だと 90° ずれる。ピン（+x の三角）と揃えた。 */}
           <path
-            d="M0 -9 L-7 7 L7 7 Z"
+            d="M9 0 L-7 -7 L-7 7 Z"
             fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth={1.5} strokeLinejoin="round"
+            data-testid={`${testId}-map-robot-head`}
           />
         </g>
       ) : (
@@ -682,7 +704,10 @@ export default function OnsiteMap({
       {overlayText ? (
         // WS-9Y: slam_toolbox の再起動待ち（discard_map）／読み直し待ち
         // （reload。最大 45s+30s）の間、地図が無反応に見えるのを防ぐ。
-        <g data-testid={`${testId}-map-overlay`}>
+        // 全面の帯は回転の外側（画面の全体）で出す。回転の内側だと四隅が
+        // 覆えず地図の回転ごと斜めに欠ける（H2-2）。
+        <g data-testid={`${testId}-map-overlay`}
+          transform={rotDeg ? `rotate(${-rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
           <rect width={MAP_VB_W} height={MAP_VB_H} fill="#000" opacity={0.6} />
           <text x={MAP_VB_W / 2} y={MAP_VB_H / 2} textAnchor="middle" fill="#fff" fontSize="13">
             {overlayText}
@@ -706,7 +731,10 @@ export default function OnsiteMap({
         // brief-MAPTAP-FRONTEND: ジェスチャー中の自前プレビュー（表示用）。
         // 保存される yaw はバックエンドが two_point_core.two_point_yaw() で
         // 計算し直すので、ここの角度は目安でよい。
-        <g data-testid={`${testId}-map-tapline`} pointerEvents="none">
+        // drag の座標は画面の viewBox そのもの。回転の内側にそのまま置くと
+        // 指の位置から回転して描かれるので、逆回転で画面の向きに戻す（H2-2）。
+        <g data-testid={`${testId}-map-tapline`} pointerEvents="none"
+          transform={rotDeg ? `rotate(${-rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
           <line
             x1={drag.start[0]} y1={drag.start[1]}
             x2={drag.cur[0]} y2={drag.cur[1]}

@@ -4,6 +4,7 @@ slam_control_logic.py
 slam_control.py の pure 関数。ROS 依存なし。
 """
 
+import math
 import os
 import re
 from typing import List, Optional, Tuple
@@ -214,6 +215,55 @@ def rotate_map_previous(base: str,
             os.replace(current, previous)
             rotated.append(previous)
     return rotated
+
+
+# 会場地図の表示の向き（試験準備の「回す」）。画面は 15° ずつ回し、
+# 回した向きは会場地図と一緒に機体へ保存する（D118）。保存先は会場地図の
+# 付帯ファイル（map.instance_id と同じ置き方。地図ファイルと同じディレクトリ）。
+VIEW_ROTATION_STEP_DEG = 15
+
+
+def venue_view_rotation_path(base: str) -> str:
+    """会場地図の表示の向きの保存先（`<base>.view_rotation_deg`）。"""
+    return base + '.view_rotation_deg'
+
+
+def clamp_view_rotation_deg(deg: float) -> float:
+    """表示の向きを 15° 刻み・[0, 360) の範囲へ丸める（純関数）。
+
+    読めない値（NaN・無限大）は 0（回していない）。
+    """
+    try:
+        value = float(deg)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(value):
+        return 0.0
+    steps = round(value / VIEW_ROTATION_STEP_DEG) % 24
+    return float(steps * VIEW_ROTATION_STEP_DEG)
+
+
+def read_venue_view_rotation(base: str) -> float:
+    """保存済みの表示の向きを読む（純関数。os のみ。無ければ 0）。"""
+    try:
+        with open(venue_view_rotation_path(base), 'r', encoding='utf-8') as f:
+            return clamp_view_rotation_deg(float(f.read().strip()))
+    except (OSError, ValueError):
+        return 0.0
+
+
+def write_venue_view_rotation(base: str, deg: float) -> float:
+    """表示の向きを保存する（純関数。os のみ）。実際に書いた値を返す。"""
+    value = clamp_view_rotation_deg(deg)
+    try:
+        directory = os.path.dirname(base)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        with open(venue_view_rotation_path(base), 'w', encoding='utf-8') as f:
+            f.write(f'{value:g}')
+    except OSError:
+        pass
+    return value
 
 
 def venue_session_mode(mapping_active: bool, venue_loaded: bool) -> str:

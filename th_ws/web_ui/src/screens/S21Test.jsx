@@ -498,6 +498,7 @@ export default function S21Test({ onExit }) {
             noPoseLabel={S20_MAP_NO_POSE}
             robotLabel={S20_MAP_ROBOT}
             overlayText={venueBusy ? S21_MAP_LOADING : null}
+            rotationDeg={mapSession && mapSession.slot === 'VENUE' ? mapSession.view_rotation_deg : null}
             testId="s21"
             blocked={isNavMode && stateName === 'BLOCKED'}
           />
