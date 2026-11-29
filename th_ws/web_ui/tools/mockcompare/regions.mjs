@@ -44,6 +44,13 @@ export const REGIONS = [
   { name: 'rcol-seg', style: ['font', 'color', 'bg', 'radius', 'border'], mock: '.rcol .mseg', real: '.rcol .mseg' },
   { name: 'rcol-seg-item', group: true, style: true, mock: '.rcol .mseg > div', real: '.rcol .mseg > button' },
   { name: 'telem', mock: '.telem', real: '.telem' },
+  // 主表示に重ねるもの（UIR-F3。試験準備・試験の地図）: 地図の下の帯・その中の方式とボタン・右上のレーダー・左上の地図の道具
+  { name: 'band', style: ['bg', 'radius', 'border'], mock: '[data-pos="band"]', real: '[data-pos="band"]' },
+  { name: 'band-seg', style: ['bg', 'radius', 'border'], mock: '[data-pos="band"] .mseg', real: '[data-pos="band"] .mseg' },
+  { name: 'band-btn', group: true, style: true, mock: '[data-pos="band"] .b', real: '[data-pos="band"] .btn' },
+  { name: 'radar', style: ['bg', 'radius', 'border'], mock: '.mainv .radar:not(.big)', real: '.s20-radar, .s21-radar-ovr' },
+  { name: 'mapctl', mock: '.mapctl', real: '.mapctl' },
+  { name: 'mapctl-btn', group: true, mock: '.mapctl .b', real: '.mapctl button' },
   // 手順を進める型・見る・変える型
   { name: 'list', mock: '.g-list .lst', real: '[data-pos="list"]' },
   { name: 'list-head', mock: '.g-list .lhd', real: '.g-list .lhd', style: true },

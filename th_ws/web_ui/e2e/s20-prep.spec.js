@@ -124,7 +124,7 @@ test('MAP-1: 追従対象者は is_lost:false のときだけ地図に出る', a
 })
 
 test('終了は ui.finish が 1 回だけ送られる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-finish"]').click()
   const finish = (await triggers(page)).filter((c) => c.trigger === 'ui.finish')
@@ -132,7 +132,7 @@ test('終了は ui.finish が 1 回だけ送られる', async ({ page }) => {
 })
 
 test('待機場所/配電盤の登録は ui.register の kind を送る', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   await page.locator('[data-testid="s20-reg-home"]').click()
@@ -147,7 +147,7 @@ test('待機場所/配電盤の登録は ui.register の kind を送る', async 
 })
 
 test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2 で /onsite/two_point を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, // Step1->2 のスタブ
   })
@@ -177,7 +177,7 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
 })
 
 test('2 点指示が拒否されたら理由を表示して Step を進めない', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: false, reject_reason_key: 'tracker_lost' },
   })
@@ -193,7 +193,7 @@ test('2 点指示が拒否されたら理由を表示して Step を進めない
 // two_point の応答は accepted:true + reject_reason_key:'pin_close_to_wall'。
 // ウィザードは「done」にならず、3 択ダイアログが出て /onsite/resolve_pin を呼ぶ。
 test('WS-9AB: 壁に近すぎる警告で 3 択が出て /onsite/resolve_pin を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: 'pin_close_to_wall', yaw: 0 },
     resolvePin: { success: true, message: 'ok' },
@@ -227,7 +227,7 @@ test('WS-9AB: 壁に近すぎる警告で 3 択が出て /onsite/resolve_pin を
 // 拒否理由が i18n に無いと生キーが丸見えになり「なぜ失敗するか」が伝わらない。
 // 日本語（生キーでない）が出ることと、理由があれば Step が進まないことを固定する。
 test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キーでない）', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: false, reject_reason_key: 'two_point_too_close' },
   })
@@ -247,7 +247,7 @@ test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キ�
 // 誤解され、一歩進むことを知らされないまま拒否され続ける。Step1/Step2 で
 // 表示文言が変わることを固定する。
 test('REG-1: 2 点指示の Step1 と Step2 で表示文言が変わる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
   })
@@ -269,7 +269,7 @@ test('REG-1: 2 点指示の Step1 と Step2 で表示文言が変わる', async 
 // 登録」を押すと /onsite/register_pin に {kind:'HOME', method:'ROBOT_POSE'} が
 // 飛び、成功スタブで成功メッセージ、失敗スタブで生キーでない日本語が出る。
 test('REG-2: 機体姿勢で登録（HOME）は registerPin{method:ROBOT_POSE} を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   // 成功スタブ（call 時に読むので click 前に設定）。
@@ -294,7 +294,7 @@ test('REG-2: 機体姿勢で登録（HOME）は registerPin{method:ROBOT_POSE} �
 })
 
 test('REG-2: 機体姿勢で登録（PANEL）と失敗時の日本語表示', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   await page.evaluate(() => {
@@ -323,7 +323,7 @@ test('REG-2: 機体姿勢で登録（PANEL）と失敗時の日本語表示', as
 // まま（REGISTER にならない）。以前は 3 択ダイアログが isRegister（state===
 // REGISTER）でも囲っていたため、この経路では絶対に表示できなかった。
 test('WS-9AC: いまの姿勢で登録が壁に近いと state=MAPPING のままでも 3 択が出る', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   await page.evaluate(() => {
@@ -350,7 +350,7 @@ test('WS-9AC: いまの姿勢で登録が壁に近いと state=MAPPING のまま
 // 2 点指示ウィザードの受付状態（_accepting/_p1/_yaw）を横から上書きして壊してしまう。
 // ウィザードが開いている（isRegister）間はボタンを無効化して、この衝突を防ぐ。
 test('REG-2: 2点指示ウィザードが開いている間は登録の帯が手順に置き換わる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
   })
@@ -382,7 +382,10 @@ test('停止│走行は予約で押せない見た目（走行も停止も送�
   const run = page.locator('[data-testid="s20-stop-run-run"]')
   await expect(stop).toBeDisabled()
   await expect(run).toBeDisabled()
-  await expect(page.locator('#s20 .s20-reserved-note')).toContainText('予約')
+  // 予約の説明は押したときだけ理由として出す（§3.3.3。下に文を出すと ③④ が上下した）
+  await expect(page.locator('[data-testid="s20-stop-run-run-reason"]')).toHaveCount(0)
+  await page.locator('[data-testid="s20-stop-run-run-why"]').click()
+  await expect(page.locator('[data-testid="s20-stop-run-run-reason"]')).toContainText('予約')
 
   // 保存（右列 ③）は ui.save を送る。押しても方式は抜けない。
   await page.locator('[data-testid="s20-save"]').click()
@@ -436,7 +439,7 @@ test('見失った状態でも候補をタップして選び直せる', async ({
 
 test('待機場所のピンが無ければ 1 ボタンで戻すは非活性、あれば ui.return_home', async ({ page }) => {
   // HOME ピン無し → 非活性（右列 ③ はタブ無しで常に出る）。
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: [pin('p1', '盤 A-1', 'PANEL', 86, 88, 92)], targets: TARGETS,
   })
   await page.locator('#s20').waitFor()

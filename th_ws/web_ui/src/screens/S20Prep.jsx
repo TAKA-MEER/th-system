@@ -57,6 +57,7 @@ import { useMappingActive } from '../ros/useMappingActive.js'
 import { useStdTrigger } from '../ros/useStdTrigger.js'
 import { useStdSetBool } from '../ros/useStdSetBool.js'
 import { RunLayout } from '../shell/Layouts.jsx'
+import { useHeaderChip } from '../shell/headerChip.js'
 import JogConsole from '../parts/JogConsole.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import TrackerControl from '../parts/TrackerControl.jsx'
@@ -89,6 +90,8 @@ import {
   S20_ORDER_NEXT, S20_ORDER_DONE, S20_ORDER_COMMIT, S20_ORDER_REDO,
   S20_PIN_CLOSE, S20_PIN_ORDER_POS, S20_PIN_PREV, S20_PIN_NEXT,
   S20_TAPMODE_MSG,
+  S20_KIND_HOME, S20_KIND_PANEL, S20_WIZ_STEP_KIND, S20_PINWARN_TITLE, S20_REREG_TITLE,
+  S20_WHERE_REG, S20_WHERE_RETURN, AB_CAP, JOG_HEADING, S20_REASON_RETURNING, S20_REASON_REG_RETURNING, S20_ENTRY_CHIP, S20_REASON_ENTRY,
   S20_REASON_NO_HOME, S20_REASON_STICK_SAVE, S20_REASON_SAVE_STOP,
   S20_REASON_REG_TRACKER, S20_REASON_REG_BUSY,
   S20_REASON_ORDER_PANELS, S20_REASON_FIRST, S20_REASON_LAST,
@@ -190,6 +193,8 @@ export default function S20Prep() {
   const unsaved = Array.isArray(state?.unsaved) && state.unsaved.length > 0
   // 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。
   const showMap = mapUnlocked || mappingActive === true
+  // 入口（地図作成が止まっている間）は札「準備中」（モックアップの entry。機体の状態 MAPPING だけでは入口か分からない）
+  useHeaderChip(showMap ? null : S20_ENTRY_CHIP)
   const returning = stateName === 'RETURN'
 
   // brief-tracker-default-off §3.4: 人検出フラグと「起動中（候補まだ出ない）」判定。
@@ -486,14 +491,15 @@ export default function S20Prep() {
   // 登録ボタンの押せなさと理由。地図の入口カードが出ている間でも、
   // 機体が MAPPING なら登録は受け付ける（入口カードは表示の段差で、受付の条件ではない）。
   const regBusy = isRegister || pinWarn.active || pendingTap != null
-  const regDisabled = disabledAll || regBusy
+  // 待機場所へ戻る途中（RETURN）は登録を受けない（T-PREP-01 は MAPPING から。モックアップも押せない）
+  const regDisabled = disabledAll || regBusy || returning
     || (method === 'person' && !trackerEnabled)
-  const regReason = regBusy ? S20_REASON_REG_BUSY
+  const regReason = returning ? S20_REASON_REG_RETURNING : regBusy ? S20_REASON_REG_BUSY
     : (method === 'person' && !trackerEnabled) ? S20_REASON_REG_TRACKER
       : null
   // 保存の押せなさと理由（スティックに触れている間は押せない。A-9）。
-  const saveDisabled = disabledAll || stickHeld || !mapOpAllowed
-  const saveReason = stickHeld ? S20_REASON_STICK_SAVE
+  const saveDisabled = disabledAll || stickHeld || !mapOpAllowed || !showMap
+  const saveReason = !showMap ? S20_REASON_ENTRY : stickHeld ? S20_REASON_STICK_SAVE
     : !mapOpAllowed ? S20_REASON_SAVE_STOP
       : null
   // 順番の前後（配電盤の並びの中での移動）。
@@ -515,10 +521,11 @@ export default function S20Prep() {
       </HelpTip>
       <PersonDetectToggle
         enabled={trackerEnabled}
-        canToggle={!disabledAll}
+        canToggle={!disabledAll && (!trackerEnabled || trackerCanStop)}
         onToggle={(next) => requestTracker(next)}
         testId="s20-person-detect"
       />
+      <span className="cap">{AB_CAP}</span>
       <HelpTip helpKey="brake">
         <AutoBrakeLockToggle
           brake={state?.auto_brake ?? null}
@@ -543,7 +550,7 @@ export default function S20Prep() {
           <HelpTip helpKey="s20-resume">
             <button
               type="button"
-              className="btn wide mt"
+              className="btn wide mt fwd"
               data-testid="s20-map-gate-start"
               disabled={disabledAll || mappingActive == null || resetBusy || !mapOpAllowed}
               onClick={handleStartMapping}
@@ -557,7 +564,7 @@ export default function S20Prep() {
             <div className="well mt" data-testid="s20-reset-venue">
               <HelpTip helpKey="s20-reset">
                 <ArmedButton
-                  className="wide"
+                  className="wide caution"
                   idleLabel={S20_RESET_IDLE}
                   armedLabel={S20_RESET_ARMED}
                   disabled={disabledAll || !mapOpAllowed}
@@ -723,6 +730,147 @@ export default function S20Prep() {
     </div>
   ) : null
 
+  // 地図の下の帯（Spec-webui §3.10・D62・D66。モックアップの .flow.reg）。ふだんは登録（方式 → 登録先）、
+  // 登録中・地図タップ・壁に近い・順番決めの手順と警告は同じ帯に置き換えて出す（高さは同じ。地図の大きさを変えない）。
+  const kindLabel = registerKind === 'PANEL' ? S20_KIND_PANEL : S20_KIND_HOME
+  let band
+  let bandCls = ''
+  if (pinWarn.active) {
+    bandCls = ' ab'
+    band = (
+      <div className="s20-bandrow" data-testid="s20-pinwarn">
+        <span className="stp">{S20_PINWARN_TITLE}</span>
+        <span className="msg note">{S20_PINWARN_MSG(pinWarn.nearest_m?.toFixed(2), pinWarn.min_m?.toFixed(2))}</span>
+        <button type="button" className="btn fwd" data-testid="s20-pinwarn-retreat" onClick={() => handlePinWarnResolve('retreat')}>
+          {S20_PINWARN_RETREAT}
+        </button>
+        <button type="button" className="btn" data-testid="s20-pinwarn-place" onClick={() => handlePinWarnResolve('place')}>
+          {S20_PINWARN_PLACE}
+        </button>
+        <button type="button" className="btn" data-testid="s20-pinwarn-cancel" onClick={() => handlePinWarnResolve('cancel')}>
+          {S20_PINWARN_CANCEL}
+        </button>
+      </div>
+    )
+  } else if (ordering != null) {
+    band = (
+      <div className="s20-bandrow" data-testid="s20-order-band">
+        <span className="stp" data-testid="s20-order-count">{S20_ORDER_COUNT(ordering.length, panelPins.length)}</span>
+        <span className="msg">{ordering.length < panelPins.length ? S20_ORDER_NEXT(ordering.length + 1) : S20_ORDER_DONE}</span>
+        <HelpTip helpKey="s20-order-commit">
+          <ReasonButton
+            className="fwd"
+            data-testid="s20-order-commit"
+            reason={ordering.length === 0 ? S20_REASON_ORDER_PANELS : null}
+            reasonTestId="s20-order-commit-reason"
+            disabled={ordering.length === 0}
+            onClick={commitOrdering}
+          >
+            <span>{S20_ORDER_COMMIT}</span>
+          </ReasonButton>
+        </HelpTip>
+        <button type="button" className="btn" data-testid="s20-order-redo" disabled={ordering.length === 0} onClick={() => setOrdering([])}>
+          {S20_ORDER_REDO}
+        </button>
+        <button type="button" className="btn" data-testid="s20-order-cancel" onClick={() => setOrdering(null)}>
+          {S20_PIN_CANCEL}
+        </button>
+      </div>
+    )
+  } else if (isRegister) {
+    band = (
+      <div className="s20-bandrow" data-testid="s20-wizard">
+        <span className="stp">{S20_WIZ_STEP_KIND(kindLabel, wizStep)}</span>
+        <span className="msg mut">{wizStep === 1 ? S20_WIZ_MSG_STEP1 : S20_WIZ_MSG_STEP2}</span>
+        {wizErr && <span className="note err" data-testid="s20-wiz-err">{wizErr}</span>}
+        {wizYaw != null ? (
+          <span className="note" data-testid="s20-wiz-done">{S20_PIN_YAW(wizYaw)}</span>
+        ) : (
+          <button type="button" className="btn fwd" data-testid="s20-wiz-press" disabled={disabledAll} onClick={handleWizPress}>
+            {S20_WIZ_REGISTER}
+          </button>
+        )}
+      </div>
+    )
+  } else if (tapMode && !pendingTap) {
+    band = (
+      <div className="s20-bandrow" data-testid="s20-tapmode">
+        <span className="stp">{reregTargetId ? S20_REREG_TITLE : kindLabel}</span>
+        <span className="msg">{S20_TAPMODE_MSG}</span>
+        <button type="button" className="btn" data-testid="s20-tapmode-cancel" onClick={cancelTap}>{S20_PIN_CANCEL}</button>
+      </div>
+    )
+  } else if (pendingTap) {
+    band = (
+      <div className="s20-bandrow" data-testid="s20-maptap-confirm-card">
+        <span className="stp">{reregTargetId ? S20_REREG_TITLE : kindLabel}</span>
+        <span className="msg s20-maptap-msg">
+          <span className="sr" data-testid="s20-maptap-preview">
+            {S20_MAPTAP_PREVIEW(pendingTap.tap1.x, pendingTap.tap1.y, Math.round((previewYawRad * 180) / Math.PI))}
+          </span>
+          {/* SG-C7: 数値で補正する入力欄（Spec-onsite.md §3.7）。 */}
+          <span className="s20-maptap-edit" data-testid="s20-maptap-edit">
+            <label>x<input type="number" step="0.01" data-testid="s20-maptap-x" value={tapDraft?.x ?? ''}
+              onChange={(e) => setTapDraft((d) => ({ ...d, x: e.target.value }))} />m</label>
+            <label>y<input type="number" step="0.01" data-testid="s20-maptap-y" value={tapDraft?.y ?? ''}
+              onChange={(e) => setTapDraft((d) => ({ ...d, y: e.target.value }))} />m</label>
+            <label>向き<input type="number" step="1" data-testid="s20-maptap-yaw" value={tapDraft?.deg ?? ''}
+              onChange={(e) => setTapDraft((d) => ({ ...d, deg: e.target.value }))} />°</label>
+          </span>
+        </span>
+        <button type="button" className="btn fwd" data-testid="s20-maptap-confirm" onClick={handleMapTapCommit}>{S20_MAPTAP_CONFIRM}</button>
+        <button type="button" className="btn" data-testid="s20-maptap-cancel" onClick={cancelTap}>{S20_MAPTAP_CANCEL}</button>
+      </div>
+    )
+  } else {
+    band = (
+      <>
+        <div className="mseg" role="group" aria-label="登録の方式">
+          {METHODS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={`seg${method === m.id ? ' on' : ''}`}
+              data-testid={`s20-method-${m.id}`}
+              aria-pressed={method === m.id}
+              disabled={regBusy}
+              data-help="s20-method"
+              onClick={() => setMethod(m.id)}
+            >
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </div>
+        {/* 人検出が止まっている間の「人の位置で」: 登録ボタンは押せない見た目で、押すと理由（§3.10）。読み上げ用の文も残す */}
+        {method === 'person' && !trackerEnabled && (
+          <span className="sr" data-testid="s20-reg-tracker-off">{TRACKER_OFF}</span>
+        )}
+        <HelpTip helpKey="s20-reg-home">
+          <ReasonButton
+            data-testid="s20-reg-home"
+            reason={regReason}
+            reasonTestId="s20-reg-home-reason"
+            disabled={regDisabled}
+            onClick={() => handleRegister('HOME')}
+          >
+            <span>{S20_REG_HOME_SHORT}</span>
+          </ReasonButton>
+        </HelpTip>
+        <HelpTip helpKey="s20-reg-panel">
+          <ReasonButton
+            data-testid="s20-reg-panel"
+            reason={regReason}
+            reasonTestId="s20-reg-panel-reason"
+            disabled={regDisabled}
+            onClick={() => handleRegister('PANEL')}
+          >
+            <span>{S20_REG_PANEL_SHORT}</span>
+          </ReasonButton>
+        </HelpTip>
+      </>
+    )
+  }
+
   const main = (
     <>
       <div className="mapWrap s20-mapwrap" onClick={(e) => {
@@ -752,6 +900,20 @@ export default function S20Prep() {
               tapMode={tapMode}
               onTapConfirm={handleMapTapConfirm}
               rotateEnabled
+              rotateTopLeft
+              topLeft={(
+                <HelpTip helpKey="s20-order-start">
+                  <ReasonButton
+                    data-testid="s20-order-start"
+                    reason={panelPins.length < 2 ? S20_REASON_ORDER_PANELS : null}
+                    reasonTestId="s20-order-start-reason"
+                    disabled={disabledAll || ordering != null || panelPins.length < 2}
+                    onClick={startOrdering}
+                  >
+                    <span>{S20_ORDER_START}</span>
+                  </ReasonButton>
+                </HelpTip>
+              )}
               previewPose={pendingTap ? {
                 x: tapDraft != null ? Number(tapDraft.x) : pendingTap.tap1.x,
                 y: tapDraft != null ? Number(tapDraft.y) : pendingTap.tap1.y,
@@ -782,250 +944,22 @@ export default function S20Prep() {
                 />
               )}
             </div>
-            <div className="s20-maptools-tl">
-              <HelpTip helpKey="s20-order-start">
-                <ReasonButton
-                  className="sm"
-                  data-testid="s20-order-start"
-                  reason={panelPins.length < 2 ? S20_REASON_ORDER_PANELS : null}
-                  reasonTestId="s20-order-start-reason"
-                  disabled={disabledAll || ordering != null || panelPins.length < 2}
-                  onClick={startOrdering}
-                >
-                  <span>{S20_ORDER_START}</span>
-                </ReasonButton>
-              </HelpTip>
-            </div>
             {balloon}
           </>
         ) : entry}
       </div>
-      <section className="s20-band" aria-label={S20_REGISTER_TITLE} data-testid="s20-register-band">
-        {pinWarn.active ? (
-          <div className="well" data-testid="s20-pinwarn">
-            <div className="note">
-              {S20_PINWARN_MSG(pinWarn.nearest_m?.toFixed(2),
-                pinWarn.min_m?.toFixed(2))}
-            </div>
-            <div className="row">
-              <button
-                type="button"
-                className="btn"
-                data-testid="s20-pinwarn-place"
-                onClick={() => handlePinWarnResolve('place')}
-              >
-                {S20_PINWARN_PLACE}
-              </button>
-              <button
-                type="button"
-                className="btn primary"
-                data-testid="s20-pinwarn-retreat"
-                onClick={() => handlePinWarnResolve('retreat')}
-              >
-                {S20_PINWARN_RETREAT}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                data-testid="s20-pinwarn-cancel"
-                onClick={() => handlePinWarnResolve('cancel')}
-              >
-                {S20_PINWARN_CANCEL}
-              </button>
-            </div>
-          </div>
-        ) : ordering != null ? (
-          <div className="well" data-testid="s20-order-band">
-            <div className="row mb">
-              <span className="b sm" data-testid="s20-order-count">
-                {S20_ORDER_COUNT(ordering.length, panelPins.length)}
-              </span>
-              <span className="grow sm mut">
-                {ordering.length < panelPins.length
-                  ? S20_ORDER_NEXT(ordering.length + 1)
-                  : S20_ORDER_DONE}
-              </span>
-            </div>
-            <div className="btnrow n3">
-              <HelpTip helpKey="s20-order-commit">
-                <ReasonButton
-                  className="btn primary sm"
-                  data-testid="s20-order-commit"
-                  reason={ordering.length === 0 ? S20_REASON_ORDER_PANELS : null}
-                  reasonTestId="s20-order-commit-reason"
-                  disabled={ordering.length === 0}
-                  onClick={commitOrdering}
-                >
-                  <span>{S20_ORDER_COMMIT}</span>
-                </ReasonButton>
-              </HelpTip>
-              <button
-                type="button"
-                className="btn sm"
-                data-testid="s20-order-redo"
-                disabled={ordering.length === 0}
-                onClick={() => setOrdering([])}
-              >
-                {S20_ORDER_REDO}
-              </button>
-              <button
-                type="button"
-                className="btn sm"
-                data-testid="s20-order-cancel"
-                onClick={() => setOrdering(null)}
-              >
-                {S20_PIN_CANCEL}
-              </button>
-            </div>
-          </div>
-        ) : isRegister ? (
-          <div className="well" data-testid="s20-wizard">
-            <div className="row mb">
-              <span className="s20-steps" aria-hidden="true">
-                <span className="s20-step done" />
-                <span className={`s20-step${wizStep === 2 ? ' cur' : ''}`} />
-              </span>
-              <span className="grow sm mut">{wizStep === 1 ? S20_WIZ_MSG_STEP1 : S20_WIZ_MSG_STEP2}</span>
-            </div>
-            {wizErr && <div className="note" data-testid="s20-wiz-err">{wizErr}</div>}
-            {wizYaw != null ? (
-              <div className="note" data-testid="s20-wiz-done">{S20_PIN_YAW(wizYaw)}</div>
-            ) : (
-              <button
-                type="button"
-                className="btn primary wide"
-                data-testid="s20-wiz-press"
-                disabled={disabledAll}
-                onClick={handleWizPress}
-              >
-                {S20_WIZ_REGISTER}
-              </button>
-            )}
-          </div>
-        ) : tapMode && !pendingTap ? (
-          <div className="well" data-testid="s20-tapmode">
-            <div className="note mb">{S20_TAPMODE_MSG}</div>
-            <button
-              type="button"
-              className="btn sm"
-              data-testid="s20-tapmode-cancel"
-              onClick={cancelTap}
-            >
-              {S20_PIN_CANCEL}
-            </button>
-          </div>
-        ) : pendingTap ? (
-          <div className="well" data-testid="s20-maptap-confirm-card">
-            <div className="note" data-testid="s20-maptap-preview">
-              {S20_MAPTAP_PREVIEW(pendingTap.tap1.x, pendingTap.tap1.y,
-                Math.round((previewYawRad * 180) / Math.PI))}
-            </div>
-            {/* SG-C7: 数値で補正する入力欄（Spec-onsite.md §3.7）。 */}
-            <div className="row mb" data-testid="s20-maptap-edit">
-              <label className="sm">x[m]
-                <input
-                  type="number" step="0.01"
-                  data-testid="s20-maptap-x"
-                  value={tapDraft?.x ?? ''}
-                  onChange={(e) => setTapDraft((d) => ({ ...d, x: e.target.value }))}
-                />
-              </label>
-              <label className="sm">y[m]
-                <input
-                  type="number" step="0.01"
-                  data-testid="s20-maptap-y"
-                  value={tapDraft?.y ?? ''}
-                  onChange={(e) => setTapDraft((d) => ({ ...d, y: e.target.value }))}
-                />
-              </label>
-              <label className="sm">向き[°]
-                <input
-                  type="number" step="1"
-                  data-testid="s20-maptap-yaw"
-                  value={tapDraft?.deg ?? ''}
-                  onChange={(e) => setTapDraft((d) => ({ ...d, deg: e.target.value }))}
-                />
-              </label>
-            </div>
-            <div className="row">
-              <button
-                type="button"
-                className="btn primary"
-                data-testid="s20-maptap-confirm"
-                onClick={handleMapTapCommit}
-              >
-                {S20_MAPTAP_CONFIRM}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                data-testid="s20-maptap-cancel"
-                onClick={cancelTap}
-              >
-                {S20_MAPTAP_CANCEL}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="btnrow n3 mb" role="group" aria-label="登録の方式">
-              {METHODS.map((m) => (
-                <HelpTip key={m.id} helpKey="s20-method">
-                  <button
-                    type="button"
-                    className={`btn sm${method === m.id ? ' on' : ''}`}
-                    data-testid={`s20-method-${m.id}`}
-                    aria-pressed={method === m.id}
-                    disabled={regBusy}
-                    onClick={() => setMethod(m.id)}
-                  >
-                    <span>{m.label}</span>
-                  </button>
-                </HelpTip>
-              ))}
-            </div>
-            {method === 'person' && !trackerEnabled && (
-              <div className="note mb" data-testid="s20-reg-tracker-off">{TRACKER_OFF}</div>
-            )}
-            <div className="btnrow n2">
-              <HelpTip helpKey="s20-reg-home">
-                <ReasonButton
-                  className="sm btn-register"
-                  data-testid="s20-reg-home"
-                  reason={regReason}
-                  reasonTestId="s20-reg-home-reason"
-                  disabled={regDisabled}
-                  onClick={() => handleRegister('HOME')}
-                >
-                  <IconPin />
-                  <span>{S20_REG_HOME_SHORT}</span>
-                </ReasonButton>
-              </HelpTip>
-              <HelpTip helpKey="s20-reg-panel">
-                <ReasonButton
-                  className="sm btn-register"
-                  data-testid="s20-reg-panel"
-                  reason={regReason}
-                  reasonTestId="s20-reg-panel-reason"
-                  disabled={regDisabled}
-                  onClick={() => handleRegister('PANEL')}
-                >
-                  <IconPin />
-                  <span>{S20_REG_PANEL_SHORT}</span>
-                </ReasonButton>
-              </HelpTip>
-            </div>
-          </>
-        )}
-        {hereMsg && (
-          <div
-            className={`note mt${hereMsg.ok ? '' : ' err'}`}
-            data-testid="s20-reg-here-msg"
-          >
-            {hereMsg.text}
-          </div>
-        )}
-      </section>
+      {/* 登録の結果・拒否の理由: 主表示の上端の中央に重ねる（S-12・S-13 の .drv-notes と同じ置き場） */}
+      {(hereMsg || returnErr) && (
+        <div className="drv-notes">
+          {hereMsg && <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>}
+          {returnErr && <div className="note err" role="alert" data-testid="s20-return-home-err">{returnErr}</div>}
+        </div>
+      )}
+      {showMap && (
+        <section className={`s20-band${bandCls}`} aria-label={S20_REGISTER_TITLE} data-testid="s20-register-band" data-pos="band">
+          {band}
+        </section>
+      )}
     </>
   )
 
@@ -1035,28 +969,28 @@ export default function S20Prep() {
         opbar={toolbar}
         main={main}
         where={(
-          <div className="s20-where" data-testid="s20-pin-count">
-            <span className="b">{S20_PIN_COUNT(pins.length)}</span>
-          </div>
+          <>
+            <span data-testid="s20-where-doing">{isRegister ? S20_WHERE_REG : returning ? S20_WHERE_RETURN : ' '}</span>
+            <b data-testid="s20-pin-count">{S20_PIN_COUNT(pins.length)}</b>
+          </>
         )}
         toggle={(
-          <div className="s20-toggle">
-            <StopRunToggle
-              testId="s20-stop-run"
-              reserved={!returning}
-              stopEnabled={returning}
-              runEnabled={false}
-              onStop={() => sendTrigger('ui.stop')}
-              onRun={() => sendTrigger('ui.run')}
-            />
-            {!returning && <div className="sm mut s20-reserved-note">{S20_RESERVED_NOTE}</div>}
-          </div>
+          // 予約（§3.3.2）の説明は押したときだけ理由として出す（下に文を出すと ③④ が上下した。layout-stability）
+          <StopRunToggle
+            testId="s20-stop-run"
+            reserved={!returning}
+            stopEnabled={returning}
+            runEnabled={false}
+            runDenyReason={!returning ? S20_RESERVED_NOTE : null}
+            onStop={() => sendTrigger('ui.stop')}
+            onRun={() => sendTrigger('ui.run')}
+          />
         )}
         ops={(
-          <div className="s20-ops">
+          <div className="row s20-ops">
             <HelpTip helpKey="save">
               <ReasonButton
-                className="sm btn save wide"
+                className="save"
                 data-testid="s20-save"
                 reason={saveReason}
                 reasonTestId="s20-save-reason"
@@ -1068,24 +1002,22 @@ export default function S20Prep() {
             </HelpTip>
             <HelpTip helpKey="s20-return-home">
               <ReasonButton
-                className="sm wide mt"
+                className="go"
                 data-testid="s20-return-home"
-                reason={!homePinExists ? S20_REASON_NO_HOME : null}
+                reason={!showMap ? S20_REASON_ENTRY : !homePinExists ? S20_REASON_NO_HOME
+                  : returning ? S20_REASON_RETURNING : isRegister ? S20_REASON_REG_BUSY : null}
                 reasonTestId="s20-return-home-reason"
-                disabled={disabledAll || !homePinExists}
+                disabled={disabledAll || !showMap || !homePinExists || returning || isRegister}
                 onClick={handleReturnHome}
               >
                 <span>{S20_RETURN_HOME_SHORT}</span>
               </ReasonButton>
             </HelpTip>
-            {returnErr && (
-              <div className="note err mt" role="alert" data-testid="s20-return-home-err">
-                {returnErr}
-              </div>
-            )}
           </div>
         )}
         jog={(
+          <>
+          <h3>{JOG_HEADING}</h3>
           <JogConsole
             ros={ros}
             inZone
@@ -1093,6 +1025,7 @@ export default function S20Prep() {
             disabled={disabledAll}
             onHeldChange={setStickHeld}
           />
+          </>
         )}
       />
     </div>

@@ -200,10 +200,17 @@ export const STATES = [
     { ignore: { 'rcol-btn-2': { why: '機体が受け付ける順: 終点も PAUSE なので「経路を選び直す」を受ける（T-REPLAY-11・SM-3.1.2-103。モックアップは終点で押せない絵）', only: ['色', '背景', '枠'] } } }),
 
   // ---------------- S-20 試験準備 ----------------
-  S('S20-entry', "st('prep','entry')", NA('実画面の試験準備に入口のカードの状態を作る種を確かめていない')),
-  S('S20-mapping', "st('prep','mapping')", { screen: 'S20', state: { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
-  S('S20-reg', "st('prep','reg')", { screen: 'S20', state: { mode: 'PREP', state: 'REGISTER', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
-  S('S20-return', "st('prep','return')", { screen: 'S20', state: { mode: 'PREP', state: 'RETURN', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
+  // 入口: 地図作成が止まっている（/map_session の地図作成中でない。A-9）間は主表示の中央のカード
+  S('S20-entry', "st('prep','entry')", { screen: 'S20', state: { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: false } },
+    { ignore: Object.fromEntries(['mapctl', 'mapctl-btn-1', 'mapctl-btn-2', 'mapctl-btn-3'].map((k) => [k, '機体から届かない値: 入口では地図作成を始めていないので地図が無く、地図の道具も出さない（モックアップは前回の地図をカードの後ろに描く）'])) }),
+  S('S20-mapping', "st('prep','mapping')", { screen: 'S20', state: { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
+  S('S20-reg', "st('prep','reg')", { screen: 'S20', state: { mode: 'PREP', state: 'REGISTER', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } },
+    { ignore: {
+      'rcol-btn-1': { why: '機体が受け付ける順: 保存は試験準備のどの段でも受ける（T-PREP-12 の * --ui.save）。モックアップは地図作成中だけ押せる絵', only: ['色', '背景', '枠'] },
+      'band-btn-2': '機体が受け付ける順: 登録中（REGISTER）に取り消しの遷移が無い（transitions.yaml T-PREP）ので「やめる」を置かない（モックアップは置く）',
+      'band-btn-1': { why: '「やめる」を置かない（band-btn-2）ぶん「記録」が右端に寄る', only: ['x'] },
+    } }),
+  S('S20-return', "st('prep','return')", { screen: 'S20', state: { mode: 'PREP', state: 'RETURN', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
 
   // ---------------- S-21 試験（当日）----------------
   S('S21-unloaded', "st('day','unloaded')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } } }),

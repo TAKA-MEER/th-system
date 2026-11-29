@@ -522,7 +522,7 @@ export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // （実機 2026-09-09。two_point_too_close の連発の原因）。
 export const S20_WIZ_MSG_STEP1 = '登録したい場所に立って押してください'
 export const S20_WIZ_MSG_STEP2 = '機体に向いてほしい方向へ一歩進んで押してください'
-export const S20_WIZ_REGISTER = 'この位置を登録'
+export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記録」（S-21 の呼び寄せと同じ語）
 // WS-9AB (2026-09-10): 壁近接警告の 3 択ダイアログ。
 export const S20_PINWARN_MSG = (near, min) =>
   `このピンは壁から ${near} m しか離れていません（推奨 ${min} m 以上）。`
@@ -590,6 +590,19 @@ export const S20_PIN_ORDER_POS = (i, total) => `順番 ${i} / ${total}`
 export const S20_PIN_PREV = '前へ'
 export const S20_PIN_NEXT = '後へ'
 export const S20_PIN_REREGISTER_PERSON = '人の位置で登録し直す'
+// UIR-F3: 地図の下の帯の見出し（モックアップの .flow .stp）
+export const S20_KIND_HOME = '待機場所'
+export const S20_KIND_PANEL = '配電盤'
+export const S20_WIZ_STEP_KIND = (kind, n) => `${kind} ${n}/2`
+export const S20_PINWARN_TITLE = '壁に近い'
+export const S20_REREG_TITLE = '登録し直す'
+// ① の左（いましていること。モックアップの where の span）
+export const S20_WHERE_REG = '待機場所を登録'
+export const S20_WHERE_RETURN = '待機場所へ'
+export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
+export const S20_ENTRY_CHIP = '準備中'
+export const S20_REASON_REG_RETURNING = '待機場所へ戻る途中は登録できません'
+export const S20_REASON_ENTRY = '地図作成を始めてから押せます'
 export const S20_TAPMODE_MSG = '地図を押して、そのまま向けたい方へドラッグしてください'
 export const S20_REASON_NO_HOME = '待機場所が登録されていません'
 export const S20_REASON_STICK_SAVE = 'スティックに触れている間は保存できません'

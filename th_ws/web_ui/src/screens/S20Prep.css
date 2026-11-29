@@ -1,153 +1,79 @@
-/* screens/S20Prep.css — S-20 試験準備だけの配置（Spec-webui.md §3.10）。
+/* screens/S20Prep.css — S-20 試験準備の中身（Spec-webui.md §3.10。モックアップの prepView・D108）。
  *
- * 型の骨組みは src/shell/Layouts.jsx（RunLayout。data-pos で位置を固定）を使う。
- * 骨組み自体に CSS は無いため、この画面の分だけここに書く（共通部品・theme.css は触らない）。
- * 横長: 主表示を左に大きく、右列（①〜④）を右。縦長: 主表示を上、右列を下に 2 列（§7）。
- * 状態で位置を動かさない（同じ画面の中で状態が変わってもボタンの位置は動かない）。
+ * 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める（RunLayout）。
+ * ここには中身だけを書く。値はモックアップの px（D106）。状態で位置を動かさない。
+ *
+ * 主表示: 地図（右上にレーダー 250×250・左上に地図の道具）＋地図の下の登録の帯（下・左右 12・高さ 82）。
+ * 地図は帯とレーダーを避けて描く（モックアップの .mainv.withflow／.withradar: 下 96・右 274 を空ける）。
  */
-/* D106: 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める。ここには中身だけを書く。 */
 
-/* 左上の操作バー（画面の左上に横 1 列。§3.3 の型「走らせる」）。 */
-#s20 [data-pos="opbar"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
+/* ---- 主表示 ---- */
+#s20 [data-pos="main"]{position:relative;min-width:0;min-height:0}
+#s20 .s20-mapwrap{position:absolute;inset:0}
+#s20 .s20-mapwrap .mapWrapInner{position:absolute;left:0;top:0;right:274px;bottom:96px}
+#s20.screen .s20-mapwrap .mapWrapInner > svg{display:block;width:100%;height:100%;max-height:none}
 
-#s20 .s20-where {
-  display: flex;
-  align-items: center;
-  padding: 0 4px;
-}
+/* レーダー（地図の右上に重ねる。モックアップの .radar: 上・右 12・250×250・枠 1・角 8） */
+#s20 .s20-radar{position:absolute;top:12px;right:12px;width:250px;height:250px;z-index:3;box-sizing:border-box;
+  background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}
+#s20 .s20-radar > .card{position:absolute;inset:0;display:flex;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+#s20 .s20-radar svg.radar{width:100%;height:100%;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
+#s20 .s20-radar .tracker-control{flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;font-size:15px;color:var(--mut)}
 
-/* 右列の総高を 576px（横長 1280x720 の本文）に収めるための圧縮。
- * スティックは 170px に頭打ちにする（WS-9AM の 150px 下限は保つ）。
- * 押す的 56px（§1.2）は崩さない。 */
-#s20 .stickBox {
-  gap: 4px;
-}
+/* ピンの吹き出し（地図の道具の下） */
+#s20 .s20-balloon{position:absolute;top:76px;left:10px;z-index:5;width:300px;max-width:calc(100% - 20px)}
 
-#s20 .stick svg {
-  max-height: 170px;
-}
+/* 入口（主表示の中央のカード。モックアップの .center .card） */
+#s20 .s20-mapwrap > .s20-entry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;min-width:420px;max-width:92%;
+  box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:22px 26px;text-align:center;
+  background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px}
+#s20 .s20-entry .note{margin:0;padding:0;border:0;background:transparent;font-size:17px;color:var(--mut)}
+#s20 .s20-entry .help-wrap,#s20 .s20-entry .reason-wrap{display:flex}
+#s20 .s20-entry .btn{width:100%;min-height:64px;margin:0;font-size:20px}
+#s20 .s20-entry .well{margin:0;padding:0;border:0;background:transparent}
+/* 「続きから再開」は次に押すもの（太い黒の縁）、「新しい試験日」は注意（黄の縁・暗い黄の字）。どちらも機体は動かないので塗らない（P8） */
+#s20 .s20-entry .btn.fwd{border:3px solid var(--tx);font-weight:800}
+#s20 .s20-entry .btn.caution{border-color:var(--warn);color:var(--warn-tx)}
 
-#s20 .s20-toggle .stoprun {
-  margin-bottom: 0;
-}
+/* ---- 地図の下の帯（モックアップの .flow.reg） ---- */
+#s20 .s20-band{position:absolute;left:12px;right:12px;bottom:12px;z-index:4;height:84px;box-sizing:border-box;
+  display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px}
+#s20 .s20-band.ab{border:3px solid var(--jis-y)}
+#s20 .s20-band .sr,#s20 .s20-band .sr *{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* ふだん: 方式（つながった 3 段）＋登録先 2 つ */
+#s20 .s20-band > .mseg{flex:1.4 1 2px;min-width:0;display:flex;margin:0;border:1px solid var(--bd-hi);border-radius:4px;overflow:hidden;
+  background:var(--panel);box-shadow:0 1px 3px #0000001f}
+#s20 .s20-band > .mseg .seg{flex:1;min-width:0;min-height:56px;margin:0;padding:0 4px;border:0;border-right:1px solid var(--bd-hi);border-radius:0;
+  background:transparent;font:inherit;font-size:16px;font-weight:700;line-height:1.2;color:var(--mut)}
+#s20 .s20-band > .mseg .seg:last-child{border-right:0}
+#s20 .s20-band > .mseg .seg.on{background:var(--sel-bg);color:var(--sel-tx)}
+#s20 .s20-band > .mseg .seg:disabled{opacity:.35}
+/* 方式 1.4：登録先 1：1（モックアップは content-box の flex:1.4／1 なので、基準の幅を枠と余白の分だけ持たせる） */
+#s20 .s20-band > .help-wrap{flex:1 1 18px;min-width:0;display:flex}
+#s20 .s20-band > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}
+#s20 .s20-band .btn{min-height:56px;margin:0;padding:0 8px;font-size:17px;font-weight:600;white-space:nowrap}
+#s20 .s20-band > .help-wrap .btn{flex:1;min-width:0;width:100%}
+/* 手順・警告の帯: 見出し・文・ボタン（モックアップの .flow .stp・.msg・.b） */
+#s20 .s20-bandrow{display:contents}
+#s20 .s20-band .stp{flex:none;font-size:15px;font-weight:700;color:var(--tx);white-space:nowrap}
+#s20 .s20-band .msg{flex:1;min-width:0;margin:0;font-size:17px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#s20 .s20-bandrow .btn,#s20 .s20-bandrow .help-wrap{flex:none}
+#s20 .s20-bandrow .btn{padding:0 14px}
+#s20 .s20-band .btn.fwd{border:3px solid var(--tx);font-weight:800}
+#s20 .s20-band .note{margin:0;font-size:15px;white-space:nowrap}
+/* 地図タップの数値の補正（SG-C7）は文の場所に入れる */
+#s20 .s20-maptap-edit{display:flex;gap:10px;align-items:center}
+#s20 .s20-maptap-edit label{display:flex;align-items:center;gap:4px;font-size:15px}
+#s20 .s20-maptap-edit input{width:72px;min-height:44px;font:inherit;font-size:16px}
 
-#s20 .s20-reserved-note {
-  margin-top: 4px;
-}
-
-#s20 .s20-ops {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-#s20 .s20-ops .help-wrap,
-#s20 .s20-ops .reason-wrap,
-#s20 .s20-ops .btn {
-  width: 100%;
-}
-
-#s20 .s20-ops .note {
-  grid-column: 1 / -1;
-}
-
-/* 主表示: 地図＋地図の下の帯。帯は地図の大きさを変えない（地図は頭打ち）。 */
-#s20 .s20-mapwrap {
-  position: relative;
-}
-
-#s20 .s20-mapwrap .mapWrap svg {
-  max-height: 240px;
-}
-
-/* レーダーを地図の右上に重ねる。地図の邪魔にならない大きさに収める。 */
-#s20 .s20-radar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 168px;
-  max-width: 40%;
-  z-index: 3;
-}
-
-#s20 .s20-radar .card {
-  padding: 6px;
-  margin-bottom: 0;
-}
-
-#s20 .s20-radar .radar {
-  max-height: 148px;
-}
-
-/* 地図の左上: 「順番を決める」。 */
-#s20 .s20-maptools-tl {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 3;
-}
-
-/* ピンの吹き出し。順番ボタンの下に置く。 */
-#s20 .s20-balloon {
-  position: absolute;
-  top: 60px;
-  left: 8px;
-  z-index: 4;
-  width: 300px;
-  max-width: calc(100% - 16px);
-}
-
-#s20 .s20-entry {
-  max-width: 560px;
-  margin: 24px auto;
-}
-
-/* 地図の下の帯: 登録。手順・警告の帯はこの中に出る（地図の大きさを変えない）。 */
-#s20 .s20-band {
-  margin-top: 10px;
-}
-
-/* 2 点指示の段の印（済み＝塗り・いま＝太い縁。「Step 1/2」の文字にしない。P2）。 */
-#s20 .s20-steps {
-  display: inline-flex;
-  gap: 6px;
-}
-
-#s20 .s20-step {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 2px solid var(--bd-hi);
-  background: transparent;
-}
-
-#s20 .s20-step.done {
-  background: var(--ok);
-  border-color: var(--ok);
-}
-
-#s20 .s20-step.cur {
-  border: 3px solid var(--tx);
-}
-
-/* 登録ボタン（.btn-register）の明るい地での文字色。theme.css の値は暗い地向け */
-#s20 .btn-register {
-  border-color: var(--ok);
-  color: var(--tx);
-}
-
-/* 縦長: 操作バー → 主表示（地図＋レーダー）→ 登録の帯 → 右列（左に①〜③、右に④）。 */
-@media (max-aspect-ratio: 1/1) {
-  #s20 .s20-radar {
-    width: 180px;
-  }
-
-  #s20 .g-drv .rjog .stick svg {
-    max-height: 220px;
-  }
-}
+/* ---- 右列 ---- */
+/* ③ 保存・待機場所に戻る（1 行に 2 つ） */
+#s20 .s20-ops > .help-wrap{flex:1 1 0;min-width:0;display:flex}
+#s20 .s20-ops > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}
+#s20 .s20-ops .btn{flex:1;width:100%;min-height:56px}
+#s20 .rcol .btn.save{background:var(--panel);border:1px solid var(--bd-hi);color:var(--tx);font-weight:600}
+#s20 .rcol .btn.save.dis,#s20 .rcol .btn.save:disabled{background:transparent;border-color:var(--bd);color:#7d8592}
+/* ② 予約の停止│走行（§3.3.2）: 地はほかの画面の停止│走行と同じ（モックアップの .tg） */
+#s20 .stoprun.reserved{background:var(--inset)}
+/* 「未保存」の印（モックアップの .opbar .pill: 字 15・余白 3 10・丸・注意の黄の枠） */
+#s20 [data-pos="opbar"] > .pill{margin:0;padding:3px 10px;font-size:15px;font-weight:400;line-height:normal;border:1px solid var(--warn);border-radius:999px;background:transparent;color:var(--warn-tx)}
