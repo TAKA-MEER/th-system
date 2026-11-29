@@ -49,7 +49,6 @@ import AutoBrakeDevCard from '../parts/AutoBrakeDevCard.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
-import { IconClose } from '../parts/icons.jsx'
 import attributes from '../generated/attributes.json'
 import {
   NAV_MODES, nextPanelPin, onsiteReasons, abortAvailable,
@@ -427,7 +426,7 @@ export default function S21Test({ onExit }) {
           disabled={disabledAll}
           onClick={handleFinish}
         >
-          <IconClose />
+          {/* D28: 印はメインメニューの区分だけ。終了は語だけ（モックアップ .b.exit） */}
           <span>{OP_LABELS.finish}</span>
         </button>
       </HelpTip>

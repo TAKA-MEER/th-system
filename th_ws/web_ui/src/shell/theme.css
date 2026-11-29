@@ -1341,6 +1341,8 @@ table.lst td.r{text-align:right}
 .btn.primary[disabled]{border:3px solid var(--bd);color:#7d8592}
 /* 終了／戻る（モックアップ .b.exit）: 片側だけ丸い・字 17 */
 .btn.exit{min-height:56px;padding:0 16px;font-size:17px;border-radius:4px 999px 999px 4px}
+/* 操作バーの中の .top-actions（S-14・S-21）は下の余白を持たない（終了が 4.5 px 上にずれていた） */
+[data-pos="opbar"] > .top-actions{margin-bottom:0}
 
 /* ---- 停止│走行（モックアップ .tg.tg2）: 塗るのは押せる側だけ。高さ 60・字 19/800・枠 2 ---- */
 .stoprun{display:flex;min-height:60px;border:2px solid var(--bd-hi);border-radius:4px;overflow:hidden;background:var(--inset);box-shadow:0 1px 3px #0000001f}

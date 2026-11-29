@@ -35,7 +35,6 @@ import { REPLAY_SPEED_RATIOS } from '../parts/replaySpeed.js'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import { baseToWorld } from '../mapGeometry.js'
-import { IconClose } from '../parts/icons.jsx'
 import './S14Replay.css'
 import {
   S14_SELECT_TITLE, S14_EMPTY, S14_FWD, S14_REV, S14_PROCEED,
@@ -265,7 +264,7 @@ export default function S14Replay({ onFinish }) {
           disabled={disabledAll}
           onClick={handleFinish}
         >
-          <IconClose />
+          {/* D28: 印はメインメニューの区分だけ。終了は語だけ（モックアップ .b.exit） */}
           <span>{OP_LABELS.finish}</span>
         </button>
       </HelpTip>

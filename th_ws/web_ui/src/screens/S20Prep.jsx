@@ -67,7 +67,7 @@ import PersonDetectToggle from '../parts/PersonDetectToggle.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
-import { IconClose, IconPin } from '../parts/icons.jsx'
+import { IconPin } from '../parts/icons.jsx'
 import { OP_LABELS } from '../i18n/states.js'
 import { baseToWorld, quatToYaw } from '../mapGeometry.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
@@ -509,7 +509,7 @@ export default function S20Prep() {
           disabled={disabledAll}
           onClick={handleFinish}
         >
-          <IconClose />
+          {/* D28: 印はメインメニューの区分だけ。終了は語だけ（モックアップ .b.exit） */}
           <span>{OP_LABELS.finish}</span>
         </button>
       </HelpTip>
