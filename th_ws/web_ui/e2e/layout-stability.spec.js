@@ -149,13 +149,21 @@ const CASES = [
     }],
     ['会場地図なし', set('__thSetTestMapSession', { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' })],
   ]],
+  // UIR-F4: 一覧でモーターを選んだ所から（選んだ項目の手順の文は一覧の下に常に出る。何も選んでいなければ
+  // まだ OK でない最初の項目を選んでおく）。点検中・方向の済・車輪の値が届く・結果で、一覧と手順の枠が動かない
   ['S-30 始業点検', 'S30', { mode: 'OPCHECK', state: 'LIST' }, {}, [
     ['押せない理由', reason('s30-abort', '[data-pos="foot"] .reason-bubble')],
     ['状態 点検中', async (page) => {
       await st({ mode: 'OPCHECK', state: 'RUNNING_CHECK' })(page)
       await set('__thSetTestOpcheckStatus', { item: 'MOTOR', result: 'UNKNOWN', detail: 'done= hold=NONE', next_screen: '' })(page)
     }],
+    ['方向の済', set('__thSetTestOpcheckStatus', { item: 'MOTOR', result: 'UNKNOWN', detail: 'done=FORWARD,BACK hold=NONE', next_screen: '' })],
+    ['車輪の値が届く', set('__thSetTestWheelSpeeds', { measured: [{ t: Date.now() / 1000, left: -10.35, right: 0.42 }], command: [{ t: Date.now() / 1000, left: 10.36, right: 0.44 }] })],
+    ['押せない理由（確かめる）', reason('s30-confirm', '[data-pos="foot"] .reason-bubble')],
     ['結果あり', set('__thSetTestOpcheckStatus', { item: 'MOTOR', result: 'OK', detail: '', next_screen: '' })],
+  ], click('s30-item-MOTOR')],
+  ['S-31 故障診断', 'S31', { mode: 'OPCHECK', state: 'REPAIR' }, { __thTestOpcheckStatus: { item: 'MOTOR', result: 'NG', detail: 'sign_mismatch_L', next_screen: 'repair' } }, [
+    ['チェックを付ける', click('s31-chk-MOTOR-0')],
   ]],
   ['S-40 校正', 'S40', { mode: 'CALIB', state: 'S1' }, { __thTestCalibStatus: { item: 'LINEAR', step: 'S1', result: 'GUIDE', detail: { commanded: 1.0, progress: 0 } } }, [
     ['状態 S2', async (page) => {
@@ -165,6 +173,12 @@ const CASES = [
     ['状態 S3', async (page) => {
       await st({ mode: 'CALIB', state: 'S3' })(page)
       await set('__thSetTestCalibStatus', { item: 'LINEAR', step: 'S3', result: 'WAIT_MEASURED', detail: { commanded: 1.0, progress: 1 } })(page)
+    }],
+    // UIR-F4: 確認の段で補正前後の表が出る・検証の段
+    ['プレビューが出る', set('__thSetTestCalibStatus', { item: 'LINEAR', step: 'S3', result: 'PREVIEW_OK', preview_before: '{"wheel_radius_scale": 1.0}', preview_after: '{"wheel_radius_scale": 0.97}', detail: { commanded: 1.0, progress: 1 } })],
+    ['状態 S4', async (page) => {
+      await st({ mode: 'CALIB', state: 'S4' })(page)
+      await set('__thSetTestCalibStatus', { item: 'LINEAR', step: 'S4', result: 'VERIFY_RUNNING', detail: { commanded: 1.0, progress: 0.5 } })(page)
     }],
   ]],
   ['S-50 設定', 'S01', { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, {}, [
@@ -207,10 +221,7 @@ CASES.push(
 )
 
 // 今の時点で動いてしまうもの（画面ごとの段で外す）。キーは `<名前> <向き>`。
-const FIXME = {
-  // 縦長の一覧（2 列の格子）の下に手順（.csteps）が点検中だけ現れ、一覧が 131 px 伸びて手順の枠が下がる
-  'S-30 始業点検 縦長': 'S-30 の段で直す: 縦長で点検中だけ一覧の下に手順が現れ、手順の枠が 131 px 下がる',
-}
+const FIXME = {}
 
 const SIZES = [
   { name: '横長', width: 1280, height: 720 },
