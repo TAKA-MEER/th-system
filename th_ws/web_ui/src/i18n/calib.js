@@ -160,10 +160,12 @@ export function s40StepLabels(item) {
   return ['案内', '実行', '確認', '検証']
 }
 // （項目, 現在の段 1始まり）→ 進むボタンの語（Spec-webui §3.14）。
-// 直進・旋回: 案内＝走らせる／実行＝確定する／確認＝完了。IMU: 案内＝始める／測る＝確定する／確定＝完了。
-// 死角: 選ぶ＝スキャンを表示する／確かめる＝確定する／確定＝完了（機体は動かない）。
+// 確認（S3）＝確定する／検証（S4）＝完了。直進・旋回: 案内（S1）＝走らせる／実行（S2）＝走らせる（走っている間は押せない。
+// モックアップの実行の段）。IMU: 案内＝始める／測る（S2）・確定（S3）＝確定する。死角: 案内＝スキャンを表示する／
+// 選ぶ（S2）・確かめる（S3）＝確定する／確定（S4）＝完了（機体は動かない）。
 export function s40NextLabel(item, step) {
   if (step === 1) return item === 'IMU' ? S40_NEXT_START : item === 'BLIND' ? S40_GUIDE_NEXT_BLIND : S40_NEXT_RUN
-  if (step === 2) return S40_NEXT_CONFIRM
+  if (step === 2) return item === 'LINEAR' || item === 'ROTATION' ? S40_NEXT_RUN : S40_NEXT_CONFIRM
+  if (step === 3) return S40_NEXT_CONFIRM
   return S40_NEXT_DONE
 }

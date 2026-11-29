@@ -917,14 +917,6 @@ table.lst td.r{text-align:right}
   .s40-blind > :not(.s40-blind-svg):not(:first-child){grid-column:2}
 }
 
-/* 横長の S-30（モーター確認）: 4 方向ボタンと車輪速の図を少し詰めて、右列のカードを
-   本文の高さに収める（33px 溢れていた）。 */
-@container app (min-width:1000px){
-  #s30 .hold-btn{min-height:48px}
-  #s30 .hold-grid{margin:6px 0;gap:6px}
-  #s30 .wheel-speed-svg{max-width:300px}
-  #s30 .scan-mask-svg{max-width:min(420px,44cqh)}
-}
 
 /* 横長の S-20 も同じ詰め方（登録タブが 57px 溢れていた）。状態ラベルは行を取らず、
    手順タブの行の右の空きに重ねる（タブは左に寄っていて右半分は空いている。
@@ -978,8 +970,6 @@ table.lst td.r{text-align:right}
    selectors moved (App.css defined these globally, this file scopes
    nothing extra since the class names are already unique). */
 .wheel-speed-wrap{display:flex;flex-direction:column;gap:8px}
-.wheel-speed-svg{display:block;width:100%;max-width:340px;aspect-ratio:340/170;margin:0 auto;
-  background:#12141b;border:1px solid #2a2d35;border-radius:8px}
 .wsv-axis{stroke:#3a3d4a;stroke-width:1}
 .wsv-tick{fill:#888;font-size:9px}
 .wsv-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
@@ -1046,7 +1036,7 @@ table.lst td.r{text-align:right}
    左右余白 14・中身上下 12・左右 14・区画間 12。主表示は高さいっぱい。
    内容は収まるよう縮む（pbody は overflow:hidden。図は高さに追従）。 */
 .g-list .lst{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
-.g-list .lst .lhd{display:flex;align-items:center;gap:8px;min-height:40px;font-size:calc(var(--fs) * 1.05);font-weight:800}
+.g-list .lst .lhd{display:flex;align-items:center;gap:10px;height:40px;font-size:20px;font-weight:800}
 .g-list .lrow{display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 12px;border:1px solid var(--bd-hi);border-radius:8px;background:var(--panel);text-align:left;width:100%}
 .g-list .lrow .nm{flex:1;min-width:0;font-size:calc(var(--fs) * 1.0);font-weight:700}
 .g-list .lrow .nm small{display:block;font-size:max(15px,calc(var(--fs) * 0.8));font-weight:400;color:var(--mut);margin-top:2px}
@@ -1060,25 +1050,16 @@ table.lst td.r{text-align:right}
 .g-list .pfoot{display:flex;gap:10px;align-items:center;flex:none;min-height:64px}
 .g-list .pfoot .btn{min-width:180px;min-height:64px;font-size:calc(var(--fs) * 1.0)}
 /* 進むボタン: 機体が動くものだけ塗る（.btn-adv は緑）。それ以外は太枠（.btn.primary） */
-.btn-adv{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800}
-.btn-adv[disabled]{background:transparent;border-color:var(--bd-hi);color:var(--dim)}
+/* .btn の地（後ろの .btn の段）に負けないよう .btn.btn-adv で書く。形はモックアップ .shape-role .b.adv の丸 */
+.btn.btn-adv{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600;border-radius:999px}
+.btn.btn-adv[disabled]{background:transparent;border-color:var(--bd-hi);color:var(--dim)}
 .fig{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:20px}
 .fig svg{max-height:100%;max-width:100%}
 .fig .cell{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:center;min-height:0}
 .fig .cell .cap{display:flex;align-items:center;gap:8px;font-size:calc(var(--fs) * 0.95);font-weight:700}
-.fig.mot{gap:16px}
-.arrows{display:grid;grid-template-columns:repeat(3,minmax(104px,124px));grid-template-rows:repeat(3,minmax(72px,96px));gap:8px;justify-content:center;flex:none}
-.arrows .dirb{position:relative;min-height:72px;font-size:calc(var(--fs) * 1.0);font-weight:800}
-.dirb .dm{position:absolute;right:4px;top:4px}
-.mgs{flex:1;min-width:0;display:grid;grid-template-columns:1fr 52px 1fr;gap:6px;align-items:start}
-.mg{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
-.mg svg{width:100%;height:auto;aspect-ratio:250/150;max-height:22cqh}
-.mg b{font-size:calc(var(--fs) * 1.5);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
-.mg small,.mgc small{font-size:max(15px,calc(var(--fs) * 0.72));color:var(--mut);font-variant-numeric:tabular-nums}
-.mgc{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:24px}
 .csteps{list-style:none;margin:auto 0 0;padding:8px 2px 0;border-top:1px solid var(--bd-hi);display:flex;flex-direction:column;gap:4px}
 .csteps li{display:flex;gap:8px;align-items:baseline;font-size:max(15px,calc(var(--fs) * 0.78));line-height:1.3;color:var(--mut)}
-.csteps li .n{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--bd-hi);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.csteps li .n{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--bd-hi);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
 .csteps li.cur{color:var(--tx);font-weight:700}
 .csteps li.cur .n{background:var(--sel-bg);color:var(--sel-tx);border-color:var(--sel-bg)}
 .csteps li.done{opacity:.6}
@@ -1098,18 +1079,18 @@ table.lst td.r{text-align:right}
 .chk.on .bx{background:var(--ok);border-color:var(--ok);color:#fff}
 .oneline{font-size:calc(var(--fs) * 0.95);line-height:1.5}
 /* 結果の印（ResultMark） */
-.rm{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;font-weight:900;font-size:18px;line-height:1}
+/* モックアップ .mk と同じ形: ✓＝緑の地に白／!＝黄の太い縁／×＝黄の地の四角／—＝灰の縁 */
+.rm{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;border-radius:50%;font-weight:900;font-size:20px;line-height:1}
 .rm.sm{width:24px;height:24px;font-size:14px}
-.rm-ok{color:var(--ok-tx);border:2px solid var(--ok-tx)}
-.rm-warn{color:var(--warn-tx);border:2px solid var(--warn)}
-.rm-ng{background:var(--jis-y);color:#161b22;border:2px solid var(--warn)}
-.rm-unknown{color:var(--mut);border:2px solid var(--bd-hi)}
+.rm-ok{background:var(--ok);color:#fff}
+.rm-warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
+.rm-ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.rm-unknown{border:2px solid var(--bd-hi);color:var(--dim)}
 @container app (max-width:759px){
   .content.g-list{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
   .g-list .lst{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .g-list .lst .lhd{grid-column:1/-1}
   .csteps{grid-column:1/-1}
-  .arrows{grid-template-columns:repeat(3,minmax(64px,80px));grid-template-rows:repeat(3,minmax(64px,80px))}
 }
 /* 手順を進める型は縦長でなく横長(高さ720)でもスクロール無しに収めるための締め付け */
 .g-list .pbody{min-height:0;min-width:0}
@@ -1122,11 +1103,10 @@ table.lst td.r{text-align:right}
 .g-list h3,.g-list h4{margin:2px 0}
 .g-list .fig{flex:none}
 .g-list .fig svg{max-height:34cqh}
-.g-list .mg svg{max-height:20cqh}
 /* 死角の図は枠の中に丸ごと入る（見切れない）。等比を保ち、ボタン行も下端に重ならない */
-.g-list .s40-blind{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);column-gap:12px;align-items:start;min-height:0}
+.g-list .s40-blind{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);column-gap:16px;align-items:start;min-height:0}
 .g-list .s40-blind > :first-child{grid-column:1 / -1}
-.g-list .s40-blind > .s40-blind-svg{grid-column:1;grid-row:2 / span 8;overflow:hidden;display:block;justify-self:center;width:min(100%,20cqh) !important;height:auto !important;max-height:20cqh !important}
+.g-list .s40-blind > .s40-blind-svg{grid-column:1;grid-row:2 / span 8;overflow:hidden;display:block;justify-self:center;width:min(100%,240px) !important;height:auto !important;max-height:240px !important}
 .g-list .s40-blind > :not(.s40-blind-svg):not(:first-child){grid-column:2}
 .g-list .s40-blind .row{flex-wrap:wrap;margin-top:2px}
 .g-list .s40-blind .btn{min-height:36px}
@@ -1135,7 +1115,8 @@ table.lst td.r{text-align:right}
 .g-list .s31-hints{margin:4px 0}
 .g-list .chk{min-height:48px}
 .g-list .lrow{min-height:52px;padding:4px 10px}
-.g-list .csteps{gap:2px;padding-top:4px}
+.g-list .csteps{gap:4px;padding:8px 4px 0}
+#stage[data-orientation="portrait"] .g-list .csteps{grid-column:1/-1;margin-top:4px}
 .g-list .csteps li{font-size:15px}
 .g-list .s30-basis h4{margin:0}
 .screen#s30,.screen#s31,.screen#s40{height:100%;min-height:0;overflow:hidden}
@@ -1290,7 +1271,7 @@ table.lst td.r{text-align:right}
 /* ---- 手順を進める型・見る・変える型: 左＝一覧（380）／右＝手順・中身。下端に やめる｜進む／保存 ---- */
 .content.g-list{display:grid;gap:14px;grid-template-columns:380px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .g-list > .lst{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
-.g-list .lhd{display:flex;align-items:center;gap:10px;height:40px;min-height:0;font-size:20px;font-weight:800}
+.g-list .lhd{display:flex;align-items:center;gap:10px;height:40px;font-size:20px;font-weight:800}
 .g-list .lrow{display:flex;align-items:center;gap:12px;min-height:72px;padding:0 14px;border:1px solid var(--bd-hi);border-radius:8px;background:var(--panel);text-align:left;width:100%}
 .g-list .lrow .nm{flex:1;min-width:0;font-size:20px;font-weight:700}
 .g-list .lrow .nm small{display:block;font-size:15px;font-weight:400;color:var(--mut);margin-top:0}
@@ -1316,7 +1297,7 @@ table.lst td.r{text-align:right}
 .btn[disabled],.btn.dis{background:transparent;border-color:var(--bd);color:#7d8592;box-shadow:none}
 .btn.on{background:var(--sel-bg);border-color:var(--sel-bg);color:var(--sel-tx)}
 .btn.primary,.btn.fwd{border:3px solid var(--tx);font-weight:800}
-.btn.primary[disabled]{border:3px solid var(--bd);color:#7d8592}
+.btn.primary[disabled],.btn.primary.dis{border:3px solid var(--bd);color:#7d8592}
 /* 終了／戻る（モックアップ .b.exit）: 片側だけ丸い・字 17 */
 .btn.exit{min-height:56px;padding:0 16px;font-size:17px;border-radius:4px 999px 999px 4px}
 /* 操作バーの中の .top-actions（S-14・S-21）は下の余白を持たない（終了が 4.5 px 上にずれていた） */
@@ -1394,3 +1375,47 @@ table.lst td.r{text-align:right}
   box-shadow:0 6px 18px #0003}
 #app:not([data-screen="S-20"]):not([data-screen="S-21"]):has(.content.g-drv) #winGuide .g-tx{color:var(--tx);font-size:16px}
 #stage[data-orientation="portrait"] #app:not([data-screen="S-20"]):not([data-screen="S-21"]):has(.content.g-drv) #winGuide{right:26px;bottom:366px}
+
+/* ---- S-30 始業点検のモーターの図（モックアップ .fig.mot・.arrows・.dirb・.mgs。UIR-F4） ----
+   4 方向の矢印は 96 px 四方・間 10、角に方向の結果の印（0.8 倍）。右に左右の車輪のグラフ（高さ 150）。
+   中身は pbody の高さいっぱいに広げ、図は上下の中央（モックアップの .fig は flex:1） */
+/* 機体の絵の色（モックアップ .theme-light.col-jis の --robot・--robot-fp） */
+#s30{--robot:var(--ok);--robot-fp:rgba(31,122,53,.16)}
+#s30 [data-testid="s30-body"]{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px}
+#s30 .fig{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:28px}
+#s30 .fig.mot{gap:24px;justify-content:space-around}
+#s30 .fig .cell{display:flex;flex-direction:column;align-items:center;gap:10px;height:100%;min-height:0;justify-content:center}
+#s30 .fig .cell svg{height:auto;width:200px;max-height:70%}
+#s30 .fig .cell .cap{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:700}
+#s30 .s30-verdict{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+#s30 .s30-verdict .mkline{display:flex;align-items:center;justify-content:flex-start;gap:10px;font-size:19px;font-weight:700}
+#s30 .s30-verdict-ops{display:flex;gap:10px;align-items:center;justify-content:flex-start}
+#s30 .s30-verdict-ops .row{display:flex;margin:0}
+#s30 .s30-estop-step{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px}
+#stage[data-orientation="portrait"] #s30 .fig.mot{gap:12px}
+#s30 .arrows{display:grid;grid-template-columns:repeat(3,96px);grid-template-rows:repeat(3,96px);gap:10px;justify-content:center;flex:none}
+#s30 .arrows > .arrows-robot{display:flex;align-items:center;justify-content:center}
+#s30 .dirb{position:relative;display:block}
+#s30 .dirb .hold-btn{width:100%;height:100%;min-height:0;padding:0 16px;font-size:18px;font-weight:600}
+#s30 .dirb .hold-btn[disabled]{opacity:.4;background:var(--panel);border-color:var(--bd-hi);color:var(--tx)}
+#s30 .dirb .dm{position:absolute;right:4px;top:4px;transform:scale(.8);pointer-events:none}
+#s30 .mgs{flex:1;min-width:0;max-width:640px;display:grid;grid-template-columns:1fr 64px 1fr;gap:8px;align-items:start}
+#s30 .mg{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+#s30 .mg svg{display:block;width:100%;height:150px}
+#s30 .mg b{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+#s30 .mg small,#s30 .mgc small{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+#s30 .mgc{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:44px}
+#s30 .mgc svg{width:44px;height:44px}
+/* 読み上げ用（見た目には出さない） */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ---- S-40 校正の確認の段（モックアップ: 中央に「測った距離 [入力] m」と いま／直したあと の表）。UIR-F4 ---- */
+#s40 [data-testid="s40-body"]{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px}
+#s40 .s40-confirm{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#s40 .s40-measure{display:flex;align-items:center;gap:14px;font-size:20px}
+#s40 .s40-measure label{display:flex;align-items:center;gap:14px}
+#s40 .s40-measure .s40-input{display:inline-block;width:200px;min-height:56px;margin:0;padding:0 12px;font:inherit;font-size:22px;background:var(--panel);border:2px solid var(--bd-hi);border-radius:4px;color:var(--tx);font-variant-numeric:tabular-nums}
+#s40 .s40-preview{max-width:520px;margin:0;padding:0;border:0}
+/* 判定の根拠の表（モックアップ .tbl: 字 18・見出し 15・行の上下 8）。S-30 と S-40 の確認の表 */
+#s30 .tbl td,#s30 .tbl th,#s40 .tbl td,#s40 .tbl th{padding:8px 10px;font-size:18px}
+#s30 .tbl th,#s40 .tbl th{font-size:15px}

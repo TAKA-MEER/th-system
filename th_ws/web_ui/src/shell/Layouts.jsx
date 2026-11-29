@@ -29,7 +29,8 @@ export function RunLayout({ opbar, main, where, toggle, ops, jog, id, className 
   )
 }
 
-export function StepsLayout({ opbar, list, body, foot, id }) {
+// head: 手順の頭（モックアップ .phd。項目名・段の印・「履歴」）。pbody の外に置く（モックアップ listView と同じ形）
+export function StepsLayout({ opbar, list, head = null, body, foot, id }) {
   return (
     <div className="layout" data-layout="steps" id={id}>
       {/* 「戻る」は画面左上の操作バー（走らせる型の「終了」と同じ場所） */}
@@ -37,6 +38,7 @@ export function StepsLayout({ opbar, list, body, foot, id }) {
       <div className="content g-list">
         <div className="lst" data-pos="list">{list}</div>
         <div className="pane" data-pos="body">
+          {head != null && <div className="phd">{head}</div>}
           <div className="pbody">{body}</div>
           <div className="pfoot" data-pos="foot">{foot}</div>
         </div>
