@@ -1257,13 +1257,14 @@ table.lst td.r{text-align:right}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* ---------- S-50 設定（作り直し。Spec-webui §3.15・型: 見る・変える） ---------- */
-#s50 .lst{min-height:0;display:flex;flex-direction:column;gap:4px}
-#s50 .lst > div{display:flex;flex-direction:column;gap:4px}
-#s50 .lrow{min-height:56px;display:flex;align-items:center;padding:0 14px;border:1px solid transparent;border-radius:8px;font-size:calc(var(--fs) * 1.05);width:100%;text-align:left;background:transparent}
-#s50 .lrow.on{background:var(--sel-bg);color:var(--sel-tx)}
-#s50 .pane{min-height:0;display:flex;flex-direction:column}
+/* 区分の一覧（モックアップ .g-list .lst.sec7: 行 56・間 4。縦長は 4 列）。行の形は共通の .g-list .lrow */
+.g-list .lst.sec7{gap:4px}
+.g-list .lst.sec7 > .help-wrap{display:contents}
+.g-list .lst.sec7 .lrow{min-height:56px;width:100%;text-align:left}
+#stage[data-orientation="portrait"] .g-list .lst.sec7{display:grid;grid-template-columns:1fr 1fr 1fr 1fr}
 #s50 .pbody{flex:1;min-height:0;overflow:auto}
-#s50 .when{font-size:max(15px,calc(var(--fs) * .82));color:var(--mut);padding:4px 10px;border:1px solid var(--bd-hi);border-radius:999px;white-space:nowrap}
+#s50 .pfoot .btn{min-width:200px;min-height:64px;font-size:20px}
+#s50 .when{font-size:15px;color:var(--mut);padding:4px 10px;border:1px solid var(--bd-hi);border-radius:999px;white-space:nowrap}
 #s50 .grp{display:flex;flex-direction:column;gap:16px}
 #s50 .gr{display:flex;align-items:center;gap:12px;min-height:56px}
 #s50 .gr > span{flex:1;min-width:0}

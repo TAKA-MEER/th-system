@@ -46,13 +46,15 @@ export function StepsLayout({ opbar, list, body, foot, id }) {
 }
 
 // 見る・変える型もモックアップの listView と同じ形（操作バーは本文の上）。
-export function ViewLayout({ opbar, list, body, foot, id }) {
+// head: 中身の頭（モックアップ .phd。区分の名前など）。listClass: 一覧に足す class（S-50 の区分の行 sec7）
+export function ViewLayout({ opbar, list, head = null, body, foot, id, listClass = '' }) {
   return (
     <div className="layout" data-layout="view" id={id}>
       <div className="opbar" data-pos="opbar">{opbar}</div>
       <div className="content g-list">
-        <div className="lst" data-pos="list">{list}</div>
+        <div className={`lst ${listClass}`.trim()} data-pos="list">{list}</div>
         <div className="pane" data-pos="body">
+          {head != null && <div className="phd">{head}</div>}
           <div className="pbody">{body}</div>
           <div className="pfoot" data-pos="foot">{foot}</div>
         </div>

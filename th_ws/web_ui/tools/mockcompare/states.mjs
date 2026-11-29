@@ -201,11 +201,16 @@ export const STATES = [
   S('S40-hist', "st('calib','hist')", NA('履歴の窓を開く操作の対応を確かめていない（実画面は一覧の「履歴」ボタンから）')),
 
   // ---------------- S-50 設定（見る・変える）----------------
+  // notify・screen・dev: 実画面は押したときに効く（保存の段を持たない）ので「保存」が無い。Spec-webui §3.15 は
+  // 下端に「保存」といつ効くかの印を求めており、ここは spec にも合っていない（報告のやり残し。保存の段を足すのは
+  // 振る舞いの変更で、見た目を合わせるこの段では行わない）
   ...['run', 'loc', 'notify', 'screen', 'link', 'log', 'blind', 'dev'].map((sec) =>
     S(`S50-${sec}`, `st('settings','${sec}')`, {
       screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true },
       after: clicks('s01-open-settings', `s50-sec-${sec}`),
-    })),
+    }, ['notify', 'screen', 'dev'].includes(sec)
+      ? { ignore: { 'foot-btn-1': '実画面は押したときに効く設定で保存の段が無い（要判断。報告のやり残し）' } }
+      : sec === 'link' ? { ignore: { 'foot-btn-1': { why: '機体から届かない値: 種にカメラのアドレスが無く、保存は押せない見た目', only: ['色', '背景'] } } } : {})),
 
   // ---------------- S-60 自律測定 ----------------
   S('S60-wait', "st('auto','wait')", NA('実機では未実装の画面（モックアップの付録）')),

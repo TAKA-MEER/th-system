@@ -798,7 +798,8 @@ export const S50_PRESET_NOTE =
   '「保存」は走行中の値に触れません。次の起動から有効になります'
   + '（再起動後に反映）。保存済みでまだ効いていない値は「次回から」で示します。'
   + '低速≦中速≦高速でなければ保存できません（高速の上限は 100%）。'
-export const S50_PRESET_SAVE = '保存（再起動後に反映）'
+// いつ効くかは横の印（「次の起動から」など。P6）が言うので、ボタンは「保存」だけ（モックアップ）
+export const S50_PRESET_SAVE = '保存'
 export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
 export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
 export const S50_PRESET_NEXT_PREFIX = '次回から'
