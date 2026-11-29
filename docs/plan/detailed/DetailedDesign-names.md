@@ -181,7 +181,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `CARRY` | `NONE` |
 | `FOLLOW` | `SELECT` / `CONFIRM` / `RUN` / `PAUSE` |
 | `MANUAL` | `RUN` / `PAUSE` |
-| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `SAVED` |
+| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `FINISH` / `SAVED` |
 | `REPLAY` | `ROUTE_SEL` / `LOCALIZE` / `READY` / `RUN` / `PAUSE` / `SAVED` |
 | `PREP` | `MAPPING` / `REGISTER` / `RETURN` / `EDIT` / `SAVED` |
 | `PANEL_NAV` | `NAV` / `BLOCKED` / `PAUSE` / `ALIGN` |
@@ -742,6 +742,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.run` | S-10 / S-12 / S-14 | **走行 / 再生**（操作カード右上）。ラベルは状態で変わるがトリガは 1 つ |
 | `ui.save` | S-12 / S-13 / S-14 / S-20 | **保存**（操作カード左下） |
 | `ui.finish` | 全画面 | **終了**（画面左上の操作バー） |
+| `ui.discard` | W-4（教示の「終了」） | **破棄して終了**（二段階。2026-11-30 D112） |
+| `ui.finish_cancel` | W-4（教示の「終了」） | **やめる**＝記録の一時停止へ戻る（D112。`T-TEACH-10`） |
 | `ui.jog.hold` | 全走行方式 / S-20 / S-21 | 仮想スティック。**リースなので繰り返し送る**（§8.4） |
 | `ui.select_target` | S-10 / S-12 / S-20 / S-21 | レーダーの候補タップ。`arg_json` に `{"index": n}` |
 | `ui.route_select` | S-12 / S-13 / S-14 | 経路の選択。`{"id": "...", "reverse": bool}` |

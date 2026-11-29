@@ -1091,6 +1091,90 @@
   - name: ask_save
     args: {}
   spec_ref: SM-3.1.2-019
+# T-TEACH-07〜-11: 教示の「終了」（SM-3.1.1-10・2026-11-30 D112）。記録（REC／PAUSE）が
+# あるときの ui.finish は IDLE へ移らず、保存の確認待ち FINISH に入る（記録は止めたまま保持）。
+# W-4 の答えで初めて終わる: 「保存して終了」ui.save → IDLE（finalize_route）／
+# 「破棄して終了」ui.discard → IDLE（discard_route）／「やめる」ui.finish_cancel → PAUSE
+# （記録を続けられる）。ROUTE_SEL／SAVED では未保存の記録が無いので C-08 のまま IDLE。
+# FINISH 中のスティックは拒否する（記録を黙って再開しない）。FINISH 中の回復フォルトは
+# C-03 が PAUSE へ、非常停止は ESTOP_RESUME_PAUSE_EXTRA 経由で PAUSE へ戻す（どちらも記録は残る）。
+- id: T-TEACH-07
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state:
+  - REC
+  - PAUSE
+  - FINISH
+  event: ui.finish
+  guard: null
+  to_mode: '='
+  to_state: FINISH
+  effects:
+  - name: ask_save_if_unsaved
+    args: {}
+  spec_ref: SM-3.1.1-10
+  override_common: true
+- id: T-TEACH-08
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.save
+  guard: null
+  to_mode: IDLE
+  to_state: NONE
+  effects:
+  - name: finalize_route
+    args: {}
+  - name: clear_prev
+    args: {}
+  spec_ref: SM-3.1.1-10
+- id: T-TEACH-09
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.discard
+  guard: null
+  to_mode: IDLE
+  to_state: NONE
+  effects:
+  - name: discard_route
+    args: {}
+  - name: clear_prev
+    args: {}
+  spec_ref: SM-3.1.1-10
+- id: T-TEACH-10
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.finish_cancel
+  guard: null
+  to_mode: '='
+  to_state: PAUSE
+  effects: []
+  spec_ref: SM-3.1.1-10
+- id: T-TEACH-11
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.jog.hold
+  guard: null
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.1-10
+  override_common: true
+  reject: true
+  reject_reason_key: teach_finish_pending
 - id: T-REPLAY-01
   layer: 10
   mode: REPLAY

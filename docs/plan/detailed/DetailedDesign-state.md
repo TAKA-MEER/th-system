@@ -483,6 +483,16 @@ class StateCore:
 | **`T-TEACH-05J`** | **`TEACH_FOLLOW`** | **`SAVED`** | **`ui.jog.hold`** | — | **拒否**（同上。`override_common`。`C-01` が `SAVED` → `PAUSE` へ動かすのを抑える） | — |
 | **`T-TEACH-05M`** | **`TEACH_MANUAL`** | **`SAVED`** | **`ui.jog.hold`** | — | **拒否**（同上。`override_common`） | — |
 | `T-TEACH-06` | 両方 | `*` | `evt.record_broken` | — | **§4.3 参照** | `ask_save` |
+| **`T-TEACH-07`** | 両方 | `REC` ／ `PAUSE` ／ `FINISH` | `ui.finish` | — | **`FINISH`**（保存の確認待ち。`override_common`。`C-08` より先） | `ask_save_if_unsaved`（D112・`SM-3.1.1-10`。記録は止めたまま保持） |
+| **`T-TEACH-08`** | 両方 | `FINISH` | `ui.save` | — | `IDLE` | `finalize_route`, `clear_prev`（W-4「保存して終了」） |
+| **`T-TEACH-09`** | 両方 | `FINISH` | `ui.discard` | — | `IDLE` | `discard_route`, `clear_prev`（W-4「破棄して終了」） |
+| **`T-TEACH-10`** | 両方 | `FINISH` | `ui.finish_cancel` | — | `PAUSE` | —（W-4「やめる」。記録は残り続けられる） |
+| **`T-TEACH-11`** | 両方 | `FINISH` | `ui.jog.hold` | — | **拒否**（`override_common`。理由 `teach_finish_pending`） | — |
+
+**`FINISH`（D112・2026-11-30）**: 教示で記録（`REC`／`PAUSE`）があるときの「終了」は `C-08` の「先に `IDLE`」を通らず、
+`FINISH` で W-4 の答えを待つ。`ROUTE_SEL`／`SAVED`（未保存の記録が無い）は従来どおり `C-08` で即 `IDLE`。
+`FINISH` 中の回復フォルトは `C-03` で `PAUSE`（`FINISH` は `prep_states` に無い）、非常停止の「戻る」は
+`ESTOP_RESUME_PAUSE_EXTRA` で `PAUSE`（どちらも記録は残る）。`safety_monitor` の状態集合（`kModeStates`）にも載せる。
 
 **`T-TEACH-05` / `-05J` / `-05M` は保存＝記録の確定（2026-10-04 ユーザー決定・`SG-B11`）。
 `Spec-modes.md` `SM-3.1.2-017`／`-018` 改定に合わせ、旧 `→ REC ＋ resume_record` を
