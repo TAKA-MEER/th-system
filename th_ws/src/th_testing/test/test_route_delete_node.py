@@ -26,7 +26,7 @@ import launch_testing.actions
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
 
-from th_system_msgs.msg import RouteList, RouteStatus
+from th_system_msgs.msg import RouteList, RouteStatus, SystemState
 from th_system_msgs.srv import DeleteRoute
 
 _ROUTES_DIR = tempfile.mkdtemp(prefix='route_delete_')
@@ -82,6 +82,9 @@ class TestRouteDeleteNode(unittest.TestCase):
                                      cls.catalogs.append, _CATALOG_QOS)
         cls.pub_status = cls.node.create_publisher(
             RouteStatus, '/route/status', _STATUS_QOS)
+        # recorder が DeleteRoute の使用中判定に読む /system/state（transient_local）。
+        cls.pub_sysstate = cls.node.create_publisher(
+            SystemState, '/system/state', _CATALOG_QOS)
         cls.cli = cls.node.create_client(DeleteRoute, '/route/delete')
         assert cls.cli.wait_for_service(timeout_sec=30.0), '/route/delete 未起動'
 
@@ -144,17 +147,61 @@ class TestRouteDeleteNode(unittest.TestCase):
         os.remove(outside)
 
     def test_30_in_use_route_is_denied(self):
+        """再生中（REPLAY/RUN）にその経路を読み込んでいる間は拒否する。"""
         _write_route('in_use')
+        # 待機に戻ったあとの残留 status で拒否してはいけない（D114 差し戻し）
+        self._send_state('IDLE', 'NONE')
         msg = RouteStatus()
         msg.current.id = 'in_use'
         msg.current.name = 'in_use'
         self.pub_status.publish(msg)
+        self._send_state('REPLAY', 'RUN')
         # 購読が追いつく少し待つ
         for _ in range(30):
             rclpy.spin_once(self.node, timeout_sec=0.1)
         resp = self._call('in_use')
         assert resp.success is False and '使われています' in resp.message
         assert os.path.exists(os.path.join(_ROUTES_DIR, 'in_use.json'))
+
+    def _send_state(self, mode, state):
+        msg = SystemState()
+        msg.mode = mode
+        msg.state = state
+        self.pub_sysstate.publish(msg)
+        # 購読の反映を待つ（2Hz 相当の猶予）
+        for _ in range(30):
+            rclpy.spin_once(self.node, timeout_sec=0.1)
+
+    def _publish_replay_status(self, route_id):
+        msg = RouteStatus()
+        msg.current.id = route_id
+        msg.current.name = route_id
+        msg.state = 'RUN'
+        for _ in range(5):
+            self.pub_status.publish(msg)
+            rclpy.spin_once(self.node, timeout_sec=0.1)
+
+    def test_35_replay_run_rejects_but_idle_allows(self):
+        """A を再生（REPLAY/RUN）に読み込んだときは消せない。待機に戻ったら消せる。"""
+        _write_route('route_a')
+        self._send_state('REPLAY', 'RUN')
+        self._publish_replay_status('route_a')
+        resp = self._call('route_a')
+        assert resp.success is False and '使われています' in resp.message
+        # 待機（IDLE）へ戻る。replay_runner は REPLAY の間しか status を出さないので、
+        # 古い current.id が残っていても「使われている」にはしない。
+        self._send_state('IDLE', 'NONE')
+        resp = self._call('route_a')
+        assert resp.success is True
+        assert not os.path.exists(os.path.join(_ROUTES_DIR, 'route_a.json'))
+
+    def test_36_replay_entry_list_allows_delete(self):
+        """REPLAY の入口の一覧（ROUTE_SEL。何も開いていない）では消せる。"""
+        _write_route('route_b')
+        self._send_state('REPLAY', 'ROUTE_SEL')
+        self._publish_replay_status('route_b')
+        resp = self._call('route_b')
+        assert resp.success is True
 
     def test_40_other_route_deletes(self):
         # 使用中と別の経路は削除できる（拒否が id で決まる）

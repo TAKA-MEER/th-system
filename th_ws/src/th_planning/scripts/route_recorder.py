@@ -158,7 +158,8 @@ class RouteRecorder(Node):
         # （S13TeachManual.jsx）。新しい記録が始まったら false に戻す。
         self._saved = False
         # D114（DeleteRoute）の使用中判定。/route/status が最後に見せた経路 id
-        # （replay_runner は再生中の経路、記録側は教示中の経路を current.id に載せる）。
+        # （replay_runner の再生用の現経路。記録側は current.id を出さない）。
+        # mode/state で使うかは _in_use_route_ids() で決める（待機に戻ったら外れる）。
         self._route_status_route_id: str | None = None
         # A-21: 保存したのに地図の画像（pgm/yaml）が揃わなかったか。
         # 揃わないと再生で始点決め打ち（localize_quality='unknown'）になり、
@@ -286,6 +287,23 @@ class RouteRecorder(Node):
         if rid:
             self._route_status_route_id = rid
 
+    def _in_use_route_ids(self) -> set:
+        """いま「使われている」経路 id の集合（DeleteRoute の拒否条件。D114）。
+
+        - 教示中: 記録が開いている経路（`_recorder`）。
+        - 再生中: `/system/state` が REPLAY で、入口の一覧（ROUTE_SEL）でないときに
+          `/route/status` の current.id が指す経路。replay_runner は待機（REPLAY の
+          外）では /route/status を出さないため、残った id を使われていると見続けると
+          待機に戻ったあとにずっと消せなくなる。入口の一覧も同理（何も開いていない）。
+        """
+        out = set()
+        if self._recorder is not None and self._route_id:
+            out.add(self._route_id)
+        if (self._mode == 'REPLAY' and self._state != 'ROUTE_SEL'
+                and self._route_status_route_id):
+            out.add(self._route_status_route_id)
+        return out
+
     def _on_delete_route(self, request, response):
         """D114: 経路の削除（記録 JSON と地図の画像・付帯ファイルをまとめて消す）。
 
@@ -293,13 +311,8 @@ class RouteRecorder(Node):
         使われているかの拒否）。成功したら /route/catalog を作り直して一覧から
         消える。呼び出し側（画面）は二段階。
         """
-        in_use = set()
-        if self._recorder is not None and self._route_id:
-            in_use.add(self._route_id)
-        if self._route_status_route_id:
-            in_use.add(self._route_status_route_id)
         ok, message, files = plan_route_delete(
-            self._routes_dir, request.id, in_use)
+            self._routes_dir, request.id, self._in_use_route_ids())
         if not ok:
             response.success = False
             response.message = message
