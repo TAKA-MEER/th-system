@@ -314,6 +314,12 @@ PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）
    ssh mirs2602@192.168.5.1 'mkdir -p ~/speaker_wavs'
    scp th_ws/audio/speaker/*.wav mirs2602@192.168.5.1:~/speaker_wavs/
    ```
+   音源は `th_ws/scripts/make_speaker_chimes.py` が作る（`manual.wav` は D119 の手動の
+   メロディ。ほかの音と調・リズムを変えてある。再生成するときは
+   `python3 th_ws/scripts/make_speaker_chimes.py`）。PC 側の判定の変更は
+   `th_ws/src/th_state/scripts/speaker_announcer.py`（bringup の `speaker_announcer`。
+   入力が変わった瞬間に送る。D119）で、ラズパイへ送るものは上の 2 本のスクリプトと
+   4 本の wav（`drive`・`manual`・`blocked`・`warning`）だけ。
 2. ラズパイにログインして（`ssh mirs2602@192.168.5.1`）、現行ユニットを控えてから入れ替える:
    ```bash
    chmod +x ~/rpi_speaker_play.py
