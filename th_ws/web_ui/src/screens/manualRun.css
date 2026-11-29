@@ -47,14 +47,17 @@
 .gauge-wheelvals .gw-encoder { font-size: 17px; font-weight: 700; }
 
 /* S-13 主表示: 作成中の地図。入口は中央のカード */
-.s13-main { position: relative; min-height: 280px; }
+.s13-main { position: absolute; inset: 0; }
+/* 作成中の地図は主表示いっぱい（モックアップの svg.map。地の色は地図の未知の色） */
+#s13 .blk.mainv { background: var(--map-unk); }
+#s13 .s13-main .mapWrapInner { position: absolute; inset: 0; height: 100%; }
+#s13 .s13-main .mapWrapInner > svg { display: block; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
 .s13-rec { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
 .s13-rec .r { text-align: right; font-weight: 700; }
 
 @media (max-aspect-ratio: 1/1) {
   .s11-main { grid-template-columns: 320px minmax(0, 1fr); min-height: 620px; }
 }
-#s13 .s13-main .mapWrapInner svg { max-height: min(42cqh, 320px); }
 
 /* 主表示の高さいっぱい（縦長の空き・横長の空きを無くす） */
 #s11 .blk.mainv { min-height: 0; display: flex; }

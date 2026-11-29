@@ -167,8 +167,11 @@ export const STATES = [
 
   // ---------------- S-13 教示（手動）----------------
   S('S13-entry', "st('manual','entry',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: { __thTestRouteCatalog: ROUTES } }),
-  S('S13-idle', "st('manual','idle',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'PAUSE', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW } }),
-  S('S13-drive', "st('manual','drive',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'REC', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW, __thTestScan: SCAN } }),
+  // UIR-F2: モックアップの「止まっている」は記録中の札（経路を選ぶと REC。スティックを離しても REC のまま）
+  S('S13-idle', "st('manual','idle',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'REC', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 記録中（REC）は動いていなくても ui.stop で一時停止にできる（T-TEACH-02）', only: ['色', '背景', '枠'] } } }),
+  S('S13-drive', "st('manual','drive',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'REC', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW, __thTestScan: SCAN } },
+    { ignore: { 'rcol-btn-2': { why: '機体が受け付ける順: 教示は REC からも ui.save を受ける（T-TEACH-04）。画面はスティックを握っているかを状態で持たない', only: ['色', '背景', '枠'] } } }),
   S('S13-paused', "st('manual','paused',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'PAUSE', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW } }),
   S('S13-saved', "st('manual','saved',{teach:true})", { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'SAVED', tracker_enabled: true }, seeds: { __thTestRoutePreview: PREVIEW } }),
 

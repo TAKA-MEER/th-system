@@ -29,12 +29,8 @@ import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import attributes from '../generated/attributes.json'
 import {
-  S13_ROUTE_NAME_LABEL, S13_ROUTE_NAME_PLACEHOLDER,
-  S13_RECORDING, S13_PAUSED, S13_PAUSE_HINT, S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
-  S13_RECORDED_LABEL, S13_POINTS_LABEL, S13_ELAPSED_LABEL, S13_START_YAW_LABEL, S13_SEC, S13_M, S13_DEG,
-  S13_ROUTE_NEW_TITLE, S13_ROUTE_EXISTING_TITLE,
-  S13_NEW_START, S13_RESELECT, S13_RESELECT_ARMED,
-  S14_EMPTY,
+  S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING, S13_START_YAW_LABEL, S13_DEG,
+  S12_REC_LABEL, S12_REC_M, S12_REC_TIME, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED,
   S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND,
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
@@ -139,8 +135,6 @@ export default function S13TeachManual({ onFinish }) {
             <HelpTip helpKey="brake">
               <AutoBrakeLockToggle brake={brake} canToggle={canToggle} prefix="s13" mode={state?.mode} stateName={stateName} />
             </HelpTip>
-            {recording && <span className="pill" data-testid="s13-recording">{S13_RECORDING}</span>}
-            {paused && <span className="pill" data-testid="s13-paused">{S13_PAUSED}</span>}
           </>
         )}
         main={(
@@ -152,29 +146,36 @@ export default function S13TeachManual({ onFinish }) {
               plannedPath={routePreview ?? []}
               testId="s13-map"
             />
+            {/* 開始時の向き（必要なときだけ。§3.6）: 主表示の左下に小さく */}
+            {!selecting && st?.start_yaw != null && st?.points > 0 && (
+              <span className="drv-cap">{S13_START_YAW_LABEL} <b data-testid="s13-start-yaw">{S13_DEG((st.start_yaw * 180 / Math.PI).toFixed(0))}</b></span>
+            )}
+            {/* 近い障害物（モックアップの .nearlab）・保存の結果・拒否の理由: 主表示の上端の中央 */}
+            {(approachText || savedState || rejectKey === TEACH_SAVED_FINALIZED) && (
+              <div className="drv-notes">
+                {approachText && <span className="nearlab" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
+                {savedState && (saved
+                  ? <span className="note" data-testid="s13-saved">{S13_SAVED}</span>
+                  : <span className="note warn" data-testid="s13-save-failed">{S13_SAVE_FAILED}</span>)}
+                {savedState && mapSaveWarning && (
+                  <span className="note warn" role="alert" data-testid="s13-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
+                )}
+                {rejectKey === TEACH_SAVED_FINALIZED && (
+                  <span className="note" data-testid="s13-reject-reason">{reasonLabel(rejectKey)}</span>
+                )}
+              </div>
+            )}
             {entry}
           </div>
         )}
-        where={(
-          <div className="s13-rec" data-testid="s13-record-amount">
-            <span>{S13_RECORDED_LABEL} <span className="r" data-testid="s13-recorded-m">{st?.recorded_m != null ? S13_M(st.recorded_m.toFixed(2)) : '--'}</span></span>
-            <span>{S13_POINTS_LABEL} <span className="r" data-testid="s13-points">{st?.points != null ? st.points : '--'}</span></span>
-            <span>{S13_ELAPSED_LABEL} <span className="r" data-testid="s13-elapsed">{st?.elapsed_sec != null ? S13_SEC(st.elapsed_sec.toFixed(0)) : '--'}</span></span>
-            {st?.start_yaw != null && st?.points > 0 && (
-              <span>{S13_START_YAW_LABEL} <span className="r" data-testid="s13-start-yaw">{S13_DEG((st.start_yaw * 180 / Math.PI).toFixed(0))}</span></span>
-            )}
-            {approachText && <span className="note warn" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
-            {paused && <span className="note">{S13_PAUSE_HINT}</span>}
-            {savedState && (saved
-              ? <span className="note" data-testid="s13-saved">{S13_SAVED}</span>
-              : <span className="note" data-testid="s13-save-failed">{S13_SAVE_FAILED}</span>)}
-            {savedState && mapSaveWarning && (
-              <span className="note warn" role="alert" data-testid="s13-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
-            )}
-            {rejectKey === TEACH_SAVED_FINALIZED && (
-              <span className="note" data-testid="s13-reject-reason">{reasonLabel(rejectKey)}</span>
-            )}
-          </div>
+        where={selecting ? null : (
+          <span className="drv-rec" data-testid="s13-record-amount">
+            {/* 記録の量は距離と時間を 1 行で（S-12 と同じ。点数は出さない） */}
+            <span>{S12_REC_LABEL}</span>
+            <b data-testid="s13-record-amount-value">
+              {st?.recorded_m != null ? S12_REC_M(st.recorded_m) + '　' + (st?.elapsed_sec != null ? S12_REC_TIME(st.elapsed_sec) : '--') : '--'}
+            </b>
+          </span>
         )}
         toggle={(
           // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（REC）間だけ押せる。
@@ -195,17 +196,20 @@ export default function S13TeachManual({ onFinish }) {
           </div>
         )}
         ops={(
-          <HelpTip helpKey="save">
-            <ReasonButton
-              className="btn save wide"
-              data-testid="s13-save"
-              reason={null}
-              disabled={disabledAll}
-              onClick={() => sendTrigger('ui.save')}
-            >
-              <span>{OP_LABELS.save}</span>
-            </ReasonButton>
-          </HelpTip>
+          <div className="row s13-ops">
+            <HelpTip helpKey="save">
+              <ReasonButton
+                className="btn save wide"
+                data-testid="s13-save"
+                reason={savedState ? S12_SAVE_DENY_SAVED : S12_SAVE_DENY_EMPTY}
+                reasonTestId="s13-save-reason"
+                disabled={disabledAll || !(recording || paused)}
+                onClick={() => sendTrigger('ui.save')}
+              >
+                <span>{OP_LABELS.save}</span>
+              </ReasonButton>
+            </HelpTip>
+          </div>
         )}
         jog={(
           <>

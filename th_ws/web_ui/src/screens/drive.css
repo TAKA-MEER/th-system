@@ -52,3 +52,10 @@
 .stopone-wrap, .stopone-wrap > .help-wrap, .stopone-wrap .reason-wrap { display: flex; width: 100%; }
 .stopone-wrap .btn.stopone { width: 100%; min-height: 68px; font-size: 23px; font-weight: 800; }
 .stopone-wrap .btn.stopone:not(.dis) { background: var(--stop); border-color: var(--stop); color: #fff; }
+/* 近い障害物の距離（モックアップの .nearlab）: 太い黄の縁・字 22 */
+.drv-notes .nearlab { font-size: 22px; font-weight: 800; padding: 8px 16px; border: 3px solid var(--warn); color: var(--warn-tx); background: var(--panel); border-radius: 8px; white-space: nowrap; }
+/* 主表示の左下の小さな添え書き（S-13 の開始時の向き） */
+.drv-cap { position: absolute; left: 12px; bottom: 10px; z-index: 2; font-size: 15px; color: var(--mut); pointer-events: none; }
+.drv-cap b { color: var(--tx); }
+:is(#s12, #s13) .rrow .row > .help-wrap, :is(#s12, #s13) .rrow .row .reason-wrap { display: flex; flex: 1 1 0; min-width: 0; }
+:is(#s12, #s13) .rrow .row .btn { flex: 1; width: 100%; min-height: 56px; }
