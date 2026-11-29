@@ -357,17 +357,19 @@ export const S12_SAVE_DENY_SAVED = '保存しました'
 // 走行に関する見出し（障害物／後退／手動操作）は S-11 の定数を再利用する。
 export const S13_TAB_TEACH = '教示'
 export const S13_TEACH_TITLE = '教示'
-export const S13_ROUTE_NAME_LABEL = '経路名'
+export const S13_ROUTE_NAME_LABEL = '名前'
 export const S13_ROUTE_NAME_PLACEHOLDER = '経路名を入力'
 // 1b-7 S-13: 経路選択（Spec-webui.md §3.6「新規経路」／「既存経路の再設定」）。
 // 「記録開始」ボタンは無い（Spec-transit.md §3.2 手順 4）。選ぶとすぐに記録が始まる。
 export const S13_ROUTE_NEW_TITLE = '新規経路'
 export const S13_ROUTE_EXISTING_TITLE = '既存経路の再設定'
-export const S13_NEW_START = 'この名前で記録を始める'
+export const S13_NEW_START = '新しい経路'
 // 既存の録り直し・同名の新規は上書き（旧版は 1 世代残る）なので二段階アーム式
 // （Spec-webui.md §6）。parts/ArmedButton.jsx の idle/armed に渡す。
 export const S13_RESELECT = '録り直す'
-export const S13_RESELECT_ARMED = '本当に上書きする'
+export const S13_RESELECT_ARMED = 'もう一度押すと上書き'
+// 入口のカードの経路の長さ（RouteEntryCard）
+export const ROUTE_LEN = (m) => `${Number(m).toFixed(1)} m`
 export const S13_RECORDING = '記録中'
 export const S13_PAUSED = '一時停止中'
 export const S13_PAUSE_HINT = 'スティックを操作すると続きから記録します'

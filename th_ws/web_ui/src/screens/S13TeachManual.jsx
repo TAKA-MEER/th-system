@@ -23,7 +23,7 @@ import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
-import ArmedButton from '../parts/ArmedButton.jsx'
+import RouteEntryCard from '../parts/RouteEntryCard.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
@@ -108,66 +108,16 @@ export default function S13TeachManual({ onFinish }) {
   const rejectKey = state?.last_reject_reason ?? ''
 
   const entry = selecting ? (
-    <div className="s13-entry">
-      <div className="card">
-        <h4>{S13_ROUTE_NEW_TITLE}</h4>
-        <div className="row mt">
-          <span className="grow sm">{S13_ROUTE_NAME_LABEL}</span>
-          <input
-            type="text"
-            data-testid="s13-route-name"
-            value={name}
-            placeholder={S13_ROUTE_NAME_PLACEHOLDER}
-            onChange={(e) => setName(e.target.value.replace(/[\\/]/g, '_'))}
-          />
-        </div>
-        <div className="mt" data-testid="s13-new-start">
-          {newCollides ? (
-            <HelpTip helpKey="s13-reselect">
-            <ArmedButton
-              idleLabel={S13_RESELECT}
-              armedLabel={S13_RESELECT_ARMED}
-              onConfirm={handleNewStart}
-              disabled={disabledAll}
-            />
-            </HelpTip>
-          ) : (
-            <HelpTip helpKey="s13-new-start">
-            <button type="button" className="btn" disabled={disabledAll} onClick={handleNewStart}>
-              {S13_NEW_START}
-            </button>
-            </HelpTip>
-          )}
-        </div>
-        <h4 className="mt">{S13_ROUTE_EXISTING_TITLE}</h4>
-        {routes.length === 0 ? (
-          <div className="note mt" data-testid="s13-empty">{S14_EMPTY}</div>
-        ) : (
-          <div className="lst-scroll">
-            <table className="lst">
-              <tbody>
-                {routes.map((r) => (
-                  <tr key={r.id} data-testid="s13-route-row">
-                    <td className="sm">{r.name}</td>
-                    <td className="r sm">
-                      <HelpTip helpKey="s13-reselect">
-                      <ArmedButton
-                        idleLabel={S13_RESELECT}
-                        armedLabel={S13_RESELECT_ARMED}
-                        onConfirm={() => handleReselect(r.id)}
-                        disabled={disabledAll}
-                        className="sm"
-                      />
-                      </HelpTip>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <RouteEntryCard
+      prefix="s13"
+      routes={routes}
+      name={name}
+      onNameChange={setName}
+      newCollides={newCollides}
+      onNew={handleNewStart}
+      onReselect={handleReselect}
+      disabled={disabledAll}
+    />
   ) : null
 
   return (

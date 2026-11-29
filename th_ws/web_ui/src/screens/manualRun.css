@@ -48,8 +48,6 @@
 
 /* S-13 主表示: 作成中の地図。入口は中央のカード */
 .s13-main { position: relative; min-height: 280px; }
-.s13-entry { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.s13-entry .card { max-width: 420px; width: 100%; }
 .s13-rec { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
 .s13-rec .r { text-align: right; font-weight: 700; }
 

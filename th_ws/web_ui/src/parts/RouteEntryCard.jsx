@@ -1,0 +1,73 @@
+// parts/RouteEntryCard.jsx — 教示（S-12・S-13）の入口のカード（Spec-webui §3.6「入口」。D106）。
+//
+// モックアップの .center .card.wide .rtl と同じ形: 主表示の中央に 1 枚のカード、
+// 行は高さ 60 の「新しい経路」（右に名前）と「録り直す　〈経路名〉」（右に長さ）。
+// 録り直す（既存の上書き）と、同じ名前での新規は二段階（1 回目で黄の「もう一度押すと上書き」）。
+// 選んだらすぐに記録が始まる（SM-3.1.2-012。「記録開始」ボタンは無い）。
+import ArmedButton from './ArmedButton.jsx'
+import HelpTip from './HelpTip.jsx'
+import {
+  S13_NEW_START, S13_ROUTE_NAME_LABEL, S13_ROUTE_NAME_PLACEHOLDER,
+  S13_RESELECT, S13_RESELECT_ARMED, S14_EMPTY, ROUTE_LEN,
+} from '../i18n/screens.js'
+
+export default function RouteEntryCard({
+  prefix, routes = [], name, onNameChange, newCollides = false, onNew, onReselect, disabled = false,
+}) {
+  const rowLabel = (head, tail) => (
+    <>
+      <span>{head}　{tail}</span>
+    </>
+  )
+  return (
+    <div className={`center drv-entry ${prefix}-entry`}>
+      <div className="card wide">
+        <div className="rtl">
+          <div className="rt rt-new" data-testid={`${prefix}-new-start`}>
+            <HelpTip helpKey={newCollides ? `${prefix}-reselect` : `${prefix}-new-start`}>
+              {newCollides ? (
+                <ArmedButton
+                  className="rt-go"
+                  idleLabel={rowLabel(S13_RESELECT, name.trim())}
+                  armedLabel={rowLabel(S13_RESELECT_ARMED, name.trim())}
+                  onConfirm={onNew}
+                  disabled={disabled}
+                />
+              ) : (
+                <button type="button" className="btn rt-go" disabled={disabled} onClick={onNew}>
+                  <span>{S13_NEW_START}</span>
+                </button>
+              )}
+            </HelpTip>
+            <small>
+              <label>
+                {S13_ROUTE_NAME_LABEL}
+                <input
+                  type="text"
+                  data-testid={`${prefix}-route-name`}
+                  value={name}
+                  placeholder={S13_ROUTE_NAME_PLACEHOLDER}
+                  onChange={(e) => onNameChange(e.target.value.replace(/[\\/]/g, '_'))}
+                />
+              </label>
+            </small>
+          </div>
+          {routes.length === 0 ? (
+            <div className="rt-empty" data-testid={`${prefix}-empty`}>{S14_EMPTY}</div>
+          ) : routes.map((r) => (
+            <HelpTip key={r.id} helpKey={`${prefix}-reselect`}>
+              <ArmedButton
+                className="rt"
+                testId={`${prefix}-route-row`}
+                idleLabel={<>{rowLabel(S13_RESELECT, r.name)}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
+                armedLabel={<>{rowLabel(S13_RESELECT_ARMED, r.name)}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
+                onConfirm={() => onReselect(r.id)}
+                disabled={disabled}
+              />
+            </HelpTip>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
