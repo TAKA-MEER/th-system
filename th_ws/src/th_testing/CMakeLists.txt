@@ -912,6 +912,15 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_teach_record_broken_node
     test/test_teach_record_broken_node.py
     TIMEOUT 120)
+  # D114: 経路の削除（/route/delete。route_recorder の本番の経路。
+  # rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_route_delete_node
+    test/test_route_delete_node.py
+    TIMEOUT 150)
+  # D114: 削除の純判定（plan_route_delete。ROS2 不要）
+  ament_add_pytest_test(test_route_delete
+    test/test_route_delete.py
+    TIMEOUT 30)
   # 教示の入口で地図をまっさらに戻し、start_record はその完了を待つ
   # （2026-10-09 実機。route_recorder の本番の経路。rclpy 要＝ホスト除外）
   # Nav2 の成功の誤報を到着扱いにしない（2026-10-09 実機。venue_navigator の

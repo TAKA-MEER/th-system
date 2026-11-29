@@ -219,6 +219,54 @@ def _safe_id(route_id):
     return _FILENAME_UNSAFE_RE.sub('_', route_id)
 
 
+# 経路の削除（D114。DeleteRoute）。経路 JSON・1 世代前・途中経過と、その経路の
+# 地図ファイル（占有格子 .pgm/.yaml・ポーズグラフ .posegraph/.data。map_dir の既定は
+# routes_dir と同じ）はすべて routes_dir 内に `<safe_id>.<ext>` の形で並んでいる
+# （slam_control の保存先 base も `<map_dir>/<session_id>`。session_id は
+# `_safe_id(route_id)`）。削除対象はこの 7 種。
+ROUTE_DELETE_SUFFIXES = ('.json', '.prev', '.wip', '.pgm', '.yaml', '.posegraph', '.data')
+
+
+def route_delete_id_error(route_id):
+    """経路 id が使えない理由（日本語）。使えるなら None。
+
+    `_safe_id` は `/`・`\\` を `_` に置換するだけなので、`..` を含む id も
+    そのままでは routes_dir の外には書けない。ただし削除は「存在するファイルの
+    一覧」を返すため、`/`・`\\`・`..`・NUL を含む id を拒否する（routes_dir の外を
+    消さない。spec の D114 の決まり）。
+    """
+    if not isinstance(route_id, str) or not route_id.strip():
+        return '経路名が空です'
+    if '/' in route_id or '\\' in route_id or '\x00' in route_id or '..' in route_id:
+        return f'経路名が不適切です: {route_id}'
+    return None
+
+
+def route_delete_targets(routes_dir, route_id):
+    """削除対象の既存ファイルの一覧（パスをソート済み）。"""
+    safe = _safe_id(route_id)
+    return sorted(
+        path for suffix in ROUTE_DELETE_SUFFIXES
+        if os.path.exists(path := os.path.join(routes_dir, safe + suffix)))
+
+
+def plan_route_delete(routes_dir, route_id, in_use_ids=()):
+    """削除可否の純判定（DeleteRoute の中身）。
+
+    戻り値は (ok, message, files)。ok のとき files が消すべき既存ファイル。
+    拒否は id 不適切 / 経路 JSON が無い / 使われている（in_use_ids。再生中・
+    教示中にその経路を使っている）の 3 条件。
+    """
+    err = route_delete_id_error(route_id)
+    if err is not None:
+        return False, err, []
+    if not os.path.exists(finalized_path(routes_dir, route_id)):
+        return False, f'その経路は存在しません: {route_id}', []
+    if route_id in (in_use_ids or ()):
+        return False, f'この経路は使われています（再生中・教示中）: {route_id}', []
+    return True, '', route_delete_targets(routes_dir, route_id)
+
+
 def finalized_path(routes_dir, route_id):
     """記録が確定した経路（完成品）の保存先 <id>.json。"""
     return os.path.join(routes_dir, _safe_id(route_id) + '.json')

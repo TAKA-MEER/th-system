@@ -30,7 +30,7 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
 from th_system_msgs.msg import (RouteInfo, RouteList, RouteStatus, StateEffect,
                                 StateEvent, SystemState)
-from th_system_msgs.srv import OpenMapSession
+from th_system_msgs.srv import DeleteRoute, OpenMapSession
 
 # WS-9L: 教示の「保存」で地図を同期保存するための共通ヘルパー。
 # 購読コールバック内からサービスを同期的に呼ぶには、main() の
@@ -56,7 +56,7 @@ def _points_to_path(points, frame_id='odom', stamp=None):
 from th_planning.odom_source import pick_odom_source
 from th_planning.route_record_core import (
     RouteRecorderCore, RouteRecordParams, autosave_path,
-    _safe_id, decimate_polyline, finalize_route_file,
+    _safe_id, decimate_polyline, finalize_route_file, plan_route_delete,
     list_finalized_route_files, next_generation, owns_route_status, polyline_length,
     pose_gap_broken, pose_jump_broken, previous_path,
     route_from_dict,
@@ -157,6 +157,9 @@ class RouteRecorder(Node):
         # 成功したときだけ true。「保存しました」は FSM の SAVED でなくこれを見る
         # （S13TeachManual.jsx）。新しい記録が始まったら false に戻す。
         self._saved = False
+        # D114（DeleteRoute）の使用中判定。/route/status が最後に見せた経路 id
+        # （replay_runner は再生中の経路、記録側は教示中の経路を current.id に載せる）。
+        self._route_status_route_id: str | None = None
         # A-21: 保存したのに地図の画像（pgm/yaml）が揃わなかったか。
         # 揃わないと再生で始点決め打ち（localize_quality='unknown'）になり、
         # 途中からの再開と完全グローバルが使えない。S-13 が警告を出す。
@@ -217,6 +220,20 @@ class RouteRecorder(Node):
         self._map_session_client = self.create_client(
             OpenMapSession, '/map_session/open')
 
+        # D114: /route/status の current.id（再生中・教示中の経路）を覚える。
+        # DeleteRoute の拒否条件に使う（使用中の経路は消さない）。
+        # QoS は発行側（status_qos）と揃えて RELIABLE・depth 10（durable なし）。
+        route_status_qos = QoSProfile(
+            depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
+            history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(
+            RouteStatus, '/route/status', self._on_route_status_for_delete,
+            route_status_qos, callback_group=sub_cbg)
+
+        # ── Services ────────────────────────────────────────
+        self.create_service(DeleteRoute, '/route/delete', self._on_delete_route,
+                            callback_group=sub_cbg)
+
         # WS-9D: 同じ QoS で /odom（フォールバック源）と /odometry/filtered（EKF 出力、
         # 優先源）の両方を購読する。 /odom 購読はフォールバックに要るので消さない。
         odom_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
@@ -263,6 +280,44 @@ class RouteRecorder(Node):
 
         self.get_logger().info(
             f'route_recorder 起動 (routes_dir={self._routes_dir})')
+
+    def _on_route_status_for_delete(self, msg: RouteStatus) -> None:
+        rid = getattr(msg.current, 'id', '') or ''
+        if rid:
+            self._route_status_route_id = rid
+
+    def _on_delete_route(self, request, response):
+        """D114: 経路の削除（記録 JSON と地図の画像・付帯ファイルをまとめて消す）。
+
+        判定は route_record_core.plan_route_delete の純関数（パスの検査・
+        使われているかの拒否）。成功したら /route/catalog を作り直して一覧から
+        消える。呼び出し側（画面）は二段階。
+        """
+        in_use = set()
+        if self._recorder is not None and self._route_id:
+            in_use.add(self._route_id)
+        if self._route_status_route_id:
+            in_use.add(self._route_status_route_id)
+        ok, message, files = plan_route_delete(
+            self._routes_dir, request.id, in_use)
+        if not ok:
+            response.success = False
+            response.message = message
+            return response
+        try:
+            for path in files:
+                os.remove(path)
+        except OSError as e:
+            self.get_logger().error(f'経路の削除に失敗しました: {e}')
+            response.success = False
+            response.message = f'削除に失敗しました: {request.id}'
+            return response
+        self.get_logger().info(
+            f'経路を削除しました: {request.id}（{len(files)} ファイル）')
+        self._publish_routes_list()
+        response.success = True
+        response.message = ''
+        return response
 
     # ── フレーム解決 ──────────────────────────────────────
     def _map_pose(self):
