@@ -327,7 +327,7 @@ export default function S40Calib() {
       {CALIB_ITEM_ORDER.map((it) => {
         const last = lastCalibrated(detail, it)
         const verify = lastVerification(detail, it)
-        const on = showHistory ? false : item === it
+        const on = item === it
         return (
           <button
             key={it}
@@ -365,36 +365,37 @@ export default function S40Calib() {
     )
   }
 
+  // 履歴: 選んでいる項目の過去の補正値（世代ごと）を表で（モックアップの hist）。ほかの項目は一覧で選んでから開く
   function renderHistory() {
+    const rows = historyRows(detail, item)
     return (
       <div data-testid="s40-history-view">
-        <h3>{T.S40_HISTORY_TITLE}</h3>
-        {CALIB_STARTABLE.map((it) => {
-          const rows = historyRows(detail, it)
-          return (
-            <div key={it} className="s40-hist" data-testid={`s40-history-${it}`}>
-              <h4>{T.S40_ITEM_LABELS[it]}</h4>
-              {rows.length === 0 && <p className="note">{T.S40_HISTORY_EMPTY}</p>}
-              {rows.map((r) => (
-                <div key={r.generation} className="s40-row">
-                  <div className="s40-row-main">
-                    <span>{T.s40Generation(r.generation)}: {r.text}</span>
-                    <span className="note">{r.calibratedAt}</span>
-                    {r.verify && <span className="note">{`${T.S40_HISTORY_VERIFY}: ${r.verify}`}</span>}
-                  </div>
-                  <ArmedButton
-                    idleLabel={T.S40_HISTORY_ROLLBACK}
-                    armedLabel={T.S40_HISTORY_ROLLBACK_ARMED}
-                    className="sm"
-                    testId={`s40-rollback-${it}-${r.generation}`}
-                    disabled={disabledAll || fsmState !== 'LIST'}
-                    onConfirm={() => handleRollback(it, r.generation)}
-                  />
-                </div>
-              ))}
-            </div>
-          )
-        })}
+        <div data-testid={`s40-history-${item}`}>
+          {rows.length === 0 && <p className="oneline">{T.S40_HISTORY_EMPTY}</p>}
+          {rows.length > 0 && (
+            <table className="tbl s40-hist">
+              <thead><tr><th>日付</th><th className="num">補正値</th><th className="num">{T.S40_HISTORY_VERIFY}</th><th /></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.generation}>
+                    <td>{r.calibratedAt}</td>
+                    <td className="num">{T.s40Generation(r.generation)}: {r.text}</td>
+                    <td className="num">{r.verify ?? ''}</td>
+                    <td>
+                      <ArmedButton
+                        idleLabel={T.S40_HISTORY_ROLLBACK}
+                        armedLabel={T.S40_HISTORY_ROLLBACK_ARMED}
+                        testId={`s40-rollback-${item}-${r.generation}`}
+                        disabled={disabledAll || fsmState !== 'LIST'}
+                        onConfirm={() => handleRollback(item, r.generation)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
         {rollbackMsg && <p className="note" data-testid="s40-rollback-msg">{rollbackMsg}</p>}
       </div>
     )
@@ -604,7 +605,9 @@ export default function S40Calib() {
           </HelpTip>
         )}
         list={leftList}
-        head={(
+        head={showHistory ? (
+          <span className="pt">{T.S40_ITEM_LABELS[item] ?? item}　{T.S40_HISTORY_TITLE}</span>
+        ) : (
           <>
             <span className="pt">{T.S40_ITEM_LABELS[item] ?? item}</span>
             {stepsRow}

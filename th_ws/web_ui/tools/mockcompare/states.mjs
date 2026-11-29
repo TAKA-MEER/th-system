@@ -253,7 +253,8 @@ export const STATES = [
   // モックアップの死角は「選ぶ」の段（まわりの図の上でなぞる）。実画面でなぞるのは S2（BlindScanSelect）
   S('S40-blind', "st('calib','blind')", { screen: 'S40', state: { mode: 'CALIB', state: 'S2' }, seeds: { __thTestCalibStatus: calib({ item: 'BLIND', step: 'S2', result: 'RUNNING' }), __thTestScan: SCAN } },
     { ignore: { 'foot-btn-2': { why: '機体が受け付ける順: 死角の選ぶ段（S2）は ui.calib_next を受けない（選んだ範囲は図の下の「確認」で送り、機体の evt.calib_step_done で確かめるの段へ進む。T-CAL-03）。モックアップは押せる絵', only: ['色', '背景', '枠'] } } }),
-  S('S40-hist', "st('calib','hist')", NA('履歴の窓を開く操作の対応を確かめていない（実画面は一覧の「履歴」ボタンから）')),
+  // 履歴: 一覧の右上の「履歴」を押す（モックアップの hist は直進の履歴を開いた所）
+  S('S40-hist', "st('calib','hist')", { screen: 'S40', state: { mode: 'CALIB', state: 'LIST' }, seeds: { __thTestCalibStatus: calib({ result: 'IDLE', item: '', step: '' }) }, after: click('s40-history') }),
 
   // ---------------- S-50 設定（見る・変える）----------------
   // notify・screen・dev: 押したときに効くので「保存」もいつ効くかの印も無い（D109。spec §3.15・モックアップも同じ）
