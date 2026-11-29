@@ -485,7 +485,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* 帯は登録の帯の上に重ねる（D66）。地図の大きさは変えない。登録の帯の段は 64 px で固定 */
 .bandc.over{position:absolute;inset:0;z-index:2}
 /* 試験準備の登録の帯（地図の下。D62・D66）: ふだんは方式＋登録先 2 つ。手順・警告はこの帯に置き換える（高さは同じ） */
-.flow.reg{gap:10px;padding:12px;min-height:82px;box-sizing:border-box}
+.flow.reg{gap:10px;padding:0 12px;height:84px;box-sizing:border-box}   /* 高さは固定（方式の 58＋上下 12＋枠。手順・警告に置き換えても動かない） */
 .flow.reg > .mseg{flex:1.4;margin:0;min-width:0}
 .flow.reg > .b{flex:1;min-width:0;padding:0 8px;font-size:17px}
 .flow.reg .stp,.flow.reg .msg{flex:none}
