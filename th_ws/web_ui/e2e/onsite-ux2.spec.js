@@ -115,10 +115,10 @@ test('UX-5: S-21（SUMMON/WAIT_CLEAR・ピン6・候補4）は 1280×720 で本�
   expect(await bodyOverflowPx(page)).toBeLessThanOrEqual(1)
 })
 
-// ── F-7: 手動操作パネル（W-6）が地図を隠さない（brief-onsite-ux2） ───────────
-// S-20/S-21 の左列は地図タブなので、既定の左下配置だと浮いた W-6 が地図に
-// 被る（実機指摘）。案A（W-6 を右列の幅に収めて右下へ寄せる）を採った。
-// S-11/S-13/S-14 は無変更（e2e/w6-does-not-move-body.spec.js が別途担保）。
+// ── F-7: 手動操作パネル（W-6）の置き場所（brief-onsite-ux2 → UIR-F4） ───────────
+// 以前は S-20/S-21 だけ右列の幅に収めて地図に重ねない案A だった（実機指摘）。
+// いまは Spec-webui §4.0「主表示の右下に浮かせる。右列を覆わない」とモックアップ .w6 に合わせ、
+// どの画面でも右列の左に浮かせる（右列の停止│走行・中断はいつも押せる）。
 function overlaps(a, b) {
   return !(a.x + a.width <= b.x || b.x + b.width <= a.x
     || a.y + a.height <= b.y || b.y + b.height <= a.y)
@@ -137,7 +137,9 @@ test('F-7: S-20 はスティック常設（W-6 は無い）で地図と重なら
   expect(overlaps(mapBox, jogBox), 'S-20 の常設スティックが地図と重なっている').toBe(false)
 })
 
-test('F-7: S-21 で W-6 を開いても地図と重ならない', async ({ page }) => {
+// UIR-F4: Spec-webui §4.0 W-6「主表示の右下に浮かせる。右列を覆わない」（モックアップ .w6）。
+// 以前の案A（右列の幅に収めて地図に重ねない）は spec と食い違うのでやめた。右列（停止│走行・中断）を覆わないことを縛る
+test('F-7: S-21 で W-6 を開いても右列（停止│走行・中断）を覆わず、主表示の右下に浮く', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   // 地図タブの解禁（会場地図を開く）は IDLE で行い、その後 PANEL_NAV/NAV へ
   // 切り替える（停止中以外は押せない。1b-5。重なりの検証意図はモードに依らない）。
@@ -151,9 +153,14 @@ test('F-7: S-21 で W-6 を開いても地図と重ならない', async ({ page 
   await page.locator('[data-testid="s21-manual"]').click()
   await page.locator('#jogWin.show').waitFor()
 
-  const mapBox = await page.getByTestId('s21-map').boundingBox()
   const jogBox = await page.locator('#jogWin').boundingBox()
-  expect(overlaps(mapBox, jogBox), 'W-6 が S-21 の地図と重なっている').toBe(false)
+  const rcolBox = await page.locator('#s21 .rcol').boundingBox()
+  const mainBox = await page.locator('#s21 .mainv').boundingBox()
+  expect(overlaps(rcolBox, jogBox), 'W-6 が S-21 の右列を覆っている').toBe(false)
+  expect(overlaps(mainBox, jogBox), 'W-6 が主表示の上に無い').toBe(true)
+  // 右下: W-6 の右端・下端が主表示の右半分・下半分にある
+  expect(jogBox.x + jogBox.width).toBeGreaterThan(mainBox.x + mainBox.width / 2)
+  expect(jogBox.y + jogBox.height).toBeGreaterThan(mainBox.y + mainBox.height / 2)
 })
 
 // F-7 の右列幅キャップ（38cqw）が効くと、.stickBox の固定幅の兄弟（.spd 84px /

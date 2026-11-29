@@ -174,10 +174,9 @@ export const WIN_CARRY_BODY = '非常停止ボタンが押されています。�
 // ask_save_if_unsaved（「終了」で未保存あり）で開く。はい→ ui.save（保存）、
 // いいえ→ ui.discard（破棄。同名の既存経路は押し出さない）。
 export const WIN_SAVE_TITLE = '記録を保存しますか'
+// 本文は記録の名前の 1 行（モックアップの「経路 4　8.6 m」。UIR-F4）
 export function WIN_SAVE_BODY(routeId) {
-  const what = routeId ? `「${routeId}」の記録` : '教示の記録'
-  return `${what}が保存されていません。保存すると経路と地図が確定します。` +
-    '破棄すると今回の記録は捨てられ、同名の既存の経路はそのまま残ります。'
+  return routeId || '教示の記録'
 }
 // A-16（SM-3.1.1-10）: 「終了」の未保存に試験場内地図（試験準備で作った地図とピン）を含む。
 export const WIN_SAVE_TITLE_MAP = '試験場内の地図を保存しますか'

@@ -592,26 +592,30 @@ export default function OnsiteMap({
                     d={`M${r + 1} ${-r + 2} L${r + 12} 0 L${r + 1} ${r - 2} Z`}
                     fill={fill} stroke={edge} strokeWidth={2} strokeLinejoin="round"
                   />
-                  {order != null ? (
-                    <text
-                      y={4} textAnchor="middle" fontSize="13" fontWeight="700" fill={textFill}
-                      data-testid={`${testId}-map-pin-order-${pin.id}`}
-                    >
-                      {order}
-                    </text>
-                  ) : null}
                 </>
               )}
             </g>
-            {/* ラベルは輪郭で浮かせる（モックアップの流儀）。未探索は画面の地と同じ
-                明るい色なので白い文字では読めない（§6.1）。 */}
-            <text
-              y={26} textAnchor="middle" fontSize="15" fill={sel ? MAP_PIN_EDGE : MAP_PIN}
-              stroke={sel ? MAP_PIN : MAP_PIN_EDGE} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
-              data-testid={`${testId}-map-pin-label-${pin.id}`}
-            >
-              {pin.name || pin.id}
-            </text>
+            {/* 番号と名前はピンの向き・地図の回転に関わらず正立（モックアップ。UIR-F4）。
+                地図の回転（rotDeg）を打ち消す */}
+            <g transform={rotDeg ? `rotate(${-rotDeg})` : undefined} data-testid={`${testId}-map-pin-upright-${pin.id}`}>
+              {!home && order != null ? (
+                <text
+                  y={4} textAnchor="middle" fontSize="13" fontWeight="700" fill={textFill}
+                  data-testid={`${testId}-map-pin-order-${pin.id}`}
+                >
+                  {order}
+                </text>
+              ) : null}
+              {/* ラベルは輪郭で浮かせる（モックアップの流儀）。未探索は画面の地と同じ
+                  明るい色なので白い文字では読めない（§6.1）。 */}
+              <text
+                y={26} textAnchor="middle" fontSize="15" fill={sel ? MAP_PIN_EDGE : MAP_PIN}
+                stroke={sel ? MAP_PIN : MAP_PIN_EDGE} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
+                data-testid={`${testId}-map-pin-label-${pin.id}`}
+              >
+                {pin.name || pin.id}
+              </text>
+            </g>
             </g>
           </g>
         )

@@ -206,7 +206,12 @@ test('履歴: 「この値に戻す」が /calib/rollback を item・generation 
   })
   await page.getByTestId('s40-history').click()
   await expect(page.getByTestId('s40-history-LINEAR')).toContainText('1 世代前: wheel_radius_scale=0.98')
+  // 履歴は選んでいる項目のもの（UIR-F4。モックアップの履歴）。ほかの項目は一覧で選んでから開く
+  await page.getByTestId('s40-item-ROTATION').click()
+  await page.getByTestId('s40-history').click()
   await expect(page.getByTestId('s40-history-ROTATION')).toContainText('履歴はありません')
+  await page.getByTestId('s40-item-LINEAR').click()
+  await page.getByTestId('s40-history').click()
   // 二段階アーム（Spec-webui.md §6）: 1 回目は「本当に戻す？」に変わるだけで送らない
   await page.getByTestId('s40-rollback-LINEAR-1').click()
   await expect(page.getByTestId('s40-rollback-LINEAR-1')).toHaveText('本当に戻す？')
@@ -421,6 +426,7 @@ test('BLIND: 履歴に死角の世代が出て、「この値に戻す」が /ca
       ...DETAIL.history, BLIND: [{ generation: 1, values: { blind_angle_ranges: [40, 60] }, calibrated_at: '2026-10-01T10:00:00' }] } } }),
     calibStubs: { rollback: { success: true } },
   })
+  await page.getByTestId('s40-item-BLIND').click()
   await page.getByTestId('s40-history').click()
   await expect(page.getByTestId('s40-history-BLIND')).toContainText('1 世代前: 40〜60°')
   await page.getByTestId('s40-rollback-BLIND-1').click()

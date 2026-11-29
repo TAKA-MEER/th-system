@@ -25,19 +25,19 @@ function IconNoEntry() {
     </svg>
   )
 }
+// 回すアイコン（モックアップの P.rotL・P.rotR と ic(): 線 1.8・丸い端）
 export function IconRotateLeft() {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path d="M6 4 L3 7 L6 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 7 A9 9 0 1 1 6 17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12a7 7 0 1 0 2.1-5" /><path d="M4 3v5h5" />
     </svg>
   )
 }
+
 export function IconRotateRight() {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path d="M18 4 L21 7 L18 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M21 7 A9 9 0 1 0 18 17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 12a7 7 0 1 1-2.1-5" /><path d="M20 3v5h-5" />
     </svg>
   )
 }

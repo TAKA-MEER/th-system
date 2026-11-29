@@ -151,7 +151,9 @@ for (const [cls, label] of [['op-stop', '停止'], ['op-check', '確認'], ['op-
     await openHarness(page, { mode: 'REPLAY', state: 'PAUSE' })
     await page.locator('[data-testid="harness-open-jog"]').click()
     await expect(page.locator('#jogWin.show')).toBeVisible()
-    await op(page, cls).click()
+    // 試験用の操作カード（opcard-harness）は走らせる型の右列に無く、モックアップの位置（右列の左）に浮く W-6 の下に
+    // 入ることがある。押す操作そのものを確かめる（実画面で右列を覆わないことは S-21 の試験と layout-stability が縛る）
+    await op(page, cls).dispatchEvent('click')
     await expect(page.locator('#jogWin')).toBeHidden()
   })
 }
@@ -178,11 +180,12 @@ test('SG-C11: 本番の S-21 でも停止で W-6 が閉じ、ui.stop が送ら�
 
 // ── SG-C9（W-6 分）: 死角と自動ブレーキの状態 ─────────────────────────────
 
-test('SG-C9: W-6 に「後方は死角があります」と自動ブレーキの状態が出る', async ({ page }) => {
+test('SG-C9: W-6 に自動ブレーキの状態が出る（後方の死角の文は出さない。Spec-safety §2.3）', async ({ page }) => {
   await openHarness(page, { mode: 'REPLAY', state: 'PAUSE', jog_active: true, auto_brake: true })
   await page.locator('[data-testid="harness-open-jog"]').click()
   const w6 = page.locator('#jogWin.show')
-  await expect(w6.getByTestId('w6-rear-blind')).toHaveText('後方は死角があります')
+  // 現構成では後方に死角が無い（2026-11-23 ユーザー確認）ので「後方は死角があります」を出さない
+  await expect(w6.getByText('後方は死角があります')).toHaveCount(0)
   await expect(w6.getByTestId('w6-auto-brake')).toHaveText('自動ブレーキ：ON')
 
   // 機体の /system/state.auto_brake に従う（ジョグ中に OFF になれば OFF と出す）

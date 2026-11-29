@@ -8,7 +8,6 @@
 // 一例の hook の真実は ros/useWheelSpeeds.js の形 ({ measured: [{t,left,right}],
 // command: [{t,left,right}] })。
 import { useMemo } from 'react'
-import { WHEEL_SPEED_WAIT } from '../i18n/screens.js'
 
 const Ws = 250
 const Hs = 150
@@ -55,12 +54,13 @@ export default function WheelSpeedView({ measured = [], command = [], nowSec = n
       <svg
         viewBox={`0 0 ${Ws} ${Hs}`}
         className="wheel-speed-svg"
+        width="100%" height={Hs}
         role="img"
         aria-label={side === 'L' ? '左の車輪の指令と実測' : '右の車輪の指令と実測'}
         preserveAspectRatio="none"
       >
-        <rect x="1" y="1" width={Ws - 2} height={Hs - 2} fill="var(--inset)" stroke="var(--bd)" strokeWidth="1.5" />
-        <line x1="4" y1={Hs / 2} x2={Ws - 4} y2={Hs / 2} stroke="var(--mut)" strokeWidth="1" strokeDasharray="4 4" />
+        <rect x="1" y="1" width={Ws - 2} height={Hs - 2} style={{ fill: 'var(--inset)', stroke: 'var(--bd)' }} />
+        <path d={`M4 ${Hs / 2}H${Ws - 4}`} style={{ stroke: 'var(--mut)' }} strokeDasharray="4 4" />
         {linePoints(command, side, now, X, Y) && (
           <polyline
             points={linePoints(command, side, now, X, Y)}
@@ -85,21 +85,18 @@ export default function WheelSpeedView({ measured = [], command = [], nowSec = n
     </div>
   )
 
+  // 値が届く前も枠と「—」を出す（待ちの文は出さない。届いた瞬間に図が動かない。D106）
   return (
-    <div className="wheel-speed-wrap" data-testid="wheel-speed-view">
-      {!hasData && <p className="note">{WHEEL_SPEED_WAIT}</p>}
-      <div className="mgs">
-        {graph('L')}
-        <span className="mgc" aria-hidden="true">
-          <svg viewBox="0 0 60 60" width="48" height="48">
-            <rect x="6" y="6" width="48" height="48" rx="4" fill="var(--inset)" stroke="var(--tx)" strokeWidth="2" />
-            <path d="M20 40L30 16L40 40Z" fill="var(--tx)" />
-          </svg>
-          <small>m/s</small>
-        </span>
-        {graph('R')}
-      </div>
-      {/* 下の大きな数と重複する行は出さない（差し戻し P7-4） */}
+    <div className="mgs" data-testid="wheel-speed-view" data-has-data={hasData ? 'true' : 'false'}>
+      {graph('L')}
+      <span className="mgc" aria-hidden="true">
+        <svg viewBox="0 0 60 60" width="44" height="44">
+          <rect x="6" y="6" width="48" height="48" rx="4" style={{ fill: 'var(--robot-fp,rgba(63,138,224,.25))', stroke: 'var(--robot,#7fb4ee)' }} strokeWidth="2" />
+          <path d="M20 40L30 16L40 40Z" style={{ fill: 'var(--robot,#7fb4ee)' }} />
+        </svg>
+        <small>m/s</small>
+      </span>
+      {graph('R')}
     </div>
   )
 }

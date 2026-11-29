@@ -54,7 +54,7 @@ export default function S31Repair() {
       <div className="lhd">{S31_SYMPTOM_TITLE}</div>
       {symptoms.length === 0 && <p className="note">{S31_NO_SYMPTOM}</p>}
       {symptoms.map(({ item, verdict }) => (
-        <div key={item} className="lrow" data-testid={`s31-symptom-${item}`}>
+        <div key={item} className="lrow on" data-testid={`s31-symptom-${item}`}>
           <span className="nm">
             {S30_ITEM_LABELS[item]}
             <small>{checkReasonLabel(item, verdict.detail)}</small>
@@ -115,16 +115,12 @@ export default function S31Repair() {
           </HelpTip>
         )}
         list={leftList}
-        body={(
-          <>
-            <div className="phd"><span className="pt">{S31_HINTS_TITLE}</span></div>
-            <div data-testid="s31-body">{bodyContent}</div>
-          </>
-        )}
+        head={<span className="pt">{S31_HINTS_TITLE}</span>}
+        body={<div data-testid="s31-body">{bodyContent}</div>}
         foot={(
           <>
             <HelpTip helpKey="s31-abort">
-              <button type="button" className="btn primary" data-testid="s31-abort" disabled={disabledAll} onClick={handleAbort}>
+              <button type="button" className="btn" data-testid="s31-abort" disabled={disabledAll} onClick={handleAbort}>
                 {S31_ABORT}
               </button>
             </HelpTip>

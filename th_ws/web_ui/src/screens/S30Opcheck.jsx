@@ -40,9 +40,8 @@ import { MOTOR_DIRS, parseMotorDone } from '../ros/motorDirs.js'
 import { REJECT_REASONS } from '../i18n/reasons.js'
 import {
   S30_ITEM_ORDER, S30_ITEM_LABELS, S30_RESULT_OK, S30_RESULT_WARN, S30_RESULT_NG, S30_RESULT_UNKNOWN,
-  S30_DETAIL_PLACEHOLDER, S30_ABORT_NOTE, S30_GOTO_CALIB, S30_GOTO_REPAIR, S30_RESULT_TITLE, S30_RESULT_BACK,
-  S30_ESTOP_PRESSED, S30_ESTOP_RELEASED,
-  S30_MOTOR_FORWARD, S30_MOTOR_BACK, S30_MOTOR_LEFT, S30_MOTOR_RIGHT, S30_MOTOR_HOLD_NOTE,
+  S30_DETAIL_PLACEHOLDER, S30_ABORT_NOTE, S30_GOTO_CALIB, S30_GOTO_REPAIR, S30_RESULT_BACK,
+  S30_MOTOR_FORWARD, S30_MOTOR_BACK, S30_MOTOR_LEFT, S30_MOTOR_RIGHT,
   S30_STATUS_DETAIL_TITLE, S30_STATUS_WAITING,
   S30_IMU_CALIB_TITLE, S30_IMU_CALIB_LABELS, S30_LIDAR_VIEW_TITLE, S30_LIDAR_NO_SCAN, S30_LIDAR_MASK_UNKNOWN,
   S30_BASIS_TITLE, S30_BASIS_VALUE, S30_BASIS_THRESHOLD, S30_BASIS_LABELS,
@@ -81,9 +80,9 @@ function BasisList({ basis }) {
 function GotoRow({ item, nextScreen, onGotoCalib, onGotoRepair }) {
   if (nextScreen === 'imu_calib' || nextScreen === 'lidar_calib') {
     return (
-      <div className="row mt">
+      <div className="row">
         <HelpTip helpKey="s30-goto">
-          <button type="button" className="btn primary" data-testid="s30-goto-calib" onClick={onGotoCalib}>
+          <button type="button" className="btn" data-testid="s30-goto-calib" onClick={onGotoCalib}>
             {S30_GOTO_CALIB}
           </button>
         </HelpTip>
@@ -92,9 +91,9 @@ function GotoRow({ item, nextScreen, onGotoCalib, onGotoRepair }) {
   }
   if (nextScreen === 'repair') {
     return (
-      <div className="row mt">
+      <div className="row">
         <HelpTip helpKey="s30-goto">
-          <button type="button" className="btn primary" data-testid="s30-goto-repair" onClick={onGotoRepair}>
+          <button type="button" className="btn" data-testid="s30-goto-repair" onClick={onGotoRepair}>
             {S30_GOTO_REPAIR}
           </button>
         </HelpTip>
@@ -106,20 +105,22 @@ function GotoRow({ item, nextScreen, onGotoCalib, onGotoRepair }) {
 
 function VerdictPanel({ item, verdict, onGotoCalib, onGotoRepair, onBack }) {
   return (
-    <div data-testid={onBack ? 's30-held-result' : 's30-verdict'}>
-      {onBack && <h3>{S30_RESULT_TITLE}</h3>}
-      <div className="row mt">
+    <div className="s30-verdict" data-testid={onBack ? 's30-held-result' : 's30-verdict'}>
+      {/* 判定の印・語・理由を 1 行に（見出しは置かない。モックアップは表と誘導だけ） */}
+      <div className="mkline">
         <ResultMark result={resultKind(verdict.result)} testId="s30-verdict-mark" />
-        <span className="note" style={{ display: 'inline' }}>{verdict.result === 'OK' ? S30_RESULT_OK : verdict.result === 'WARN' ? S30_RESULT_WARN : verdict.result === 'NG' ? S30_RESULT_NG : S30_RESULT_UNKNOWN}</span>
+        <span>{verdict.result === 'OK' ? S30_RESULT_OK : verdict.result === 'WARN' ? S30_RESULT_WARN : verdict.result === 'NG' ? S30_RESULT_NG : S30_RESULT_UNKNOWN}</span>
         {verdict.detail && <span>{checkReasonLabel(item, verdict.detail)}</span>}
       </div>
       <BasisList basis={verdict.basis} />
-      <GotoRow item={item} nextScreen={verdict.next_screen} onGotoCalib={onGotoCalib} onGotoRepair={onGotoRepair} />
-      {onBack && (
-        <button type="button" className="btn mt" data-testid="s30-held-back" onClick={onBack}>
-          {S30_RESULT_BACK}
-        </button>
-      )}
+      <div className="s30-verdict-ops">
+        <GotoRow item={item} nextScreen={verdict.next_screen} onGotoCalib={onGotoCalib} onGotoRepair={onGotoRepair} />
+        {onBack && (
+          <button type="button" className="btn" data-testid="s30-held-back" onClick={onBack}>
+            {S30_RESULT_BACK}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -148,7 +149,7 @@ function EstopPict({ pushed }) {
 
 function RobotMini() {
   return (
-    <svg viewBox="0 0 60 60" aria-hidden="true"><rect x="6" y="6" width="48" height="48" rx="4" fill="var(--inset)" stroke="var(--tx)" strokeWidth="2" /><path d="M20 40L30 16L40 40Z" fill="var(--tx)" /></svg>
+    <svg viewBox="0 0 60 60" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="48" height="48" rx="4" style={{ fill: 'var(--robot-fp,rgba(63,138,224,.25))', stroke: 'var(--robot,#7fb4ee)' }} strokeWidth="2" /><path d="M20 40L30 16L40 40Z" style={{ fill: 'var(--robot,#7fb4ee)' }} /></svg>
   )
 }
 
@@ -174,6 +175,8 @@ export default function S30Opcheck() {
     if (status === initialStatusRef.current) return
     if (status?.item && status.result && status.result !== 'UNKNOWN') {
       setHeld({ item: status.item, result: status.result, detail: status.detail, next_screen: status.next_screen, basis: parseBasis(status.basis_json) })
+      // 結果を出している項目を一覧でも選んだ行にする（頭の名前・手順の文もその項目）
+      setPreviewItem(status.item)
     }
   }, [status])
 
@@ -181,9 +184,13 @@ export default function S30Opcheck() {
     if (stateName === 'LIST') { setStartedItem(null) }
   }, [stateName])
 
-  const activeItem = running ? (startedItem || status?.item || null) : null
-  const shownItem = activeItem || previewItem
   const currentResult = (it) => results[it]?.result ?? 'UNKNOWN'
+  const activeItem = running ? (startedItem || status?.item || null) : null
+  // 何も選んでいないときは、まだ OK でない最初の項目を選んでおく（モックアップは常にどれかを選んでいる）。
+  // 選んだ項目の手順の文が一覧の下に常に出るので、点検を始めても一覧と手順の枠が伸び縮みしない（D106）
+  const defaultItem = S30_ITEM_ORDER.find((it) => currentResult(it) !== 'OK') ?? S30_ITEM_ORDER[0]
+  const selectedItem = previewItem || defaultItem
+  const shownItem = activeItem || selectedItem
 
   // ESTOP wizard state (kept from the old implementation).
   const [sawPress, setSawPress] = useState(!!estopHw)
@@ -264,7 +271,10 @@ export default function S30Opcheck() {
 
   // Steps text (numbers).
   const stepsText = shownItem ? S30_STEPS[shownItem] ?? [] : []
-  const curStep = shownItem ? s30StepIndex(shownItem, {
+  // 結果を出している項目は、手順の文の最後の段（だめなら次にすること）まで進んだ見た目にする（モックアップの LiDAR NG）
+  const heldStep = held && !activeItem && held.item === shownItem
+    ? (held.result === 'OK' ? stepsText.length : stepsText.length - 1) : null
+  const curStep = heldStep != null ? heldStep : shownItem ? s30StepIndex(shownItem, {
     running: running && activeItem === shownItem,
     sawPress, sawRelease, answered: { press: pressAnswered, release: releaseAnswered },
   }) : 0
@@ -303,7 +313,8 @@ export default function S30Opcheck() {
         >
           <span className="nm">
             {S30_ITEM_LABELS[item]}
-            <small>{results[item]?.checked_at ?? ''}</small>
+            {/* 時刻が無くても行の形を変えない（モックアップは &nbsp;） */}
+            <small>{results[item]?.checked_at || '\u00a0'}</small>
           </span>
           <ResultMark result={resultKind(currentResult(item))} testId={`s30-mark-${item}`} />
         </button>
@@ -333,25 +344,12 @@ export default function S30Opcheck() {
     if (!activeItem) {
       // LIST・プレビュー: 項目の手順の図を出す（機体は動かない。§3.12）。
       if (shownItem === 'MOTOR') {
-        return (
-          <div className="fig mot">
-            <div className="arrows">
-              <span /><MotorArrow dir="FORWARD" label={S30_MOTOR_FORWARD} done={false} disabled gate={false} active={false} onPress={() => {}} onRelease={() => {}} />
-              <span />
-              <MotorArrow dir="LEFT" label={S30_MOTOR_LEFT} done={false} disabled gate={false} active={false} onPress={() => {}} onRelease={() => {}} />
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><RobotMini /></span>
-              <MotorArrow dir="RIGHT" label={S30_MOTOR_RIGHT} done={false} disabled gate={false} active={false} onPress={() => {}} onRelease={() => {}} />
-              <span /><MotorArrow dir="BACK" label={S30_MOTOR_BACK} done={false} disabled gate={false} active={false} onPress={() => {}} onRelease={() => {}} />
-              <span />
-            </div>
-            <WheelSpeedView measured={wheelData.measured} command={wheelData.command} />
-          </div>
-        )
+        return <MotorFig doneDirs={[]} disabled gate={false} motorDir={null} onPress={() => {}} onRelease={() => {}} wheelData={wheelData} />
       }
       if (shownItem === 'ESTOP') {
         return (
           <div className="fig">
-            <div className="cell"><EstopPict pushed={false} /><span className="cap"><ResultMark result="UNKNOWN" small testId="s30-estop-push-mark" />押す</span></div>
+            <div className="cell"><EstopPict pushed /><span className="cap"><ResultMark result="UNKNOWN" small testId="s30-estop-push-mark" />押す</span></div>
             <div className="cell"><EstopPict pushed={false} /><span className="cap"><ResultMark result="UNKNOWN" small testId="s30-estop-release-mark" />戻す</span></div>
           </div>
         )
@@ -371,12 +369,13 @@ export default function S30Opcheck() {
       else if (!releaseAnswered) { msg = '解除されたことが画面に出ています。一致していますか'; asking = 'release' }
       else msg = S30_STATUS_WAITING
       return (
-        <div data-testid="s30-estop-step">
+        <div data-testid="s30-estop-step" className="s30-estop-step">
           <div className="fig">
-            <div className="cell"><EstopPict pushed={!!estopHw} /><span className="cap"><ResultMark result={sawPress ? 'OK' : 'UNKNOWN'} small testId="s30-estop-push-mark" />押す</span></div>
-            <div className="cell"><EstopPict pushed={!!estopHw} /><span className="cap"><ResultMark result={sawRelease ? 'OK' : 'UNKNOWN'} small testId="s30-estop-release-mark" />戻す</span></div>
+            <div className="cell"><EstopPict pushed /><span className="cap"><ResultMark result={sawPress ? 'OK' : 'UNKNOWN'} small testId="s30-estop-push-mark" />押す</span></div>
+            <div className="cell"><EstopPict pushed={false} /><span className="cap"><ResultMark result={sawRelease ? 'OK' : 'UNKNOWN'} small testId="s30-estop-release-mark" />戻す</span></div>
           </div>
-          <p className="oneline" style={{ textAlign: 'center' }}>{msg}</p>
+          {/* いまの段は一覧の下の手順の文が示す。見せる文は「実物と一致していますか」の問いだけ（モックアップは図だけ） */}
+          <p className={asking ? 'oneline' : 'sr-only'} style={{ textAlign: 'center' }}>{msg}</p>
           {asking && (
             <div className="s30-answer-row">
               <button type="button" className="btn" data-testid="s30-estop-yes" onClick={() => { answer('ESTOP', true); if (asking === 'press') setPressAnswered(true); else setReleaseAnswered(true) }}>
@@ -387,7 +386,6 @@ export default function S30Opcheck() {
               </button>
             </div>
           )}
-          <p className="note">{estopHw ? S30_ESTOP_PRESSED : S30_ESTOP_RELEASED}</p>
         </div>
       )
     }
@@ -396,26 +394,16 @@ export default function S30Opcheck() {
         return <VerdictPanel item="MOTOR" verdict={activeVerdict} onGotoCalib={() => handleGotoCalib('MOTOR', activeVerdict)} onGotoRepair={handleGotoRepair} />
       }
       return (
-        <div>
-          <p className="note">{S30_MOTOR_HOLD_NOTE}</p>
-          <div className="fig mot">
-            <div className="arrows">
-              <span /><MotorArrow dir="FORWARD" label={S30_MOTOR_FORWARD} done={doneDirs.includes('FORWARD')} disabled={disabledAll} gate={motorHoldGate} active={motorDir === 'FORWARD'} onPress={motorPress} onRelease={motorRelease} />
-              <span />
-              <MotorArrow dir="LEFT" label={S30_MOTOR_LEFT} done={doneDirs.includes('LEFT')} disabled={disabledAll} gate={motorHoldGate} active={motorDir === 'LEFT'} onPress={motorPress} onRelease={motorRelease} />
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><RobotMini /></span>
-              <MotorArrow dir="RIGHT" label={S30_MOTOR_RIGHT} done={doneDirs.includes('RIGHT')} disabled={disabledAll} gate={motorHoldGate} active={motorDir === 'RIGHT'} onPress={motorPress} onRelease={motorRelease} />
-              <span /><MotorArrow dir="BACK" label={S30_MOTOR_BACK} done={doneDirs.includes('BACK')} disabled={disabledAll} gate={motorHoldGate} active={motorDir === 'BACK'} onPress={motorPress} onRelease={motorRelease} />
-              <span />
-            </div>
-            <WheelSpeedView measured={wheelData.measured} command={wheelData.command} />
-          </div>
-          <div className="s30-motor-dirs" data-testid="s30-motor-dirs">
+        <>
+          <MotorFig doneDirs={doneDirs} disabled={disabledAll} gate={motorHoldGate} motorDir={motorDir}
+            onPress={motorPress} onRelease={motorRelease} wheelData={wheelData} />
+          {/* 方向ごとの済・未は矢印の角の印で見せる（モックアップ）。読み上げ用の文だけ残す */}
+          <div className="sr-only" data-testid="s30-motor-dirs">
             {MOTOR_DIRS.map((dir) => (
               <span key={dir} data-testid={`s30-motor-dir-${dir}`}>{dir} {doneDirs.includes(dir) ? '済' : '未'}</span>
             ))}
           </div>
-        </div>
+        </>
       )
     }
     if (activeItem === 'IMU') {
@@ -439,8 +427,8 @@ export default function S30Opcheck() {
     )
   })()
 
-  const confirmDisabled = disabledAll || running || !previewItem
-  const confirmReason = running ? '確かめています' : !previewItem ? '項目を選んでください' : null
+  const confirmDisabled = disabledAll || running
+  const confirmReason = running ? '確かめています' : null
 
   return (
     <div id="s30" className="screen">
@@ -453,12 +441,8 @@ export default function S30Opcheck() {
           </HelpTip>
         )}
         list={leftList}
-        body={(
-          <>
-            <div className="phd"><span className="pt">{shownItem ? S30_ITEM_LABELS[shownItem] : S30_STATUS_DETAIL_TITLE}</span></div>
-            <div data-testid="s30-body">{bodyContent}</div>
-          </>
-        )}
+        head={<span className="pt">{shownItem ? S30_ITEM_LABELS[shownItem] : S30_STATUS_DETAIL_TITLE}</span>}
+        body={<div data-testid="s30-body">{bodyContent}</div>}
         foot={(
           <>
             <HelpTip helpKey="s30-abort">
@@ -467,7 +451,6 @@ export default function S30Opcheck() {
                 disabled={!running || disabledAll}
                 reason={!running ? '確かめている間だけ使えます' : null}
                 onClick={handleAbort}
-                className="primary"
               >
                 {S30_ABORT2}
               </ReasonButton>
@@ -478,7 +461,7 @@ export default function S30Opcheck() {
                 data-testid="s30-confirm"
                 disabled={confirmDisabled}
                 reason={confirmReason}
-                onClick={() => previewItem && startItem(previewItem)}
+                onClick={() => startItem(selectedItem)}
                 className="primary"
               >
                 {S30_CONFIRM}
@@ -491,10 +474,30 @@ export default function S30Opcheck() {
   )
 }
 
+// モーターの図（モックアップ .fig.mot）: 4 方向の矢印（96 px 四方・角に方向の結果の印）＋左右の車輪のグラフ
+function MotorFig({ doneDirs, disabled, gate, motorDir, onPress, onRelease, wheelData }) {
+  const a = (dir, label) => (
+    <MotorArrow dir={dir} label={label} done={doneDirs.includes(dir)} disabled={disabled} gate={gate}
+      active={motorDir === dir} onPress={onPress} onRelease={onRelease} />
+  )
+  return (
+    <div className="fig mot">
+      <div className="arrows">
+        <span />{a('FORWARD', S30_MOTOR_FORWARD)}<span />
+        {a('LEFT', S30_MOTOR_LEFT)}
+        <span className="arrows-robot"><RobotMini /></span>
+        {a('RIGHT', S30_MOTOR_RIGHT)}
+        <span />{a('BACK', S30_MOTOR_BACK)}<span />
+      </div>
+      <WheelSpeedView measured={wheelData.measured} command={wheelData.command} />
+    </div>
+  )
+}
+
 function MotorArrow({ dir, label, done, disabled, gate, active, onPress, onRelease }) {
   const testId = `s30-motor-${dir.toLowerCase()}`
   return (
-    <span style={{ position: 'relative', display: 'block' }}>
+    <span className="dirb">
       <HoldButton direction={dir} label={label} active={active} disabled={disabled || !gate}
         onPress={onPress} onRelease={onRelease} testId={testId} />
       <span className="dm"><ResultMark result={done ? 'OK' : 'UNKNOWN'} small testId={`${testId}-mark`} /></span>

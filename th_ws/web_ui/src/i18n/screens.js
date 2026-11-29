@@ -255,12 +255,10 @@ export const STICK_RIGHT = '右'
 export const FOLLOW_RADAR_SLOT = '対象選択'
 
 // W-6 手動操作パネル (DetailedDesign-webui.md §6.3)。
-export const W6_TITLE = '手動操作（触れている間だけ）'
+export const W6_TITLE = '手動'
 export const W6_CLOSE = '閉じる'
-export const W6_MODE = 'モードは「{mode}」のまま変わりません'
 // SG-C9 (W-6 分)。後方の死角は Spec-safety.md §2.3 の文言。自動ブレーキの状態は
 // ジョグ中に必ず出す（Spec-modes.md §8「無効化不可が外れることを試験員に隠さない」）。
-export const W6_REAR_BLIND = '後方は死角があります'
 export const W6_AUTO_BRAKE_LABEL = '自動ブレーキ'
 export const W6_AUTO_BRAKE_ON = 'ON'
 export const W6_AUTO_BRAKE_OFF = 'OFF'
@@ -971,7 +969,6 @@ export const S30_ABORT_NOTE = '結果は記録しません。左の一覧から�
 export const S30_DETAIL_RUNNING_OTHER = '別の項目を確認中です'
 export const S30_GOTO_CALIB = '校正へ'
 // 判定の保持表示（Spec-webui §3.12「結果」）。「戻る」を押すまで消さない。
-export const S30_RESULT_TITLE = '判定結果'
 export const S30_RESULT_BACK = '戻る'
 // 判定の根拠（Spec-webui §3.12「判定の根拠」/ 2026-10-13 決定）。機体が basis_json に
 // 載せるキー -> 日本語。結果には「測った値 ／ 基準」を並べ、基準を満たさなかった項目を強調する。
@@ -1020,8 +1017,6 @@ export const S30_ESTOP_STEP1 = '非常停止ボタンを押してください'
 export const S30_ESTOP_STEP2 = '押されていることが画面に出ています。実物と一致していますか'
 export const S30_ESTOP_STEP3 = '非常停止ボタンを解除してください'
 export const S30_ESTOP_STEP4 = '解除されたことが画面に出ています。一致していますか'
-export const S30_ESTOP_PRESSED = '押されています'
-export const S30_ESTOP_RELEASED = '解除されています'
 
 // 項目 2: MOTOR（DetailedDesign-maintenance.md §2.3）。
 export const S30_MOTOR_FORWARD = '前'
@@ -1029,7 +1024,6 @@ export const S30_MOTOR_BACK = '後'
 export const S30_MOTOR_LEFT = '左'
 export const S30_MOTOR_RIGHT = '右'
 export const S30_MOTOR_MEANINGS = '前＝前に進む／後＝後ろに進む／左＝その場で左に回る／右＝その場で右に回る'
-export const S30_MOTOR_HOLD_NOTE = '押している間だけ低速で動きます。離すと止まります。前＝前に進む／後＝後ろに進む／左＝その場で左に回る／右＝その場で右に回る。'
 export const S30_MOTOR_CMD_L = '指令(左)'
 export const S30_MOTOR_CMD_R = '指令(右)'
 export const S30_MOTOR_MEAS_L = '実測(左)'
@@ -1047,7 +1041,6 @@ export const S30_LIDAR_MASK_UNKNOWN = '死角マスクを取得できません�
 
 
 // ---- UIR-P7（Spec-webui §3.12・§3.13・§3.14。モックアップ check/calib と同じ語）----
-export const WHEEL_SPEED_WAIT = 'ESP32 からの速度データ待ち…'
 export const S30_BACK = '戻る'
 export const S30_CONFIRM = '確かめる'
 export const S30_ABORT2 = 'やめる'

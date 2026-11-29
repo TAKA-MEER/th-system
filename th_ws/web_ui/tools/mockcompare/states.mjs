@@ -214,8 +214,8 @@ export const STATES = [
 
   // ---------------- S-21 試験（当日）----------------
   S('S21-unloaded', "st('day','unloaded')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } } }),
-  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE },
-    { ignore: { 'rcol-btn-4': { why: '機体が受け付ける順: 待機場所の待機（AT_HOME）は行き先を選べる状態で、「待機場所」も押せる（SM-3.1.2-118。onsiteSteps の試験が縛る）。モックアップは待機場所にいるので押せない絵', only: ['色', '背景', '枠'] } } }),
+  // D111: 待機場所にいる間も「待機場所」は押せるまま（SM-3.1.2-118）。モックアップも押せる絵に直した
+  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-moving', "st('day','moving')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'NAV', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-paused', "st('day','paused')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-blocked', "st('day','blocked')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
@@ -227,22 +227,34 @@ export const STATES = [
     { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 退避待ち（SUMMON/WAIT_CLEAR）はジョグを受けない（onsiteSteps の wait_clear_active）。モックアップは押せる絵', only: ['色', '背景', '枠'] } } }),
 
   // ---------------- S-30 始業点検・S-31 故障診断（手順を進める）----------------
-  S('S30-list', "st('check','list')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'LIST' } }),
+  // モックアップの一覧はモーターを選んだ所（S.check.sel='motor'）。実画面も一覧でモーターを押して同じにする
+  S('S30-list', "st('check','list')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'LIST' }, after: click('s30-item-MOTOR') }),
   S('S30-estop', "st('check','estop')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'RUNNING_CHECK' }, seeds: opcheck('ESTOP') }),
-  S('S30-motor', "st('check','motor')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'RUNNING_CHECK' }, seeds: opcheck('MOTOR', 'UNKNOWN', 'done= hold=NONE') }),
+  // モックアップの絵は前・後・左を済ませた所（印 3 つ）
+  S('S30-motor', "st('check','motor')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'RUNNING_CHECK' }, seeds: opcheck('MOTOR', 'UNKNOWN', 'done=FORWARD,BACK,LEFT hold=NONE') }),
   S('S30-imu', "st('check','imu')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'RUNNING_CHECK' }, seeds: opcheck('IMU') }),
-  S('S30-lidarNg', "st('check','lidarNg')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'RUNNING_CHECK' }, seeds: { ...opcheck('LIDAR', 'NG', 'coverage_gap'), __thTestScan: SCAN } }),
-  S('S31-repair', "st('check','repair')", { screen: 'S31', state: { mode: 'OPCHECK', state: 'REPAIR' } }),
+  // 結果が出たら機体は一覧（LIST）へ戻り、結果の表示は画面が持つ（Spec-webui §3.12「結果」）。届いた結果で作る
+  S('S30-lidarNg', "st('check','lidarNg')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'LIST' }, seeds: { __thTestScan: SCAN },
+    after: async (page) => { await page.evaluate(() => window.__thSetTestOpcheckStatus({ item: 'LIDAR', result: 'NG', detail: 'blind_mismatch', next_screen: 'lidar_calib', basis_json: JSON.stringify([
+      { key: 'coverage_gap_deg', value: 7.5, threshold: 20, unit: 'deg', cmp: 'lt', ok: true },
+      { key: 'scan_period_s', value: 0.1, threshold: 2, unit: 's', cmp: 'le', ok: true },
+      { key: 'blind_offset_deg', value: 95.1, threshold: 5, unit: 'deg', cmp: 'le', ok: false }]) })) } }),
+  S('S31-repair', "st('check','repair')", { screen: 'S31', state: { mode: 'OPCHECK', state: 'REPAIR' }, seeds: opcheck('MOTOR', 'NG', 'sign_mismatch_L') }),
 
   // ---------------- S-40 校正（手順を進める）----------------
   S('S40-list', "st('calib','list')", { screen: 'S40', state: { mode: 'CALIB', state: 'LIST' }, seeds: { __thTestCalibStatus: calib({ result: 'IDLE', item: '', step: '' }) } }),
   S('S40-s1', "st('calib','s1')", { screen: 'S40', state: { mode: 'CALIB', state: 'S1' }, seeds: { __thTestCalibStatus: calib({ step: 'S1', result: 'GUIDE' }) } }),
   S('S40-s2', "st('calib','s2')", { screen: 'S40', state: { mode: 'CALIB', state: 'S2' }, seeds: { __thTestCalibStatus: calib({ step: 'S2', result: 'RUNNING' }) } }),
-  S('S40-s3', "st('calib','s3')", { screen: 'S40', state: { mode: 'CALIB', state: 'S3' }, seeds: { __thTestCalibStatus: calib({ step: 'S3', result: 'WAIT_MEASURED' }) } }),
-  S('S40-s4', "st('calib','s4')", { screen: 'S40', state: { mode: 'CALIB', state: 'S4' }, seeds: { __thTestCalibStatus: calib({ step: 'S4', result: 'VERIFY' }) } }),
+  // モックアップの確認は実測を入れて補正前後の値が出た所（機体の PREVIEW_OK。「確定する」を押せる）
+  S('S40-s3', "st('calib','s3')", { screen: 'S40', state: { mode: 'CALIB', state: 'S3' }, seeds: { __thTestCalibStatus: calib({ step: 'S3', result: 'PREVIEW_OK' }) } }),
+  S('S40-s4', "st('calib','s4')", { screen: 'S40', state: { mode: 'CALIB', state: 'S4' }, seeds: { __thTestCalibStatus: calib({ step: 'S4', result: 'VERIFY' }) } },
+    { ignore: { 'foot-btn-2': { why: '機体が受け付ける順: 検証（S4）は ui.calib_next を受けない（検証の実測を送ると機体が確定して一覧へ戻る。T-CAL-05）ので「完了」は押せない見た目。モックアップは押せる絵', only: ['色', '背景', '枠'] } } }),
   S('S40-imu1', "st('calib','imu1')", { screen: 'S40', state: { mode: 'CALIB', state: 'S1' }, seeds: { __thTestCalibStatus: calib({ item: 'IMU', step: 'S1', result: 'GUIDE' }) } }),
-  S('S40-blind', "st('calib','blind')", { screen: 'S40', state: { mode: 'CALIB', state: 'S3' }, seeds: { __thTestCalibStatus: calib({ item: 'BLIND', step: 'S3', result: 'WAIT_MEASURED' }), __thTestScan: SCAN } }),
-  S('S40-hist', "st('calib','hist')", NA('履歴の窓を開く操作の対応を確かめていない（実画面は一覧の「履歴」ボタンから）')),
+  // モックアップの死角は「選ぶ」の段（まわりの図の上でなぞる）。実画面でなぞるのは S2（BlindScanSelect）
+  S('S40-blind', "st('calib','blind')", { screen: 'S40', state: { mode: 'CALIB', state: 'S2' }, seeds: { __thTestCalibStatus: calib({ item: 'BLIND', step: 'S2', result: 'RUNNING' }), __thTestScan: SCAN } },
+    { ignore: { 'foot-btn-2': { why: '機体が受け付ける順: 死角の選ぶ段（S2）は ui.calib_next を受けない（選んだ範囲は図の下の「確認」で送り、機体の evt.calib_step_done で確かめるの段へ進む。T-CAL-03）。モックアップは押せる絵', only: ['色', '背景', '枠'] } } }),
+  // 履歴: 一覧の右上の「履歴」を押す（モックアップの hist は直進の履歴を開いた所）
+  S('S40-hist', "st('calib','hist')", { screen: 'S40', state: { mode: 'CALIB', state: 'LIST' }, seeds: { __thTestCalibStatus: calib({ result: 'IDLE', item: '', step: '' }) }, after: click('s40-history') }),
 
   // ---------------- S-50 設定（見る・変える）----------------
   // notify・screen・dev: 押したときに効くので「保存」もいつ効くかの印も無い（D109。spec §3.15・モックアップも同じ）
@@ -268,5 +280,15 @@ export const STATES = [
   S('W2-carry', "st('replay','run'); ab('carry')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY,
     after: setState({ mode: 'CARRY', state: 'NONE', prev_mode: 'REPLAY', estop_hw: true }) },
     { regions: WIN_REGIONS, ignore: ESTOP_CHIP }),
-  S('W6-jog', "st('replay','run'); act1('jog')", NA('実画面の教示再生に W-6（手動の窓）を開く操作の対応を確かめていない')),
+  // W-4（記録の保存の確認）: モックアップは教示（手動）の記録中に「終了」。実画面は機体が ui.finish で IDLE へ移ってから
+  // ask_save_if_unsaved を出し（transitions.yaml C-08）、メインメニューの上に W-4 を出す。下の画面が違うので窓だけを比べる
+  S('W4-save', "st('manual','drive',{teach:true}); act1('exit')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true },
+    seeds: { __thTestSystemEffect: { name: 'ask_save_if_unsaved', dest: 'WebUI', args_json: JSON.stringify({ route_id: '経路 4' }) }, __thTestRouteStatus: { points: 12, saved: false, state: 'REC', recorded_m: 8.6, elapsed_sec: 30 } } },
+    { regions: ['scrim', 'window', 'window-btn'], ignore: (() => {
+      const why = '機体が受け付ける順: 「終了」（ui.finish）で機体は先に IDLE へ移ってから保存を聞く（C-08）ので、記録に戻る「やめる」が無い。ボタンが 2 つで幅が広い'
+      return { 'window-btn-1': { why, only: ['w'] }, 'window-btn-2': { why, only: ['x', 'w'] }, 'window-btn-3': why }
+    })() }),
+  // W-6（手動の窓）: 教示再生の再生中に右列の「手動」で開く（モックアップ act1('jog')）
+  S('W6-jog', "st('replay','run'); act1('jog')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: REPLAY, after: click('s14-manual') },
+    { regions: [...WIN_REGIONS, 'w6', 'w6-head', 'w6-close', 'w6-brake', 'w6-stick', 'w6-speed'] }),
 ]

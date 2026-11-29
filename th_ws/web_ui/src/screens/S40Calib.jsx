@@ -291,9 +291,9 @@ export default function S40Calib() {
 
   // 段の印（P2。文字の「Step n/4」にしない。aria-current で現在段を示す）。
   const stepLabels = T.s40StepLabels(item)
-  const segIndex = item === 'IMU' ? (step <= 1 ? 0 : step === 2 ? 1 : 2) : item === 'BLIND' ? (step <= 1 ? 0 : step === 2 ? 1 : 2) : step - 1
-  // BLIND の S3・S4 は「確定」の段に寄せる（検証はその一部の合否で示す）。
-  const segCur = item === 'BLIND' && step >= 3 ? 2 : Math.max(0, segIndex)
+  // 死角: 案内（S1）となぞる（S2）＝選ぶ／プレビュー（S3）＝確かめる／検証（S4）＝確定（モックアップの死角は「選ぶ」でなぞる絵）
+  const segIndex = item === 'IMU' ? (step <= 1 ? 0 : step === 2 ? 1 : 2) : item === 'BLIND' ? (step <= 2 ? 0 : step === 3 ? 1 : 2) : step - 1
+  const segCur = Math.max(0, segIndex)
   const stepsRow = inWizard ? (
     <div className="steps" data-testid="s40-steps" role="list">
       {stepLabels.map((l, i) => (
@@ -311,15 +311,12 @@ export default function S40Calib() {
   )
 
   // 進むボタンの語（項目と段で決める。§3.14）。
-  // LIST（開始前）: 直進・旋回=走らせる、それ以外=始める。
-  const nextLabel = fsmState === 'LIST'
-    ? (item === 'IMU' ? T.S40_NEXT_START : item === 'LINEAR' || item === 'ROTATION' ? T.S40_NEXT_RUN : T.S40_NEXT_START)
-    : (kind === 'idle' ? T.S40_NEXT_START : T.s40NextLabel(item, step))
+  // LIST（開始前）: 「始める」（押すと案内の段へ進むだけで機体は動かない。モックアップの一覧も「始める」）。
+  const nextLabel = fsmState === 'LIST' || kind === 'idle' ? T.S40_NEXT_START : T.s40NextLabel(item, step)
   // S1 の BLIND はスキャンの表示へ進む（走らない）。語は「走らせる」にしない。
   const nextLabelFinal = (item === 'BLIND' && step === 1) ? T.S40_GUIDE_NEXT_BLIND : nextLabel
-  // 走らせるだけ塗る（機体が動くもの。D103）。S1・LIST の LINEAR/ROTATION が該当。
+  // 走らせるだけ塗る（機体が動くもの。D103）。直進・旋回の案内（S1）と実行（S2。走っている間は押せない見た目）。
   const nextPaint = nextLabelFinal === T.S40_NEXT_RUN && (item === 'LINEAR' || item === 'ROTATION')
-    && (step === 0 || step === 1)
 
   const leftList = (
     <>
@@ -330,7 +327,7 @@ export default function S40Calib() {
       {CALIB_ITEM_ORDER.map((it) => {
         const last = lastCalibrated(detail, it)
         const verify = lastVerification(detail, it)
-        const on = showHistory ? false : item === it
+        const on = item === it
         return (
           <button
             key={it}
@@ -352,10 +349,11 @@ export default function S40Calib() {
 
   function renderMeasureInput(labelMap, submitLabel, testId) {
     return (
-      <div className="row mt">
-        <label className="grow">
-          <span className="note">{labelMap[item]}</span>
-          <input type="number" step="any" min="0" inputMode="decimal" className="s40-input"
+      // モックアップの確認の段: 「巻尺で測った距離 [入力] m」を 1 行で中央に（語は機体の手順に合わせた既存のもの）
+      <div className="s40-measure">
+        <label>
+          <span>{labelMap[item]}</span>
+          <input type="number" step="any" min="0" inputMode="decimal" className="s40-input inp"
             data-testid="s40-measured" value={measured} disabled={disabledAll}
             onChange={(e) => setMeasured(e.target.value)} />
         </label>
@@ -367,36 +365,37 @@ export default function S40Calib() {
     )
   }
 
+  // 履歴: 選んでいる項目の過去の補正値（世代ごと）を表で（モックアップの hist）。ほかの項目は一覧で選んでから開く
   function renderHistory() {
+    const rows = historyRows(detail, item)
     return (
       <div data-testid="s40-history-view">
-        <h3>{T.S40_HISTORY_TITLE}</h3>
-        {CALIB_STARTABLE.map((it) => {
-          const rows = historyRows(detail, it)
-          return (
-            <div key={it} className="s40-hist" data-testid={`s40-history-${it}`}>
-              <h4>{T.S40_ITEM_LABELS[it]}</h4>
-              {rows.length === 0 && <p className="note">{T.S40_HISTORY_EMPTY}</p>}
-              {rows.map((r) => (
-                <div key={r.generation} className="s40-row">
-                  <div className="s40-row-main">
-                    <span>{T.s40Generation(r.generation)}: {r.text}</span>
-                    <span className="note">{r.calibratedAt}</span>
-                    {r.verify && <span className="note">{`${T.S40_HISTORY_VERIFY}: ${r.verify}`}</span>}
-                  </div>
-                  <ArmedButton
-                    idleLabel={T.S40_HISTORY_ROLLBACK}
-                    armedLabel={T.S40_HISTORY_ROLLBACK_ARMED}
-                    className="sm"
-                    testId={`s40-rollback-${it}-${r.generation}`}
-                    disabled={disabledAll || fsmState !== 'LIST'}
-                    onConfirm={() => handleRollback(it, r.generation)}
-                  />
-                </div>
-              ))}
-            </div>
-          )
-        })}
+        <div data-testid={`s40-history-${item}`}>
+          {rows.length === 0 && <p className="oneline">{T.S40_HISTORY_EMPTY}</p>}
+          {rows.length > 0 && (
+            <table className="tbl s40-hist">
+              <thead><tr><th>日付</th><th className="num">補正値</th><th className="num">{T.S40_HISTORY_VERIFY}</th><th /></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.generation}>
+                    <td>{r.calibratedAt}</td>
+                    <td className="num">{T.s40Generation(r.generation)}: {r.text}</td>
+                    <td className="num">{r.verify ?? ''}</td>
+                    <td>
+                      <ArmedButton
+                        idleLabel={T.S40_HISTORY_ROLLBACK}
+                        armedLabel={T.S40_HISTORY_ROLLBACK_ARMED}
+                        testId={`s40-rollback-${item}-${r.generation}`}
+                        disabled={disabledAll || fsmState !== 'LIST'}
+                        onConfirm={() => handleRollback(item, r.generation)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
         {rollbackMsg && <p className="note" data-testid="s40-rollback-msg">{rollbackMsg}</p>}
       </div>
     )
@@ -505,17 +504,20 @@ export default function S40Calib() {
     }
     if (kind === 'measure' || kind === 'preview_ok') {
       return (
-        <div data-testid={`s40-view-${kind}`}>
+        <div data-testid={`s40-view-${kind}`} className="s40-confirm">
           {renderMeasureInput(T.S40_MEASURE_LABEL, T.S40_MEASURE_SUBMIT, 's40-submit')}
           {status?.result === 'PREVIEW_INSANE' && (
             <p className="s40-warn" data-testid="s40-insane">{T.S40_PREVIEW_INSANE}</p>
           )}
           {kind === 'preview_ok' && (
-            <div className="s40-preview" data-testid="s40-preview">
-              <h4>{T.S40_PREVIEW_TITLE}</h4>
-              <div>{T.S40_PREVIEW_BEFORE}: <span data-testid="s40-preview-before">{previewText(status?.preview_before)}</span></div>
-              <div>{T.S40_PREVIEW_AFTER}: <span data-testid="s40-preview-after">{previewText(status?.preview_after)}</span></div>
-            </div>
+            // モックアップの表（いま／直したあと）。見出しの語は既存のもの
+            <table className="tbl s40-preview" data-testid="s40-preview" aria-label={T.S40_PREVIEW_TITLE}>
+              <thead><tr><th className="num">{T.S40_PREVIEW_BEFORE}</th><th className="num">{T.S40_PREVIEW_AFTER}</th></tr></thead>
+              <tbody><tr>
+                <td className="num" data-testid="s40-preview-before">{previewText(status?.preview_before)}</td>
+                <td className="num" data-testid="s40-preview-after">{previewText(status?.preview_after)}</td>
+              </tr></tbody>
+            </table>
           )}
           {submitMsg && !submitMsg.ok && (
             <p className="note" data-testid="s40-submit-rejected">{T.S40_SUBMIT_REJECTED}</p>
@@ -603,23 +605,23 @@ export default function S40Calib() {
           </HelpTip>
         )}
         list={leftList}
-        body={(
+        head={showHistory ? (
+          <span className="pt">{T.S40_ITEM_LABELS[item] ?? item}　{T.S40_HISTORY_TITLE}</span>
+        ) : (
           <>
-            <div className="phd">
-              <span className="pt">{T.S40_ITEM_LABELS[item] ?? item}</span>
-              {stepsRow}
-              <HelpTip helpKey="s40-history">
-                <button type="button" className="btn" data-testid="s40-history" onClick={() => {
-                  if (inWizard) switchWhileRunning(async () => { setShowHistory(true) })
-                  else setShowHistory(true)
-                }}>
-                  {T.S40_HISTORY_TITLE}
-                </button>
-              </HelpTip>
-            </div>
-            <div data-testid="s40-body">{renderBody()}</div>
+            <span className="pt">{T.S40_ITEM_LABELS[item] ?? item}</span>
+            {stepsRow}
+            <HelpTip helpKey="s40-history">
+              <button type="button" className="btn" data-testid="s40-history" onClick={() => {
+                if (inWizard) switchWhileRunning(async () => { setShowHistory(true) })
+                else setShowHistory(true)
+              }}>
+                {T.S40_HISTORY_TITLE}
+              </button>
+            </HelpTip>
           </>
         )}
+        body={<div data-testid="s40-body">{renderBody()}</div>}
         foot={(
           <>
             <HelpTip helpKey="s40-abort">
@@ -628,7 +630,6 @@ export default function S40Calib() {
                 disabled={!inWizard || disabledAll}
                 reason={!inWizard ? '校正の途中だけ使えます' : null}
                 onClick={handleAbort}
-                className="primary"
               >
                 {T.S40_QUIT}
               </ReasonButton>
