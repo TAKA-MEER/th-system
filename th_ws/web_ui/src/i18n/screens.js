@@ -842,6 +842,7 @@ export const S50_SPEAKER_NOTE =
 export const S50_SPEAKER_ON = 'スピーカー ON'
 export const S50_SPEAKER_OFF = 'スピーカー OFF'
 export const S50_SPEAKER_VOLUME = '音量'
+export const S50_SPEAKER_MANUAL_CHIME = '手動でも鳴らす'
 export const S50_SPEAKER_TEST = '試しに鳴らす'
 export const S50_SPEAKER_TEST_SENT = '鳴らしました'
 export const S50_SPEAKER_SEND_FAILED = '送信できませんでした'

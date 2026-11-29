@@ -45,6 +45,7 @@ import {
   S50_SEC_SLAM, S50_SEC_PRESET, S50_PRESET_SAVE,
   S50_PRESET_REASON_LABEL, S50_PRESET_REASON_NEED, S50_PRESET_NEXT_PREFIX,
   S50_SEC_SPEAKER, S50_SPEAKER_ON, S50_SPEAKER_OFF, S50_SPEAKER_VOLUME, S50_SPEAKER_TEST,
+  S50_SPEAKER_MANUAL_CHIME,
   S50_SPEAKER_TEST_SENT, S50_SPEAKER_SEND_FAILED, S50_SPEAKER_NO_REPLY,
   S50_SPEAKER_PLAYING,
   S50_PRESET_ORDER_REASONS,
@@ -429,7 +430,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   }
 
   // ── 機体のスピーカー区画 (Spec-safety §11) ──
-  const { cue: speakerCue, status: speakerStatus, setEnabled, setVolume, testChime } = useSpeaker(ros)
+  const { cue: speakerCue, status: speakerStatus, setEnabled, setVolume, setManualChime, testChime } = useSpeaker(ros)
   const [speakerErr, setSpeakerErr] = useState('')
   const [speakerTestSent, setSpeakerTestSent] = useState(false)
   const toggleSpeaker = () => {
@@ -439,6 +440,10 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   const changeSpeakerVolume = (value) => {
     setSpeakerErr('')
     setVolume(value).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
+  }
+  const toggleManualChime = () => {
+    setSpeakerErr('')
+    setManualChime(!(speakerCue?.manual_chime ?? true)).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
   }
   const sendSpeakerTest = () => {
     setSpeakerErr('')
@@ -609,6 +614,18 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
               data-testid="s50-speaker-volume"
             />
           </label>
+          <div className="row" style={{ marginTop: 8 }}>
+            <HelpTip helpKey="s50-speaker-manual-chime">
+              <button
+                type="button"
+                className={`btn ${(speakerCue?.manual_chime ?? true) ? 'on' : ''}`}
+                onClick={toggleManualChime}
+                data-testid="s50-speaker-manual-chime"
+              >
+                {S50_SPEAKER_MANUAL_CHIME}
+              </button>
+            </HelpTip>
+          </div>
           <div className="row" style={{ marginTop: 8 }}>
             <HelpTip helpKey="s50-speaker-test">
               <button
