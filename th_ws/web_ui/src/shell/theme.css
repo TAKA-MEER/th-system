@@ -1208,6 +1208,12 @@ table.lst td.r{text-align:right}
 #s01 .sec .big{font-size:22px;font-weight:800}
 #s01 .kv{display:flex;align-items:center;gap:8px;font-size:16px}
 #s01 .kv.warn{color:var(--warn-tx);font-weight:700}
+/* 異常のときだけ出る接続の区画: 横長は右列の下（order）、縦長はバッテリーの右の空き（2 列目）に 1 行で。
+   出入りしても運用の終了のボタンを動かさない */
+#s01 .sec.net{order:10;min-width:0}
+#s01 .sec.net .kv{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#s01 .sec.esc{order:11}
+#stage[data-orientation="portrait"] #s01 .sec.net{order:0;grid-column:2;grid-row:1}
 #s01 .cnt{margin-left:auto;font-size:15px;padding:2px 10px;border-radius:999px;border:1px solid var(--warn);color:var(--warn-tx)}
 #s01 .cnt.none{border-color:var(--bd-hi);color:var(--mut)}
 #s01 .sec .help-wrap{display:block}
@@ -1243,8 +1249,9 @@ table.lst td.r{text-align:right}
 #s00 .btn.big{min-height:72px;font-size:21px;width:100%}
 #s00 .ov{font-size:16px;color:var(--mut);margin-top:6px}
 #s00 .ac{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#s00 .ac > div{display:flex;align-items:center;gap:10px;font-size:18px;min-height:48px;flex-wrap:wrap}
-#s00 .ac .rs{flex-basis:100%;font-size:15px;color:var(--mut);margin-top:-6px}
+#s00 .ac > div{display:flex;align-items:center;gap:10px;font-size:18px;height:48px;min-width:0;white-space:nowrap}
+/* 理由（no_data など）は同じ行の右に小さく。行の高さを変えない */
+#s00 .ac .rs{font-size:15px;color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis}
 #s00 .push-bottom{margin-top:auto}
 /* 結果の印（モックアップ .mk。P1: 形で分ける。赤は使わない） */
 .mk{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;font-size:20px;font-weight:900;line-height:1}

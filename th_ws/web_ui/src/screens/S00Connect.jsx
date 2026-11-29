@@ -206,7 +206,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
       {/* 骨組みは見る・変える型と同じ（モックアップ connectView）: 空の操作バー＋図と右列（380） */}
       <div className="opbar" data-pos="opbar" />
       <div className="content g-conn">
-        <div className="diag" data-testid="s00-diagram">
+        <div className="diag" data-testid="s00-diagram" data-pos="main">
           {svg}
           <div className="fix">
             {fix && (
@@ -218,7 +218,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
             <span className="time" data-testid="s00-fixed-at">{S00_DIAG_CHECKED_AT(checkedAt)}</span>
           </div>
         </div>
-        <div className="side2">
+        <div className="side2" data-pos="ops">
           <HelpTip helpKey="s00-advance">
             <ReasonButton
               className="big"

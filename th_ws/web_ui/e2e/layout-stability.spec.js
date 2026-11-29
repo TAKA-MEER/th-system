@@ -125,6 +125,38 @@ const CASES = [
   ], async (page) => { await page.getByTestId('s01-open-settings').click(); await page.getByTestId('s50-sec-run').click() }],
 ]
 
+// UIR-F1: S-00・S-01・W-2（非常停止の間も画面が変わらない。D107）
+const LINK_ITEM = { ok: true, age_ms: 80, ignored: false, excluded: false }
+const LINK = (lidarOk, attempt) => ({
+  items: {
+    esp32_feedback: LINK_ITEM, esp32_loopback: LINK_ITEM, nodes: { ...LINK_ITEM, missing: [] },
+    lidar: lidarOk ? { ...LINK_ITEM, points: 720, expected_points: 720 } : { ok: false, age_ms: null, points: 0, expected_points: 720, ignored: false, excluded: false },
+  },
+  estop_hw: { seen: true, pressed: false }, ...(attempt ? { restart: { attempt, calls: 1 } } : {}),
+})
+const AUTO = (r) => ({ overall: r === 'OK' ? 'OK' : 'NG', suppressed: false, items: { ESTOP: { result: 'OK', reason: '' }, IMU: { result: 'OK', reason: '' }, LIDAR: { result: r, reason: r === 'OK' ? '' : 'no_data' } } })
+CASES.push(
+  ['S-00 接続確認', 'S00', { mode: 'INIT', state: 'CHECK' }, { __thTestLinkStatus: LINK(false), __thTestAutoCheck: null }, [
+    ['自動判定が届く', set('__thSetTestAutoCheck', AUTO('NG'))],
+    ['再起動中', set('__thSetTestLinkStatus', LINK(false, 2))],
+    ['揃った・進める', async (page) => { await set('__thSetTestLinkStatus', LINK(true))(page); await st({ mode: 'IDLE', state: 'NONE' })(page) }],
+    ['自動判定 OK', set('__thSetTestAutoCheck', AUTO('OK'))],
+    ['押せない理由', async (page) => {
+      await st({ mode: 'INIT', state: 'CHECK' })(page)
+      await reason('s00-advance', '[data-testid="s00-advance-reason"]')(page)
+    }],
+  ]],
+  ['S-01 メインメニュー', 'S01', { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, { __thTestAutoCheck: AUTO('OK') }, [
+    ['未保存あり', st({ mode: 'IDLE', state: 'NONE', tracker_enabled: true, unsaved: ['venue_map', 'route'] })],
+    ['自動判定の警告', set('__thSetTestAutoCheck', AUTO('NG'))],
+    ['人検出が止まっている', st({ mode: 'IDLE', state: 'NONE', tracker_enabled: false, unsaved: ['venue_map', 'route'] })],
+  ]],
+  ['W-2 非常停止（手動走行の上）', 'S11', { mode: 'MANUAL', state: 'RUN', tracker_enabled: true }, {}, [
+    ['非常停止', st({ mode: 'ESTOP', state: 'NONE', prev_mode: 'MANUAL', estop_from_ui: true, estop_ui: true, estop_hw: false })],
+    ['機体のボタン', st({ mode: 'CARRY', state: 'NONE', prev_mode: 'MANUAL', estop_ui: false, estop_hw: true })],
+  ]],
+)
+
 // 今の時点で動いてしまうもの（画面ごとの段で外す）。キーは `<名前> <向き>`。
 const FIXME = {
   // 停止│走行の下に「予約」の説明（s20-reserved-note）が出たり消えたりし、右列の③④が 25 px 上下する（S20Prep.jsx の toggle 枠）

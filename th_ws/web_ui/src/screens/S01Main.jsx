@@ -429,7 +429,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
         {netDetail}
       </div>
       <div className="content g-menu">
-        <div className="mcol">
+        <div className="mcol" data-pos="main">
           {lvl !== 'top' && (
             <div className="banner" style={{ '--gc': TILE_GC[lvl] }}>
               <span className="banner-ic" aria-hidden="true">{GROUP_ICON[lvl]}</span>{groupName}
@@ -447,35 +447,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
             {topTiles}
           </div>
         </div>
-        <div className="side">
-          {netNotice && (
-            <div className="sec full" data-testid="s01-net-summary">
-              <h3>{S01_NET_TITLE}</h3>
-              {linkDown.length > 0 && (
-                <div className="kv warn" data-testid="s01-net-link-down">
-                  {S01_NET_LINK_DOWN}
-                  {linkDown.map((k) => S00_ITEMS.find((it) => it.key === k)?.label ?? k).join('、')}
-                </div>
-              )}
-              {autoWarn && <div className="kv warn" data-testid="s01-net-warn">{S01_NET_WARN}</div>}
-              {auto?.suppressed && <div className="kv">{S01_NET_SUPPRESSED}</div>}
-            </div>
-          )}
-
-          {needsFinishEscape(mode) && (
-            <div className="sec full">
-              <button
-                type="button"
-                className="btn danger wide"
-                disabled={disabledAll}
-                onClick={handleFinishEscape}
-                data-testid="s01-finish-escape"
-              >
-                {S01_FINISH_ESCAPE}
-              </button>
-            </div>
-          )}
-
+        <div className="side" data-pos="ops">
           {/* バッテリー（モックアップの区画）。機体から値が届かないので「—」（Spec-webui §0・brief「届かない値」） */}
           <div className="sec" data-testid="s01-battery">
             <h3>{S01_BATTERY_TITLE}</h3>
@@ -509,6 +481,38 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
               </>
             )}
           </div>
+          {/* 異常のときだけ出る区画は右列の下に足す（出入りしても上のボタンを動かさない） */}
+          {netNotice && (
+            <div className="sec net" data-testid="s01-net-summary">
+              <h3>{S01_NET_TITLE}</h3>
+              {/* 1 行だけ（未接続 ＞ 自動判定の要確認 ＞ 開発モードで消している） */}
+              {linkDown.length > 0 ? (
+                <div className="kv warn" data-testid="s01-net-link-down">
+                  {S01_NET_LINK_DOWN}
+                  {linkDown.map((k) => S00_ITEMS.find((it) => it.key === k)?.label ?? k).join('、')}
+                </div>
+              ) : autoWarn ? (
+                <div className="kv warn" data-testid="s01-net-warn">{S01_NET_WARN}</div>
+              ) : (
+                <div className="kv">{S01_NET_SUPPRESSED}</div>
+              )}
+            </div>
+          )}
+
+          {needsFinishEscape(mode) && (
+            <div className="sec full esc">
+              <button
+                type="button"
+                className="btn danger wide"
+                disabled={disabledAll}
+                onClick={handleFinishEscape}
+                data-testid="s01-finish-escape"
+              >
+                {S01_FINISH_ESCAPE}
+              </button>
+            </div>
+          )}
+
         </div>
       </div>
 

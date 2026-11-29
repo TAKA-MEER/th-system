@@ -104,7 +104,17 @@ const ESTOP_CHIP = { 'header-state': { why: 'Spec-webui §3.3.1: 「非常停止
 // 解消のあとのヘッダの「直近の異常」（Spec-webui §1）を出すための履歴の種（機体の /system/fault_history の形）
 const FAULT_HISTORY = { __thTestFaultHistory: { records: [{ fault_type: 'LIDAR_LOST', started_at: Math.floor(Date.now() / 1000) - 5, duration_s: 0.1, ongoing: false, mode: 'REPLAY', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSED' }] } }
 
-const S = (name, mock, real, extra = {}) => ({ name, mock, real, ...extra })
+// S-00・S-01 の安定性の試験の印（data-pos="main"・"ops"）が「走らせる型」の main・rcol-ops のセレクタに当たる。
+// 同じ箱は conn-diag・conn-side・menu-tiles・menu-side で比べているので、ここでは数えない（道具の対応の都合）
+const POS_HOOKS = {
+  main: '安定性の試験の印（data-pos）。同じ箱は conn-diag／menu-tiles で比べている',
+  'rcol-ops': '安定性の試験の印（data-pos）。同じ箱は conn-side／menu-side で比べている',
+}
+const S = (name, mock, real, extra = {}) => {
+  const st = { name, mock, real, ...extra }
+  if (/^S0[01]-/.test(name)) st.ignore = { ...POS_HOOKS, ...(extra.ignore ?? {}) }
+  return st
+}
 const NA = (why) => ({ na: why })
 
 export const STATES = [
