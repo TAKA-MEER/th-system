@@ -100,6 +100,19 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         cls.p_limiter.publish(lim)
 
     @classmethod
+    def _send_state_only(cls, mode, state, jog=False):
+        """/system/state だけ送る（リミタ・odom・status は送らない）。
+
+        test_37 の測定区間専用: 送信のきっかけを _on_state だけにして、
+        即時送信が無いとスラッとしてタイマまで待つことになる形にする。
+        """
+        msg = SystemState()
+        msg.mode = mode
+        msg.state = state
+        msg.jog_active = jog
+        cls.p_state.publish(msg)
+
+    @classmethod
     def _send_odom(cls, linear, angular=0.0):
         msg = Odometry()
         msg.twist.twist.linear.x = linear
@@ -135,6 +148,15 @@ class TestSpeakerAnnouncer(unittest.TestCase):
             if self.cues and json.loads(self.cues[-1].data).get('cue') == want:
                 return json.loads(self.cues[-1].data)
         raise AssertionError(f'cue={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
+
+    def _wait_for_any_cue(self, timeout=3.0):
+        """次の cue が来るまで待つ（タイマ生存確認に合わせるための待ち。最大 ~0.5 秒）。"""
+        end = time.time() + timeout
+        while time.time() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+            if self.cues:
+                return self.cues[-1]
+        raise AssertionError('cue が届かない')
 
     def _wait_cue_since(self, want, since, timeout=2.0):
         """since 以後に届いた cue のうち want に初めに変わった時刻を返す（D119 の 0.3 秒）。"""
@@ -269,20 +291,30 @@ class TestSpeakerAnnouncer(unittest.TestCase):
             'test_chime が false に戻らない'
 
     def test_37_cue_switches_within_300ms_of_state_change(self):
-        """D119: 状態が変わったら 0.3 秒以内に cue が切り替わる（タイマ 0.5 秒待ちでない）。"""
+        """D119: 状態が変わったら 0.3 秒以内に cue が切り替わる（タイマ 0.5 秒待ちでない）。
+
+        送信のきっかけを _on_state だけにするため、測定区間では /system/state
+        だけを送る（リミタ・odom・status は流さない）。さらに測定前にタイマの
+        生存確認配信を 1 回待つことで、次回タイマを ~0.5 秒先に置き、即時送信が
+        無い場合は 0.3 秒までに cue が届かない（タイマの位相の綱引きを無くす）。
+        """
         self._send_state('REPLAY', 'PAUSE', False)
         assert self._wait_cue('none')['cue'] == 'none'
         self.cues.clear()
+        self._wait_for_any_cue()  # 生存確認（次回タイマは ~0.5 秒後）
+        self.cues.clear()
         t0 = time.time()
-        self._send_state('REPLAY', 'RUN', False)
+        self._send_state_only('REPLAY', 'RUN')
         t1 = self._wait_cue_since('drive', t0)
         assert t1 - t0 < 0.3, f'RUN→drive が {t1 - t0:.3f} 秒（0.3 秒超）'
-        # BLOCKED → NAV も 0.3 秒以内
+        # BLOCKED → NAV も同じ条件（状態だけ変える）
         self._send_state('SUMMON', 'BLOCKED', False)
         assert self._wait_cue('blocked')['cue'] == 'blocked'
         self.cues.clear()
+        self._wait_for_any_cue()
+        self.cues.clear()
         t0 = time.time()
-        self._send_state('SUMMON', 'NAV', False)
+        self._send_state_only('SUMMON', 'NAV')
         t1 = self._wait_cue_since('drive', t0)
         assert t1 - t0 < 0.3, f'BLOCKED→NAV→drive が {t1 - t0:.3f} 秒（0.3 秒超）'
         self._send_state('REPLAY', 'PAUSE', False)
