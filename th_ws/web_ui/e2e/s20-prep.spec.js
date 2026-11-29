@@ -176,6 +176,31 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
   await expect(page.locator('[data-testid="s20-wiz-done"]')).toHaveText('向き 90°')
 })
 
+// SM-3.1.2-147（D110）: 登録の途中の「やめる」は ui.cancel を送る（機体が MAPPING へ戻し、
+// 途中の 1 点目を捨てる）。1 点目を記録したあと（Step 2）でも押せる。
+test('登録の途中の「やめる」は ui.cancel を 1 回送る', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
+    pins: PINS, targets: TARGETS,
+    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
+  })
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-wiz-cancel"]')).toHaveCount(0)
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await setTestState(page, { state: 'REGISTER' })
+  await page.locator('[data-testid="s20-wiz-press"]').click()   // 1 点目を記録 → Step 2
+  const cancel = page.locator('[data-testid="s20-wiz-cancel"]')
+  await expect(cancel).toBeEnabled()
+  await expect(cancel).toHaveText('やめる')
+  await cancel.click()
+  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.cancel')
+  expect(sent, '「やめる」が ui.cancel を送っていない').toHaveLength(1)
+  // 機体が MAPPING に戻すと帯は登録の方式に戻り、次の登録は Step 1 から始まる。
+  await setTestState(page, { state: 'MAPPING' })
+  await expect(page.locator('[data-testid="s20-wizard"]')).toHaveCount(0)
+  await setTestState(page, { state: 'REGISTER' })
+  await expect(page.locator('[data-testid="s20-wizard"] .stp')).toHaveText('待機場所 1/2')
+})
+
 test('2 点指示が拒否されたら理由を表示して Step を進めない', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,

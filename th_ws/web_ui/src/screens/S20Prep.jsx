@@ -397,6 +397,12 @@ export default function S20Prep() {
     setWizErr(key ? (REJECT_REASONS[key] ?? key) : null)
   }
 
+  // SM-3.1.2-147（D110）: 登録の途中の「やめる」。機体が REGISTER → MAPPING にし、
+  // 途中の 1 点目を捨てる（REGISTER を離れるとウィザードは上の effect で初期化される）。
+  function handleWizCancel() {
+    sendTrigger('ui.cancel')
+  }
+
   // WS-9AB: 壁近接警告の 3 択。two_point 経由なら resolve で pin_registrar が
   // evt.register_ok / evt.register_rejected を出して FSM が REGISTER を抜け、
   // ウィザードが閉じる。robot_pose 経由は FSM を経由しないのでここで出すだけ。
@@ -790,6 +796,10 @@ export default function S20Prep() {
             {S20_WIZ_REGISTER}
           </button>
         )}
+        {/* SM-3.1.2-147（D110）: 登録の途中の「やめる」。ピンを立てずに地図作成へ戻る（途中の 1 点目は機体が捨てる）。 */}
+        <button type="button" className="btn" data-testid="s20-wiz-cancel" disabled={disabledAll} onClick={handleWizCancel}>
+          {S20_PIN_CANCEL}
+        </button>
       </div>
     )
   } else if (tapMode && !pendingTap) {
