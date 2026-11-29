@@ -40,7 +40,7 @@ import {
   SLOWDOWN_DISTANCE_M, ROBOT_HALF_M,
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
-import MapTools from './MapTools.jsx'
+import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
 import { S20_MAP_RESET_VIEW } from '../i18n/screens.js'
 
@@ -107,6 +107,9 @@ export default function OnsiteMap({
   // 地図の端の道具の置き場所（既定は右下。親から渡せる）。
   toolsClassName = '',
   toolsStyle = undefined,
+  // 地図の左上の道具（Spec-webui §3.10。モックアップの .mapctl）: 回転を左上に置き、その後ろに画面の道具（topLeft）を並べる
+  rotateTopLeft = false,
+  topLeft = null,
 }) {
   // 占有格子ラスタ → dataURL。useRouteMap 由来の mapData.info/data。
   const [mapUrl, setMapUrl] = useState(null)
@@ -717,12 +720,29 @@ export default function OnsiteMap({
       ) : null}
       </g>
     </svg>
+    {(rotateTopLeft && rotateEnabled) || topLeft ? (
+      <div className="mapctl" data-testid={`${testId}-map-tl`}>
+        {rotateTopLeft && rotateEnabled ? (
+          <>
+            <button type="button" className="mapToolBtn ico" data-testid={`${testId}-map-rotate-left`}
+              aria-label={MAP_TOOLS_ROTATE_LEFT_LABEL} title={MAP_TOOLS_ROTATE_LEFT_LABEL} onClick={handleRotateLeft}>
+              <IconRotateLeft />
+            </button>
+            <button type="button" className="mapToolBtn ico" data-testid={`${testId}-map-rotate-right`}
+              aria-label={MAP_TOOLS_ROTATE_RIGHT_LABEL} title={MAP_TOOLS_ROTATE_RIGHT_LABEL} onClick={handleRotateRight}>
+              <IconRotateRight />
+            </button>
+          </>
+        ) : null}
+        {topLeft}
+      </div>
+    ) : null}
     <MapTools
       testId={testId}
       costmapOn={costmapOn}
       onCostmapToggle={handleCostmapToggle}
-      onRotateLeft={rotateEnabled ? handleRotateLeft : null}
-      onRotateRight={rotateEnabled ? handleRotateRight : null}
+      onRotateLeft={rotateEnabled && !rotateTopLeft ? handleRotateLeft : null}
+      onRotateRight={rotateEnabled && !rotateTopLeft ? handleRotateRight : null}
       className={toolsClassName}
       style={toolsStyle}
     />
