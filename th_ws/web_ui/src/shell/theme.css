@@ -151,7 +151,7 @@ table{border-collapse:collapse;width:100%}
 #faultTx.em{background:#b71c1c;color:#fff}
 #faultTx svg{width:24px;height:24px;flex:none}
 /* 直近の異常（モックアップ .al.past）。押すと履歴 */
-#recentFault{display:flex;align-items:center;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);white-space:nowrap}
+#recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 自動ブレーキなし（D74。モックアップ .al.brkoff）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま */
 #autoBrakeOff{flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
   background:var(--jis-y);color:#161b22;white-space:nowrap}
@@ -1027,14 +1027,8 @@ table.lst td.r{text-align:right}
 .fh-l2{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:calc(var(--fs) * .8);opacity:.85}
 .fh-sev.crit{color:var(--ng-tx);font-weight:700}
 .win.fh-win > .bodyw{max-height:60vh}
-/* ヘッダの「直近の異常」。#faultBox 内で縮めるだけ（ヘッダの高さを変えない）。 */
-#recentFault{
-  flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  font-size:calc(var(--fs) * .74);font-weight:700;padding:3px 9px;border-radius:999px;
-  background:#2a2a14;border:1px solid #6a6a2a;color:var(--warn-tx);cursor:pointer;
-}
-/* W-1 の再開確認に添える「解消した異常」。 */
-.fh-resolved{color:var(--warn-tx)}
+/* ヘッダの「直近の異常」は上の #recentFault（モックアップ .al.past）。W-1 の「解消した異常」は薄い 1 行（.wl.mut）。
+   UIR-F1: ここにあった黄の丸い札の古い規則（字 11.84・地 #2a2a14）は、F0 で合わせた規則を上書きしていたので消した。 */
 
 /* ---------- 型の骨組み（shell/Layouts.jsx。W0a の部品に対応する配置。P3 で追加） ----------
    既存の .screen.two-col と同じ比率・同じ区切りで並べる（主表示と右列）。
@@ -1365,6 +1359,12 @@ table.lst td.r{text-align:right}
 .win > .bodyw{padding:0;font-size:18px;line-height:1.5}
 .win > footer{padding:0;border:none;display:flex;gap:10px;flex-wrap:nowrap}
 .win > footer .btn{flex:1;min-height:64px;font-size:20px}
+/* 対処の 1 行（モックアップ .win .wl）・薄い 1 行（.wl.mut）・機体のボタンの絵（.pict） */
+.win .wl{font-size:18px;line-height:1.5;margin:0}
+.win .wl.mut{color:var(--mut);font-size:16px}
+.win .bodyw > .wl + .wl{margin-top:12px}
+.win .pict{display:flex;align-items:center;gap:18px}
+.win .pict svg{width:96px;height:96px;flex:none;color:var(--tx)}
 /* 解除の帯（D52・D53。モックアップ .relbar）: 本文の下端の中央に重ねる（以前は本文の下に段を足し、本文の高さが縮んだ）。
    白地・黒の太い枠・角なし。300×56・字 20/800。説明の文は読み上げ用に残し、見た目は帯だけ */
 #release{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);padding:0;z-index:70}

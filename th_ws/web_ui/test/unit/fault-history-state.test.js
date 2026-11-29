@@ -90,7 +90,7 @@ test('「ほか N 回」: 直前 60 秒以内の同種別だけ数える', () =>
 
 test('ヘッダの文言', () => {
   const d = new Date(2026, 9, 12, 12, 34, 56)
-  assert.equal(recentFaultText(rec({ started_at: d.getTime() / 1000 })), '直近の異常：LiDAR 途絶 12:34:56')
+  assert.equal(recentFaultText(rec({ started_at: d.getTime() / 1000 })), '直近の異常　LiDAR 途絶　12:34:56')
   assert.equal(recentFaultText(null), null)
 })
 

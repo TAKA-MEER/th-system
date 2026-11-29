@@ -47,8 +47,11 @@ test('WS-9O: fault 起因の ESTOP もフォルトが消えていれば「確認
   })
   await page.evaluate(() => window.__thSetTestFault({ active: false, severity: '', fault_type: 'DRIVE_RUNAWAY' }))
 
-  // 文言は起因で出し分ける（ボタンが出ても「非常停止ボタンが押されました」にはしない）。
-  await expect(page.locator('.win.fault.show')).toContainText('安全監視が異常を検知し')
+  // 文言は起因で出し分ける。UIR-F1（Spec-webui §4・モックアップ）: 窓は題＋1 行。1 行目は
+  // 「画面の非常停止」ではなく、止めたフォルトの短い名前（ヘッダの文も同じ）。
+  await expect(page.getByTestId('w1-cause')).toContainText('駆動の暴走')
+  await expect(page.getByTestId('w1-cause')).not.toContainText('画面の非常停止')
+  await expect(page.locator('#faultTx')).toHaveText('駆動の暴走')
   await expect(page.getByRole('button', { name: '元のモードに戻る' })).toHaveCount(0)
   const back = page.getByTestId('w1-confirm')
   await expect(back).toBeVisible()

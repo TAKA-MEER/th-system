@@ -30,6 +30,15 @@ export function faultLabel(faultType) {
   return FAULT_LABELS[faultType] ?? FAULT_UNKNOWN_LABEL
 }
 
+// 対処の 1 行（Spec-webui §4「窓の題は何が起きたか。その下に対処を 1 行」）。FAULT_LABELS の
+// 「原因。対処」の後ろの文。原因は窓の題（短い名前）が言う。
+export function faultAction(faultType) {
+  const full = faultLabel(faultType)
+  if (!full) return ''
+  const parts = full.split('。').filter(Boolean)
+  return parts[parts.length - 1]
+}
+
 // ── フォルト履歴の表示 (Spec-webui.md §1・§3.15・§4.1、Spec-safety.md §3.5.5) ──
 // 短い名前。FaultStatus.msg とフォルトの種別すべてに在ることを
 // test/unit/fault-labels.test.js が機械的に縛る（足したのに載せ忘れない）。

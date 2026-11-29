@@ -144,10 +144,10 @@ export function resolvedSummary(records, rec = latestResolved(records)) {
   }
 }
 
-// ヘッダ：「直近の異常：LiDAR 途絶 12:34:56」。
+// ヘッダ：「直近の異常　LiDAR 途絶　12:34:56」（モックアップ abAlert の .al.past）。
 export function recentFaultText(rec) {
   if (!rec) return null
-  return `直近の異常：${faultShortLabel(rec.fault_type)} ${formatClock(rec.started_at)}`
+  return `直近の異常　${faultShortLabel(rec.fault_type)}　${formatClock(rec.started_at)}`
 }
 
 // §1: 解消した直近の異常は発生から約 3 分で消える。

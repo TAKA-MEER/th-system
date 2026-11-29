@@ -140,7 +140,7 @@ export const WIN_RESUME_ACK = '確認'
 // UI 非常停止（重大フォルト無し）解除後の 2 択（2026-09-01。SM-3.1.1-11）
 export const WIN_ESTOP_RESUME_PREV = '元のモードに戻る'
 export const WIN_ESTOP_TO_MENU = 'メインメニューへ'
-export const WIN_ESTOP_TITLE = '非常停止中'
+export const WIN_ESTOP_TITLE = '非常停止'
 export const WIN_ESTOP_BODY = '非常停止ボタンが押されました。速度指令をゼロにしています。'
 export const WIN_ESTOP_HINT = '解除は画面下端の解除バーから。解除できたら「確認」を押してください。走行は再開しません。'
 // fault 起因の ESTOP（DRIVE_RUNAWAY 等）。「ボタンが押された」ではないので別文言（#1）。
@@ -194,7 +194,7 @@ export function WIN_SAVE_BODY_MAP({ routeId, route }) {
 export const WIN_SAVE_YES = '保存する'
 export const WIN_SAVE_NO_IDLE = '破棄する'
 export const WIN_SAVE_NO_ARMED = '本当に破棄する'
-export const WIN_CARRY_HINT = '解除方法：機体後部の赤いボタンを右へひねってください。ロックが外れて飛び出します。'
+export const WIN_CARRY_HINT = '機体後部の赤いボタンを右へひねって戻す'
 export const WIN_CARRY_RELEASED = '解除されました'
 // SM-3.1.1-14（2026-10-14）: 再開先は押下前のモードの §6 復帰先（走行中なら
 // 一時停止）。再開しただけでは機体は動き出さないことをボタンに明示する。

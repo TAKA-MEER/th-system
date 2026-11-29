@@ -131,7 +131,7 @@ test('(c)(d) ヘッダに「直近の異常」が出て、押すと一覧の窓�
     R({ fault_type: 'ESP32_DISCONNECTED', started_at: T0 - 3000, duration_s: 185,
         mode: 'IDLE', state: 'IDLE', outcome: 'NONE' })))
   const chip = page.getByTestId('recent-fault')
-  await expect(chip).toHaveText('直近の異常：速度指令経路 途絶 12:36:36')
+  await expect(chip).toHaveText('直近の異常　速度指令経路 途絶　12:36:36')
   await chip.click()
   const win = page.getByTestId('fh-window')
   await expect(win).toBeVisible()
