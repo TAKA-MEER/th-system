@@ -57,11 +57,13 @@ import {
 import { baseToWorld } from '../mapGeometry.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import { OP_LABELS } from '../i18n/states.js'
+import './S21Test.css'
+import { useHeaderChip } from '../shell/headerChip.js'
 import {
   BADGE_JOG_DENIED, BADGE_NO_HOME_PIN, BADGE_NO_PANEL_PIN,
   BADGE_GOTO_PAUSED, BADGE_GOTO_MOVING, BADGE_VENUE_NOT_LOADED,
   S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
-  S20_WIZ_STEP, S20_PIN_YAW,
+  S20_PIN_YAW, S21_PREP_CHIP, S21_HEAD_DEST, S21_HEAD_PANEL, S21_WIZ_STEP_LABEL,
   S21_SELECT_HINT,
   S21_MAP_LOADING,
   S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT,
@@ -373,6 +375,10 @@ export default function S21Test({ onExit }) {
     ? (ONSITE_BADGE_TEXT[reasons.destMove] ?? reasons.destMove) : null
 
   const mapOpened = resolveMapOpened(mapSession, venueMsg?.ok)
+  // 機体が「会場地図を開いていない」（/map_session/status の UNLOADED）と言っている間は札「準備中」
+  // （モックアップの unloaded。機体の状態は待機中のまま）。まだ届いていない間は機体の状態の札のまま
+  const venueUnloadedNow = mapSession?.slot === 'VENUE' && mapSession?.mode === 'UNLOADED'
+  useHeaderChip(venueUnloadedNow ? S21_PREP_CHIP : null)
 
   // 停止│走行：走行中は停止、PAUSE からは再開（会場地図が無い間は押せない）。
   const stopEnabled = !disabledAll && moving
@@ -401,6 +407,7 @@ export default function S21Test({ onExit }) {
   } else {
     whereText = mode === 'AT_HOME' ? S21_DEST_HOME : S21_SELECT_HINT
   }
+  if (venueUnloadedNow) whereText = ''   // 会場地図が無い間は「どこへ」も無い（モックアップの unloaded）
   const whereRemain = (isNavMode && remain != null) ? S21_WHERE_REMAIN(remain) : null
 
   // 呼び寄せ：対象を選ばなければ記録しない（対象が見えないまま実行させない）。
@@ -416,8 +423,9 @@ export default function S21Test({ onExit }) {
     setSelectedPinId(null)
   }
 
+  // 操作バーの直の子として並べる（モックアップの .opbar: 終了・人検出の語・切│入）
   const opbar = (
-    <div className="top-actions">
+    <>
       <HelpTip helpKey="finish">
         <button
           type="button"
@@ -436,13 +444,14 @@ export default function S21Test({ onExit }) {
         onToggle={requestTracker}
         testId="s21-tracker"
       />
+      {/* 呼び寄せ中は切れない（切│入の「切」が押せない見た目）。読み上げ用に理由を残す */}
       {mode === 'SUMMON' && trackerEnabled && (
-        <span className="note" data-testid="s21-tracker-stop-denied">{TRACKER_STOP_DENIED}</span>
+        <span className="sr" data-testid="s21-tracker-stop-denied">{TRACKER_STOP_DENIED}</span>
       )}
       {trackerErr && (
-        <div className="note" data-testid="s21-tracker-error">{trackerErr}</div>
+        <span className="note" data-testid="s21-tracker-error">{trackerErr}</span>
       )}
-    </div>
+    </>
   )
 
   const main = (
@@ -529,57 +538,54 @@ export default function S21Test({ onExit }) {
         </div>
       )}
 
+      {/* 呼び寄せの手順・退避待ちは地図の下の帯（§3.11。モックアップの .flow.reg。試験準備の登録の帯と同じ形） */}
       {(showWizard || showWait) && (
-        <div className="s21-summon-band" data-testid="s21-summon-band">
-          {!trackerEnabled && (
-            <div className="note" data-testid="s21-summon-tracker-off">{TRACKER_OFF}</div>
+        <div className="s21-summon-band" data-testid="s21-summon-band" data-pos="band">
+          {!trackerEnabled && showWizard && (
+            <span className="msg note" data-testid="s21-summon-tracker-off">{TRACKER_OFF}</span>
           )}
           {trackerEnabled && showWizard && (
-            <div className="well" data-testid="s21-wizard">
-                <div className="row mb">
-                  <span className="b sm">{S20_WIZ_STEP(wizStep)}</span>
-                  <span className="grow sm mut">{wizStep === 1 ? S21_WIZ_STEP1 : S21_WIZ_STEP2}</span>
-                </div>
-                {wizErr && <div className="note" data-testid="s21-wiz-err">{wizErr}</div>}
-                {wizYaw != null ? (
-                  <div className="note" data-testid="s21-wiz-done">{S20_PIN_YAW(wizYaw)}</div>
-                ) : (
-                  <HelpTip helpKey="record">
-                    <ReasonButton
-                      className="primary wide"
-                      data-testid="s21-wiz-press"
-                      disabled={wizDisabled}
-                      reason={(!targetSelected && trackerEnabled) ? S21_NO_TARGET : null}
-                      reasonTestId="s21-wiz-reason"
-                      onClick={handleWizPress}
-                    >
-                      <span>{S21_RECORD}</span>
-                    </ReasonButton>
-                  </HelpTip>
-                )}
-              </div>
+            <div className="s21-bandrow" data-testid="s21-wizard">
+              <span className="stp">{S21_WIZ_STEP_LABEL(wizStep)}</span>
+              <span className="msg mut">{wizStep === 1 ? S21_WIZ_STEP1 : S21_WIZ_STEP2}</span>
+              {wizErr && <span className="note err" data-testid="s21-wiz-err">{wizErr}</span>}
+              {wizYaw != null ? (
+                <span className="note" data-testid="s21-wiz-done">{S20_PIN_YAW(wizYaw)}</span>
+              ) : (
+                <HelpTip helpKey="record">
+                  <ReasonButton
+                    className="adv"
+                    data-testid="s21-wiz-press"
+                    disabled={wizDisabled}
+                    reason={(!targetSelected && trackerEnabled) ? S21_NO_TARGET : null}
+                    reasonTestId="s21-wiz-reason"
+                    onClick={handleWizPress}
+                  >
+                    <span>{S21_RECORD}</span>
+                  </ReasonButton>
+                </HelpTip>
+              )}
+            </div>
           )}
           {showWait && (
-            <div className="well" data-testid="s21-clear-box">
-              <div className="b sm mb">{S21_WAIT_TITLE}</div>
-              <div className="row mb">
-                <div className={`s21-bar grow ${wait.verdict === 'OK' ? 'ok' : (wait.verdict === 'NOT_CLEAR' ? 'nope' : '')}`} data-testid="s21-clear-bar">
+            <div className="s21-bandrow" data-testid="s21-clear-box">
+              <span className="stp">{S21_WAIT_TITLE}</span>
+              <span className="msg s21-wait-msg">
+                <span className={`s21-bar ${wait.verdict === 'OK' ? 'ok' : (wait.verdict === 'NOT_CLEAR' ? 'nope' : '')}`} data-testid="s21-clear-bar">
                   <i style={{ width: `${waitBarPct(wait, waitTotalRef.current)}%` }} />
-                </div>
-                <span className="mono b" data-testid="s21-clear-dist">{S21_WAIT_DIST(wait.distance_m)}</span>
-              </div>
-              <div className="row">
-                <span className="grow sm mut" data-testid="s21-clear-hint">{S21_WAIT_CLEARING}</span>
-                <button
-                  type="button"
-                  className="btn sm"
-                  data-testid="s21-wait-cancel"
-                  disabled={disabledAll}
-                  onClick={cancelWait}
-                >
-                  {S21_WAIT_CANCEL}
-                </button>
-              </div>
+                </span>
+                <b className="mono" data-testid="s21-clear-dist">{S21_WAIT_DIST(wait.distance_m)}</b>
+                <span className="mut" data-testid="s21-clear-hint">{S21_WAIT_CLEARING}</span>
+              </span>
+              <button
+                type="button"
+                className="btn"
+                data-testid="s21-wait-cancel"
+                disabled={disabledAll}
+                onClick={cancelWait}
+              >
+                {S21_WAIT_CANCEL}
+              </button>
             </div>
           )}
         </div>
@@ -590,7 +596,7 @@ export default function S21Test({ onExit }) {
         <>
           <header className="s21-win-head" data-testid="s21-blocked">{S21_BLOCKED_TITLE}</header>
           <div className="bodyw">
-            <p data-testid="s21-blocked-msg">
+            <p className="wl mut" data-testid="s21-blocked-msg">
               {destPin ? `${S21_WHERE_TO(destPin.name || destPin.id)}　` : ''}{S21_BLOCKED_BODY}
             </p>
           </div>
@@ -598,7 +604,7 @@ export default function S21Test({ onExit }) {
             <HelpTip helpKey="reroute">
               <button
                 type="button"
-                className="btn primary"
+                className="btn"
                 data-testid="s21-blocked-reroute"
                 onClick={() => fire('ui.reroute')}
               >
@@ -608,7 +614,7 @@ export default function S21Test({ onExit }) {
             <HelpTip helpKey="abort">
               <button
                 type="button"
-                className="btn danger"
+                className="btn danger abort"
                 data-testid="s21-blocked-abort"
                 onClick={() => fire('ui.abort')}
               >
@@ -622,11 +628,12 @@ export default function S21Test({ onExit }) {
     </>
   )
 
+  // ① 1 行（行き先は左・残りは右。モックアップの .where の span・b）
   const where = (
-    <div className="s21-where" data-testid="s21-where">
-      <span>{whereText}</span>
+    <>
+      <span data-testid="s21-where">{whereText}</span>
       {whereRemain && <b data-testid="s21-where-remain">{whereRemain}</b>}
-    </div>
+    </>
   )
 
   const toggle = (
@@ -649,8 +656,43 @@ export default function S21Test({ onExit }) {
   }
 
   const nextPin = nextPanelPin(pins, routePose)
+  // 行き先の名前は押せる（押せばそのまま出発する）ときだけ出す。押せない間も 2 行ぶんの高さは保つ（D14・R2）
+  const nextPanelOk = !!nextPin && !disabledAll && !destNextPanelReason
+  // ②の下: 「手動」（W-6）と「中断」を並べる（§3.11・D99）
   const ops = (
+    <div className="row">
+      <HelpTip helpKey="manual">
+        <ReasonButton
+          className="manual"
+          data-testid="s21-manual"
+          disabled={disabledAll || !!manualReason}
+          reason={manualReason}
+          reasonTestId="reason-manual"
+          onClick={() => jogPanel.open()}
+        >
+          <span>{OP_LABELS.manual}</span>
+        </ReasonButton>
+      </HelpTip>
+      <HelpTip helpKey="abort">
+        <ReasonButton
+          className="danger abort"
+          data-testid="s21-abort"
+          disabled={abortDisabled}
+          reason={!abortOk ? S21_ABORT_NONE : null}
+          reasonTestId="s21-abort-reason"
+          onClick={() => fire('ui.abort')}
+        >
+          <span>{S21_BLOCKED_ABORT}</span>
+        </ReasonButton>
+      </HelpTip>
+    </div>
+  )
+
+  // ③ 行き先・盤の前（モックアップの dayView）。地図で埋まるのでスティックは置かず（§3.3）、④ の場所に置く。
+  // ボタンは全状態で同じ 7 個・同じ位置（R2）
+  const jog = (
     <>
+      <h3>{S21_HEAD_DEST}</h3>
       <HelpTip helpKey="nextPanel">
         <ReasonButton
           className={`${nextPin && !disabledAll && !destNextPanelReason ? "go go-paint wide" : "go wide"}`}
@@ -662,11 +704,11 @@ export default function S21Test({ onExit }) {
         >
           <span>
             {S21_DEST_NEXT_PANEL}
-            <small data-testid="s21-next-panel-name">{nextPin ? `　${nextPin.name || nextPin.id} へ` : ''}</small>
+            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? `${nextPin.name || nextPin.id} へ` : '\u00a0'}</small>
           </span>
         </ReasonButton>
       </HelpTip>
-      <div className="btnrow n2">
+      <div className="row">
         <HelpTip helpKey="destHome">
           <ReasonButton
             className="go"
@@ -692,7 +734,8 @@ export default function S21Test({ onExit }) {
           </ReasonButton>
         </HelpTip>
       </div>
-      <div className="btnrow n2">
+      <h3>{S21_HEAD_PANEL}</h3>
+      <div className="row">
         {working ? (
           <HelpTip helpKey="unstop">
             <ReasonButton
@@ -734,35 +777,6 @@ export default function S21Test({ onExit }) {
         </HelpTip>
       </div>
     </>
-  )
-
-  const jog = (
-    <div className="btnrow n2">
-      <HelpTip helpKey="manual">
-        <ReasonButton
-          className="manual"
-          data-testid="s21-manual"
-          disabled={disabledAll || !!manualReason}
-          reason={manualReason}
-          reasonTestId="reason-manual"
-          onClick={() => jogPanel.open()}
-        >
-          <span>{OP_LABELS.manual}</span>
-        </ReasonButton>
-      </HelpTip>
-      <HelpTip helpKey="abort">
-        <ReasonButton
-          className="danger abort"
-          data-testid="s21-abort"
-          disabled={abortDisabled}
-          reason={!abortOk ? S21_ABORT_NONE : null}
-          reasonTestId="s21-abort-reason"
-          onClick={() => fire('ui.abort')}
-        >
-          <span>{S21_BLOCKED_ABORT}</span>
-        </ReasonButton>
-      </HelpTip>
-    </div>
   )
 
   return (

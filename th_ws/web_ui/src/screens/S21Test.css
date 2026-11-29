@@ -1,0 +1,71 @@
+/* screens/S21Test.css — S-21 試験（当日）の中身（Spec-webui.md §3.11。モックアップの dayView・D108）。
+ *
+ * 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める（RunLayout）。
+ * ここには中身だけを書く。値はモックアップの px（D106）。状態で位置を動かさない。
+ * 主表示: 地図（呼び寄せの間は右上にレーダー 250×250）＋地図の下の帯（呼び寄せの手順・退避待ち。高さ 84）。
+ * 地図は帯とレーダーを避けて描く（モックアップの .mainv.withflow／.withradar: 下 96・右 274 を空ける）。
+ */
+
+/* ---- 主表示 ---- */
+#s21 [data-pos="main"]{position:relative;min-width:0;min-height:0}
+#s21 .mapWrap{position:absolute;inset:0}
+#s21 .mapWrap .mapWrapInner{position:absolute;inset:0}
+#s21 [data-pos="main"]:has(.s21-summon-band) .mapWrapInner{bottom:96px}
+#s21 .mapWrap:has(.s21-radar-ovr) .mapWrapInner{right:274px}
+#s21.layout .mapWrap .mapWrapInner > svg{display:block;width:100%;height:100%;max-height:none}
+#s21 image{image-rendering:-webkit-optimize-contrast;image-rendering:pixelated}
+
+/* 会場地図が開かれていない間（主表示の中央のカード。モックアップの .center .card。押しても機体は動かないので塗らない） */
+#s21 [data-pos="main"] > [data-testid="s21-map-gate"]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;
+  min-width:420px;max-width:92%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:22px 26px;text-align:center;
+  background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px}
+#s21 [data-testid="s21-map-gate"] .note{margin:0;padding:0;border:0;background:transparent;font-size:17px;color:var(--mut)}
+#s21 [data-testid="s21-map-gate"] .help-wrap,#s21 [data-testid="s21-map-gate"] .reason-wrap{display:flex}
+#s21 [data-testid="s21-map-gate"] .btn{width:100%;min-height:64px;margin:0;font-size:20px;border:3px solid var(--tx);font-weight:800}
+
+/* ピンの吹き出し */
+#s21 .s21-pin-bubble{position:absolute;left:12px;top:12px;z-index:5;display:flex;flex-direction:column;gap:8px;max-width:80%}
+
+/* 呼び寄せのレーダー（地図の右上に重ねる。モックアップの .radar: 上・右 12・250×250・枠 1・角 8） */
+#s21 .s21-radar-ovr{position:absolute;top:12px;right:12px;width:250px;height:250px;z-index:3;box-sizing:border-box;
+  background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}
+#s21 .s21-radar-ovr > .card{position:absolute;inset:0;display:flex;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+#s21 .s21-radar-ovr svg.radar{width:100%;height:100%;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
+
+/* ---- 地図の下の帯（呼び寄せの手順・退避待ち。モックアップの .flow.reg。高さ 84 固定） ---- */
+#s21 .s21-summon-band{position:absolute;left:12px;right:12px;bottom:12px;z-index:4;height:84px;box-sizing:border-box;
+  display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px}
+#s21 .s21-bandrow{display:contents}
+#s21 .s21-summon-band .stp{flex:none;font-size:15px;font-weight:700;color:var(--tx);white-space:nowrap}
+#s21 .s21-summon-band .msg{flex:1;min-width:0;margin:0;font-size:17px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#s21 .s21-summon-band .note{margin:0;font-size:15px;white-space:nowrap}
+#s21 .s21-summon-band .help-wrap,#s21 .s21-summon-band .reason-wrap{flex:none;display:flex}
+#s21 .s21-summon-band .btn{flex:none;min-height:56px;margin:0;padding:0 14px;font-size:17px;font-weight:600;white-space:nowrap}
+/* 記録は進むの色（モックアップの .b.adv。JIS の配色で --act＝緑） */
+#s21 .s21-summon-band .btn.adv{border-radius:999px}
+#s21 .s21-summon-band .btn.adv:not(.dis){background:var(--ok);border-color:var(--ok);color:#fff}
+/* 中断（右列・W-5）はモックアップの .b.interrupt と同じ太さ */
+/* 中断（右列・W-5 の窓。窓は #overlay に出るので #s21 を付けない）: モックアップの .b.interrupt（押せる間は黄の地） */
+.btn.danger.abort{font-weight:600}
+.btn.danger.abort:not(.dis):not(:disabled){background:var(--jis-y);border:1px solid #a88a00;color:#161b22}
+#s21 .s21-wait-msg{display:flex;align-items:center;gap:12px}
+#s21 .s21-wait-msg .s21-bar{flex:1;min-width:60px}
+#s21 .s21-bar{display:block;height:12px;border-radius:999px;overflow:hidden;background:var(--inset)}
+#s21 .s21-bar i{display:block;height:100%;border-radius:999px;background:var(--warn)}
+#s21 .s21-bar.ok i{background:var(--ok-tx)}
+#s21 .s21-bar.nope i{background:var(--ng-tx)}
+
+/* ---- 右列 ---- */
+/* ①: 行き先は左・残りは右（1 行） */
+#s21 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* ②の下・③④: ボタンの行は等分（モックアップの .row） */
+#s21 .rcol .row{display:flex;gap:8px}
+#s21 .rcol .row > .help-wrap{flex:1 1 0;min-width:0;display:flex}
+#s21 .rcol .row > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}
+#s21 .rcol .row .btn{flex:1;width:100%;min-height:56px}
+#s21 [data-pos="jog"] > .help-wrap{display:flex;min-width:0}
+#s21 [data-pos="jog"] > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}
+#s21 [data-pos="jog"] > .help-wrap .btn{flex:1;width:100%;min-height:56px}
+/* 次の配電盤: 2 行（語＋行き先の名前。名前が無いときも 2 行ぶんの高さ。モックアップの .b.two） */
+#s21 [data-testid="s21-dest-next-panel"] > span{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+#s21 [data-testid="s21-dest-next-panel"] small{display:block;font-size:14px;font-weight:700;min-height:16px}

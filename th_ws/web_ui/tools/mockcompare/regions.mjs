@@ -28,7 +28,8 @@ export const REGIONS = [
   { name: 'body', mock: '.body', real: '#body' },
   { name: 'opbar', mock: '.opbar', real: '[data-pos="opbar"]' },
   { name: 'opbar-exit', mock: '.opbar .b.exit', real: '[data-pos="opbar"] .btn.exit, .btn.exit', style: true },
-  { name: 'opbar-item', group: true, mock: '.opbar > :not(.grow)', real: '[data-pos="opbar"] > :not(.grow)' },
+  // .sr は読み上げ用にだけ残した文（見えない）なので数えない
+  { name: 'opbar-item', group: true, mock: '.opbar > :not(.grow)', real: '[data-pos="opbar"] > :not(.grow):not(.sr)' },
   { name: 'content', mock: '.content', real: '.content' },
   // 走らせる型
   { name: 'main', mock: '.mainv', real: '[data-pos="main"]' },
@@ -40,7 +41,17 @@ export const REGIONS = [
   { name: 'rcol-jog', mock: '[data-pos="jog"]', real: '[data-pos="jog"]' },
   { name: 'toggle', mock: '.rcol .tg', real: '.rcol .stoprun', style: true },
   { name: 'rcol-btn', group: true, style: true, mock: '.rcol .b', real: '.rcol .btn' },
+  // 右列のつながった切り替え（S-14 の再生速度など。モックアップの .mseg）
+  { name: 'rcol-seg', style: ['font', 'color', 'bg', 'radius', 'border'], mock: '.rcol .mseg', real: '.rcol .mseg' },
+  { name: 'rcol-seg-item', group: true, style: true, mock: '.rcol .mseg > div', real: '.rcol .mseg > button' },
   { name: 'telem', mock: '.telem', real: '.telem' },
+  // 主表示に重ねるもの（UIR-F3。試験準備・試験の地図）: 地図の下の帯・その中の方式とボタン・右上のレーダー・左上の地図の道具
+  { name: 'band', style: ['bg', 'radius', 'border'], mock: '[data-pos="band"]', real: '[data-pos="band"]' },
+  { name: 'band-seg', style: ['bg', 'radius', 'border'], mock: '[data-pos="band"] .mseg', real: '[data-pos="band"] .mseg' },
+  { name: 'band-btn', group: true, style: true, mock: '[data-pos="band"] .b', real: '[data-pos="band"] .btn' },
+  { name: 'radar', style: ['bg', 'radius', 'border'], mock: '.mainv .radar:not(.big)', real: '.s20-radar, .s21-radar-ovr' },
+  { name: 'mapctl', mock: '.mapctl', real: '.mapctl' },
+  { name: 'mapctl-btn', group: true, mock: '.mapctl .b', real: '.mapctl button' },
   // 手順を進める型・見る・変える型
   { name: 'list', mock: '.g-list .lst', real: '[data-pos="list"]' },
   { name: 'list-head', mock: '.g-list .lhd', real: '.g-list .lhd', style: true },

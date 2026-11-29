@@ -420,7 +420,7 @@ export const S14_POINTS = '点数'
 export const S14_SPEED_TITLE = '再生速度'
 // 経路からのずれ（Spec-webui.md §3.7 / Spec-transit.md §4.4）。
 // 走行中、現在位置が経路から横にどれだけ外れているか [m] とこの再生での最大値。
-export const S14_XTRACK_TITLE = '経路からのずれ'
+export const S14_XTRACK_TITLE = 'ずれ'   // モックアップの ① と同じ語（値と 1 行に収める）
 export const S14_XTRACK_EMPTY = '--'
 export const S14_XTRACK_VALUE = (nowM, maxM) => `いま ${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
 // 初期姿勢の確度（W-01 P3 / DetailedDesign-transit-localize-options.md §4）。
@@ -444,6 +444,7 @@ export const S14_QUALITY_SEARCHING = '探しています'
 export const S14_QUALITY_SEARCHING_HINT = '地図を読み込んでいます。短い経路で数秒、長い地図で30〜45秒かかります'
 // A-22: 経路を選んでから地図を読み込み終わるまで、地図の上に出す（Spec-webui.md §3.7）。
 export const S14_MAP_LOADING = '地図を読み込んでいます'
+export const S14_LOADING_CHIP = '読み込み中'   // ヘッダの札（§3.7 の地図の読み込み。モックアップ）
 // 経路一覧の「地図の画像なし」の印と、選んだときの 1 行（Spec-webui.md §3.7・A-21）。
 // 地図の有無は機体が送る /route/status の has_map で分かる（読み込んだ経路だけ）。
 export const S14_NO_MAP_TAG = '地図の画像なし'
@@ -521,7 +522,7 @@ export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // （実機 2026-09-09。two_point_too_close の連発の原因）。
 export const S20_WIZ_MSG_STEP1 = '登録したい場所に立って押してください'
 export const S20_WIZ_MSG_STEP2 = '機体に向いてほしい方向へ一歩進んで押してください'
-export const S20_WIZ_REGISTER = 'この位置を登録'
+export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記録」（S-21 の呼び寄せと同じ語）
 // WS-9AB (2026-09-10): 壁近接警告の 3 択ダイアログ。
 export const S20_PINWARN_MSG = (near, min) =>
   `このピンは壁から ${near} m しか離れていません（推奨 ${min} m 以上）。`
@@ -589,6 +590,19 @@ export const S20_PIN_ORDER_POS = (i, total) => `順番 ${i} / ${total}`
 export const S20_PIN_PREV = '前へ'
 export const S20_PIN_NEXT = '後へ'
 export const S20_PIN_REREGISTER_PERSON = '人の位置で登録し直す'
+// UIR-F3: 地図の下の帯の見出し（モックアップの .flow .stp）
+export const S20_KIND_HOME = '待機場所'
+export const S20_KIND_PANEL = '配電盤'
+export const S20_WIZ_STEP_KIND = (kind, n) => `${kind} ${n}/2`
+export const S20_PINWARN_TITLE = '壁に近い'
+export const S20_REREG_TITLE = '登録し直す'
+// ① の左（いましていること。モックアップの where の span）
+export const S20_WHERE_REG = '待機場所を登録'
+export const S20_WHERE_RETURN = '待機場所へ'
+export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
+export const S20_ENTRY_CHIP = '準備中'
+export const S20_REASON_REG_RETURNING = '待機場所へ戻る途中は登録できません'
+export const S20_REASON_ENTRY = '地図作成を始めてから押せます'
 export const S20_TAPMODE_MSG = '地図を押して、そのまま向けたい方へドラッグしてください'
 export const S20_REASON_NO_HOME = '待機場所が登録されていません'
 export const S20_REASON_STICK_SAVE = 'スティックに触れている間は保存できません'
@@ -650,6 +664,11 @@ export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした'
 // WS-9Y: /map_session/open（reload。最大 45s+30s）の間、地図タブに出す
 // オーバーレイ文言。押す前提は「機体を待機場所（HOME ピン）に置いてから」。
 export const S21_MAP_LOADING = '会場地図を読み込んでいます…'
+// UIR-F3: 右列の見出し・呼び寄せの帯の見出し（モックアップの dayView）
+export const S21_HEAD_DEST = '行き先'
+export const S21_PREP_CHIP = '準備中'
+export const S21_HEAD_PANEL = '盤の前'
+export const S21_WIZ_STEP_LABEL = (n) => `呼び寄せ ${n}/2`
 export const S21_OPEN_VENUE_HINT = '機体を待機場所（待機場所ピンの位置）に置いてから押してください'
 // brief-onsite-ux2 F-6: 「会場地図を開く」まで地図タブに地図を出さない表示ゲート。
 export const S21_MAP_GATE_MSG = '保存した会場地図を開いてください'

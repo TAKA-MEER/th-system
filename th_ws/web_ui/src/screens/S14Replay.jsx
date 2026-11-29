@@ -25,6 +25,7 @@ import { useScan } from '../ros/useScan.js'
 import { useReplaySpeedPublisher } from '../ros/useReplaySpeedPublisher.js'
 import { useJogPanel } from '../shell/jogPanel.js'
 import { RunLayout } from '../shell/Layouts.jsx'
+import { useHeaderChip } from '../shell/headerChip.js'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import ResultMark from '../parts/ResultMark.jsx'
@@ -42,11 +43,11 @@ import {
   S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE, S14_NO_MAP_TAG, S14_NO_MAP_LINE,
   S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON,
   S14_END, S14_START_LABEL,
-  S14_MAP_LOADING, S14_QUALITY_SEARCHING, S14_POSE_LOCALIZE_TIMEOUT,
+  S14_MAP_LOADING, S14_LOADING_CHIP, S14_QUALITY_SEARCHING, S14_POSE_LOCALIZE_TIMEOUT,
   S14_XTRACK_TITLE, S14_XTRACK_EMPTY, S14_XTRACK_VALUE,
 } from '../i18n/screens.js'
 import {
-  localizeQualityView, localizeQualityText, replayRunGate, mapLoadingVisible,
+  localizeQualityView, localizeQualityText, localizeQualityLabel, replayRunGate, mapLoadingVisible,
 } from './s14Localize.js'
 import { noMapRoute } from './routeMapWarning.js'
 import { OP_LABELS } from '../i18n/states.js'
@@ -103,6 +104,9 @@ export default function S14Replay({ onFinish }) {
   const runGate = replayRunGate(stateName, routeStatus?.localize_quality)
   const mapLoading = mapLoadingVisible(
     stateName, routeStatus?.localize_quality, routeMap != null)
+  // 地図の読み込み中（地図がまだ届いていない）。探索中（searching）とは別に、札は「読み込み中」・
+  // ① は経路の名前・「完全グローバルで探す」は押せない（モックアップの loading）
+  const loadingOnly = mapLoading && routeStatus?.localize_quality !== 'searching'
 
   useEffect(() => {
     if (stateName !== 'LOCALIZE') { setLocalizeStuck(false); return undefined }
@@ -157,6 +161,10 @@ export default function S14Replay({ onFinish }) {
   const selectedNoMap = currentNoMap && selectedId === routeStatus?.current?.id
 
   const arrived = routeStatus?.arrived === true
+  // ヘッダの札（§3.7）: 終端まで走り切った一時停止は「終点」、地図の読み込み中は「読み込み中」。
+  // 機体の状態の名前（PAUSE・LOCALIZE）だけでは分からないので画面が差し替える（shell/headerChip.js）
+  useHeaderChip(stateName === 'PAUSE' && arrived ? S14_END
+    : (loadingOnly ? S14_LOADING_CHIP : null))
   const currentRouteName = routeStatus?.current?.name
     ?? routes.find((r) => r.id === selectedId)?.name
     ?? routes.find((r) => r.id === routeStatus?.current?.id)?.name
@@ -273,10 +281,18 @@ export default function S14Replay({ onFinish }) {
 
   const where = (
     <div className="s14-where" data-testid="s14-where">
+      {loadingOnly && currentRouteName && (
+        <span data-testid="s14-loading-route">{currentRouteName}</span>
+      )}
       {showQuality && (
         <span className="mkline">
           <ResultMark result={QUALITY_MARK[qualityView.level]} testId="s14-quality-mark" />
-          <span data-testid="s14-localize-quality">{qualityText}</span>
+          <span data-testid="s14-localize-quality" title={qualityText ?? undefined}>
+            {localizeQualityLabel(qualityView.level)}
+            {qualityText !== localizeQualityLabel(qualityView.level) && (
+              <span className="s14-guide">{`　${qualityText}`}</span>
+            )}
+          </span>
         </span>
       )}
       {showNoMapGuide && (
@@ -299,7 +315,7 @@ export default function S14Replay({ onFinish }) {
       )}
       {stateName === 'PAUSE' && arrived && (
         <span data-testid="s14-ended">
-          {currentRouteName && <span>{currentRouteName}</span>}{' '}
+          <span>{currentRouteName ?? ''}</span>
           <b>{S14_END}</b>
         </span>
       )}
@@ -312,7 +328,8 @@ export default function S14Replay({ onFinish }) {
     </div>
   )
 
-  const runLabel = stateName === 'PAUSE' ? '再開する' : '再生する'
+  // 終点まで走り切った一時停止は続きが無いので「再開する」ではない（モックアップの end。§3.7）
+  const runLabel = stateName === 'PAUSE' && !arrived ? '再開する' : '再生する'
   const stopEnabled = !disabledAll && stateName === 'RUN'
   const runEnabled = !disabledAll && !selecting && !arrived
     && (stateName === 'READY' || stateName === 'PAUSE') && runGate.enabled
@@ -334,10 +351,11 @@ export default function S14Replay({ onFinish }) {
   )
 
   const globalDisabled = disabledAll || stateName !== 'LOCALIZE'
-    || qualityView.level === 'searching' || noMap
+    || qualityView.level === 'searching' || noMap || loadingOnly
   const globalReason = stateName !== 'LOCALIZE'
     ? S14_GLOBAL_REASON
-    : (noMap ? S14_NO_MAP_GUIDE : (qualityView.level === 'searching' ? S14_QUALITY_SEARCHING : null))
+    : (noMap ? S14_NO_MAP_GUIDE
+      : (qualityView.level === 'searching' ? S14_QUALITY_SEARCHING : (loadingOnly ? S14_MAP_LOADING : null)))
   const ops = (
     <>
       <HelpTip helpKey="s14-global">

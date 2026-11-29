@@ -47,7 +47,7 @@ SHOTS = [
     S("toggle-run", "st('replay','run')", [(1, "#dev .rcol .tg .go-stop", "l"), (2, "#dev .rcol .tg .idle", "r")],
       clip="#dev .rcol .rops .tg", pad=14),
     S("dis-reason", "st('day','home'); [...document.querySelectorAll('#dev button.dis')].find(b=>b.textContent.includes('測定機能へ')).dispatchEvent(new MouseEvent('click',{bubbles:true}))",
-      [(1, "#dev .why-pop", "t"), (2, "#dev .ctl .b.dis::測定機能へ", "b")], clip="#dev .ctl || #dev .why-pop", pad=6),
+      [(1, "#dev .why-pop", "t"), (2, "#dev .rcol .b.dis::測定機能へ", "b")], clip="#dev .rcol || #dev .why-pop", pad=6),
 
     # ---------------- 2 起動と終了 ----------------
     S("s00-ok", "st('connect','ok')", [
@@ -124,8 +124,8 @@ SHOTS = [
     ]),
     S("s20-mapping", "st('prep','mapping')", [
         (1, "#dev .opbar", "bl"), (2, "#dev .mainv", "b"), (3, "#dev .mapctl", "tl"),
-        (4, "#dev .b-ops .where", "l"), (5, "#dev .b-ops .tg", "l"), (6, "#dev .b-ops .save", "l"),
-        (7, "#dev .b-jog", "l"),
+        (4, "#dev .rcol .where", "l"), (5, "#dev .rcol .tg", "l"), (6, "#dev .rcol .save", "l"),
+        (7, "#dev .rcol .rjog", "l"),
     ]),
     S("s20-register", "st('prep','mapping')", [
         (1, "#dev .mseg", "tl"), (2, "#dev .b::待機場所を登録", "bl"), (3, "#dev .b::配電盤を登録", "br"),
@@ -133,28 +133,28 @@ SHOTS = [
     S("s20-reg2", "st('prep','reg')", [(1, "#dev .stp", "tl"), (2, "#dev .b::記録", "tr"), (3, "#dev .b::やめる", "tr")],
       clip="#dev .stp || #dev .b::記録 || #dev .b::やめる", pad=16),
     S("s20-pin-edit", "st('prep','mapping'); act1('pin','A-1')", [(1, "#dev .bub", "tl")], clip="#dev .mainv", pad=0),
-    S("s20-order", "st('prep','mapping'); act1('ordStart'); act1('pin','B-1'); act1('pin','A-2')", [(1, "#dev .b-reg", "tl")], clip="#dev .mainv || #dev .b-reg", pad=0),
+    S("s20-order", "st('prep','mapping'); act1('ordStart'); act1('pin','B-1'); act1('pin','A-2')", [(1, "#dev .flow.reg", "tl")], clip="#dev .mainv", pad=0),
     S("s20-tap", "st('prep','mapping'); act1('method','tap'); S.prep.tap={kind:'PANEL',pt:[330,300],dir:[400,280]}; render()",
-      [(1, "#dev .b-reg", "tl")], clip="#dev .mainv || #dev .b-reg", pad=0),
+      [(1, "#dev .flow.reg", "tl")], clip="#dev .mainv", pad=0),
     S("s20-wall", "st('prep','mapping'); S.prep.warn={kn:'配電盤',kind:'panel',pos:[330,300],ang:0.4}; render()",
-      [(1, "#dev .b-reg", "tl")], clip="#dev .mainv || #dev .b-reg", pad=0),
-    S("s20-return", "st('prep','return')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .b-ops .tg .go-stop", "l")]),
-    S("s21-unloaded", "st('day','unloaded')", [(1, "#dev .card .b.fwd", "tl"), (2, "#dev .ctl .where", "l")]),
+      [(1, "#dev .flow.reg", "tl")], clip="#dev .mainv", pad=0),
+    S("s20-return", "st('prep','return')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .rcol .tg .go-stop", "l")]),
+    S("s21-unloaded", "st('day','unloaded')", [(1, "#dev .card .b.fwd", "tl"), (2, "#dev .rcol .where", "l")]),
     S("s21-home", "st('day','home')", [
-        (1, "#dev .opbar .exit", "bl"), (2, "#dev .opbar .tg", "bl"), (3, "#dev .mainv", "tl"), (4, "#dev .ctl .where", "l"),
-        (5, "#dev .ctl .tg", "l"), (6, "#dev .ctl .b::手動", "l"), (7, "#dev .ctl .interrupt", "l"),
-        (8, "#dev .ctl .next", "l"), (9, "#dev .ctl .b::待機場所", "l"), (10, "#dev .ctl .b::呼び寄せ", "l"),
-        (11, "#dev .ctl .b::測定機能へ", "l"), (12, "#dev .ctl .b::カメラ", "l"),
+        (1, "#dev .opbar .exit", "bl"), (2, "#dev .opbar .tg", "bl"), (3, "#dev .mainv", "tl"), (4, "#dev .rcol .where", "l"),
+        (5, "#dev .rcol .tg", "l"), (6, "#dev .rcol .b::手動", "l"), (7, "#dev .rcol .interrupt", "l"),
+        (8, "#dev .rcol .next", "l"), (9, "#dev .rcol .b::待機場所", "l"), (10, "#dev .rcol .b::呼び寄せ", "l"),
+        (11, "#dev .rcol .b::測定機能へ", "l"), (12, "#dev .rcol .b::カメラ", "l"),
     ]),
     S("s21-pin", "st('day','home'); act1('pin','A-1')", [(1, "#dev .bub", "tl"), (2, "#dev .bub .adv", "bl")], clip="#dev .mainv", pad=0),
     S("s21-moving", "st('day','moving')", [
-        (1, "#dev .hdr .mst", "bl"), (2, "#dev .ctl .where", "l"), (3, "#dev .ctl .interrupt", "l"), (4, "#dev .ctl .tg", "l"),
+        (1, "#dev .hdr .mst", "bl"), (2, "#dev .rcol .where", "l"), (3, "#dev .rcol .interrupt", "l"), (4, "#dev .rcol .tg", "l"),
     ]),
     S("s21-blocked", "st('day','blocked')", [(1, "#dev .win .b::再検索", "bl"), (2, "#dev .win .b::中断", "br"), (3, "#dev .hdr .mst", "bl")]),
-    S("s21-summon", "st('day','summon')", [(1, "#dev .stp", "tl"), (2, "#dev .b::記録", "tr"), (3, "#dev .ctl .interrupt", "l")]),
-    S("s21-waitclear", "st('day','waitclear')", [(1, "#dev .win .b::中止", "br")]),
-    S("s21-panel", "st('day','panel')", [(1, "#dev .ctl .b::測定機能へ", "l"), (2, "#dev .ctl .b::カメラ", "l"), (3, "#dev .ctl .next", "l")]),
-    S("s21-working", "st('day','working')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .win .b::停止を解く", "br")]),
+    S("s21-summon", "st('day','summon')", [(1, "#dev .stp", "tl"), (2, "#dev .b::記録", "tr"), (3, "#dev .rcol .interrupt", "l")]),
+    S("s21-waitclear", "st('day','waitclear')", [(1, "#dev .flow.reg .b::中止", "tr")]),
+    S("s21-panel", "st('day','panel')", [(1, "#dev .rcol .b::測定機能へ", "l"), (2, "#dev .rcol .b::カメラ", "l"), (3, "#dev .rcol .next", "l")]),
+    S("s21-working", "st('day','working')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .rcol .b::停止を解く", "l")]),
 
     # ---------------- 5 保守・設定 ----------------
     S("s30-list", "st('check','list')", [
@@ -177,7 +177,7 @@ SHOTS = [
     S("s40-hist", "st('calib','hist')", [(1, "#dev .b::この値に戻す", "r"), (2, "#dev .pfoot .fwd", "tr")], clip="#dev .pane", pad=0),
     S("s50-run", "st('settings','run')", [(1, "#dev .lst.sec7", "tl"), (2, "#dev .pbody", "tl"), (3, "#dev .pfoot .when", "tl"), (4, "#dev .pfoot .b", "tr")]),
     S("s50-loc", "st('settings','loc')", [(1, "#dev .pfoot .when", "tl")], clip="#dev .pane", pad=0),
-    S("s50-notify", "st('settings','notify')", [(1, "#dev .pfoot .when", "tl")], clip="#dev .pane", pad=0),
+    S("s50-notify", "st('settings','notify')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
     S("s50-screen", "st('settings','screen')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
     S("s50-link", "st('settings','link')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
     S("s50-log", "st('settings','log')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),

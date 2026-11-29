@@ -327,6 +327,7 @@ test('会場地図なし: PANEL_NAV/PAUSE の再開するは押せない（読�
   await expect(run).toBeEnabled()
   await unloaded(page)
   await expect(run).toBeDisabled()
+  await page.locator('[data-testid="stop-run-toggle-run-why"]').click()
   await expect(page.locator('[data-testid="stop-run-toggle-run-reason"]')).toContainText('会場地図がありません')
   await loaded(page)
   await expect(run).toBeEnabled()

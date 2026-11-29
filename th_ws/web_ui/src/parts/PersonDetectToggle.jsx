@@ -10,10 +10,11 @@ export default function PersonDetectToggle({
   labelOff = '切',
   labelOn = '入',
 }) {
+  // D106: 操作バーの直の子として「語」と「切│入」を並べる（モックアップの .opbar .cap ＋ .tg.sm）
   return (
-    <div className="tracker-toggle" data-testid={testId}>
-      <span className="tracker-cap">人検出</span>
-      <div className="tracker-sides" role="group" aria-label="人検出">
+    <>
+      <span className="cap tracker-cap">人検出</span>
+      <div className="tracker-sides" role="group" aria-label="人検出" data-testid={testId}>
         <button
           type="button"
           className={`tracker-side off${enabled ? '' : ' on'}`}
@@ -35,6 +36,6 @@ export default function PersonDetectToggle({
           {labelOn}
         </button>
       </div>
-    </div>
+    </>
   )
 }

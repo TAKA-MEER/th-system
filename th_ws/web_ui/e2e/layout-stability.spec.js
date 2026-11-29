@@ -28,7 +28,8 @@ const PREVIEW = Array.from({ length: 40 }, (_, i) => ({ x: i * 0.2, y: Math.sin(
 const ONSITE = {
   __thTestOnsitePins: PINS_SHORT, __thTestPersonTargets: TARGETS(0),
   __thTestOdomPose: { x: 0, y: 0, yaw: 0 }, __thTestRoutePose: { x: 0, y: 0, yaw: 0 }, __thTestHomeDeclared: true,
-  __thTestMapSession: { slot: 'VENUE', mode: 'LOADED', dirty: false, instance_id: 'x' },
+  // 会場地図を開いている（機体の /map_session/status の LOCALIZING）。地図を出した上で揺らす
+  __thTestMapSession: { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x' },
 }
 // 帯（W-3 の案内。/system/effect の guide）。揺らしたら帯が本当に出たことも確かめる（出ていなければ何も揺らしていない）
 const GUIDE = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'summon_clear_timeout' }) }
@@ -103,11 +104,29 @@ const CASES = [
     ['押せない理由', reason('s14-reselect', '[data-testid="s14-reselect-reason"]')],
     ['帯あり', banner],
     ['状態 PAUSE', st({ mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true })],
+    // UIR-F3: 位置合わせの段（確度の印と語）・地図の読み込み中（札と ① の経路名）・終点（① の名前と「終点」）・停止│再生の押せない理由
+    ['確度 見つからない', async (page) => {
+      await st({ mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true })(page)
+      await set('__thSetTestRouteStatus', { localize_quality: 'failed' })(page)
+    }],
+    ['押せない理由（再生）', reason('stop-run-toggle-run-why', '[data-testid="stop-run-toggle-run-reason"]')],
+    ['確度 離れている', set('__thSetTestRouteStatus', { localize_quality: 'off_route' })],
+    ['地図の読み込み中', set('__thSetTestRouteStatus', { current: { id: 'route_a', name: '第二実験棟の東側をぐるりと回る長い名前の経路' } })],
+    ['終点', async (page) => {
+      await st({ mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true })(page)
+      await set('__thSetTestRouteStatus', { arrived: true, current: { id: 'route_a', name: '第二実験棟の東側をぐるりと回る長い名前の経路' } })(page)
+    }],
   ]],
   ['S-20 試験準備', 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true }, { ...ONSITE, __thTestMappingActive: true }, [
     ['状態 REGISTER', st({ mode: 'PREP', state: 'REGISTER', tracker_enabled: true })],
     ['状態 MAPPING・未保存あり', st({ mode: 'PREP', state: 'MAPPING', tracker_enabled: true, unsaved: ['venue_map'] })],
     ['ラベルの長さ', set('__thSetTestOnsitePins', PINS_LONG)],
+    // UIR-F3: 地図の下の帯の手順（順番決め・登録中）・方式の切り替え・押せない理由・登録の結果の文・未保存の印
+    ['方式 いまの姿勢で', click('s20-method-pose')],
+    ['押せない理由（予約）', reason('s20-stop-run-run-why', '[data-testid="s20-stop-run-run-reason"]')],
+    ['帯 順番決め', click('s20-order-start')],
+    ['帯 登録中', st({ mode: 'PREP', state: 'REGISTER', tracker_enabled: true, unsaved: ['venue_map'] })],
+    ['人検出が止まっている', st({ mode: 'PREP', state: 'MAPPING', tracker_enabled: false, unsaved: ['venue_map'] })],
     ['状態 RETURN', st({ mode: 'PREP', state: 'RETURN', tracker_enabled: true })],
   ]],
   ['S-21 試験（当日）', 'S21', { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true }, ONSITE, [
@@ -116,6 +135,19 @@ const CASES = [
     ['ラベルの長さ', set('__thSetTestOnsitePins', PINS_LONG)],
     ['状態 一時停止', st({ mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true, target_pin: 'p1' })],
     ['状態 盤の前', st({ mode: 'AT_PANEL', state: 'IDLE_P', tracker_enabled: true })],
+    // UIR-F3: 測定中（停止を解く）・呼び寄せの帯・退避待ちの帯・経路待ちの窓・中断の押せない理由・会場地図なし
+    ['状態 測定中', st({ mode: 'AT_PANEL', state: 'WORKING', tracker_enabled: true })],
+    ['状態 呼び寄せ', st({ mode: 'SUMMON', state: 'POINT', tracker_enabled: true })],
+    ['状態 退避待ち', async (page) => {
+      await set('__thSetTestWaitClear', { distance_m: 12.4, remaining_sec: 7, satisfied: false, verdict: 'WAITING' })(page)
+      await st({ mode: 'SUMMON', state: 'WAIT_CLEAR', tracker_enabled: true })(page)
+    }],
+    ['状態 経路待ち', st({ mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, target_pin: 'p1' })],
+    ['押せない理由（中断）', async (page) => {
+      await st({ mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true })(page)
+      await reason('s21-abort', '[data-testid="s21-abort-reason"]')(page)
+    }],
+    ['会場地図なし', set('__thSetTestMapSession', { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' })],
   ]],
   ['S-30 始業点検', 'S30', { mode: 'OPCHECK', state: 'LIST' }, {}, [
     ['押せない理由', reason('s30-abort', '[data-pos="foot"] .reason-bubble')],
@@ -176,9 +208,6 @@ CASES.push(
 
 // 今の時点で動いてしまうもの（画面ごとの段で外す）。キーは `<名前> <向き>`。
 const FIXME = {
-  // 停止│走行の下に「予約」の説明（s20-reserved-note）が出たり消えたりし、右列の③④が 25 px 上下する（S20Prep.jsx の toggle 枠）
-  'S-20 試験準備 横長': 'S-20 の段で直す: 停止│走行の下の予約の説明が出入りして ③④ が 25 px 動く',
-  'S-20 試験準備 縦長': 'S-20 の段で直す: 停止│走行の下の予約の説明が出入りして ③ が 25 px 動く',
   // 縦長の一覧（2 列の格子）の下に手順（.csteps）が点検中だけ現れ、一覧が 131 px 伸びて手順の枠が下がる
   'S-30 始業点検 縦長': 'S-30 の段で直す: 縦長で点検中だけ一覧の下に手順が現れ、手順の枠が 131 px 下がる',
 }
@@ -187,8 +216,9 @@ const SIZES = [
   { name: '横長', width: 1280, height: 720 },
   { name: '縦長', width: 960, height: 1280 },
 ]
-const SLOTS = ['opbar', 'where', 'toggle', 'ops', 'jog', 'main', 'list', 'body', 'foot']
-const WATCH = ['opbar', 'where', 'toggle', 'ops', 'jog', 'foot']
+// band: 試験準備・試験の地図の下の帯（UIR-F3）。帯の中身が手順・警告に置き換わっても、帯の枠は動かない
+const SLOTS = ['opbar', 'where', 'toggle', 'ops', 'jog', 'main', 'band', 'list', 'body', 'foot']
+const WATCH = ['opbar', 'where', 'toggle', 'ops', 'jog', 'band', 'foot']
 
 async function measure(page) {
   return page.evaluate(({ slots, watch }) => {

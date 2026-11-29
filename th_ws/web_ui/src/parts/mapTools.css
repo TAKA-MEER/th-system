@@ -18,3 +18,11 @@
 .mapLegend li{display:flex;align-items:center;gap:8px;color:var(--tx);font-size:calc(var(--fs,16px) * .75)}
 .mapLegendClose{position:absolute;top:4px;right:4px;width:28px;height:28px;display:grid;place-items:center;
   border-radius:6px;color:var(--tx)}
+
+/* 地図の左上の道具（試験準備。Spec-webui §3.10・モックアップの .mapctl）: 左上 10 px・間 8・高さ 56。
+   回転はアイコンだけの 56 角、画面の道具（順番を決める）は語のボタン。地は白（少し透ける） */
+.mapctl{position:absolute;left:10px;top:10px;z-index:6;display:flex;gap:8px;align-items:stretch}
+.mapctl .mapToolBtn.ico{min-width:56px;min-height:56px;padding:0;border-radius:4px;background:#ffffffee;box-shadow:0 1px 3px #0000001f}
+.mapctl .mapToolBtn.ico svg{width:18px;height:18px}
+.mapctl .help-wrap,.mapctl .reason-wrap{display:flex}
+.mapctl .btn{min-height:56px;padding:0 16px;font-size:16px;font-weight:700;border-radius:4px;background:#ffffffee;border:1px solid var(--bd-hi);box-shadow:0 1px 3px #0000001f}

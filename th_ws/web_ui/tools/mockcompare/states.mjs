@@ -42,7 +42,7 @@ const ONSITE = {
   __thTestOnsitePins: PINS, __thTestPersonTargets: TARGETS,
   __thTestOdomPose: { x: 0, y: 0, yaw: 0 }, __thTestRoutePose: { x: 0, y: 0, yaw: 0 },
   __thTestHomeDeclared: true,
-  __thTestMapSession: { slot: 'VENUE', mode: 'LOADED', dirty: false, instance_id: 'x' },
+  __thTestMapSession: { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x' },
 }
 const ROUTES = [
   { id: 'route_c2', name: '試験ブロックC2', length_m: 24.6, point_count: 180, start_yaw: 0.1, recorded_at: 0 },
@@ -185,31 +185,46 @@ export const STATES = [
 
   // ---------------- S-14 教示再生 ----------------
   S('S14-select', "st('replay','select')", { screen: 'S14', state: { mode: 'REPLAY', state: 'ROUTE_SEL', tracker_enabled: true }, seeds: REPLAY }),
-  S('S14-loading', "st('replay','loading')", NA('地図の読み込み中を作る種が無い（/route/status の読み込み中の印を実画面が持たない）')),
-  S('S14-search', "st('replay','search')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: REPLAY }),
-  S('S14-notfound', "st('replay','notfound')", NA('「見つからない」を作る種を確かめていない（s14-localize-stuck の時間待ちが要る）')),
-  S('S14-far', "st('replay','far')", NA('「経路から離れている」を作る種を確かめていない')),
-  S('S14-ready', "st('replay','ready')", { screen: 'S14', state: { mode: 'REPLAY', state: 'READY', tracker_enabled: true }, seeds: REPLAY }),
+  // UIR-F3: 位置合わせの段は /route/status の localize_quality で作る（s14Localize.js）。地図の読み込み中は
+  // 地図（/route/map_view）がまだ届いていない LOCALIZE（mapLoadingVisible）
+  S('S14-loading', "st('replay','loading')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { current: { id: 'route_c2', name: '試験ブロックC2' } } } }),
+  S('S14-search', "st('replay','search')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'searching' } } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 探索中（searching）は探索と地図の読み直しの最中で、完全グローバルの探索を重ねて出さない（s14Localize.js・S14Replay の globalDisabled）', only: ['色', '背景', '枠'] } } }),
+  S('S14-notfound', "st('replay','notfound')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'failed' } } }),
+  S('S14-far', "st('replay','far')", { screen: 'S14', state: { mode: 'REPLAY', state: 'LOCALIZE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'off_route' } } }),
+  S('S14-ready', "st('replay','ready')", { screen: 'S14', state: { mode: 'REPLAY', state: 'READY', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { localize_quality: 'high' } } }),
   S('S14-run', "st('replay','run')", { screen: 'S14', state: { mode: 'REPLAY', state: 'RUN', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { target_index: 5, cross_track_m: 0.1, cross_track_max_m: 0.3 } } }),
   S('S14-paused', "st('replay','paused')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: REPLAY }),
-  S('S14-end', "st('replay','end')", NA('終点の状態を作る種を確かめていない')),
+  // 終点: 記録の終端まで走り切った一時停止（/route/status の arrived。§3.7「止まった理由」）
+  S('S14-end', "st('replay','end')", { screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', tracker_enabled: true }, seeds: { ...REPLAY, __thTestRouteStatus: { arrived: true, current: { id: 'route_c2', name: '試験ブロックC2' } } } },
+    { ignore: { 'rcol-btn-2': { why: '機体が受け付ける順: 終点も PAUSE なので「経路を選び直す」を受ける（T-REPLAY-11・SM-3.1.2-103。モックアップは終点で押せない絵）', only: ['色', '背景', '枠'] } } }),
 
   // ---------------- S-20 試験準備 ----------------
-  S('S20-entry', "st('prep','entry')", NA('実画面の試験準備に入口のカードの状態を作る種を確かめていない')),
-  S('S20-mapping', "st('prep','mapping')", { screen: 'S20', state: { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
-  S('S20-reg', "st('prep','reg')", { screen: 'S20', state: { mode: 'PREP', state: 'REGISTER', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
-  S('S20-return', "st('prep','return')", { screen: 'S20', state: { mode: 'PREP', state: 'RETURN', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
+  // 入口: 地図作成が止まっている（/map_session の地図作成中でない。A-9）間は主表示の中央のカード
+  S('S20-entry', "st('prep','entry')", { screen: 'S20', state: { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMappingActive: false } },
+    { ignore: Object.fromEntries(['mapctl', 'mapctl-btn-1', 'mapctl-btn-2', 'mapctl-btn-3'].map((k) => [k, '機体から届かない値: 入口では地図作成を始めていないので地図が無く、地図の道具も出さない（モックアップは前回の地図をカードの後ろに描く）'])) }),
+  S('S20-mapping', "st('prep','mapping')", { screen: 'S20', state: { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
+  S('S20-reg', "st('prep','reg')", { screen: 'S20', state: { mode: 'PREP', state: 'REGISTER', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } },
+    { ignore: {
+      'rcol-btn-1': { why: '機体が受け付ける順: 保存は試験準備のどの段でも受ける（T-PREP-12 の * --ui.save）。モックアップは地図作成中だけ押せる絵', only: ['色', '背景', '枠'] },
+      'band-btn-2': '機体が受け付ける順: 登録中（REGISTER）に取り消しの遷移が無い（transitions.yaml T-PREP）ので「やめる」を置かない（モックアップは置く）',
+      'band-btn-1': { why: '「やめる」を置かない（band-btn-2）ぶん「記録」が右端に寄る', only: ['x'] },
+    } }),
+  S('S20-return', "st('prep','return')", { screen: 'S20', state: { mode: 'PREP', state: 'RETURN', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
 
   // ---------------- S-21 試験（当日）----------------
   S('S21-unloaded', "st('day','unloaded')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } } }),
-  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
+  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE },
+    { ignore: { 'rcol-btn-4': { why: '機体が受け付ける順: 待機場所の待機（AT_HOME）は行き先を選べる状態で、「待機場所」も押せる（SM-3.1.2-118。onsiteSteps の試験が縛る）。モックアップは待機場所にいるので押せない絵', only: ['色', '背景', '枠'] } } }),
   S('S21-moving', "st('day','moving')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'NAV', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-paused', "st('day','paused')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-blocked', "st('day','blocked')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
-  S('S21-panel', "st('day','panel')", { screen: 'S21', state: { mode: 'AT_PANEL', state: 'IDLE_P', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
+  S('S21-panel', "st('day','panel')", { screen: 'S21', state: { mode: 'AT_PANEL', state: 'IDLE_P', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE },
+    { ignore: { 'rcol-btn-7': { why: '機体から届かない値: 種にカメラ機能の開く先（/params/get）が無く、「カメラ」は押せない見た目', only: ['色', '背景'] } } }),
   S('S21-working', "st('day','working')", { screen: 'S21', state: { mode: 'AT_PANEL', state: 'WORKING', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-summon', "st('day','summon')", { screen: 'S21', state: { mode: 'SUMMON', state: 'POINT', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
-  S('S21-waitclear', "st('day','waitclear')", { screen: 'S21', state: { mode: 'SUMMON', state: 'WAIT_CLEAR', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestWaitClear: { distance_m: 0.4, remaining_sec: 7, satisfied: false, verdict: 'WAITING' } } }),
+  S('S21-waitclear', "st('day','waitclear')", { screen: 'S21', state: { mode: 'SUMMON', state: 'WAIT_CLEAR', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestWaitClear: { distance_m: 0.4, remaining_sec: 7, satisfied: false, verdict: 'WAITING' } } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 退避待ち（SUMMON/WAIT_CLEAR）はジョグを受けない（onsiteSteps の wait_clear_active）。モックアップは押せる絵', only: ['色', '背景', '枠'] } } }),
 
   // ---------------- S-30 始業点検・S-31 故障診断（手順を進める）----------------
   S('S30-list', "st('check','list')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'LIST' } }),
@@ -230,16 +245,12 @@ export const STATES = [
   S('S40-hist', "st('calib','hist')", NA('履歴の窓を開く操作の対応を確かめていない（実画面は一覧の「履歴」ボタンから）')),
 
   // ---------------- S-50 設定（見る・変える）----------------
-  // notify・screen・dev: 実画面は押したときに効く（保存の段を持たない）ので「保存」が無い。Spec-webui §3.15 は
-  // 下端に「保存」といつ効くかの印を求めており、ここは spec にも合っていない（報告のやり残し。保存の段を足すのは
-  // 振る舞いの変更で、見た目を合わせるこの段では行わない）
+  // notify・screen・dev: 押したときに効くので「保存」もいつ効くかの印も無い（D109。spec §3.15・モックアップも同じ）
   ...['run', 'loc', 'notify', 'screen', 'link', 'log', 'blind', 'dev'].map((sec) =>
     S(`S50-${sec}`, `st('settings','${sec}')`, {
       screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true },
       after: clicks('s01-open-settings', `s50-sec-${sec}`),
-    }, ['notify', 'screen', 'dev'].includes(sec)
-      ? { ignore: { 'foot-btn-1': '実画面は押したときに効く設定で保存の段が無い（要判断。報告のやり残し）' } }
-      : sec === 'link' ? { ignore: { 'foot-btn-1': { why: '機体から届かない値: 種にカメラのアドレスが無く、保存は押せない見た目', only: ['色', '背景'] } } } : {})),
+    }, sec === 'link' ? { ignore: { 'foot-btn-1': { why: '機体から届かない値: 種にカメラのアドレスが無く、保存は押せない見た目', only: ['色', '背景'] } } } : {})),
 
   // ---------------- S-60 自律測定 ----------------
   S('S60-wait', "st('auto','wait')", NA('実機では未実装の画面（モックアップの付録）')),
