@@ -1601,6 +1601,7 @@ const HELP = {
   next:['次の配電盤','登録した順で次の配電盤へ移動します。押すとそのまま出発します。'],
   summon:['呼び寄せ','選んでいる人のいる位置へ機体を呼びます。位置と向きを記録すると出発します。'],
   measure:['測定機能へ','測定機能の画面を開きます。測定中は機体が動きません。'],
+  delroute:['削除','選んだ経路（記録と地図の画像）をまとめて消します。1 回目で「もう一度押すと削除」に変わり、2 回目で機体へ送ります。'],
   cam:['カメラ','カメラの画面を開きます。機体の状態は変わりません。'],
   exit:['終了','試験を終えてメインメニューへ戻ります。'],
   tracker:['人検出','人の検出を動かす／止めるを切り替えます。呼び寄せに使います。'],
@@ -1614,10 +1615,10 @@ Object.assign(S, {
   connect:{sub:'lidar'},
   follow:{sub:'pick', teach:false, conf:'b', saved:false},
   manual:{sub:'idle', teach:false, blind:'fig', tpos:'left'},
-  replay:{sub:'select', route:'C2', dir:'fwd', speed:'mid', devab:false},
+  replay:{sub:'select', route:'C2', dir:'fwd', speed:'mid', devab:false, delArm:false},
   check:{sub:'list', sel:'motor', pushed:false, released:false, motorDone:{}, rep:{}},
   calib:{sub:'list', quit:'やめる', quitAt:'foot', commit:false},
-  settings:{sub:'run', voice:true, spk:true, vol:60, ori:'auto', font:'normal', cost:true, dev:false, devItems:{link:true}},
+  settings:{sub:'run', voice:true, spk:true, spkManual:true, vol:60, ori:'auto', font:'normal', cost:true, dev:false, devItems:{link:true}},
   auto:{sub:'wait', stop:true},
   rec:{col:'neutral'},   // D70: 「記録中」は D37 に合わせる（中立の札＋丸の印）
   // 自動ブレーキ（D68・D73）: どの画面の切り替えも ON の間はロック。外すには 2 回押す（ON→OFF の確認を兼ねる）。
@@ -1912,7 +1913,8 @@ function replayView(){
   if (s==='select') main += `<div class="center"><div class="card wide"><div class="rtl">${ROUTES.map(q=>`<div class="rt ${q.id===r.route?'on':''}" data-act="route" data-id="${q.id}"><span>${q.name}</span>${q.noimg?'<span class="tagx">地図の画像なし</span>':''}<small>${q.len}</small></div>`).join('')}</div>
       ${route.noimg?`<div class="oneline" style="text-align:left">始点の印に置いて再生する（途中からの再開はできない）</div>`:''}
       <div class="mseg" style="margin:0">${[['fwd','順再生'],['rev','逆再生']].map(([k,n])=>`<div class="${r.dir===k?'on':''}" data-act="dir" data-id="${k}">${n}</div>`).join('')}</div>
-      ${btn('proceed','この経路で進む',{cls:'fwd'})}</div></div>`
+      ${btn('proceed','この経路で進む',{cls:'fwd'})}
+      ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div>`
   if (s==='loading') main += `<div class="maplab">地図を読み込んでいます</div>`
   const Q = {search:['warn','探しています'], notfound:['ng','見つかりません'], far:['ng','経路から離れています'], ready:['ok','位置が決まりました']}
   const where = Q[s] ? `<span class="mkline">${mk(Q[s][0])}${Q[s][1]}</span>`
@@ -2075,6 +2077,7 @@ function settingsView(){
   if (s==='run') body = `<div class="grp">${row('低速',stp('30 %'))}${row('中速',stp('60 %'))}${row('高速',stp('100 %'))}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
   if (s==='loc') body = `<div class="grp">${row('探す範囲',stp('5 m'))}${row('補正の間隔',stp('1.0 秒'))}${row('受け入れる確度',stp('0.70'))}</div>`
   if (s==='notify') body = `<div class="grp">${row('タブレットの音',seg('voice',[['on','出す'],['off','出さない']],g.voice?'on':'off'))}${row('機体のスピーカー',seg('spk',[['on','鳴らす'],['off','鳴らさない']],g.spk?'on':'off'))}
+      ${row('手動でも鳴らす',seg('spkManual',[['on','鳴らす'],['off','鳴らさない']],g.spkManual===false?'off':'on'))}
       ${row('音量',stp(g.vol+' %')+btn('toast:機体のスピーカーで試しに鳴らす','試しに鳴らす'))}</div>`
   if (s==='screen') body = `<div class="grp">${row('縦横',seg('ori',[['auto','自動'],['p','縦'],['l','横']],g.ori))}${row('文字',seg('font2',[['normal','ふつう'],['large','大'],['xl','特大']],g.font))}
       ${row('コストマップ',seg('cost',[['on','出す'],['off','出さない']],g.cost?'on':'off'))}${row('ヘルプ表示',seg('helpSet',[['on','出す'],['off','出さない']],S.help.on?'on':'off'))}</div>`
@@ -2186,8 +2189,9 @@ function extAct(a, id){
     return true }
   if (S.scr==='replay'){ const r=S.replay
     switch(a){
-      case 'route': r.route=id; break
+      case 'route': r.route=id; r.delArm=false; break
       case 'dir': r.dir=id; break
+      case 'delRoute': if (r.delArm){ r.delArm=false; toast('削除した') } else { r.delArm=true; clearTimeout(S.delT); S.delT=setTimeout(()=>{ if (r.delArm){ r.delArm=false; render() } },3000) } break
       case 'proceed': r.sub='loading'; setTimeout(()=>{ if (r.sub==='loading'){ r.sub= r.route==='C' ? 'ready' : 'search'; render() } },1200); break
       case 'global': r.sub='ready'; break
       case 'run': r.sub='run'; break
@@ -2232,6 +2236,7 @@ function extAct(a, id){
       case 'secSel': g.sub=id; break
       case 'voice': g.voice=id==='on'; break
       case 'spk': g.spk=id==='on'; break
+      case 'spkManual': g.spkManual=id==='on'; break
       case 'ori': g.ori=id; break
       case 'font2': g.font=id; break
       case 'cost': g.cost=id==='on'; break

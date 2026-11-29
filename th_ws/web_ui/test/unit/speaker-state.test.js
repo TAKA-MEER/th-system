@@ -8,12 +8,21 @@ import {
   parseSpeakerCue, parseSpeakerStatus, subscribeSpeaker,
 } from '../../src/ros/speakerState.js'
 
-const CUE = JSON.stringify({ cue: 'drive', enabled: true, volume: 60, test: false, rpi_ok: true })
+const CUE = JSON.stringify({ cue: 'drive', enabled: true, volume: 60, manual_chime: true, test: false, rpi_ok: true })
 
 test('parseSpeakerCue: JSON 文字列（実物の形）を読む', () => {
   assert.deepEqual(parseSpeakerCue(CUE), {
-    cue: 'drive', enabled: true, volume: 60, test: false, rpi_ok: true,
+    cue: 'drive', enabled: true, volume: 60, manual_chime: true, test: false, rpi_ok: true,
   })
+})
+
+test('parseSpeakerCue: 手動でも鳴らすの入切を読む（D116）。古い機体（無い）は既定 ON', () => {
+  assert.equal(
+    parseSpeakerCue(JSON.stringify({ cue: 'drive', enabled: true, volume: 60, manual_chime: false })).manual_chime,
+    false)
+  assert.equal(
+    parseSpeakerCue(JSON.stringify({ cue: 'drive', enabled: true, volume: 60 })).manual_chime,
+    true)
 })
 
 test('parseSpeakerCue: オブジェクトも受ける（TEST_MODE の種）', () => {

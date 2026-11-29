@@ -249,6 +249,7 @@
     "localize_wait_s",
     "lock_stale_ms",
     "lookahead_m",
+    "manual_chime_enabled",
     "manual_joy_timeout",
     "match_tol_m",
     "max_yaw_rate_rps",

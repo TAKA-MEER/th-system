@@ -16,6 +16,8 @@ import { useEffect, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
+import { useRouteDelete } from '../ros/useRouteDelete.js'
+import ArmedButton from '../parts/ArmedButton.jsx'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
 import { useRoutePreview } from '../ros/useRoutePreview.js'
 import { useOdomPose } from '../ros/useOdomPose.js'
@@ -43,6 +45,7 @@ import {
   S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE, S14_NO_MAP_TAG, S14_NO_MAP_LINE,
   S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON,
   S14_END, S14_START_LABEL,
+  S14_DELETE, S14_DELETE_ARMED, S14_DELETE_FAILED,
   S14_MAP_LOADING, S14_LOADING_CHIP, S14_QUALITY_SEARCHING, S14_POSE_LOCALIZE_TIMEOUT,
   S14_XTRACK_TITLE, S14_XTRACK_EMPTY, S14_XTRACK_VALUE,
 } from '../i18n/screens.js'
@@ -81,6 +84,8 @@ export default function S14Replay({ onFinish }) {
   const [reselecting, setReselecting] = useState(false)
   const [speedRatio, setSpeedRatio] = useState(REPLAY_SPEED_RATIOS.mid)
   useReplaySpeedPublisher(ros, speedRatio)
+  const { deleteRoute } = useRouteDelete()
+  const [deleteMsg, setDeleteMsg] = useState(null)
 
   const stateName = state?.state ?? null
   const empty = routes.length === 0
@@ -126,7 +131,29 @@ export default function S14Replay({ onFinish }) {
 
   async function handleProceed() {
     if (selectedId == null) return
+    setDeleteMsg(null)
     await sendTrigger('ui.route_select', { id: selectedId, reverse })
+  }
+
+  // D114: 選んだ経路の削除（二段階は ArmedButton。2 回目だけ機体へ送る）。
+  // 成功したら一覧（/route/catalog）が作り直されて消える。失敗したら message を出す。
+  async function handleDelete() {
+    if (selectedId == null) return
+    const id = selectedId
+    setDeleteMsg(null)
+    let res
+    try {
+      res = await deleteRoute(id)
+    } catch {
+      setDeleteMsg(S14_DELETE_FAILED(''))
+      return
+    }
+    if (res?.success) {
+      // 削除した経路は一覧から消える。選択も外す（消えたものを選んだままにしない）。
+      setSelectedId(null)
+    } else {
+      setDeleteMsg(S14_DELETE_FAILED(res?.message))
+    }
   }
 
   async function handleGlobalLocalize() {
@@ -200,11 +227,12 @@ export default function S14Replay({ onFinish }) {
                   tabIndex={0}
                   className={`rt${selectedId === r.id ? ' on' : ''}`}
                   data-testid={`s14-select-${r.id}`}
-                  onClick={() => setSelectedId(r.id)}
+                  onClick={() => { setSelectedId(r.id); setDeleteMsg(null) }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
                       setSelectedId(r.id)
+                      setDeleteMsg(null)
                     }
                   }}
                 >
@@ -257,6 +285,22 @@ export default function S14Replay({ onFinish }) {
               {S14_PROCEED}
             </button>
           </HelpTip>
+          <HelpTip helpKey="s14-delete">
+            {/* key={selectedId}: 別の経路を選んだら 1 回目の状態は戻る。経路が
+                選ばれていない間は押せない（disabled）。 */}
+            <ArmedButton
+              key={selectedId ?? 'none'}
+              className="s14-delete"
+              testId="s14-delete"
+              idleLabel={<>{S14_DELETE}</>}
+              armedLabel={<>{S14_DELETE_ARMED}</>}
+              disabled={disabledAll || empty || selectedId == null}
+              onConfirm={handleDelete}
+            />
+          </HelpTip>
+          {deleteMsg && (
+            <div className="note warn" role="alert" data-testid="s14-delete-msg">{deleteMsg}</div>
+          )}
         </div>
       )}
     </div>

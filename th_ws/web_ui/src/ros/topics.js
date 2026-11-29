@@ -100,6 +100,8 @@ export const SERVICES = {
   SHUTDOWN_EXECUTE: '/shutdown/execute',
   // WP-UI-06: S-20。2 点指示（two_point）とピンの改名/削除（edit_pin）。
   ONSITE_TWO_POINT: '/onsite/two_point',
+  // 2026-11-30 D114: 経路の削除（names.json の endpoints に既にある）。
+  ROUTE_DELETE: '/route/delete',
   ONSITE_EDIT_PIN: '/onsite/edit_pin',
   // brief-onsite-register-fix REG-2: 機体姿勢での直接登録（/onsite/register_pin,
   // RegisterPin.srv, method=ROBOT_POSE）。names.json の endpoints に既にあるので
@@ -199,6 +201,9 @@ export const SRV_TYPES = {
   ONSITE_RESOLVE_PIN: 'th_system_msgs/ResolvePin',
   // WP-UI-08: S-30 の ESTOP 項目の目視確認回答。
   OPCHECK_ANSWER: 'th_system_msgs/AnswerCheck',
+  // 2026-11-30 D114: 教示経路の削除（/route/delete。route_recorder が受ける）。
+  // サービス名は names.json の endpoints に既にあるので辞書ゲートを通る。
+  ROUTE_DELETE: 'th_system_msgs/DeleteRoute',
   // WP-MAINT-03: S-40 の直接サービス 3 つ。
   CALIB_SUBMIT: 'th_system_msgs/SubmitCalib',
   CALIB_START: 'th_system_msgs/StartCalib',

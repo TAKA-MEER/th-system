@@ -671,6 +671,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `arrival_xy_tol_m` | m | (b)。盤前到着の位置許容（W-13） |
 | **`speaker_enabled`** | — | given。機体スピーカーの入切（Spec-safety §11。`speaker_announcer`） |
 | **`speaker_volume`** | — | given。機体スピーカーの音量（0〜100。既定 60 は暫定。実機で決める。Spec-safety §11。`speaker_announcer`） |
+| **`manual_chime_enabled`** | — | given。手動で走行している間（実際に動いている間）にも走行のメロディを鳴らすか（既定 ON。Spec-safety §11。`speaker_announcer`） |
 | `tick_hz` | Hz | (b)。退避待ちゲートの tick レート（W-13） |
 | `match_tol_m` | m | (b)。人物追跡の照合許容距離（W-13） |
 | `target_confidence_min` | — | (b)。人物追跡の対象確信度下限（`state_manager` / `person_tracker_bridge` で同名・同値。W-13） |

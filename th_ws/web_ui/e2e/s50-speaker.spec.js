@@ -45,6 +45,29 @@ test('スピーカー区画: 試し鳴らしボタンが test_chime を送る', 
   await expect(page.getByTestId('s50-speaker-test-sent')).toBeVisible()
 })
 
+test('スピーカー区画:「手動でも鳴らす」が set_parameters を呼ぶ（D116）', async ({ page }) => {
+  await openSpeakerSection(page)
+  const btn = page.getByTestId('s50-speaker-manual-chime')
+  await expect(btn).toHaveText('手動でも鳴らす')
+  await expect(btn).toHaveClass(/on/)
+  await btn.click()
+  const calls = await speakerParamCalls(page)
+  assertHas(calls, { node: 'speaker_announcer', name: 'manual_chime_enabled', value: false })
+  await expect(btn).not.toHaveClass(/on/)
+  await btn.click()
+  const calls2 = await speakerParamCalls(page)
+  assertHas(calls2, { node: 'speaker_announcer', name: 'manual_chime_enabled', value: true })
+  await expect(btn).toHaveClass(/on/)
+})
+
+test('スピーカー区画: 機体の値を表示する（D116）', async ({ page }) => {
+  await openSpeakerSection(page, {
+    cue: { cue: 'drive', enabled: true, volume: 60, manual_chime: false, test: false, rpi_ok: true },
+    status: { cue: 'drive', volume: 60, error: '' },
+  })
+  await expect(page.getByTestId('s50-speaker-manual-chime')).not.toHaveClass(/on/)
+})
+
 test('スピーカー区画: 応答なしを表示する', async ({ page }) => {
   await openSpeakerSection(page, {
     cue: { cue: 'none', enabled: true, volume: 60, test: false, rpi_ok: false },
