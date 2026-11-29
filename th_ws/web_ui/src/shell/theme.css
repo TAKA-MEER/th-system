@@ -889,13 +889,17 @@ table.lst td.r{text-align:right}
 .btn.exit{border-radius:4px 999px 999px 4px}
 .btn.icon-only{min-width:56px;padding:0 12px;justify-content:center}
 /* 人検出トグル（§3.5）: 入のときだけ明るく点ける。 */
-.tracker-toggle{display:inline-flex;align-items:center;gap:8px}
-.tracker-cap{font-weight:800;font-size:max(15px,calc(var(--fs) * .9))}
-.tracker-sides{display:inline-flex;border:2px solid var(--tx);border-radius:4px;overflow:hidden;min-height:56px}
-.tracker-side{min-width:64px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--fs) * .95)}
-.tracker-side.off.on{background:var(--panel);color:var(--tx)}
-.tracker-side.onside.on{background:var(--ok);color:#fff}
-.tracker-side:not(.on){background:transparent;color:var(--dim)}
+/* 人検出 切│入（parts/PersonDetectToggle.jsx。モックアップの .opbar .cap ＋ .tg.sm）: 語 16/700・切│入 260×60・枠 2・角 4。
+   入のときは「入」を選んだ色、切のときは「切」を明るい灰（D35）。押せる側は地の灰 */
+.tracker-cap{margin-left:14px;font-size:16px;font-weight:700;color:var(--mut);white-space:nowrap}
+.tracker-sides{display:flex;flex:none;width:260px;min-height:60px;box-sizing:border-box;border:2px solid var(--bd-hi);border-radius:4px;
+  overflow:hidden;background:var(--inset);box-shadow:0 1px 3px #0000001f}
+.tracker-side{flex:1 1 0;min-width:0;margin:0;border:0;border-radius:0;display:flex;align-items:center;justify-content:center;
+  font:inherit;font-size:17px;font-weight:800;background:var(--ctrl);color:var(--tx);box-shadow:none}
+.tracker-side + .tracker-side{border-left:2px solid var(--bd-hi)}
+.tracker-side.off.on{background:var(--ctrl-hi);color:var(--tx)}
+.tracker-side.onside.on{background:var(--sel-bg);color:var(--sel-tx)}
+.tracker-side:disabled:not(.on){background:transparent;color:var(--dim)}
 /* 自動ブレーキのロック（§3.5）: 鍵印の「入」。1回目で黄の「もう一度押すと外す」。 */
 .lockb{display:inline-flex;align-items:center;gap:8px;min-height:56px}
 .lockb.armed{background:var(--jis-y);border-color:var(--tx);color:var(--tx)}
