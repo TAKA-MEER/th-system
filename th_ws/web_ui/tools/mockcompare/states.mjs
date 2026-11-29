@@ -116,6 +116,13 @@ const S = (name, mock, real, extra = {}) => {
   return st
 }
 const NA = (why) => ({ na: why })
+// S-11 の計器の値（モックアップの drive と同じ数）。出力・エンコーダは機体から届かないので「—」のまま
+const DRIVE_T = Math.floor(Date.now() / 1000)
+const DRIVE_TELEM = {
+  __thTestWheelSpeeds: { measured: [{ t: DRIVE_T, left: 0.35, right: 0.42 }], command: [{ t: DRIVE_T, left: 0.36, right: 0.44 }] },
+  __thTestOdomTwist: { vx: 0.38, wz: 0.15 },
+  __thTestLimiterStatus: { action: 'PASS', applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.4 },
+}
 // UIR-F2: 「向く」を押せる段の違い（機体が受け付ける順。th_state の FOLLOW は SELECT で対象があるときだけ ui.confirm を受け、
 // CONFIRM（向いた後）と PAUSE では受けない。モックアップは「選んだ」「一時停止」でも押せる絵）
 // Spec-webui §3.3.1（D90）: 押せる「向く」は薄い緑（モックアップの明るい地では --act が無く白に落ちている）
@@ -148,8 +155,9 @@ export const STATES = [
   S('S10-paused', "st('follow','paused')", { screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true }, seeds: ONSITE }, { ignore: LOOK_ORDER }),
 
   // ---------------- S-11 手動走行（走らせる）----------------
-  S('S11-idle', "st('manual','idle')", { screen: 'S11', state: { mode: 'MANUAL', state: 'PAUSE', tracker_enabled: true } }),
-  S('S11-drive', "st('manual','drive')", { screen: 'S11', state: { mode: 'MANUAL', state: 'RUN', tracker_enabled: true }, seeds: { __thTestScan: SCAN } }),
+  S('S11-idle', "st('manual','idle')", { screen: 'S11', state: { mode: 'MANUAL', state: 'PAUSE', tracker_enabled: true } },
+    { ignore: { 'header-state': '機体の状態の名前: 手動走行の入口は PAUSE（attributes の initial_state）で、札「一時停止中」を出す（モックアップの「止まっている」は札なし）' } }),
+  S('S11-drive', "st('manual','drive')", { screen: 'S11', state: { mode: 'MANUAL', state: 'RUN', tracker_enabled: true }, seeds: { __thTestScan: SCAN, ...DRIVE_TELEM } }),
   S('S11-back', "st('manual','back')", { screen: 'S11', state: { mode: 'MANUAL', state: 'RUN', tracker_enabled: true }, seeds: { __thTestScan: SCAN } }),
   S('S11-spin', "st('manual','spin')", { screen: 'S11', state: { mode: 'MANUAL', state: 'RUN', tracker_enabled: true }, seeds: { __thTestScan: SCAN } }),
   S('S11-near', "st('manual','near')", { screen: 'S11', state: { mode: 'MANUAL', state: 'RUN', tracker_enabled: true }, seeds: { __thTestScan: SCAN } }),
