@@ -207,8 +207,6 @@ export const STATES = [
   S('S20-reg', "st('prep','reg')", { screen: 'S20', state: { mode: 'PREP', state: 'REGISTER', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } },
     { ignore: {
       'rcol-btn-1': { why: '機体が受け付ける順: 保存は試験準備のどの段でも受ける（T-PREP-12 の * --ui.save）。モックアップは地図作成中だけ押せる絵', only: ['色', '背景', '枠'] },
-      'band-btn-2': '機体が受け付ける順: 登録中（REGISTER）に取り消しの遷移が無い（transitions.yaml T-PREP）ので「やめる」を置かない（モックアップは置く）',
-      'band-btn-1': { why: '「やめる」を置かない（band-btn-2）ぶん「記録」が右端に寄る', only: ['x'] },
     } }),
   S('S20-return', "st('prep','return')", { screen: 'S20', state: { mode: 'PREP', state: 'RETURN', tracker_enabled: true, zone: 'IN', unsaved: ['venue_map'] }, seeds: { ...ONSITE, __thTestMappingActive: true } }),
 

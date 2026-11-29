@@ -767,6 +767,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_prep_return_home_map_node
     test/test_prep_return_home_map_node.py
     TIMEOUT 120)
+  # SM-3.1.2-147（D110）: PREP の登録の途中の「やめる」はピンを立てずに MAPPING へ
+  # （state_manager＋pin_registrar の launch_testing）
+  ament_add_pytest_test(test_prep_register_cancel_node
+    test/test_prep_register_cancel_node.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_slam_control_restart_apply
     test/test_slam_control_restart_apply.py
     TIMEOUT 60)

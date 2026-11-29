@@ -1155,6 +1155,25 @@ def test_prep_return_stop_falls_to_pause_others_inert(state_core_bundle):
         assert d.rule_id == "T-PREP-10"
 
 
+@pytest.mark.rule("T-PREP-21")
+def test_prep_register_cancel_returns_to_mapping_without_pin(state_core_bundle):
+    """登録の途中の「やめる」→ PREP/MAPPING（T-PREP-21。SM-3.1.2-147。D110）。
+    途中の 1 点目は reject_register で捨て、place_pin は出さない（ピンを立てない）。
+    MAPPING では「やめる」に行が無く、何も動かない。"""
+    core, _, _, _ = state_core_bundle
+    d = core.step("PREP", "REGISTER", "ui.cancel", _mk_ctx())
+    assert d.accepted is True, "登録の途中の「やめる」が拒否された"
+    assert (d.to_mode, d.to_state) == ("PREP", "MAPPING"), \
+        f"行き先が違う: {d.to_mode}/{d.to_state}"
+    assert d.rule_id == "T-PREP-21", d.rule_id
+    names = [e.name for e in d.effects]
+    assert "reject_register" in names, f"途中の 1 点目を捨てていない: {names}"
+    assert "place_pin" not in names, f"やめたのにピンを立てる: {names}"
+
+    d = core.step("PREP", "MAPPING", "ui.cancel", _mk_ctx())
+    assert d.accepted is False, "登録していないのに「やめる」が通った"
+
+
 @pytest.mark.rule("T-PREP-16")
 def test_prep_pause_resume_yes_returns_to_return(state_core_bundle):
     """PREP/PAUSE の「はい」→ RETURN（T-PREP-16。汎用 C-04 の MAPPING ではない）。

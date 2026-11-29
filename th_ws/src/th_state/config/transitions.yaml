@@ -1336,6 +1336,21 @@
     args:
       key: register_target_lost
   spec_ref: SM-3.1.2-045
+# D110（2026-11-29）/ SM-3.1.2-147: 登録の途中の「やめる」。ピンを立てずに MAPPING へ戻る。
+# pin_registrar の受付中状態（途中の 1 点目・向き・壁の警告）は reject_register で捨てる
+# （T-PREP-05 と同じ effect）。登録の方式（画面側の選択）は変えない。
+- id: T-PREP-21
+  layer: 10
+  mode: PREP
+  state: REGISTER
+  event: ui.cancel
+  guard: null
+  to_mode: '='
+  to_state: MAPPING
+  effects:
+  - name: reject_register
+    args: {}
+  spec_ref: SM-3.1.2-147
 # A-11 ③（SM-3.1.2-144）: 戻る先の地図が無い（会場地図を持たず地図作成も始まっていない
 # ＝ /map_session/status の VENUE が UNLOADED）ときは RETURN へ進めず拒否する。
 # venue_navigator の _venue_gate と同じ基準（ctx.venue_unloaded）。T-PREP-06 より前に置く。
