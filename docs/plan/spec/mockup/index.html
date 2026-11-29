@@ -2160,7 +2160,8 @@ function settingsView(){
   if (s==='blind') body = `<div class="fig">${surroundSVG({blind:'fig'}).replace('class="map"','')}</div><div class="row" style="display:flex">${btn('toast:校正（S-40）の LiDAR 死角へ','校正で変える')}</div>`
   if (s==='dev') body = `<div class="grp">${row('開発モード',seg('devOn',[['off','切'],['on','入']],g.dev?'on':'off'))}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${[['link','疎通確認'],['lidar_fault','LiDAR 途絶'],['scan_stop','/scan 途絶で止める'],['opcheck','起動時の自動点検'],['auto_brake','自律系の自動ブレーキ']].map(([k,n])=>`<div class="chk ${g.devItems[k]?'on':''}" data-btn data-act="devItem" data-id="${k}" style="min-height:56px"><span class="bx">${g.devItems[k]?'✓':''}</span>${n}</div>`).join('')}</div>`
-  const viewOnly = s==='log'||s==='blind'
+  // D109: 「知らせる」「画面」「開発モード」は押したときに効く（すぐ）ので、下端の「保存」といつ効くかの印を出さない（spec §3.15）
+  const viewOnly = s==='log'||s==='blind'||s==='notify'||s==='screen'||s==='dev'
   return listView({title:'設定', opbar:btn('exitSettings','戻る',{icon:'back',cls:'exit',help:'back'}), cls:'sec7',
     rows: SECS.map(([k,n])=>`<div class="lrow ${s===k?'on':''}" data-btn data-act="secSel" data-id="${k}"><span class="nm">${n}</span></div>`).join(''),
     phd:`<span class="pt">${SECS.find(q=>q[0]===s)[1]}</span>`, body,
