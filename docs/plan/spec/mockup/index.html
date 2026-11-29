@@ -648,12 +648,14 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.hdr .r2 .al.brkoff{animation:none}}
 .b.lockb.armed{background:var(--jis-y,#ffd100) !important;color:#161b22 !important;border-color:#a88a00 !important}
 
-/* 入口のカード（P7）の一覧 */
+/* 入口のカード（P7）の一覧。D120: 一覧だけをスクロールし、操作はスクロールの外に固定する */
 .center .card.wide{min-width:560px;max-width:92%}
-.rtl{display:flex;flex-direction:column;gap:8px;text-align:left}
-.rtl .rt{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 14px;border:1px solid var(--bd-hi);border-radius:4px;cursor:pointer;font-size:19px;font-weight:700;background:var(--panel)}
-.rtl .rt span{flex:1}
-.rtl .rt small{font-size:15px;color:var(--mut);font-weight:400}
+.center .card{max-height:100%;min-height:0;overflow:hidden}
+.center .card .entry-fixed{display:flex;flex-direction:column;gap:12px}
+.rtl{display:flex;flex-direction:column;gap:8px;text-align:left;flex:1 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-gutter:stable}
+.rtl .rt,.center .card>.rt{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 14px;border:1px solid var(--bd-hi);border-radius:4px;cursor:pointer;font-size:19px;font-weight:700;background:var(--panel)}
+.rtl .rt span,.center .card>.rt span{flex:1}
+.rtl .rt small,.center .card>.rt small{font-size:15px;color:var(--mut);font-weight:400}
 .rtl .rt.on{background:var(--sel-bg);color:var(--sel-tx)}
 .rtl .rt.on small{color:inherit}
 /* */
@@ -1818,9 +1820,9 @@ function followView(){
   const where = s==='entry' ? '' : T ? `<span>記録</span><b>${s==='pick'||s==='ready'?'0.0 m　0:00':'12.4 m　1:32'}</b>` : (S.target==null ? `<span style="color:var(--warn-tx)">対象を選んでいません</span>` : `<span>対象まで</span><b>1.8 m</b>`)
   let main = radarSVG(true).replace('class="radar big"','class="radar big full"')
   if (T && s!=='entry') main += `<div class="minimap" data-act="toast:押すと地図とレーダーの大きさを入れ替える（案）"><span class="cap">地図と経路</span>${mapSVG({robot:C(150,90,-90), path:[C(175,176),C(172,120),C(150,90)], pins:[], scan:false, costmap:false, kit:false})}</div>`
-  if (s==='entry') main += `<div class="center"><div class="card wide"><div class="rtl">
-      <div class="rt" data-act="startRec"><span>新しい経路</span><small>名前　経路 4</small></div>
-      ${reRec('R','廊下の往復','12.3 m')}${reRec('C2','試験ブロックC2','5.1 m')}</div></div></div>`
+  if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
+      <div class="rt" data-mc="entry-new" data-act="startRec"><span>新しい経路</span><small>名前　経路 4</small></div>
+      <div class="rtl" data-mc="entry-list">${S.many ? manyReRecs() : reRec('R','廊下の往復','12.3 m')+reRec('C2','試験ブロックC2','5.1 m')}</div></div></div>`
   const st = {entry:'', pick:'対象選択中', ready:'', run:T?'記録中':'追従中', paused:'一時停止中'}[s]
   const stCls = T && s==='run' ? ' rec-'+S.rec.col : s==='run' ? ' run' : undefined
   return drvView({title: T?'教示（追従）':'追従走行', state:st, stCls, opbar:exitBtn(), main, where, toggle, ops,
@@ -1830,6 +1832,8 @@ function followView(){
 // 録り直す（既存の経路の上書き）は二段階: 1 回目で黄にして「もう一度押すと上書き」、2 回目で記録を始める
 function reRec(id, name, len){ const armed = S.reArm===id
   return `<div class="rt${armed?' armed':''}" data-act="reRec" data-id="${id}"><span>${armed?'もう一度押すと上書き　':'録り直す　'}${name}</span><small>${len}</small></div>` }
+// 経路が多い状態（D120: 一覧だけをスクロールすることの確認用。mockcompare の *-many が S.many を立てる）
+function manyReRecs(){ return Array.from({length:30},(_,i)=>reRec('M'+i,'経路 '+i,(3+i*0.1).toFixed(1)+' m')).join('') }
 /* ---------- S-11／S-13 手動系（型: 走らせる） ---------- */
 // 手動走行（S-11）だけの計器（2026-11-26 ユーザー指示 D81）: 速さ・モーター出力・エンコーダからの入力を図で出す。
 // 色は使わない（灰の濃淡）。指令と実際の差が大きいときと、自動ブレーキで削られたときだけ注意の黄
@@ -1893,9 +1897,9 @@ function manualView(){
   let main
   if (T && s!=='entry') main = mapSVG({robot:C(160,110,-60), path:[C(175,176),C(172,140),C(160,110)], partial:true, pins:[], scan:true}) + (s==='near'?`<div class="nearlab">前方 12 cm</div>`:'')
   else main = surroundSVG({near:s==='near', blind:m.blind, moving, motion: moving ? {v:(TELEM[s]||TELEM.idle).act, w:(TELEM[s]||TELEM.idle).w, blocked:s==='near'} : null}) + (T ? '' : telemHTML(s))   // 計器は手動走行だけ（D81）
-  if (s==='entry') main += `<div class="center"><div class="card wide"><div class="rtl">
-      <div class="rt" data-act="startRec"><span>新しい経路</span><small>名前　経路 4</small></div>
-      ${reRec('R','廊下の往復','12.3 m')}</div></div></div>`
+  if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
+      <div class="rt" data-mc="entry-new" data-act="startRec"><span>新しい経路</span><small>名前　経路 4</small></div>
+      <div class="rtl" data-mc="entry-list">${S.many ? manyReRecs() : reRec('R','廊下の往復','12.3 m')}</div></div></div>`
   const st = {entry:'', idle:T?'記録中':'', drive:T?'記録中':'走行中', back:T?'記録中':'走行中', spin:T?'記録中':'走行中', near:T?'記録中':'走行中', paused:'一時停止中', saved:'保存済み'}[s]
   const stCls = T && (s==='idle'||moving) ? ' rec-'+S.rec.col : moving ? ' run' : undefined
   return drvView({title: T?'教示（手動）':'手動走行', state:st, stCls,
@@ -1905,6 +1909,8 @@ function manualView(){
 
 /* ---------- S-14 教示再生（型: 走らせる） ---------- */
 const ROUTES = [{id:'C2', name:'試験ブロックC2', len:'5.1 m'}, {id:'R', name:'廊下の往復', len:'12.3 m'}, {id:'C', name:'試験ブロックC', len:'4.8 m', noimg:true}]
+// 経路が多い状態（D120。mockcompare の S14-select-many が S.many を立てる。先頭 3 件は ROUTES と揃える）
+function manyRoutes(){ return [...ROUTES, ...Array.from({length:27},(_,i)=>({id:'M'+i, name:'経路 '+(i+3), len:(3+(i+3)*0.1).toFixed(1)+' m'}))] }
 function replayView(){
   const r=S.replay, s=r.sub
   const route = ROUTES.find(q=>q.id===r.route)
@@ -1912,11 +1918,13 @@ function replayView(){
   const robot = {select:null, loading:null, search:C(174,170,-90), notfound:C(174,170,-90), far:C(230,150,0), ready:C(175,176,-90), run:C(172,110,-90), paused:C(172,110,-90), end:C(102,58,-150)}[s]
   const ends = [{id:'S',name:'始点',kind:'home',c:[175,176],yaw:-90},{id:'E',name:'終点',kind:'panel',c:[102,58],yaw:-150}].map(p=>({...p, x:C(...p.c)[0], y:C(...p.c)[1]}))
   let main = mapSVG({robot, path: s==='select'?null:path, pins: s==='select'?[]:ends, scan: !!robot})
-  if (s==='select') main += `<div class="center"><div class="card wide"><div class="rtl">${ROUTES.map(q=>`<div class="rt ${q.id===r.route?'on':''}" data-act="route" data-id="${q.id}"><span>${q.name}</span>${q.noimg?'<span class="tagx">地図の画像なし</span>':''}<small>${q.len}</small></div>`).join('')}</div>
+  const routes = S.many ? manyRoutes() : ROUTES
+  if (s==='select') main += `<div class="center"><div class="card wide" data-mc="entry-card"><div class="rtl" data-mc="entry-list">${routes.map(q=>`<div class="rt ${q.id===r.route?'on':''}" data-act="route" data-id="${q.id}"><span>${q.name}</span>${q.noimg?'<span class="tagx">地図の画像なし</span>':''}<small>${q.len}</small></div>`).join('')}</div>
+      <div class="entry-fixed" data-mc="entry-fixed">
       ${route.noimg?`<div class="oneline" style="text-align:left">始点の印に置いて再生する（途中からの再開はできない）</div>`:''}
       <div class="mseg" style="margin:0">${[['fwd','順再生'],['rev','逆再生']].map(([k,n])=>`<div class="${r.dir===k?'on':''}" data-act="dir" data-id="${k}">${n}</div>`).join('')}</div>
       ${btn('proceed','この経路で進む',{cls:'fwd'})}
-      ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div>`
+      ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div></div>`
   if (s==='loading') main += `<div class="maplab">地図を読み込んでいます</div>`
   const Q = {search:['warn','探しています'], notfound:['ng','見つかりません'], far:['ng','経路から離れています'], ready:['ok','位置が決まりました']}
   const where = Q[s] ? `<span class="mkline">${mk(Q[s][0])}${Q[s][1]}</span>`
