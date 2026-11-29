@@ -987,6 +987,9 @@ def test_venue_view_rotation_round_trip(tmp_path):
     assert clamp_view_rotation_deg(float("nan")) == 0.0
     assert write_venue_view_rotation(base, 47) == 45.0
     assert read_venue_view_rotation(base) == 45.0
+    # 新しい試験日（前の会場の向きを引き継がない）は 0 に戻す
+    assert write_venue_view_rotation(base, 0) == 0.0
+    assert read_venue_view_rotation(base) == 0.0
 
 
 def test_slam_control_persists_venue_view_rotation():

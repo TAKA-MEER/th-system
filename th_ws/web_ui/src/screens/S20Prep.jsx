@@ -321,6 +321,11 @@ export default function S20Prep() {
     const r = await resetPins()
     if (r?.success === false) {
       setResetErr(r?.message || S20_RESET_FAIL)
+    } else {
+      // D118: 新しい試験日は新しい会場地図を作り始めるので、回した向きは
+      // 前の会場のものとして引き継がず 0° に戻す（機体側の付帯ファイルも
+      // 0 になるので別の PC から開いても 0°）。「続きから再開」は送らない。
+      setRotationSend(0)
     }
     setResetBusy(false)
   }

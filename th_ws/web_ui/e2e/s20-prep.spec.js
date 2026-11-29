@@ -712,6 +712,36 @@ test('WS-9Y: リセットは2回押しで discard_map → reset_pins の順に�
   ])
 })
 
+// H2-3b: 「新しい試験日として開始」では回した向きを 0° に戻して機体へ送る
+// （前の会場の向きを新しい地図に引き継がない。D118 の追補）。
+test('H2-3b: 新しい試験日として開始したら回した向きを 0° に戻して機体へ送る', async ({ page }) => {
+  await stubServices(page, {
+    '/slam_control/discard_map': { success: true, message: '' },
+    '/onsite/reset_pins': { success: true, message: '' },
+  })
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const btn = page.locator('[data-testid="s20-reset-venue"] button')
+  await btn.click()
+  await btn.click()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([0])
+})
+
+// H2-3b: 「続きから再開」では回した向きを送らず、保存値のまま保つ。
+test('H2-3b: 続きから再開では回した向きを送らない（保存値のまま）', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([])
+})
+
 // 失敗時はエラー文言を出し、reset_pins は呼ばない（discard_map の失敗で止まる）。
 test('WS-9Y: discard_map が失敗したら reset_pins を呼ばずエラーを出す', async ({ page }) => {
   await stubServices(page, {
