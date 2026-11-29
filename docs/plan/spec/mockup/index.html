@@ -162,8 +162,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .portrait .mainv.withtelem:has(.telem.tl-l) svg.map{width:calc(100% - 410px);height:100%;left:auto;right:0;top:0}
 .portrait .telem.tl-l{top:10px;bottom:10px;height:auto;width:390px;flex-direction:column;gap:4px}
 /* 地図の端の道具（D78・D79）: 右下に小さく。凡例は上へ開く */
+/* レーダーは地図の右上に重ねるだけ（H4）で、道具の場所は動かさない。
+ * スティックだけは右下の道具と同じ角なので、道具はスティックの左へ寄せる */
 .mapkit{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-.mainv.withradar .mapkit,.mainv.withstick .mapkit{right:284px}
+.mainv.withstick .mapkit{right:284px}
 .mainv.withflow .mapkit{bottom:106px}
 .mapkit .mkr{display:flex;gap:6px}
 .mapkit .mk2{display:flex;align-items:center;justify-content:center;gap:6px;min-height:56px;min-width:56px;padding:0 10px;font:inherit;font-size:14px;font-weight:700;color:var(--tx);background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px;cursor:pointer;opacity:.94}
@@ -298,7 +300,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .sz-new .center .card .b{min-height:64px}
 .sz-new .center .card p{font-size:17px}
 .sz-new .radar:not(.big){width:250px;height:250px}
-.sz-new .mainv.withradar svg.map{width:calc(100% - 274px)}
+/* H4: レーダーは地図に重ねるだけ。地図（svg.map）・タップの印（svg.tapmk）は
+ * レーダーが出ていても幅を変えない（下の帯の分 withflow だけ縮む）。 */
 .sz-new .mainv.withflow svg.map{height:calc(100% - 96px)}
 .sz-new .mapctl{top:10px;bottom:auto}
 .sz-new .b.caution{border-color:var(--warn);color:var(--warn-tx)}
@@ -478,7 +481,6 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .bub .ordrow span{flex:1;white-space:nowrap}
 .bub .ordrow .b{width:auto !important;flex:none;min-width:76px;font-size:17px}
 .mainv svg.tapmk{position:absolute;inset:0;width:100%;height:100%}
-.mainv.withradar svg.tapmk{width:calc(100% - 274px)}
 .mainv.withflow svg.tapmk{height:calc(100% - 96px)}
 
 /* 2026-11-22 帯（地図の下）。登録の帯に重ねて出す（D66） */
