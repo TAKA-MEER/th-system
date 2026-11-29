@@ -19,7 +19,7 @@ export const SPEAKER_PARAM_VOLUME = 'speaker_volume'
 export const SPEAKER_PARAM_MANUAL_CHIME = 'manual_chime_enabled'
 export const SPEAKER_PARAM_TEST = 'test_chime'
 
-export const CUES = ['none', 'drive', 'blocked', 'warning']
+export const CUES = ['none', 'drive', 'manual', 'blocked', 'warning']
 
 // /speaker_announcer/{set,get}_parameters はノード固有の標準サービス名で
 // 辞書 (names.json) に無いため、useOnsiteService.js の select_pin と同じく

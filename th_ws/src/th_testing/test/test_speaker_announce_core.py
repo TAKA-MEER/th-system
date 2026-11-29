@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_state
 
 from th_state import state_core  # noqa: E402
 from th_state.speaker_announce_core import (warning_audible, BLOCKED_STATE, CUE_BLOCKED,  # noqa: E402
-                                            CUE_DRIVE, CUE_NONE,
+                                            CUE_DRIVE, CUE_MANUAL, CUE_NONE,
                                             CUE_WARNING, DRIVE_STATES,
                                             MANUAL_DRIVE_STATES,
                                             NON_DRIVE_RUN_STATES,
@@ -135,18 +135,21 @@ def test_warning_sound_only_while_moving():
 
 
 def test_manual_drive_chimes_only_while_moving():
-    """D116: 手動で走行している間（実際に動いている間）だけ走行のメロディ。"""
-    # 手動・動いている → drive
-    assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_DRIVE
-    assert decide_cue('TEACH_MANUAL', 'REC', False, moving=True) == CUE_DRIVE
+    """D119: 手動で走行している間（実際に動いている間）だけ手動のメロディ。"""
+    # 手動・動いている → manual（drive と別の曲）
+    assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_MANUAL
+    assert decide_cue('TEACH_MANUAL', 'REC', False, moving=True) == CUE_MANUAL
     # 手動・止まっている → none（指令があっても実速度が 0 なら鳴らさない）
     assert decide_cue('MANUAL', 'RUN', False, moving=False) == CUE_NONE
     assert decide_cue('TEACH_MANUAL', 'REC', False, moving=False) == CUE_NONE
     assert decide_cue('MANUAL', 'PAUSE', False, moving=False) == CUE_NONE
     # ジョグ介入中の手動（自律の走行状態でない所）も対象
-    assert decide_cue('MANUAL', 'PAUSE', False, moving=True, jog_active=True) == CUE_DRIVE
-    assert decide_cue('AT_PANEL', 'IDLE_P', False, moving=True, jog_active=True) == CUE_DRIVE
+    assert decide_cue('MANUAL', 'PAUSE', False, moving=True, jog_active=True) == CUE_MANUAL
+    assert decide_cue('AT_PANEL', 'IDLE_P', False, moving=True, jog_active=True) == CUE_MANUAL
     assert decide_cue('AT_PANEL', 'IDLE_P', False, moving=True, jog_active=False) == CUE_NONE
+    # 自律で走っている → drive（手動のメロディではない）
+    assert decide_cue('PANEL_NAV', 'NAV', False, moving=True) == CUE_DRIVE
+    assert decide_cue('REPLAY', 'RUN', False) == CUE_DRIVE
     # 入切 OFF → none
     assert decide_cue('MANUAL', 'RUN', False, moving=True,
                       manual_chime_enabled=False) == CUE_NONE
@@ -162,7 +165,7 @@ def test_manual_drive_priority_is_unchanged():
     assert decide_cue('MANUAL', 'RUN', True, moving=True) == CUE_WARNING
     assert decide_cue('MANUAL', 'BLOCKED', False, moving=False) == CUE_BLOCKED
     assert decide_cue('MANUAL', 'BLOCKED', False, moving=True) == CUE_DRIVE
-    assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_DRIVE
+    assert decide_cue('MANUAL', 'RUN', False, moving=True) == CUE_MANUAL
 
 
 def test_actually_moving_thresholds():

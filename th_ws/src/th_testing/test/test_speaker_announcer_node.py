@@ -165,24 +165,24 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         assert fut.done() and fut.result().results[0].successful, f'{name} の set が失敗'
 
     def test_35_manual_chime_only_while_moving(self):
-        """D116: 手動・動いている → drive、手動・止まっている → none。"""
-        # 手動・実際に動いている（オドメトリ実速度）→ drive
+        """D119: 手動・動いている → manual（drive と別の曲）、止まっている → none。"""
+        # 手動・実際に動いている（オドメトリ実速度）→ manual
         self._send_state('MANUAL', 'RUN', False)
-        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('manual', 0.2)['cue'] == 'manual'
         # 手動・止まっている（スティックを離している）→ none
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
-        # 教示（手動）・動いている → drive
+        # 教示（手動）・動いている → manual
         self._send_state('TEACH_MANUAL', 'REC', False)
-        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('manual', 0.2)['cue'] == 'manual'
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
         # ジョグ介入中（自律の走行状態でない所）の手動も対象
         self._send_state('AT_PANEL', 'IDLE_P', False, jog=True)
-        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('manual', 0.2)['cue'] == 'manual'
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
         # 試験準備（PREP/MAPPING）でスティックを握って動かしている間も鳴る。
         # （$pause_unless_prep で PAUSE に落ちず、jog_active（リース）だけが立つ。）
         self._send_state('PREP', 'MAPPING', False, jog=True)
-        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('manual', 0.2)['cue'] == 'manual'
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
         # ジョグが無ければ（スティックを離している）鳴らない
         self._send_state('PREP', 'MAPPING', False, jog=False)
@@ -191,13 +191,13 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
 
     def test_36_manual_chime_off_suppresses(self):
-        """D116: 入切 OFF では手動でも鳴らない。ON に戻すと鳴る。"""
+        """D119: 入切 OFF では手動でも鳴らない。ON に戻すと鳴る。"""
         self._send_state('MANUAL', 'RUN', False)
-        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('manual', 0.2)['cue'] == 'manual'
         self._set_param('manual_chime_enabled', ParameterType.PARAMETER_BOOL, False)
         assert self._wait_cue_with_odom('none', 0.2)['cue'] == 'none'
         self._set_param('manual_chime_enabled', ParameterType.PARAMETER_BOOL, True)
-        assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
+        assert self._wait_cue_with_odom('manual', 0.2)['cue'] == 'manual'
         self._send_state('IDLE', 'NONE', False)
         assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
 
@@ -296,6 +296,17 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         assert self._wait_cue_with_odom('drive', 0.2)['cue'] == 'drive'
         # 止まれば注意の音に戻る
         assert self._wait_cue_with_odom('blocked', 0.0)['cue'] == 'blocked'
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
+
+    def test_39_manual_and_autonomous_play_different_cues(self):
+        """D119: 手動で動いている → manual、自律で走っている → drive（聞き分け）。"""
+        self._send_state('REPLAY', 'RUN', False)
+        assert self._wait_cue('drive')['cue'] == 'drive'
+        self._send_state('MANUAL', 'RUN', False)
+        assert self._wait_cue_with_odom('manual', 0.35)['cue'] == 'manual'
+        self._send_state('REPLAY', 'RUN', False)
+        assert self._wait_cue('drive')['cue'] == 'drive'
         self._send_state('REPLAY', 'PAUSE', False)
         assert self._wait_cue('none')['cue'] == 'none'
 

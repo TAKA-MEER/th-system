@@ -37,6 +37,7 @@ def test_parse_broken_is_none():
 
 def test_resolve_switches_immediately():
     assert resolve_playback(cue_msg('drive'), 0.1) == 'drive'
+    assert resolve_playback(cue_msg('manual'), 0.1) == 'manual'
     assert resolve_playback(cue_msg('blocked'), 0.1) == 'blocked'
     assert resolve_playback(cue_msg('warning'), 0.1) == 'warning'
 
@@ -51,7 +52,22 @@ def test_resolve_stops():
 
 
 def test_every_cue_has_a_wav():
-    assert set(CUE_WAVS) == {'drive', 'blocked', 'warning'}
+    assert set(CUE_WAVS) == {'drive', 'manual', 'blocked', 'warning'}
+
+
+def test_every_wav_file_exists():
+    """CUE_WAVS の各 wav が th_ws/audio/speaker に実在する（D119 で manual を追加）。
+
+    audio/ は Docker コンテナにマウントされないので、ホストの pytest で縛る。
+    """
+    import pytest
+    wav_dir = Path(__file__).resolve().parents[3] / 'audio' / 'speaker'
+    if not wav_dir.is_dir():
+        pytest.skip('audio/ が見えない（Docker 内）。ホストの pytest で縛る。')
+    for cue, fname in CUE_WAVS.items():
+        path = wav_dir / fname
+        assert path.is_file(), f'{cue} の wav が無い: {path}'
+        assert path.stat().st_size > 1000, f'{cue} の wav が小さい: {path}'
 
 
 def test_status_roundtrip():
