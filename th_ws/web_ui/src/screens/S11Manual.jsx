@@ -113,18 +113,19 @@ export default function S11Manual({ onFinish }) {
         )}
         main={(
           <div className="s11-main">
-            <HelpTip helpKey="s11-gauge"><SpeedGauge measured={measured} command={command} twist={twist} limiter={limiter} /></HelpTip>
+            {/* モックアップの S-11: まわりの図は主表示の右（左 410 を空ける）、計器は左に幅 390 の区画を重ねる */}
             <div className="surround-wrap">
               <HelpTip helpKey="s11-surround">
-              <SurroundView
-                scan={scan}
-                blindRanges={blindRanges}
-                guide={guide}
-                brakeActive={brakeActive}
-                nearText={nearText}
-              />
+                <SurroundView
+                  scan={scan}
+                  blindRanges={blindRanges}
+                  guide={guide}
+                  brakeActive={brakeActive}
+                  nearText={nearText}
+                />
               </HelpTip>
             </div>
+            <HelpTip helpKey="s11-gauge"><SpeedGauge measured={measured} command={command} twist={twist} limiter={limiter} /></HelpTip>
           </div>
         )}
         where={<div aria-hidden="true" />}

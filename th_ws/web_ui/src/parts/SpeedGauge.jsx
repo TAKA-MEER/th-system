@@ -1,32 +1,30 @@
-// parts/SpeedGauge.jsx — S-11 の計器（Spec-webui.md §3.5 D81・D82、モックアップ）。
+// parts/SpeedGauge.jsx — S-11 の計器（Spec-webui.md §3.5 D81・D82）。
 //
-// 枠のあるパネル。上の段: いまの速さ（大きな数）と回転（弧の矢印＋数）。
-// 次の段: 速さの帯（太く。塗り＝実際・太い縦線＝指令・点線＝上限・黄＝自動ブレーキで
-// 削った分）と直近 5 秒の線（枠つき）。下の段: 左右の車輪の帯を左右に置き
-// （位置で左右を示す）、間に機体の絵とガイド線の縮小。帯の下にそれぞれの実速度
-// （大きく）・目標・出力 %・エンコーダ /秒を並べ、語（m/s・目標・出力・エンコーダ）は
-// 帯の間の列に 1 つずつだけ。モーター出力とエンコーダは機体から届かないので
-// 「—」を出す（値を作らない）。S-13・W-6 には入れない。
+// 形はモックアップの telemHTML と同じ（D106。.telem: 主表示の左に幅 390 の白い区画）。
+//   上: いまの速さ（字 44）と回転（弧の矢印＋字 26）
+//   速さの帯（塗り＝実際・太い縦線＝指令・点線＝上限・黄＝自動ブレーキで削った分。目盛は帯の下）
+//   直近 5 秒の線（太い＝実際・細い＝指令）
+//   左右の車輪の縦の帯を左右に置き（位置で左右を示す）、間に機体の絵とガイド線の縮小。
+//   帯の下に実速度（字 26）・目標・出力 %（横棒つき）・エンコーダ /秒。語は間の列に 1 つずつ。
+// 色は灰の濃淡だけ。目標と実際が離れたとき（.gap-warn）と自動ブレーキが削ったときだけ注意の黄。
+// モーター出力とエンコーダは機体から届かないので「—」（値を作らない）。S-13・W-6 には入れない。
 import {
-  S11_GAUGE_ACTUAL, S11_GAUGE_TARGET, S11_GAUGE_OUTPUT, S11_GAUGE_ENCODER,
-  S11_GAUGE_SPEED_UNIT, S11_GAUGE_ROT_UNIT,
-  S11_GAUGE_NO_VALUE,
+  S11_GAUGE_TARGET, S11_GAUGE_OUTPUT, S11_GAUGE_ENCODER, S11_GAUGE_PER_SEC,
+  S11_GAUGE_SPEED_UNIT, S11_GAUGE_ROT_UNIT, S11_GAUGE_NO_VALUE,
 } from '../i18n/screens.js'
 import { latestSpeed, history5, limitOf, brakeCutOf, gapOf } from './surroundGeom.js'
 
-const BAND_W = 320
-const BAND_H = 40
-const LINE_W = 320
-const LINE_H = 64
+const W = 360 // 帯と線の幅（viewBox）
+const MIN_SCALE = 0.6 // 帯の右端（m/s）。モックアップは 0〜0.6
 
 function fmt(v, digits = 2) {
   return v == null ? S11_GAUGE_NO_VALUE : v.toFixed(digits)
 }
 
-// 帯は大きさだけ（モックアップ: 0 を左端に、後退も長さで出す）。
+// 帯の右端: 0.6 m/s（モックアップ）。それより速い値が来たら 0.2 刻みで広げる
 function bandScale(values) {
-  const max = Math.max(0.2, ...values.filter((v) => v != null).map((v) => Math.abs(v)))
-  return Math.ceil(max * 1.15 * 5) / 5
+  const max = Math.max(0, ...values.filter((v) => v != null).map((v) => Math.abs(v)))
+  return max <= MIN_SCALE ? MIN_SCALE : Math.ceil(max * 5) / 5
 }
 
 export default function SpeedGauge({
@@ -35,6 +33,7 @@ export default function SpeedGauge({
   twist = null,
   limiter = null,
   nowSec = null,
+  wheelH = 140,
   testId = 's11-gauge',
 }) {
   const now = nowSec ?? Date.now() / 1000
@@ -51,137 +50,130 @@ export default function SpeedGauge({
   const gapWarn = gap != null && gap > 0.05
 
   const scale = bandScale([actual, target, limit, inLin, latestM?.left, latestM?.right, latestC?.left, latestC?.right])
+  const X = (v) => 6 + (Math.min(scale, Math.abs(v)) / scale) * (W - 12)
+  const ticks = [0, scale / 3, (2 * scale) / 3, scale]
+  const cmd = inLin ?? target
+
+  // 直近 5 秒（大きさ。右端がいま）
   const histA = history5(measured, now)
   const histC = history5(command, now)
-
-  const xOf = (v) => (Math.abs(v) / scale) * BAND_W
-  const ticks = [0, scale / 3, (2 * scale) / 3, scale]
-
+  const SY = (v) => 48 - (Math.min(scale, Math.abs(v)) / scale) * 42
   const linePts = (hist) => hist.map((s) => {
-    const x = LINE_W * (1 - Math.max(0, (now - s.t) / 5))
-    const y = LINE_H / 2 - (s.v / scale) * (LINE_H / 2 - 4)
-    return `${x.toFixed(1)},${y.toFixed(1)}`
+    const x = 6 + (1 - Math.max(0, Math.min(5, now - s.t)) / 5) * (W - 12)
+    return `${x.toFixed(1)},${SY(s.v).toFixed(1)}`
   }).join(' ')
 
+  // 車輪の縦の帯（上が前進）。塗り＝実際、横線＝目標
+  const H = wheelH
+  const WY = (v) => H / 2 - (Math.max(-scale, Math.min(scale, v)) / scale) * (H / 2 - 6)
   const wheelBand = (side, key) => {
     const act = latestM?.[key] ?? null
     const tgt = latestC?.[key] ?? null
-    const s = scale
-    // 帯は -s..+s（上が前進）。塗りは実際の位置の印、横線は目標の位置（モックアップ）。
-    const yAct = act == null ? null : 50 - (act / s) * 46
-    const yTgt = tgt == null ? null : 50 - (tgt / s) * 46
+    const off = act != null && tgt != null && Math.abs(tgt - act) > 0.05
     return (
-      <div className="gauge-wheel" data-testid={`gauge-wheel-${side}`}>
-        <svg viewBox={`0 0 40 100`} className="gauge-wheel-svg" aria-hidden="true" preserveAspectRatio="none">
-          <rect x="6" y="2" width="28" height="96" fill="#eef1f5" stroke="#c9ced6" strokeWidth="1.5" />
-          {yAct != null && (
-            <rect
-              x="6"
-              y={Math.max(2, Math.min(82, yAct - 9))}
-              width="28"
-              height="18"
-              fill="#333a48"
-              data-testid={`gauge-wheel-${side}-actual`}
-            />
+      <div className="g" data-testid={`gauge-wheel-${side}`} style={{ gridColumn: side === 'left' ? 1 : 3, gridRow: 1 }}>
+        <svg viewBox={`0 0 70 ${H}`} width="70" height={H} preserveAspectRatio="none" aria-hidden="true">
+          <rect x="12" y="3" width="46" height={H - 6} rx="4" fill="var(--inset)" stroke={off ? 'var(--warn)' : 'var(--bd-hi)'} strokeWidth={off ? 3.5 : 1} vectorEffect="non-scaling-stroke" />
+          <path d={`M6 ${H / 2}H64`} stroke="var(--mut)" />
+          {act != null && (
+            <rect x="16" y={Math.min(WY(act), H / 2)} width="38" height={Math.abs(WY(act) - H / 2)} fill="var(--tx)" fillOpacity="0.8" data-testid={`gauge-wheel-${side}-actual`} />
           )}
-          {yTgt != null && <line x1="2" x2="38" y1={yTgt} y2={yTgt} stroke="#111" strokeWidth="3.5" data-testid={`gauge-wheel-${side}-target`} />}
+          {tgt != null && <path d={`M2 ${WY(tgt)}H68`} stroke="var(--tx)" strokeWidth="4" vectorEffect="non-scaling-stroke" data-testid={`gauge-wheel-${side}-target`} />}
         </svg>
       </div>
     )
   }
-
-  const wheelValues = (side, key) => {
+  const pwb = (
+    <svg viewBox="0 0 100 10" width="100%" height="10" preserveAspectRatio="none" aria-hidden="true">
+      <rect width="100" height="10" rx="2" fill="var(--inset)" stroke="var(--bd-hi)" />
+    </svg>
+  )
+  const values = (side, key, col) => {
     const act = latestM?.[key] ?? null
     const tgt = latestC?.[key] ?? null
     return (
       <div className="gauge-wheelvals" data-testid={`gauge-wheelvals-${side}`}>
-        <b className="gw gw-actual" data-testid={`gauge-${side}-actual-value`}>{fmt(act)}</b>
-        <span className="gw gw-target" data-testid={`gauge-${side}-target-value`}>{fmt(tgt)}</span>
-        <b className="gw gw-output" data-testid={`gauge-${side}-output-value`}>{S11_GAUGE_NO_VALUE}%</b>
-        <b className="gw gw-encoder" data-testid={`gauge-${side}-encoder-value`}>{S11_GAUGE_NO_VALUE}</b>
+        <b className="v" style={{ gridColumn: col, gridRow: 2 }} data-testid={`gauge-${side}-actual-value`}>{fmt(act)}</b>
+        <span className="v s" style={{ gridColumn: col, gridRow: 3 }} data-testid={`gauge-${side}-target-value`}>{fmt(tgt)}</span>
+        <div className="v" style={{ gridColumn: col, gridRow: 4 }}>
+          <b data-testid={`gauge-${side}-output-value`}>{S11_GAUGE_NO_VALUE}%</b>
+          {pwb}
+        </div>
+        <b className="v m" style={{ gridColumn: col, gridRow: 5 }} data-testid={`gauge-${side}-encoder-value`}>{S11_GAUGE_NO_VALUE}</b>
       </div>
     )
   }
 
+  // 間の列の機体の絵（縮小）。動いている間だけ前（後退なら後ろ）にガイド線（自動ブレーキが削っていれば黄）
+  const MM = 58
+  const moving = actual != null && Math.abs(actual) > 0.01
+  const gcol = cut > 0 ? 'var(--warn)' : 'var(--ok)'
+  const sg = actual != null && actual < 0 ? 1 : -1
+  const body = (
+    <svg viewBox={`0 0 60 ${H}`} width="60" height={H} style={{ overflow: 'visible' }} aria-hidden="true">
+      {moving && (
+        <g stroke={gcol} strokeWidth="3" strokeLinecap="round" opacity="0.5" fill="none">
+          <path d={`M14 ${H / 2 + sg * 16}V${H / 2 + sg * (16 + 0.9 * MM)}`} />
+          <path d={`M46 ${H / 2 + sg * 16}V${H / 2 + sg * (16 + 0.9 * MM)}`} />
+          <path d={`M14 ${H / 2 + sg * (16 + 0.5 * MM)}H46`} strokeWidth="2" />
+        </g>
+      )}
+      <rect x="14" y={H / 2 - 16} width="32" height="32" rx="3" fill="#e8f5e9" stroke="#2e7d32" strokeWidth="2" />
+      <rect x="6" y={H / 2 - 12} width="7" height="24" rx="2" fill="var(--tx)" />
+      <rect x="47" y={H / 2 - 12} width="7" height="24" rx="2" fill="var(--tx)" />
+      <path d={`M24 ${H / 2 + 6}L30 ${H / 2 - 8}L36 ${H / 2 + 6}Z`} fill="#2e7d32" />
+    </svg>
+  )
+
   return (
-    <div className={`gauge${gapWarn ? ' gap-warn' : ''}`} data-testid={testId}>
-      <div className="gauge-top">
-        <div className="gauge-big">
-          <b data-testid="gauge-speed">{fmt(actual)}</b>
-          <small>{S11_GAUGE_SPEED_UNIT}</small>
-        </div>
-        <div className="gauge-rot" data-testid="gauge-rot">
-          <svg viewBox="0 0 40 40" className="gauge-rot-svg" aria-hidden="true">
-            <path d="M 20 6 A 14 14 0 1 1 7 13" fill="none" stroke="#333" strokeWidth="3" />
-            <path d="M 4 4 L 12 3 L 10 13 Z" fill="#333" />
-          </svg>
-          <b>{fmt(wz)}</b>
-          <small>{S11_GAUGE_ROT_UNIT}</small>
-        </div>
-      </div>
-
-      <div className="gauge-bandwrap">
-        <svg viewBox={`0 0 ${BAND_W} ${BAND_H}`} className="gauge-band" data-testid="gauge-band" role="img" aria-label="速さの帯">
-          <rect x="0" y="2" width={BAND_W} height={BAND_H - 4} fill="#eef1f5" stroke="#c9ced6" strokeWidth="1.5" />
-          {cut > 0 && inLin != null && outLin != null && (
-            <rect x={xOf(outLin)} y="4" width={Math.max(2, xOf(inLin) - xOf(outLin))} height={BAND_H - 8} fill="#ffd100" data-testid="gauge-cut" />
-          )}
-          {actual != null && <rect x="0" y={BAND_H / 2 - 14} width={xOf(actual)} height="28" fill="#333a48" data-testid="gauge-actual" />}
-          {(inLin ?? target) != null && <line x1={xOf(inLin ?? target)} y1="2" x2={xOf(inLin ?? target)} y2={BAND_H - 2} stroke="#111" strokeWidth="4" data-testid="gauge-command" />}
-          {limit != null && <line x1={xOf(limit)} y1="2" x2={xOf(limit)} y2={BAND_H - 2} stroke="#5b6675" strokeWidth="2" strokeDasharray="5 4" data-testid="gauge-limit" />}
-        </svg>
-        <div className="gauge-ticks" aria-hidden="true">
-          {ticks.map((t) => <span key={t}>{t.toFixed(1)}</span>)}
-        </div>
-      </div>
-
-      <svg viewBox={`0 0 ${LINE_W} ${LINE_H}`} className="gauge-line" data-testid="gauge-history" role="img" aria-label="直近5秒の速さ">
-        <rect x="0.5" y="0.5" width={LINE_W - 1} height={LINE_H - 1} fill="#fff" stroke="#c9ced6" strokeWidth="1.5" />
-        <line x1="0" y1={LINE_H / 2} x2={LINE_W} y2={LINE_H / 2} stroke="#c9ced6" strokeWidth="1" />
-        {histC.length > 1 && <polyline points={linePts(histC)} fill="none" stroke="#9aa3ad" strokeWidth="1.5" strokeDasharray="4 3" data-testid="gauge-history-command" />}
-        {histA.length > 1 && <polyline points={linePts(histA)} fill="none" stroke="#111" strokeWidth="2.5" data-testid="gauge-history-actual" />}
-      </svg>
-
-      <div className="gauge-wheels" data-testid="gauge-wheels">
-        <div className="gauge-wheelcol">
-          {wheelBand('left', 'left')}
-          {wheelValues('left', 'left')}
-        </div>
-        <div className="gauge-middle" aria-hidden="true">
-          <svg viewBox="0 0 72 110" className="gauge-mini">
-            <rect x="22" y="38" width="28" height="36" fill="#e8f5e9" stroke="#2e7d32" strokeWidth="2" />
-            <polygon points="36,42 31,51 41,51" fill="#2e7d32" />
-            {actual != null && Math.abs(actual) > 0.01 && (
-              <g stroke={cut > 0 ? '#d9a800' : '#4caf50'} strokeWidth="2" opacity="0.85" fill="none">
-                {actual >= 0 ? (
-                  <>
-                    <line x1="28" y1="38" x2="28" y2="6" />
-                    <line x1="44" y1="38" x2="44" y2="6" />
-                    <line x1="28" y1="20" x2="44" y2="20" strokeWidth="1.5" />
-                  </>
-                ) : (
-                  <>
-                    <line x1="28" y1="74" x2="28" y2="104" />
-                    <line x1="44" y1="74" x2="44" y2="104" />
-                    <line x1="28" y1="90" x2="44" y2="90" strokeWidth="1.5" />
-                  </>
-                )}
-              </g>
-            )}
-          </svg>
-          <div className="gauge-labels">
-            <span className="gw gw-actual" data-testid="gauge-label-unit">{S11_GAUGE_SPEED_UNIT}</span>
-            <span className="gw gw-target" data-testid="gauge-label-target">{S11_GAUGE_TARGET}</span>
-            <span className="gw gw-output" data-testid="gauge-label-output">{S11_GAUGE_OUTPUT}</span>
-            <span className="gw gw-encoder" data-testid="gauge-label-encoder">{S11_GAUGE_ENCODER}</span>
+    <div className={`telem gauge${gapWarn ? ' gap-warn' : ''}`} data-testid={testId}>
+      <div className="sp">
+        <div className="top">
+          <div className="big">
+            <b data-testid="gauge-speed">{fmt(actual)}</b>
+            <small>{S11_GAUGE_SPEED_UNIT}</small>
+          </div>
+          <div className="rot" data-testid="gauge-rot">
+            <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+              <path d="M30 12A13 13 0 1 0 33 24" fill="none" stroke="var(--mut)" strokeWidth="3.5" />
+              <path d="M24 6L32 12L24 17Z" fill="var(--mut)" />
+            </svg>
+            <b>{fmt(wz)}</b>
+            <small>{S11_GAUGE_ROT_UNIT}</small>
           </div>
         </div>
-        <div className="gauge-wheelcol">
-          {wheelBand('right', 'right')}
-          {wheelValues('right', 'right')}
-        </div>
+        <svg viewBox={`0 0 ${W} 66`} width="100%" height="66" data-testid="gauge-band" role="img" aria-label="速さの帯">
+          <rect x="6" y="8" width={W - 12} height="40" rx="4" fill="var(--inset)" stroke="var(--bd-hi)" />
+          {cut > 0 && inLin != null && outLin != null && (
+            <rect x={X(outLin)} y="8" width={Math.max(2, X(inLin) - X(outLin))} height="40" fill="#ffd100" fillOpacity="0.6" data-testid="gauge-cut" />
+          )}
+          {actual != null && <rect x="6" y="8" width={X(actual) - 6} height="40" rx="4" fill="var(--tx)" fillOpacity="0.8" data-testid="gauge-actual" />}
+          {cmd != null && <path d={`M${X(cmd)} 2V54`} stroke="var(--tx)" strokeWidth="4" data-testid="gauge-command" />}
+          {limit != null && <path d={`M${X(limit)} 4V52`} stroke="var(--mut)" strokeWidth="2.5" strokeDasharray="5 4" data-testid="gauge-limit" />}
+          {ticks.map((t) => (
+            <text key={t} x={Math.min(Math.max(X(t), 10), W - 12)} y="65" textAnchor="middle" fontSize="12" fill="var(--mut)">{t.toFixed(1)}</text>
+          ))}
+        </svg>
+        <svg viewBox={`0 0 ${W} 52`} width="100%" height="52" data-testid="gauge-history" role="img" aria-label="直近5秒の速さ">
+          <rect x="6" y="3" width={W - 12} height="46" fill="none" stroke="var(--bd)" />
+          {limit != null && <path d={`M6 ${SY(limit)}H${W - 6}`} stroke="var(--mut)" strokeDasharray="5 4" />}
+          {histC.length > 1 && <polyline points={linePts(histC)} fill="none" stroke="var(--tx)" strokeOpacity="0.55" strokeWidth="1.5" data-testid="gauge-history-command" />}
+          {histA.length > 1 && <polyline points={linePts(histA)} fill="none" stroke="var(--tx)" strokeWidth="3.5" data-testid="gauge-history-actual" />}
+        </svg>
       </div>
-
+      <div className="whs" data-testid="gauge-wheels">
+        {wheelBand('left', 'left')}
+        <div className="c" style={{ gridColumn: 2, gridRow: 1 }}>{body}</div>
+        {wheelBand('right', 'right')}
+        {values('left', 'left', 1)}
+        <div className="gauge-labels">
+          <span className="c u" style={{ gridColumn: 2, gridRow: 2 }} data-testid="gauge-label-unit">{S11_GAUGE_SPEED_UNIT}</span>
+          <span className="c" style={{ gridColumn: 2, gridRow: 3 }} data-testid="gauge-label-target">{S11_GAUGE_TARGET}</span>
+          <span className="c" style={{ gridColumn: 2, gridRow: 4 }} data-testid="gauge-label-output">{S11_GAUGE_OUTPUT}</span>
+          <span className="c" style={{ gridColumn: 2, gridRow: 5 }} data-testid="gauge-label-encoder">{S11_GAUGE_ENCODER}<br />{S11_GAUGE_PER_SEC}</span>
+        </div>
+        {values('right', 'right', 3)}
+      </div>
     </div>
   )
 }
