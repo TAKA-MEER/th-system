@@ -664,6 +664,11 @@ export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした'
 // WS-9Y: /map_session/open（reload。最大 45s+30s）の間、地図タブに出す
 // オーバーレイ文言。押す前提は「機体を待機場所（HOME ピン）に置いてから」。
 export const S21_MAP_LOADING = '会場地図を読み込んでいます…'
+// UIR-F3: 右列の見出し・呼び寄せの帯の見出し（モックアップの dayView）
+export const S21_HEAD_DEST = '行き先'
+export const S21_PREP_CHIP = '準備中'
+export const S21_HEAD_PANEL = '盤の前'
+export const S21_WIZ_STEP_LABEL = (n) => `呼び寄せ ${n}/2`
 export const S21_OPEN_VENUE_HINT = '機体を待機場所（待機場所ピンの位置）に置いてから押してください'
 // brief-onsite-ux2 F-6: 「会場地図を開く」まで地図タブに地図を出さない表示ゲート。
 export const S21_MAP_GATE_MSG = '保存した会場地図を開いてください'

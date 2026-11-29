@@ -28,7 +28,8 @@ const PREVIEW = Array.from({ length: 40 }, (_, i) => ({ x: i * 0.2, y: Math.sin(
 const ONSITE = {
   __thTestOnsitePins: PINS_SHORT, __thTestPersonTargets: TARGETS(0),
   __thTestOdomPose: { x: 0, y: 0, yaw: 0 }, __thTestRoutePose: { x: 0, y: 0, yaw: 0 }, __thTestHomeDeclared: true,
-  __thTestMapSession: { slot: 'VENUE', mode: 'LOADED', dirty: false, instance_id: 'x' },
+  // 会場地図を開いている（機体の /map_session/status の LOCALIZING）。地図を出した上で揺らす
+  __thTestMapSession: { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x' },
 }
 // 帯（W-3 の案内。/system/effect の guide）。揺らしたら帯が本当に出たことも確かめる（出ていなければ何も揺らしていない）
 const GUIDE = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'summon_clear_timeout' }) }
@@ -134,6 +135,19 @@ const CASES = [
     ['ラベルの長さ', set('__thSetTestOnsitePins', PINS_LONG)],
     ['状態 一時停止', st({ mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true, target_pin: 'p1' })],
     ['状態 盤の前', st({ mode: 'AT_PANEL', state: 'IDLE_P', tracker_enabled: true })],
+    // UIR-F3: 測定中（停止を解く）・呼び寄せの帯・退避待ちの帯・経路待ちの窓・中断の押せない理由・会場地図なし
+    ['状態 測定中', st({ mode: 'AT_PANEL', state: 'WORKING', tracker_enabled: true })],
+    ['状態 呼び寄せ', st({ mode: 'SUMMON', state: 'POINT', tracker_enabled: true })],
+    ['状態 退避待ち', async (page) => {
+      await set('__thSetTestWaitClear', { distance_m: 12.4, remaining_sec: 7, satisfied: false, verdict: 'WAITING' })(page)
+      await st({ mode: 'SUMMON', state: 'WAIT_CLEAR', tracker_enabled: true })(page)
+    }],
+    ['状態 経路待ち', st({ mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, target_pin: 'p1' })],
+    ['押せない理由（中断）', async (page) => {
+      await st({ mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true })(page)
+      await reason('s21-abort', '[data-testid="s21-abort-reason"]')(page)
+    }],
+    ['会場地図なし', set('__thSetTestMapSession', { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' })],
   ]],
   ['S-30 始業点検', 'S30', { mode: 'OPCHECK', state: 'LIST' }, {}, [
     ['押せない理由', reason('s30-abort', '[data-pos="foot"] .reason-bubble')],

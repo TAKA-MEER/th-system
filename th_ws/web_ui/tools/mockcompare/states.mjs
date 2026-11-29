@@ -42,7 +42,7 @@ const ONSITE = {
   __thTestOnsitePins: PINS, __thTestPersonTargets: TARGETS,
   __thTestOdomPose: { x: 0, y: 0, yaw: 0 }, __thTestRoutePose: { x: 0, y: 0, yaw: 0 },
   __thTestHomeDeclared: true,
-  __thTestMapSession: { slot: 'VENUE', mode: 'LOADED', dirty: false, instance_id: 'x' },
+  __thTestMapSession: { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x' },
 }
 const ROUTES = [
   { id: 'route_c2', name: '試験ブロックC2', length_m: 24.6, point_count: 180, start_yaw: 0.1, recorded_at: 0 },
@@ -214,14 +214,17 @@ export const STATES = [
 
   // ---------------- S-21 試験（当日）----------------
   S('S21-unloaded', "st('day','unloaded')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } } }),
-  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
+  S('S21-home', "st('day','home')", { screen: 'S21', state: { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE },
+    { ignore: { 'rcol-btn-4': { why: '機体が受け付ける順: 待機場所の待機（AT_HOME）は行き先を選べる状態で、「待機場所」も押せる（SM-3.1.2-118。onsiteSteps の試験が縛る）。モックアップは待機場所にいるので押せない絵', only: ['色', '背景', '枠'] } } }),
   S('S21-moving', "st('day','moving')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'NAV', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-paused', "st('day','paused')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-blocked', "st('day','blocked')", { screen: 'S21', state: { mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
-  S('S21-panel', "st('day','panel')", { screen: 'S21', state: { mode: 'AT_PANEL', state: 'IDLE_P', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
+  S('S21-panel', "st('day','panel')", { screen: 'S21', state: { mode: 'AT_PANEL', state: 'IDLE_P', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE },
+    { ignore: { 'rcol-btn-7': { why: '機体から届かない値: 種にカメラ機能の開く先（/params/get）が無く、「カメラ」は押せない見た目', only: ['色', '背景'] } } }),
   S('S21-working', "st('day','working')", { screen: 'S21', state: { mode: 'AT_PANEL', state: 'WORKING', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
   S('S21-summon', "st('day','summon')", { screen: 'S21', state: { mode: 'SUMMON', state: 'POINT', tracker_enabled: true, zone: 'IN' }, seeds: ONSITE }),
-  S('S21-waitclear', "st('day','waitclear')", { screen: 'S21', state: { mode: 'SUMMON', state: 'WAIT_CLEAR', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestWaitClear: { distance_m: 0.4, remaining_sec: 7, satisfied: false, verdict: 'WAITING' } } }),
+  S('S21-waitclear', "st('day','waitclear')", { screen: 'S21', state: { mode: 'SUMMON', state: 'WAIT_CLEAR', tracker_enabled: true, zone: 'IN' }, seeds: { ...ONSITE, __thTestWaitClear: { distance_m: 0.4, remaining_sec: 7, satisfied: false, verdict: 'WAITING' } } },
+    { ignore: { 'rcol-btn-1': { why: '機体が受け付ける順: 退避待ち（SUMMON/WAIT_CLEAR）はジョグを受けない（onsiteSteps の wait_clear_active）。モックアップは押せる絵', only: ['色', '背景', '枠'] } } }),
 
   // ---------------- S-30 始業点検・S-31 故障診断（手順を進める）----------------
   S('S30-list', "st('check','list')", { screen: 'S30', state: { mode: 'OPCHECK', state: 'LIST' } }),

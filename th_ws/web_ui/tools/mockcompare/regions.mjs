@@ -28,7 +28,8 @@ export const REGIONS = [
   { name: 'body', mock: '.body', real: '#body' },
   { name: 'opbar', mock: '.opbar', real: '[data-pos="opbar"]' },
   { name: 'opbar-exit', mock: '.opbar .b.exit', real: '[data-pos="opbar"] .btn.exit, .btn.exit', style: true },
-  { name: 'opbar-item', group: true, mock: '.opbar > :not(.grow)', real: '[data-pos="opbar"] > :not(.grow)' },
+  // .sr は読み上げ用にだけ残した文（見えない）なので数えない
+  { name: 'opbar-item', group: true, mock: '.opbar > :not(.grow)', real: '[data-pos="opbar"] > :not(.grow):not(.sr)' },
   { name: 'content', mock: '.content', real: '.content' },
   // 走らせる型
   { name: 'main', mock: '.mainv', real: '[data-pos="main"]' },
