@@ -37,13 +37,14 @@ export default function Header({
   recentFaultText,
   onRecentFaultClick,
   autoBrakeOff = false,
+  chipOverride = null,
 }) {
   // §1: the header reports the current state, never merely the mode.  A
   // mode with no meaningful state deliberately has no pill.
   // 非常停止（ESTOP・CARRY）の間は札「非常停止中」（Spec-webui §4 W-2。機体のボタンでも同じ。D46）
   const inEstop = mode === 'ESTOP' || mode === 'CARRY'
-  const stateText = stale ? UNKNOWN_STATE_LABEL : inEstop ? ESTOP_ACTIVE_LABEL : (stateName && stateName !== 'NONE'
-    ? stateLabel(stateName) : '')
+  const stateText = stale ? UNKNOWN_STATE_LABEL : inEstop ? ESTOP_ACTIVE_LABEL : chipOverride ? chipOverride
+    : (stateName && stateName !== 'NONE' ? stateLabel(stateName) : '')
   const chipTone = stale ? 'warn' : (mode === 'ESTOP' || mode === 'CARRY' ? 'estop' : stateChipTone(stateName))
   const showZone = zone === 'IN'
 

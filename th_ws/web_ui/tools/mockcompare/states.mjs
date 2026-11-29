@@ -67,6 +67,9 @@ const LINK_LIDAR = {
   ...LINK_OK,
   items: { ...LINK_OK.items, lidar: { ok: false, age_ms: null, points: 0, expected_points: 720, ignored: false, excluded: false } },
 }
+const AUTO_ITEM = { result: 'OK', reason: '' }
+const AUTO_OK = { overall: 'OK', suppressed: false, items: { ESTOP: AUTO_ITEM, IMU: AUTO_ITEM, LIDAR: AUTO_ITEM } }
+const AUTO_LIDAR = { overall: 'CHECKING', suppressed: false, items: { ESTOP: AUTO_ITEM, IMU: AUTO_ITEM, LIDAR: { result: 'CHECKING', reason: '' } } }
 const CALIB_DETAIL = {
   commanded: 1.0, current: { wheel_radius_scale: 1.0 }, progress: 0.4, warnings: [],
   last_calibrated: { LINEAR: '2026-10-01T10:00:00', ROTATION: '', IMU: '' },
@@ -106,10 +109,12 @@ const NA = (why) => ({ na: why })
 
 export const STATES = [
   // ---------------- S-00 接続確認（見る・変える）----------------
-  S('S00-ok', "st('connect','ok')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: LINK_OK } }),
-  S('S00-lidar', "st('connect','lidar')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: LINK_LIDAR } }),
+  // UIR-F1: 「そろった」はメインメニューへ進める（mode IDLE。札なし）。自動判定の種は機体が送る項目（非常停止・IMU・LiDAR）。
+  // モックアップの「モーター」は機体の自動点検に無い（始業点検で手で確かめる）ので、印の数は 3 つ（ignore）
+  S('S00-ok', "st('connect','ok')", { screen: 'S00', state: { mode: 'IDLE', state: 'NONE' }, seeds: { __thTestLinkStatus: LINK_OK, __thTestAutoCheck: AUTO_OK } }),
+  S('S00-lidar', "st('connect','lidar')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: LINK_LIDAR, __thTestAutoCheck: AUTO_LIDAR } }),
   S('S00-camera', "st('connect','camera')", NA('実画面の接続確認にカメラの項目が無い（機体の疎通確認がカメラを見ていない）')),
-  S('S00-restart', "st('connect','restart')", NA('「再起動中」を実画面で作る種が無い（制御系の再起動はヘッダの札だけで、試験用の縫い目が無い）')),
+  S('S00-restart', "st('connect','restart')", { screen: 'S00', state: { mode: 'INIT', state: 'CHECK' }, seeds: { __thTestLinkStatus: { ...LINK_LIDAR, restart: { attempt: 2, calls: 1 } }, __thTestAutoCheck: AUTO_OK } }),
 
   // ---------------- S-01 メインメニュー ----------------
   S('S01-top', "st('menu','top')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true } }),

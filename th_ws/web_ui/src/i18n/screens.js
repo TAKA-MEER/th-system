@@ -35,7 +35,8 @@ export const SCREEN_NAMES = {
 }
 
 // ---------------------------------------------------------------- S-00 ----
-export const S00_CONNECT_TITLE = '機器の接続'
+// 再起動中の札（Spec-webui §3.1「状態の札 確認中／再起動中　2 回目」・D21）
+export const S00_RESTART_CHIP = (n) => `再起動中　${n} 回目`
 export const S00_DIAG_PC = 'PC'
 export const S00_DIAG_AP = 'Wi-Fi AP（ラズパイ）'
 export const S00_DIAG_TABLET = 'タブレット'

@@ -1215,39 +1215,32 @@ table.lst td.r{text-align:right}
 #overlay .win.confirm.show > .win.show{width:100%;margin:0;max-height:100%}
 
 /* ---------- S-00 接続確認（作り直し。Spec-webui §3.1・モックアップ） ---------- */
-#s00.screen{display:flex;flex-direction:column;min-height:0;height:100%;padding:0}
-/* 図の区画は本文の幅いっぱい。古い 2 列（.screen.two-col / 1.25fr 1fr）が効いて
-   図が細い列に押し込まれ、SVG が縮んで名前が読めなくなるのを防ぐ。 */
-#s00 .content.g-conn{flex:1;min-height:0;width:100%;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);padding:12px 14px}
-#s00 .content.g-conn > div:first-child{grid-column:1;grid-row:1}
-#s00 .content.g-conn > .diag{grid-column:1;grid-row:2;min-height:0}
-#s00 .content.g-conn > .side2{grid-column:2;grid-row:1/-1}
-#s00 .diag{position:relative;border:1px solid var(--bd);border-radius:8px;background:var(--inset);display:flex;flex-direction:column;min-height:0;padding:10px}
-#s00 .diag svg{flex:1;min-height:0;width:100%;height:100%}
-#s00 .diag .fix{min-height:56px;display:flex;align-items:center;gap:10px;font-size:19px;padding:0 6px;color:var(--tx)}
-/* 明るい地の札（暗い地のままの .pill を S-00 の範囲で地に合わせる。
-   「自動判定の結果はまだ届いていません」は白地に濃い字で読めるようにする） */
-#s00 .pill{background:var(--panel);color:var(--tx);border:1px solid var(--bd-hi)}
-#s00 .pill.ok{border-color:var(--ok);color:var(--ok-tx)}
-#s00 .pill.ng{border-color:var(--ng-tx);color:var(--ng-tx)}
-#s00 .pill.warn{border-color:var(--warn);color:var(--warn-tx)}
-#s00 .fix{min-height:56px;display:flex;align-items:center;gap:10px;font-size:calc(var(--fs) * 1.15);padding:0 6px}
-#s00 .fix .time{margin-left:auto;color:var(--mut);font-size:max(15px,calc(var(--fs) * .82))}
-#s00 .side2{display:flex;flex-direction:column;gap:14px;min-height:0}
-#s00 .side2 .card{margin-bottom:0}
-#s00 .side2 h3{font-size:max(15px,calc(var(--fs) * .82));color:var(--mut);font-weight:700;margin-bottom:6px}
+/* ---- S-00 接続確認（UIR-F1。モックアップ connectView・.g-conn）: 空の操作バー（68）＋図（左）と右列（380）。
+   縦長は図の下に右列。字はモックアップの px ---- */
+.content.g-conn{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr)}
+#stage[data-orientation="portrait"] .content.g-conn{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+#s00 .diag{position:relative;border:1px solid var(--bd);border-radius:8px;background:var(--inset);display:flex;flex-direction:column;min-height:0;min-width:0;padding:10px}
+#s00 .diag svg{flex:1;min-height:0;width:100%}
+#s00 .fix{min-height:56px;display:flex;align-items:center;gap:10px;font-size:19px;padding:0 6px;color:var(--tx)}
+#s00 .fix .time{margin-left:auto;color:var(--mut);font-size:16px}
+#s00 .side2{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0}
+#s00 .side2 h3{font-size:15px;color:var(--mut);font-weight:700}
+#s00 .side2 .help-wrap,#s00 .side2 .reason-wrap{display:block}
+#s00 .btn.big{min-height:72px;font-size:21px;width:100%}
+#s00 .ov{font-size:16px;color:var(--mut);margin-top:6px}
 #s00 .ac{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#s00 .ac div{display:flex;align-items:center;gap:10px;font-size:calc(var(--fs) * 1.05);min-height:48px}
-#s00 .ac .mk{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;flex:none}
-#s00 .ac .mk.ok{background:var(--ok);color:#fff}
-#s00 .ac .mk.warn{background:var(--panel);border:3px solid var(--warn);color:var(--warn-tx)}
-#s00 .ac .mk.ng{background:var(--jis-y);color:#161b22}
-#s00 .ac .mk.none{background:var(--ctrl);color:var(--mut)}
+#s00 .ac > div{display:flex;align-items:center;gap:10px;font-size:18px;min-height:48px;flex-wrap:wrap}
+#s00 .ac .rs{flex-basis:100%;font-size:15px;color:var(--mut);margin-top:-6px}
 #s00 .push-bottom{margin-top:auto}
-@media (max-aspect-ratio: 1/1){
-  #s00 .content.g-conn{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto}
-  #s00 .content.g-conn > .side2{grid-column:1;grid-row:auto;grid-row:3}
-}
+/* 結果の印（モックアップ .mk。P1: 形で分ける。赤は使わない） */
+.mk{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;font-size:20px;font-weight:900;line-height:1}
+.mk.ok{background:var(--ok);color:#fff}
+.mk.warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
+.mk.ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.mk.none{border:2px solid var(--bd-hi);color:var(--dim)}
+.mk.sm{width:24px;height:24px;font-size:14px}
+/* 見た目に出さず読み上げにだけ残す語 */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* ---------- S-50 設定（作り直し。Spec-webui §3.15・型: 見る・変える） ---------- */
 #s50 .lst{min-height:0;display:flex;flex-direction:column;gap:4px}

@@ -20,6 +20,7 @@ import { isW1Active, stopReason, showEstopRelease } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
+import { HeaderChipContext } from './headerChip.js'
 import { ESTOP_RELEASE_NOTE, ESTOP_RELEASE_BUTTON, stopReasonLabel } from '../i18n/states.js'
 import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
@@ -100,6 +101,8 @@ function AppShellInner({ screenName, screenId, children }) {
   // holding it (DetailedDesign-safety.md §6.3 only specifies press/release
   // semantics for a single operator client).
   const [uiEngaged, setUiEngaged] = useState(false)
+  // 画面が差し替える札（shell/headerChip.js。S-00 の再起動中）
+  const [chipOverride, setChipOverride] = useState(null)
   const [estopDismissed, setEstopDismissed] = useState(false)
 
   // フォルト履歴（Spec-safety.md §3.5.5）。W-1 の再開確認に「解消した異常」を添え、
@@ -316,6 +319,7 @@ function AppShellInner({ screenName, screenId, children }) {
         })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
         autoBrakeOff={state?.auto_brake === false}
+        chipOverride={chipOverride}
       />
       {/* Screens (WP-UI-02+) read mode/state/stale themselves via
           useSystemState() -- see ros/useSystemState.js -- rather than
@@ -338,11 +342,13 @@ function AppShellInner({ screenName, screenId, children }) {
           )}
           {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
               走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
+          <HeaderChipContext.Provider value={setChipOverride}>
           <ScreenFrozenContext.Provider value={frozen}>
             <main id="body" inert={frozen ? '' : undefined}>
               <BodyErrorBoundary>{children}</BodyErrorBoundary>
             </main>
           </ScreenFrozenContext.Provider>
+          </HeaderChipContext.Provider>
         </JogPanelContext.Provider>
       </ConfirmWindowContext.Provider>
       {isAutonomousRun(mode, stateName) && (
