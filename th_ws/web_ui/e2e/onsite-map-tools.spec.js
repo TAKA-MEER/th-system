@@ -191,6 +191,36 @@ test('H2-1: 地図上の機体の三角は機体の向きを指す（yaw 0 は�
   }
 })
 
+// H2-3: 機体から届いた向き（/map_session/status の view_rotation_deg）で
+// S-21 の地図が回っている（D118。画面で使わないと 0° のままになる）。
+test('H2-3: 機体から届いた向きで S-21 の地図が回っている', async ({ page }) => {
+  await goto21(page)
+  const content = page.locator('[data-testid="s21-map"] > g')
+  const tf = () => content.evaluate((el) => el.getAttribute('transform') ?? '')
+  await expect.poll(tf).toBe('')
+  await page.evaluate(() => window.__thSetTestMapSession(
+    { slot: 'VENUE', session_id: 'venue', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 90 }))
+  await expect.poll(tf).toContain('rotate(90 ')
+  await page.evaluate(() => window.__thSetTestMapSession(
+    { slot: 'VENUE', session_id: 'venue', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 0 }))
+  await expect.poll(tf).toBe('')
+})
+
+// H2-3: S-20 で回したらその向きを機体へ送る（/venue/map_view_rotation）。
+test('H2-3: S-20 で回したら機体へその向きを送る', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
+    { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([])
+  await page.locator('[data-testid="s20-map-rotate-right"]').click()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([15])
+  await page.locator('[data-testid="s20-map-rotate-right"]').click()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([15, 30])
+})
+
 // UIR-F4: ピンの中の番号と名前は、ピンの向き・地図の回転に関わらず正立（モックアップ）。
 // 画面上の向きは getScreenCTM の回転成分（atan2(b, a)）で測る。0° でなければ横倒し・斜め
 const screenDeg = (loc) => loc.evaluate((el) => {

@@ -139,7 +139,7 @@ from rclpy.node import Node
 from rclpy.qos import (QoSHistoryPolicy, QoSProfile, QoSDurabilityPolicy,
                        QoSReliabilityPolicy)
 
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Float32, String
 from std_srvs.srv import SetBool, Trigger
 from slam_toolbox.srv import (DeserializePoseGraph, SaveMap,
                               SerializePoseGraph)
@@ -155,8 +155,8 @@ from th_config_manager.slam_control_logic import (
     deserialize_match_type, effective_reload_pose, estimator_restarting,
     map_instance_ids_match, map_patch_target,
     map_session_base_dir, map_session_filename, map_session_name,
-    open_session_error, rotate_map_previous, slam_restart_complete,
-    venue_session_mode,
+    open_session_error, read_venue_view_rotation, rotate_map_previous,
+    slam_restart_complete, venue_session_mode, write_venue_view_rotation,
 )
 
 
@@ -238,6 +238,10 @@ class SlamControl(Node):
         # 物理的に別ディレクトリ）。bringup.launch.py が /root/th_data/venue を渡す。
         self.declare_parameter('venue_map_dir', '/root/th_data/venue')
         self._venue_map_dir = self.get_parameter('venue_map_dir').value
+        # D118: 会場地図の表示の向き（度）。会場地図の付帯ファイル
+        # （map.view_rotation_deg）に保存し、起動時・VENUE の読み直し時に読む。
+        self._venue_view_rotation_deg = read_venue_view_rotation(
+            os.path.join(self._venue_map_dir, 'map'))
         # WS-9Y: /onsite/pins の HOME ピン姿勢。VENUE reload で呼び出し側が
         # 初期姿勢を指定してこなかったときのフォールバックに使う（effective_reload_pose）。
         self._home_pose = None
@@ -373,6 +377,16 @@ class SlamControl(Node):
         self.create_service(
             OpenMapSession, '/map_session/open', self._cb_map_session_open,
             callback_group=cbg)
+        # D118: 試験準備の「回す」で回した向きが WebUI から届く
+        # （std_msgs/Float32、latched）。受けたら会場地図の付帯ファイルへ
+        # 保存し、MapSessionStatus で画面へ戻す（別の PC から開いても同じ向き）。
+        rotation_qos = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+            history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(
+            Float32, '/venue/map_view_rotation',
+            self._on_venue_view_rotation, rotation_qos, callback_group=cbg)
 
         # state_manager の /system/state と同様、定期的に現在状態を再送信する
         # (rosbridge 経由の遅延購読が変化直後の一度きりの publish を
@@ -729,7 +743,18 @@ class SlamControl(Node):
         msg.mode = venue_session_mode(self._mapping_active, self._venue_loaded)
         msg.dirty = self._venue_dirty
         msg.instance_id = self._instance_id
+        msg.view_rotation_deg = float(self._venue_view_rotation_deg)
         self._pub_venue_status.publish(msg)
+
+    def _on_venue_view_rotation(self, msg: Float32):
+        """WebUI の「回す」で回した向きを受けて会場地図と一緒に保存する（D118）。"""
+        base = os.path.join(self._venue_map_dir, 'map')
+        written = write_venue_view_rotation(base, float(msg.data))
+        if written != self._venue_view_rotation_deg:
+            self._venue_view_rotation_deg = written
+            self.get_logger().info(
+                f'会場地図の表示の向きを {written:g}° で保存しました')
+            self._publish_venue_status()
 
     # ── 地図の保存・再読込 (WS-9L /map_session/open) ─────────
     def _map_session_base(self, slot: str, session_id: str) -> str:
@@ -809,6 +834,9 @@ class SlamControl(Node):
                 if result.success:
                     self._venue_dirty = False   # 1b-6 SG-B6: 保存済みを読み直した
                     self._venue_loaded = True
+                    # D118: 読み直した会場地図に保存済みの向きを読み直す
+                    # （別の PC で回した向きもここで反映される）。
+                    self._venue_view_rotation_deg = read_venue_view_rotation(base)
                     # 最後に開いた地図は会場地図。前に開いた経路地図へ書き足し保存を
                     # 向けない（向けると会場地図のグラフで経路地図のファイルを上書きする）
                     self._open_route_base = ''

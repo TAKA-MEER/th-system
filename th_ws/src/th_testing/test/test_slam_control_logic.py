@@ -967,3 +967,32 @@ def test_commit_map_patch_effect_uses_map_patch_target():
     seg = seg[:seg.index("self.get_logger().debug")]
     assert "map_patch_target(self._open_route_base, self._venue_loaded)" in seg
     assert "_commit_venue_patch" in seg and "_commit_route_patch" in seg
+
+
+def test_venue_view_rotation_round_trip(tmp_path):
+    """H2-3: 回した向きは会場地図の付帯ファイルへ保存し、読み直せる。"""
+    sys.path.insert(0, _CONF_PKG + "/..")
+    from th_config_manager.slam_control_logic import (
+        clamp_view_rotation_deg, read_venue_view_rotation,
+        venue_view_rotation_path, write_venue_view_rotation)
+    base = str(tmp_path / "map")
+    assert read_venue_view_rotation(base) == 0.0  # 無い古い地図は 0°
+    assert write_venue_view_rotation(base, 90) == 90.0
+    assert os.path.exists(venue_view_rotation_path(base))
+    assert read_venue_view_rotation(base) == 90.0
+    # 15° 刻みへ丸める・[0, 360) へ戻す
+    assert clamp_view_rotation_deg(47) == 45.0
+    assert clamp_view_rotation_deg(360) == 0.0
+    assert clamp_view_rotation_deg(-15) == 345.0
+    assert clamp_view_rotation_deg(float("nan")) == 0.0
+    assert write_venue_view_rotation(base, 47) == 45.0
+    assert read_venue_view_rotation(base) == 45.0
+
+
+def test_slam_control_persists_venue_view_rotation():
+    """H2-3（配線）: 回した向きを受けて保存し、MapSessionStatus で出す。"""
+    src = open(SLAM_CONTROL, encoding="utf-8").read()
+    assert "'/venue/map_view_rotation'" in src
+    assert "write_venue_view_rotation" in src
+    assert "msg.view_rotation_deg" in src
+    assert "_venue_view_rotation_deg" in src

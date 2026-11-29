@@ -8,7 +8,15 @@ const st = (mode, slot = 'VENUE') => parseMapSession({ slot, mode, dirty: false,
 test('parseMapSession: 読めなければ null', () => {
   assert.equal(parseMapSession(null), null)
   assert.equal(parseMapSession({}), null)
-  assert.deepEqual(st('LOCALIZING'), { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x' })
+  assert.deepEqual(st('LOCALIZING'), { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 0 })
+})
+
+// D118: 機体に保存済みの表示の向き（度）をそのまま受け取る。古い機体が
+// 送らないときは 0（回していない）。
+test('parseMapSession: view_rotation_deg を受け取る（無いときは 0）', () => {
+  const withRot = parseMapSession({ slot: 'VENUE', mode: 'LOCALIZING', dirty: false, view_rotation_deg: 90 })
+  assert.equal(withRot.view_rotation_deg, 90)
+  assert.equal(st('LOCALIZING').view_rotation_deg, 0)
 })
 
 test('LOCALIZING の VENUE だけが「開いた」', () => {

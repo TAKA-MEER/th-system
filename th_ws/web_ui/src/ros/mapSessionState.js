@@ -17,14 +17,18 @@ export function subscribeMapSession(ROSLIB, ros, topicName, messageType, onMessa
   return topic
 }
 
-// メッセージ -> { slot, mode, dirty, instance_id }。読めなければ null。
+// メッセージ -> { slot, mode, dirty, instance_id, view_rotation_deg }。読めなければ null。
+// view_rotation_deg は D118 の会場地図の表示の向き（度）。古い機体は送らないので
+// 読めないときは 0（回していない）。
 export function parseMapSession(msg) {
   if (!msg || typeof msg.slot !== 'string' || typeof msg.mode !== 'string') return null
+  const rot = Number(msg.view_rotation_deg)
   return {
     slot: msg.slot,
     mode: msg.mode,
     dirty: !!msg.dirty,
     instance_id: msg.instance_id ?? '',
+    view_rotation_deg: Number.isFinite(rot) ? rot : 0,
   }
 }
 

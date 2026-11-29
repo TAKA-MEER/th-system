@@ -92,8 +92,13 @@ export default function OnsiteMap({
   onTapConfirm = null,
   previewPose = null,
   // §3.10: 地図の向きを変えられるのは試験準備だけ。「左へ回す」「右へ回す」で
-  // 15° ずつ。回すのは表示だけで、ピンや経路の座標・機体へ送る値は変えない。
+  // 15° ずつ。回すのは表示だけで、ピンや経路の座標は変えない。
   rotateEnabled = false,
+  // D118: 機体に保存済みの会場地図の表示の向き（度。/map_session/status の
+  // view_rotation_deg）。届くまで null で、その間は 0°。ユーザーが回したら
+  // その向きを優先し、onRotationChange(deg) で機体へ送る（親が保存する）。
+  rotationDeg = null,
+  onRotationChange = null,
   // §6.1: 経路が塞がれた（BLOCKED）の間だけ、塞いでいる所を注意の黄の円で示す。
   // 位置は機体から届かないので、経路の先の最初の通れない点（コストマップの
   // 「入れない所」のセル上の最初の経路点）で出せる範囲で描く。コストマップが
@@ -163,11 +168,22 @@ export default function OnsiteMap({
     setCostmapOn((v) => writeCostmapVisible(!v))
   }
 
-  // 地図の向き（回転表示）。画面を開き直したら 0° に戻る（保存は未決）。
-  const [rotSteps, setRotSteps] = useState(0)
-  const rotDeg = rotSteps * MAP_ROTATE_STEP_DEG
-  const handleRotateLeft = () => setRotSteps((s) => (s - 1 + 24) % 24)
-  const handleRotateRight = () => setRotSteps((s) => (s + 1) % 24)
+  // 地図の向き（回転表示）。機体に保存済みの向き（rotationDeg）を初期値とし、
+  // ユーザーが回したらそちらを優先する（D118。S-21 は回せないので保存済みの
+  // 向きのまま出す）。
+  const storedSteps = typeof rotationDeg === 'number' && Number.isFinite(rotationDeg)
+    ? (((Math.round(rotationDeg / MAP_ROTATE_STEP_DEG) % 24) + 24) % 24)
+    : null
+  const [rotSteps, setRotSteps] = useState(null)
+  const effSteps = rotSteps ?? storedSteps ?? 0
+  const rotDeg = effSteps * MAP_ROTATE_STEP_DEG
+  const turnMap = (delta) => {
+    const next = (effSteps + delta + 24) % 24
+    setRotSteps(next)
+    onRotationChange?.(next * MAP_ROTATE_STEP_DEG)
+  }
+  const handleRotateLeft = () => turnMap(-1)
+  const handleRotateRight = () => turnMap(1)
 
   // UX-7: 縁のピンのラベル（丸の下 26px）が SVG の外で切れないよう内側に寄せる。
   // brief-MAPTAP-FRONTEND: 内部 zoom/pan state を第6引数に配線する

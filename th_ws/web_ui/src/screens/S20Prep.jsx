@@ -54,6 +54,8 @@ import { useOnsiteCostmap } from '../ros/useCostmap.js'
 import { usePlannedPath } from '../ros/usePlannedPath.js'
 import { useRoutePose } from '../ros/useRoutePose.js'
 import { useMappingActive } from '../ros/useMappingActive.js'
+import { useMapSessionStatus } from '../ros/useMapSessionStatus.js'
+import { useVenueMapRotationPublisher } from '../ros/useVenueMapRotationPublisher.js'
 import { useStdTrigger } from '../ros/useStdTrigger.js'
 import { useStdSetBool } from '../ros/useStdSetBool.js'
 import { RunLayout } from '../shell/Layouts.jsx'
@@ -146,6 +148,11 @@ export default function S20Prep() {
   // /slam_control/mapping_active: 地図作成中か（入口かどうかは機体の状態から導く。A-9）。
   // 押したときは set_mapping{data:true} で開始する（幂等。toggle は押下が重なると反転する）。
   const mappingActive = useMappingActive(ros)
+  // D118: 機体に保存済みの会場地図の表示の向きを受けて同じ向きで出す。
+  // ユーザーが回したらその向きを機体へ送る（publisher は初回 null の間送らない）。
+  const mapSession = useMapSessionStatus(ros)
+  const [rotationSend, setRotationSend] = useState(null)
+  useVenueMapRotationPublisher(ros, rotationSend)
   const setMapping = useStdSetBool('/slam_control/set_mapping')
   const startingRef = useRef(false)
   const [mapUnlocked, setMapUnlocked] = useState(false)
@@ -933,6 +940,8 @@ export default function S20Prep() {
               testId="s20"
               tapMode={tapMode}
               onTapConfirm={handleMapTapConfirm}
+              rotationDeg={mapSession && mapSession.slot === 'VENUE' ? mapSession.view_rotation_deg : null}
+              onRotationChange={setRotationSend}
               rotateEnabled
               rotateTopLeft
               topLeft={(
