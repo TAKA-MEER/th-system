@@ -1354,6 +1354,104 @@ def test_idle_discard_discards_route(state_core_bundle):
 
 
 # ============================================================
+# D112（2026-11-30）: 教示の「終了」は保存の確認待ち FINISH で止まり、
+# W-4 の答えで初めて IDLE へ移る（SM-3.1.1-10）。「やめる」は PAUSE へ戻る。
+# ============================================================
+_TEACH_MODES_D112 = ["TEACH_FOLLOW", "TEACH_MANUAL"]
+
+
+@pytest.mark.rule("T-TEACH-07")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["REC", "PAUSE", "FINISH"])
+def test_teach_finish_waits_in_finish(state_core_bundle, mode, state):
+    """記録があるときの ui.finish は IDLE へ移らず FINISH で止まり、W-4 を出す。
+    変異: to_state を NONE／to_mode を IDLE に戻すと赤くなる（従来の「先に IDLE」）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.finish", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-07"
+    assert (d.to_mode, d.to_state) == (mode, "FINISH")
+    assert [e.name for e in d.effects] == ["ask_save_if_unsaved"]
+
+
+@pytest.mark.rule("SM-3.1.1-10")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["ROUTE_SEL", "SAVED"])
+def test_teach_finish_without_record_goes_idle(state_core_bundle, mode, state):
+    """未保存の記録が無い（選択前・保存済み）なら、今までどおりすぐ IDLE。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.finish", _mk_ctx())
+    assert d.accepted is True
+    assert d.rule_id == "C-08"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+
+
+@pytest.mark.rule("T-TEACH-08")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_save_goes_idle_and_finalizes(state_core_bundle, mode):
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.save", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-08"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+    assert "finalize_route" in [e.name for e in d.effects]
+    assert "discard_route" not in [e.name for e in d.effects]
+
+
+@pytest.mark.rule("T-TEACH-09")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_discard_goes_idle_and_discards(state_core_bundle, mode):
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.discard", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-09"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+    assert "discard_route" in [e.name for e in d.effects]
+    assert "finalize_route" not in [e.name for e in d.effects]
+
+
+@pytest.mark.rule("T-TEACH-10")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_cancel_returns_to_pause_keeping_record(state_core_bundle, mode):
+    """「やめる」は元のモードの PAUSE へ。保存も破棄も出さない（記録を続けられる）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.finish_cancel", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-10"
+    assert (d.to_mode, d.to_state) == (mode, "PAUSE")
+    assert d.effects == () or list(d.effects) == []
+
+
+@pytest.mark.rule("T-TEACH-11")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_rejects_jog(state_core_bundle, mode):
+    """FINISH 中のスティックは記録を黙って再開しない（拒否）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.jog.hold", _mk_ctx())
+    assert d.accepted is False
+    assert d.reject_reason_key == "teach_finish_pending"
+
+
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_recoverable_fault_goes_pause(state_core_bundle, mode):
+    """FINISH 中の回復フォルトは PAUSE へ（記録は残る。W-1 が出る）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "fault.recoverable", _mk_ctx(fault_active=True, fault_type="LIDAR_LOST"))
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == (mode, "PAUSE")
+
+
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_estop_resume_goes_pause(state_core_bundle, mode):
+    """FINISH 中の非常停止を解除して「戻る」→ 同モードの PAUSE（記録を失わない）。"""
+    core = state_core_bundle[0]
+    d = core.step("ESTOP", "NONE", "ui.resume_yes",
+                  _mk_ctx(prev_mode=mode, prev_state="FINISH"))
+    assert d.accepted is True, d.reject_reason_key
+    assert (d.to_mode, d.to_state) == (mode, "PAUSE")
+
+
+# ============================================================
 # A-11 / SM-3.1.2-052: PREP の「保存」は成功の通知でだけ SAVED へ進む
 # ============================================================
 @pytest.mark.rule("T-PREP-12")
