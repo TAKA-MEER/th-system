@@ -24,7 +24,7 @@ for (const size of SIZES) {
     })
     // M-3: 未保存の件数は件数表示で、展開した一覧にしない（昔のモックアップで
     // はみ出した）。
-    await expect(page.locator('.card', { hasText: '運用の終了' })).toContainText('4 件')
+    await expect(page.getByTestId('s01-shutdown-card')).toContainText('4 件')
     await expect(page.getByTestId('s01-shutdown')).toBeVisible()
 
     const scrollable = await page.evaluate(

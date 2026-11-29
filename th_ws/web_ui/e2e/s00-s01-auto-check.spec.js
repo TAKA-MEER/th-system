@@ -76,13 +76,14 @@ test('S-01: suppressed のときは警告なしで「消している」表示', 
   await expect(page.locator('[data-testid="s01-net-summary"]')).toContainText('消しています')
 })
 
-test('S-01: OK のときは警告が出ない', async ({ page }) => {
+// UIR-F1（Spec-webui §0 原則 10・D45・モックアップ menuView）: 平常のときは要約を出さない（「正常」も出さない）
+test('S-01: OK のときは警告も要約も出ない', async ({ page }) => {
   await gotoScreenWithAutoCheck(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, OK_AUTO)
   await expect(page.locator('[data-testid="s01-net-warn"]')).toHaveCount(0)
-  await expect(page.locator('[data-testid="s01-net-summary"]')).toContainText('正常')
+  await expect(page.locator('[data-testid="s01-net-summary"]')).toHaveCount(0)
 })
 
-test('S-01: 「詳細を見る」で S-00 相当へ行ける', async ({ page }) => {
+test('S-01: 操作バーの「接続確認」で S-00 相当へ行ける', async ({ page }) => {
   await gotoScreenWithAutoCheck(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, NG_AUTO)
   await page.locator('[data-testid="s01-net-open"]').click()
   await expect(page.locator('#screenName')).toHaveText('接続確認')

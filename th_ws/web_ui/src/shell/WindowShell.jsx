@@ -5,9 +5,10 @@
 // 使い方と各 spec の節は src/shell/README.md。
 export default function WindowShell({ className = '', testId, title, children, footer = null }) {
   return (
-    <div className={`win show ${className}`} data-testid={testId}>
+    // data-mc: 道具（tools/mockcompare）が W-4 の外側の入れ物ではなくこの窓を測る
+    <div className={`win show ${className}`} data-testid={testId} data-mc="window">
       {title != null && <header>{title}</header>}
-      <div className="bodyw">{children}</div>
+      {children != null && children !== false && <div className="bodyw">{children}</div>}
       {footer != null && <footer>{footer}</footer>}
     </div>
   )

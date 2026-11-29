@@ -121,7 +121,9 @@ export const STATES = [
   S('S01-field', "st('menu','field')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-group-field') }),
   S('S01-drive', "st('menu','drive')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-group-drive') }),
   S('S01-maint', "st('menu','maint')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-group-maint') }),
-  S('S01-shutdown', "st('menu','shutdown')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true, unsaved: ['venue_map', 'route'] }, after: click('s01-shutdown') }),
+  S('S01-shutdown', "st('menu','shutdown')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true, unsaved: ['venue_map', 'route'] },
+    seeds: { __thTestServices: { '/shutdown/prepare': { success: true, message: JSON.stringify(['venue_map', 'route']) } } }, after: click('s01-shutdown') },
+  { ignore: { 'window-btn-6': { why: 'Spec-webui §3.2.1「停止する」（モックアップは「止める」）', only: ['太さ', '色'] } } }),
   S('S01-autoask', "st('menu','autoask')", { screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, after: click('s01-open-auto') }),
 
   // ---------------- S-10 追従走行（走らせる）----------------
