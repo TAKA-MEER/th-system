@@ -8,6 +8,7 @@ SpeakerPlayer に偽の Player（set_want の呼び出しを記録するだけ�
 タイマ（_on_timer）を呼ばずに _on_cue だけで set_want が
 drive・manual・None の順で呼ばれることを縛る。
 """
+import contextlib
 import json
 import sys
 import types
@@ -15,6 +16,12 @@ from pathlib import Path
 
 SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 sys.path.insert(0, SCRIPTS)
+
+# スタブが上書きするモジュールの一覧。試験が終わったら元に戻す
+# （戻さないと、同じ pytest の中で後から走る別の試験（例: guard のノード試験）が
+# スタブの rclpy を import して AttributeError で落ちる。差し戻し対応）。
+_STUB_MODULES = ('rclpy', 'rclpy.node', 'rclpy.qos', 'std_msgs',
+                 'std_msgs.msg', 'rclpy.executors')
 
 
 def _install_stubs():
@@ -86,13 +93,29 @@ def _install_stubs():
 
     exec_mod.ExternalShutdownException = ExternalShutdownException
     sys.modules['rclpy.executors'] = exec_mod
-    for m in list(sys.modules):
-        if m == 'rpi_speaker_play' or m.startswith('rpi_speaker_play.'):
-            del sys.modules[m]
 
 
-_install_stubs()
-import rpi_speaker_play  # noqa: E402
+@contextlib.contextmanager
+def _stubbed_play():
+    """スタブを入れて rpi_speaker_play を import し、終わったら元に戻す。
+
+    sys.modules の差戻しには試験内だけスタブが要る。戻さないと、同じ pytest で
+    後から collect/run される他の試験（rclpy を本物として import するもの）が
+    スタブを拾って壊れる。
+    """
+    saved = {name: sys.modules.get(name) for name in _STUB_MODULES}
+    sys.modules.pop('rpi_speaker_play', None)
+    _install_stubs()
+    try:
+        import rpi_speaker_play
+        yield rpi_speaker_play
+    finally:
+        sys.modules.pop('rpi_speaker_play', None)
+        for name, orig in saved.items():
+            if orig is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = orig
 
 
 class _FakePlayer:
@@ -127,9 +150,9 @@ def _cue(cue, enabled=True, volume=60, test=False):
         {'cue': cue, 'enabled': enabled, 'volume': volume, 'test': test}))
 
 
-def _make_node():
+def _make_node(mod):
     player = _FakePlayer()
-    node = rpi_speaker_play.SpeakerPlayer(player)
+    node = mod.SpeakerPlayer(player)
     return node, player
 
 
@@ -139,28 +162,32 @@ def test_on_cue_applies_want_immediately_without_timer():
     drive → manual → none の順で渡す。呼び出し側（SpeakerPlayer._on_cue）を
     縛る。set_want の行が消えるとこの試験が赤になる（変異チェック済み）。
     """
-    node, player = _make_node()
-    node._on_cue(_cue('drive'))
-    node._on_cue(_cue('manual'))
-    node._on_cue(_cue('none'))
+    with _stubbed_play() as mod:
+        node, player = _make_node(mod)
+        node._on_cue(_cue('drive'))
+        node._on_cue(_cue('manual'))
+        node._on_cue(_cue('none'))
     assert player.set_want_calls == [
         ('drive', 60), ('manual', 60), (None, 60)]
 
 
 def test_on_cue_disabled_stops():
-    node, player = _make_node()
-    node._on_cue(_cue('drive', enabled=False))
+    with _stubbed_play() as mod:
+        node, player = _make_node(mod)
+        node._on_cue(_cue('drive', enabled=False))
     assert player.set_want_calls == [(None, 60)]
 
 
 def test_on_cue_broken_json_does_not_change_playback():
-    node, player = _make_node()
-    node._on_cue(_cue('drive'))
-    node._on_cue(_Msg('not json'))
+    with _stubbed_play() as mod:
+        node, player = _make_node(mod)
+        node._on_cue(_cue('drive'))
+        node._on_cue(_Msg('not json'))
     assert player.set_want_calls == [('drive', 60)]
 
 
 def test_on_cue_volume_is_passed_through():
-    node, player = _make_node()
-    node._on_cue(_cue('manual', volume=80))
+    with _stubbed_play() as mod:
+        node, player = _make_node(mod)
+        node._on_cue(_cue('manual', volume=80))
     assert player.set_want_calls == [('manual', 80)]

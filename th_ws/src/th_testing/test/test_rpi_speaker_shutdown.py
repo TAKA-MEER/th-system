@@ -5,14 +5,20 @@ finally の shutdown が二重になって RCLError（rcl_shutdown already calle
 Traceback が出る。context が生きているときだけ shutdown することを縛る。
 
 rclpy はホストに無いので、最小のスタブを sys.modules に入れて main() の
-finally 経路だけを通す（paplay は呼ばない。スレッドは daemon で lon に止める）。
+finally 経路だけを通す（paplay は呼ばない。スレッドは daemon で止める）。
+スタブは試験が終わったら元に戻す（戻さないと、同じ pytest で後から走る
+別の試験がスタブの rclpy を import して壊れる。差し戻し対応）。
 """
+import contextlib
 import sys
 import types
 from pathlib import Path
 
 SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 sys.path.insert(0, SCRIPTS)
+
+_STUB_MODULES = ('rclpy', 'rclpy.node', 'rclpy.qos', 'std_msgs',
+                 'std_msgs.msg', 'rclpy.executors')
 
 
 def _install_stubs(spin_behavior):
@@ -103,16 +109,30 @@ def _install_stubs(spin_behavior):
 
     exec_mod.ExternalShutdownException = ExternalShutdownException
     sys.modules['rclpy.executors'] = exec_mod
-    for m in list(sys.modules):
-        if m == 'rpi_speaker_play' or m.startswith('rpi_speaker_play.'):
-            del sys.modules[m]
     return calls
 
 
-def _run_main(spin_behavior):
+@contextlib.contextmanager
+def _stub_session(spin_behavior):
+    """スタブを入れて rpi_speaker_play を import し、終わったら元に戻す。"""
+    saved = {name: sys.modules.get(name) for name in _STUB_MODULES}
+    sys.modules.pop('rpi_speaker_play', None)
     calls = _install_stubs(spin_behavior)
-    import rpi_speaker_play
-    rpi_speaker_play.main(['--wav-dir', '/tmp/no_such_dir'])
+    try:
+        import rpi_speaker_play
+        yield calls, rpi_speaker_play
+    finally:
+        sys.modules.pop('rpi_speaker_play', None)
+        for name, orig in saved.items():
+            if orig is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = orig
+
+
+def _run_main(spin_behavior):
+    with _stub_session(spin_behavior) as (calls, mod):
+        mod.main(['--wav-dir', '/tmp/no_such_dir'])
     return calls
 
 
@@ -138,10 +158,6 @@ def test_external_shutdown_exception_exits_cleanly():
 def test_alsa_control_default_matches_hardware():
     # 実機の amixer -c 0 scontents の名前は Headphone（s 無し）。
     import inspect
-    _install_stubs('return')
-    for m in list(sys.modules):
-        if m == 'rpi_speaker_play' or m.startswith('rpi_speaker_play.'):
-            del sys.modules[m]
-    import rpi_speaker_play
-    src = inspect.getsource(rpi_speaker_play.main)
+    with _stub_session('return') as (_calls, mod):
+        src = inspect.getsource(mod.main)
     assert "default='Headphone'" in src and "default='Headphones'" not in src
