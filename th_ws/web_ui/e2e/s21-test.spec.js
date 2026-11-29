@@ -384,6 +384,50 @@ test('呼び寄せ: SUMMON/POINT は主表示に帯とレーダーが出て 2 �
   await expect(page.locator('[data-testid="s21-wiz-done"]')).toHaveText('向き 90°')
 })
 
+// H4-2: 呼び寄せのレーダーは地図に重ねる（Spec-webui.md §3.11「押すと主表示に
+// レーダーを重ねて 2 点指示へ」）。レーダーの有無で地図の幅（左右の位置）を
+// 変えず、レーダーは地図の bounding box の内側・右上にある。地図の高さは
+// 呼び寄せの帯の分だけモックアップ（withflow）と合わせる下の空きに寄る
+// （帯が常設の S-20 と違う点。レーダーの分ではない）。
+for (const [name, viewport] of [["横長", { width: 1280, height: 720 }], ["縦長", { width: 768, height: 1024 }]]) {
+  test(`H4-2-${name}: 呼び寄せでも地図の幅は変わらずレーダーは右上に重なる`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await goto21(page, IDLE, { twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, openVenueMap: { success: true, message: '' } })
+    await unlockOnsiteVenueMap(page)
+    const map = page.locator('[data-testid="s21-map"]')
+    await expect(map).toBeVisible()
+    await expect(page.locator('[data-testid="radar"]')).toHaveCount(0)
+    const before = await map.boundingBox()
+    await page.locator('[data-testid="s21-dest-summon-here"]').click()
+    await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
+    const radar = page.locator('[data-testid="radar"]')
+    await expect(radar).toBeVisible()
+    const after = await map.boundingBox()
+    // 地図の横方向（左・幅・右端）は±1pxで変わらない（帯は縦方向だけ）。
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs((after.x + after.width) - (before.x + before.width))).toBeLessThanOrEqual(1)
+    // レーダーは地図の bounding box の内側（右上）にある。
+    const rb = await radar.boundingBox()
+    expect(rb.x).toBeGreaterThanOrEqual(after.x - 1)
+    expect(rb.y).toBeGreaterThanOrEqual(after.y - 1)
+    expect(rb.x + rb.width).toBeLessThanOrEqual(after.x + after.width + 1)
+    expect(rb.y + rb.height).toBeLessThanOrEqual(after.y + after.height + 1)
+    expect(rb.x + rb.width).toBeGreaterThan(after.x + after.width - 40) // 右端に寄っている
+    expect(rb.y).toBeLessThan(after.y + 40) // 上端に寄っている
+    // 地図の道具（右下）と重ならない。
+    const overlaps = async (a, b) => {
+      const inter = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+        * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+      return inter > 0
+    }
+    const tools = page.locator('[data-testid="s21-map-tools"]')
+    if (await tools.count()) {
+      expect(await overlaps(rb, await tools.boundingBox())).toBe(false)
+    }
+  })
+}
+
 test('呼び寄せ: 対象を選ばなければ記録は押せない（対象が見えないまま実行させない）', async ({ page }) => {
   await goto21(page, { mode: 'SUMMON', state: 'POINT' }, { targets: { ...TARGETS, selected_index: -1 }, twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 } })
   const btn = page.locator('[data-testid="s21-wiz-press"]')

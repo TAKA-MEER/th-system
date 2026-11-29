@@ -796,6 +796,58 @@ test('H1-5: 方式が「いまの姿勢で」「地図をタップして」の�
   await expect(page.getByTestId('radar')).toBeVisible()
 })
 
+// H4-1: レーダーは地図に重ねる（Spec-webui.md §3.10「レーダーを地図の右上に重ねる」）。
+// 方式を切り替えても地図の大きさと位置は変わらず（レーダーが出ていてもいなくても）、
+// レーダーは地図の bounding box の内側・右上にあり、地図の道具・回すボタンと重ならない。
+// 横長・縦長の両方で確かめる。
+for (const [name, viewport] of [["横長", { width: 1280, height: 720 }], ["縦長", { width: 768, height: 1024 }]]) {
+  test(`H4-1-${name}: 方式を切り替えても地図の大きさ・位置は変わらずレーダーは右上に重なる`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await gotoScreenWithOnsite(
+      page, 'S20', PREP,
+      { pins: PINS, targets: TARGETS, mappingActive: true },
+    )
+    await page.locator('#s20').waitFor()
+    const map = page.locator('[data-testid="s20-map"]')
+    await expect(map).toBeVisible()
+    // 入った直後（いまの姿勢で。レーダー無し）の地図の位置と大きさ。
+    await expect(page.getByTestId('radar')).toHaveCount(0)
+    const before = await map.boundingBox()
+    // 「人の位置で」に切り替えるとレーダー（250×250）が出る。
+    await page.locator('[data-testid="s20-method-person"]').click()
+    const radar = page.locator('[data-testid="radar"]')
+    await expect(radar).toBeVisible()
+    const after = await map.boundingBox()
+    // 地図の大きさと位置は±1pxで変わらない（レーダーの有無で地図を狭めない）。
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1)
+    // レーダーは地図の bounding box の内側（右上）にある。
+    const rb = await radar.boundingBox()
+    expect(rb.x).toBeGreaterThanOrEqual(after.x - 1)
+    expect(rb.y).toBeGreaterThanOrEqual(after.y - 1)
+    expect(rb.x + rb.width).toBeLessThanOrEqual(after.x + after.width + 1)
+    expect(rb.y + rb.height).toBeLessThanOrEqual(after.y + after.height + 1)
+    expect(rb.x + rb.width).toBeGreaterThan(after.x + after.width - 40) // 右端に寄っている
+    expect(rb.y).toBeLessThan(after.y + 40) // 上端に寄っている
+    // 地図の道具（右下）と回すボタン（左上）と重ならない。
+    const overlaps = async (a, b) => {
+      const inter = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+        * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+      return inter > 0
+    }
+    const tools = page.locator('[data-testid="s20-map-tools"]')
+    if (await tools.count()) {
+      expect(await overlaps(rb, await tools.boundingBox())).toBe(false)
+    }
+    const rot = page.locator('[data-testid="s20-map-rotate-left"]')
+    if (await rot.count()) {
+      expect(await overlaps(rb, await rot.boundingBox())).toBe(false)
+    }
+  })
+}
+
 test('レーダーに機体マーク（radar-heading）が描かれる', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true })
   await page.locator('#s20').waitFor()

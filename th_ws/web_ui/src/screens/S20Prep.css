@@ -3,14 +3,20 @@
  * 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める（RunLayout）。
  * ここには中身だけを書く。値はモックアップの px（D106）。状態で位置を動かさない。
  *
- * 主表示: 地図（右上にレーダー 250×250・左上に地図の道具）＋地図の下の登録の帯（下・左右 12・高さ 82）。
- * 地図は帯とレーダーを避けて描く（モックアップの .mainv.withflow／.withradar: 下 96・右 274 を空ける）。
+ * 主表示: 地図（全体の幅を使う。右上のレーダーは重ねて出す）＋地図の下の登録の帯（下・左右 12・高さ 82）。
  */
 
 /* ---- 主表示 ---- */
+/* 地図は主表示の全体（右は端まで使う。レーダーが出ていてもいなくても地図の
+ * 大きさと位置は同じ。Spec-webui.md §3.10「レーダーを地図の右上に重ねる」）。
+ * 下だけ 96px 空けるのは地図の下の帯（登録の帯・高さ 84＋下 12）の置き場で、
+ * 帯は常にこの分を占有するのでレーダーの有無では変わらない。
+ * レーダーは地図の右上に重ねて出す（下記 .s20-radar）。地図の道具（mapTools.css）
+ * は .mapWrapInner の右下にあり帯の上に来て、回すボタン（.mapctl）は左上なので
+ * レーダー（右上）と重ならない。 */
 #s20 [data-pos="main"]{position:relative;min-width:0;min-height:0}
 #s20 .s20-mapwrap{position:absolute;inset:0}
-#s20 .s20-mapwrap .mapWrapInner{position:absolute;left:0;top:0;right:274px;bottom:96px}
+#s20 .s20-mapwrap .mapWrapInner{position:absolute;left:0;top:0;right:0;bottom:96px}
 #s20.screen .s20-mapwrap .mapWrapInner > svg{display:block;width:100%;height:100%;max-height:none}
 
 /* レーダー（地図の右上に重ねる。モックアップの .radar: 上・右 12・250×250・枠 1・角 8） */
