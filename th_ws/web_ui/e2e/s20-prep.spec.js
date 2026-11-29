@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test'
 import {
   gotoScreen, gotoScreenWithOnsite, onsiteServiceCalls,
-  setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls,
+  setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
   stubServices,
 } from './helpers.js'
 import { onsiteMapTransform } from '../src/mapGeometry.js'
@@ -588,6 +588,34 @@ test('F-6: mappingActive===true なら入口カードが出ず地図が直接出
     'toggle_mapping は使わない（押下が重なると反転する。A-11）').toBe(false)
   expect(await stdSetBoolCalls(page),
     'mappingActive===true なのに set_mapping を呼んだ').toEqual([])
+})
+
+// H1-2: 入口カードは押すまで出し続ける。入口を出した状態で mapping_active を
+// 揺らしても（再送・順番入れ替え）カードが消えないこと。機体が本当に地図作成
+// （別の状態から MAPPING へ）に入ったときだけ消える。
+test('H1-2: 入口を出した状態で mapping_active を揺らしてもカードが残る。MAPPING に入ったら消える', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  await expect(gate).toBeVisible()
+  // 再送（同じ値）・順番入れ替え（true を送って false に戻す）でも残る。
+  await setTestMappingActive(page, false)
+  await expect(gate).toBeVisible()
+  await setTestMappingActive(page, true)
+  await page.waitForTimeout(300)
+  await expect(gate).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await setTestMappingActive(page, false)
+  await expect(gate).toBeVisible()
+  // 機体が本当に地図作成に入った（REGISTER から MAPPING へ）ら消える。
+  await setTestState(page, { state: 'REGISTER' })
+  await setTestMappingActive(page, true)
+  await setTestState(page, { state: 'MAPPING' })
+  await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
+  await expect(gate).toHaveCount(0)
 })
 
 // mappingActive===false なら set_mapping(true) を呼んでから表示を解禁する。

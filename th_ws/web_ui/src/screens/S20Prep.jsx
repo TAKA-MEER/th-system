@@ -149,6 +149,21 @@ export default function S20Prep() {
   const setMapping = useStdSetBool('/slam_control/set_mapping')
   const startingRef = useRef(false)
   const [mapUnlocked, setMapUnlocked] = useState(false)
+  // H1-2: 入口カードのラッチ。入口（地図作成が始まっていない）が出たあとは、
+  // /slam_control/mapping_active の揺れ（再送・順番入れ替え・slam_control の
+  // 起動直後の true 等）で勝手に消えないようにする。押すまで出し続け、
+  // 押したあと（mapUnlocked）か、機体が本当に地図作成（PREP/MAPPING）へ
+  // 入ったとき（別の状態から MAPPING への遷移）だけ消える。
+  // 初期値は「入った時点で入口が出ていたか」= mappingActive が true でないこと。
+  const [entryLatch, setEntryLatch] = useState(() => mappingActive !== true)
+  // stateName は下で定義されるので、ここでは state から直接読む（TDZ 回避）。
+  const latchStateName = state?.state ?? null
+  const prevStateNameRef = useRef(latchStateName)
+  useEffect(() => {
+    const prev = prevStateNameRef.current
+    prevStateNameRef.current = latchStateName
+    if (prev !== 'MAPPING' && latchStateName === 'MAPPING') setEntryLatch(false)
+  }, [latchStateName])
   // WS-9Y: 前回セッションの地図・ピンをまとめて消す「新しい試験日として開始」。
   // discard_map（slam_toolbox 再起動）→ reset_pins（pins.yaml を空にする）の順。
   const discardMap = useStdTrigger('/slam_control/discard_map')
@@ -191,8 +206,9 @@ export default function S20Prep() {
   const homePinExists = pins.some((p) => p.kind === 'HOME')
   const panelPins = pins.filter((p) => p.kind === 'PANEL')
   const unsaved = Array.isArray(state?.unsaved) && state.unsaved.length > 0
-  // 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。
-  const showMap = mapUnlocked || mappingActive === true
+  // 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。H1-2 のラッチ中は
+  // mapping_active の後からの変化では消さない（押す／本当に MAPPING に入るまで）。
+  const showMap = mapUnlocked || (!entryLatch && mappingActive === true)
   // 入口（地図作成が止まっている間）は札「準備中」（モックアップの entry。機体の状態 MAPPING だけでは入口か分からない）
   useHeaderChip(showMap ? null : S20_ENTRY_CHIP)
   const returning = stateName === 'RETURN'
