@@ -1105,7 +1105,8 @@ function dayView(){
     if (!S.tracker) whyDest='人検出を動かすと呼び寄せできます（左上）' }
   else if (s==='moving'){ E.stop='en'; E.run='cur'; E.abort=true; whyDest=`移動中は選べません（「${AB}」で止めて選び直し）` }
   else if (s==='paused'){ E.run='en'; E.abort=true; whyDest=`一時停止中は選べません（「再開」か「${AB}」）` }
-  else if (s==='blocked'||s==='working'||s==='waitclear'){ runNote='窓で選びます'; whyDest=runNote }
+  else if (s==='blocked'){ E.abort=true; runNote='窓で選びます'; whyDest=runNote }   // 中断は経路が塞がれた間も効く（Spec-webui §3.11）
+  else if (s==='working'||s==='waitclear'){ runNote= s==='working' ? '測定機能が終えると解けます' : '退くのを待っています'; whyDest=runNote }
   else if (s==='summon'){ E.abort=true; whyDest=`呼び寄せの位置を指定しています（やめるときは「${AB}」）`; runNote='位置を指定すると出発します' }
 
   let mainInner = ''
@@ -1115,7 +1116,9 @@ function dayView(){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}</div></div>`
   } else {
     mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null})
-    if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
+    if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
+    // 退避待ち（§3.11）: 呼び寄せの手順と同じ地図の下の帯に、距離と案内を出す（D108 で窓から帯へ）
+    if (s==='waitclear') mainInner += `<div class="flow reg" data-pos="band"><span class="stp">退いてください</span><span class="msg">あと 0.8 m　空いたら自動で走り出します</span>${btn('waitStop','中止')}</div>`
   }
   const runLabel = s==='paused' ? '再開' : '走行'
   // 薄いボタンを押したときに出す理由（D16）
@@ -1133,7 +1136,7 @@ function dayView(){
   const ops = `<div class="row">${btn('jog','手動',{dis:!E.manual,help:'jog'})}${btn('abort',AB,{dis:!E.abort,why:whyAbort,cls:'interrupt'+(AB.length>4?' f16':''),help:'abort'})}</div>`
   const dests = `<h3>行き先</h3>${btn('goNext', `次の配電盤<small>${choose ? pinById(nextId).name+' へ' : '&nbsp;'}</small>`, {dis:!E.next, why:whyDest, cls:'two go next'+(E.next?' adv':''), help:'next'})}
       <div class="row">${btn('goHome','待機場所',{dis:!E.home,why:whyHome,cls:'go',help:'home'})}${btn('summon','呼び寄せ',{dis:!E.summon,why:whySummon,cls:'go',help:'summon'})}</div>
-    <h3>盤の前</h3><div class="row">${btn('measure','測定機能へ',{dis:!E.measure,why:whyPanel,help:'measure'})}${btn('toast:カメラ機能の画面を開く（状態は変えない）','カメラ',{dis:!E.cam,why:whyPanel,help:'cam'})}</div>`
+    <h3>盤の前</h3><div class="row">${s==='working' ? btn('unstop','停止を解く',{help:'unstop'}) : btn('measure','測定機能へ',{dis:!E.measure,why:whyPanel,help:'measure'})}${btn('toast:カメラ機能の画面を開く（状態は変えない）','カメラ',{dis:!E.cam,why:whyPanel,help:'cam'})}</div>`
   return drvView({title:'試験', zone:true, state:DAY_STATE[s]||'',
     opbar: exitBtn() + trackerBar(s!=='summon'),
     main: mainInner, where:`<span>${WH[0]||'&nbsp;'}</span><b>${WH[1]}</b>`,
@@ -1148,10 +1151,7 @@ function dayWindow(s){
     <div class="wl">停止を解くと機体が動けるようになります</div><div class="wb">${btn('stowOk','格納した',{cls:'fwd'})}${btn('stowNo','やめる')}</div></div>`
   if (s==='blocked') return sc+`<div class="win"><div class="wt">経路が塞がれています</div>
     <div class="wl mut">${pinById(d.dest)?.name??''} へ　空けば自動で続きを走ります</div><div class="wb">${btn('reroute','再検索')}${btn('abort','中断',{cls:'interrupt'})}</div></div>`
-  if (s==='working') return sc+`<div class="win"><div class="wt">測定中</div>
-    <div class="wl mut">測定機能が終えると自動で解けます</div><div class="wb">${btn('unstop','停止を解く')}</div></div>`
-  if (s==='waitclear') return sc+`<div class="win"><div class="wt">退いてください</div>
-    <div class="big">あと 0.8 m</div><div class="wl mut">空いたら自動で走り出します</div><div class="wb">${btn('waitStop','中止')}</div></div>`
+  // 測定中の「停止を解く」は「測定機能へ」の場所（Spec-webui §3.11）。窓は出さない（D108 で spec に合わせた）
   return ''
 }
 
@@ -1419,6 +1419,7 @@ const NOTES = {
   },
   day:{
     changed:[
+      '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。右列 ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）、その下に行き先・盤の前。呼び寄せの手順と退避待ちは地図の下の帯（窓ではなく帯）。測定中の「停止を解く」は「測定機能へ」の場所（Spec-webui §3.11。窓は出さない）',
       '<b>2026-11-22</b>: 待機場所の宣言を廃止（D58。会場地図を開くと待機になる）。案の画面に無かった機能を窓で足した（options §3.4）: 経路が塞がれた（再検索・中断）／測定中の停止を解く（腕の格納を確かめる）／呼び寄せの退避待ち（中止）。地図の配電盤に順番の番号を出す。呼び寄せはレーダーの候補を押して対象を選ぶ',
       '<b>2026-11-22 ユーザー決定（D49〜D53）</b>: 異常は上の「異常（全画面）」で、どの画面にも同じ出し方で出す（画面の配置に左右されない）。窓の題は何が起きたか。画面の非常停止も窓を出して暗くする（ヘッダの「非常停止」を押しても出る）。解除の帯は白・小さめで本文の下端の中央',
       '<b>2026-11-21 ユーザー決定（D46〜D48）</b>: 異常の窓は画面の中央、ヘッダ以外を暗くする。異常の間は中断・再開もさせず、ハードの異常の解消を待つ（隠すボタンも無い）。解消・解除の窓は知らせるだけ（「確認」で閉じ、再開は右列の「再開する」）。機体の非常停止ボタン（運用では手押し）も画面では非常停止。非常停止中（機体のボタン）は絵を押すと「戻した」とみなす',

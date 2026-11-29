@@ -152,9 +152,9 @@ SHOTS = [
     ]),
     S("s21-blocked", "st('day','blocked')", [(1, "#dev .win .b::再検索", "bl"), (2, "#dev .win .b::中断", "br"), (3, "#dev .hdr .mst", "bl")]),
     S("s21-summon", "st('day','summon')", [(1, "#dev .stp", "tl"), (2, "#dev .b::記録", "tr"), (3, "#dev .rcol .interrupt", "l")]),
-    S("s21-waitclear", "st('day','waitclear')", [(1, "#dev .win .b::中止", "br")]),
+    S("s21-waitclear", "st('day','waitclear')", [(1, "#dev .flow.reg .b::中止", "tr")]),
     S("s21-panel", "st('day','panel')", [(1, "#dev .rcol .b::測定機能へ", "l"), (2, "#dev .rcol .b::カメラ", "l"), (3, "#dev .rcol .next", "l")]),
-    S("s21-working", "st('day','working')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .win .b::停止を解く", "br")]),
+    S("s21-working", "st('day','working')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .rcol .b::停止を解く", "l")]),
 
     # ---------------- 5 保守・設定 ----------------
     S("s30-list", "st('check','list')", [
