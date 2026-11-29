@@ -55,6 +55,34 @@ test('S-12: REC で停止、PAUSE で再開、REC/PAUSE で保存を送る', asy
   expect(calls.map((c) => c.trigger), '保存が ui.save を送っていない').toContain('ui.save')
 })
 
+// H1-4: 外の輪（2 m）より遠い候補が上下で見切れていた（実機）。横長・縦長とも
+// 候補の丸がレーダーの枠の中に全部収まること。
+for (const size of [{ width: 1280, height: 720 }, { width: 960, height: 1280 }]) {
+  test(`H1-4: 遠い候補がレーダーの枠に全部収まる（${size.width}x${size.height}）`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.addInitScript(() => {
+      window.__thTestState = { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true }
+      window.__thTestScreen = 'S12'
+      window.__thTestPersonTargets = {
+        candidates: [{ x: 3.0, y: 0 }, { x: 0, y: 2.6 }, { x: -2.6, y: -2.6 }],
+        selected_index: 0, confidence: 0.87, is_lost: false, lost_reason: '',
+      }
+      window.__thTestRouteCatalog = []
+    })
+    await page.goto('/')
+    await page.locator('#s12').waitFor()
+    const svgBox = await page.getByTestId('radar').boundingBox()
+    for (const i of [0, 1, 2]) {
+      const box = await page.getByTestId(`radar-cand-${i}`).boundingBox()
+      expect(box, `候補 ${i} が枠の外`).not.toBeNull()
+      expect(box.x, `候補 ${i} の左端`).toBeGreaterThanOrEqual(svgBox.x - 1)
+      expect(box.y, `候補 ${i} の上端`).toBeGreaterThanOrEqual(svgBox.y - 1)
+      expect(box.x + box.width, `候補 ${i} の右端`).toBeLessThanOrEqual(svgBox.x + svgBox.width + 1)
+      expect(box.y + box.height, `候補 ${i} の下端`).toBeLessThanOrEqual(svgBox.y + svgBox.height + 1)
+    }
+  })
+}
+
 test('S-12: 記録の量が出る', async ({ page }) => {
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true }, {
     status: { recorded_m: 12.4, elapsed_sec: 92, points: 100, start_yaw: 0.5, saved: false },
