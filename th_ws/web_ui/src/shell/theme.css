@@ -233,7 +233,7 @@ table{border-collapse:collapse;width:100%}
    幅なりに縦へ伸びると操作カードや初期姿勢カードを画面外へ押し出す。canvas は
    論理 600x380 で描画済みなので object-fit:contain で歪まず内側に収まる。 */
 .route-preview{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
-  object-fit:contain;background:var(--inset);
+  object-fit:contain;background:var(--map-unk); /* 地図の外側＝未探索の薄い灰（D117） */
   border:1px solid var(--bd);border-radius:var(--r)}
 /* WS-6.4 / demo-teach-replay: 経路プレビューは ロボット中心・固定倍率（半径7m）。
    canvas は常時マウントし、データが無い間だけオーバレイ文言を重ねる（DOM を差し替えない

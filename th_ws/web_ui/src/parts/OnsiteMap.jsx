@@ -36,7 +36,7 @@ import {
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
 import {
-  MAP_GO, MAP_SCAN, MAP_NEAR, MAP_WARN, MAP_PIN, MAP_PIN_EDGE,
+  MAP_GO, MAP_SCAN, MAP_NEAR, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_UNKNOWN,
   SLOWDOWN_DISTANCE_M, ROBOT_HALF_M,
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
@@ -415,8 +415,8 @@ export default function OnsiteMap({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
-      {/* 未探索は画面の地と同じ色（見えなくする。§6.1）。地は var(--bg) の明るい地。 */}
-      <rect width={MAP_VB_W} height={MAP_VB_H} fill="var(--bg)" />
+      {/* 未探索と地図の外側は床の白と見分けられる薄い灰（D117。§6.1）。 */}
+      <rect width={MAP_VB_W} height={MAP_VB_H} fill={MAP_UNKNOWN} />
       {/* 地図の向き（回転表示）のグループ。回すのは表示だけ。 */}
       <g transform={rotDeg ? `rotate(${rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
       {hasMap ? (

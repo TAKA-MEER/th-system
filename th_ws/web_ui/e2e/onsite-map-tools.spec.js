@@ -105,6 +105,18 @@ test('地図の道具: 「凡例」が開閉する', async ({ page }) => {
   await expect(legend).toHaveCount(0)
 })
 
+// D117 (H1-8): 地図の未探索（地図の外側も）は床の白と見分けられる薄い灰。
+// 地図の地の矩形と凡例の「まだ見ていない所」の色が #dde2e8。
+test('D117: 未探索は床の白と見分けられる薄い灰（地図の地と凡例）', async ({ page }) => {
+  await goto21(page)
+  const bg = page.locator('[data-testid="s21-map"] > rect').first()
+  await expect(bg).toHaveAttribute('fill', '#dde2e8')
+  await page.locator('[data-testid="s21-map-legend-toggle"]').click()
+  const item = page.locator('[data-testid="s21-map-legend"] li', { hasText: 'まだ見ていない所' })
+  await expect(item).toBeVisible()
+  await expect(item.locator('span').first()).toHaveCSS('background-color', 'rgb(221, 226, 232)')
+})
+
 test('BLOCKED の間だけ、塞いでいる所に注意の黄の円が出る', async ({ page }) => {
   // 経路の先の最初の通れない点＝コストマップの 99 セル（world -1+0*0.5 付近）に
   // 経路が乗るよう、PATH の先端が 99 セルの近傍を通る。

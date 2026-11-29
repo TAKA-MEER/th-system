@@ -173,7 +173,7 @@ export function fitTransform(points, w, h, pad = ROUTE_PREVIEW_PAD) {
 // the route-preview canvas. Pure & canvas-free so test/unit drives it with node
 // --test. Row 0 of the grid is the map-frame bottom, ImageData row 0 is the top,
 // so rows are flipped here. 色は parts/mapColors.js の Spec-webui.md §6.1:
-// 未知は透明（画面の地と同じ＝見えなくする）、0（自由）は白、100（占有）は
+// 未知は薄い灰（D117。床の白と見分けられる）、0（自由）は白、100（占有）は
 // 中間の灰。Only uses index access (`data[i]`), so it works for both
 // a plain Array and a TypedArray — with rosbridge `compression:'cbor'` (/map,
 // WS-9F) the data may arrive as a Uint8Array where unknown (-1) is stored as
@@ -190,7 +190,7 @@ export function occupancyGridToPixels(data, width, height) {
       const destIdx = (destRow * w + col) * 4
       const gray = occupancyGray(data[srcIdx])
       if (gray == null) {
-        out[destIdx + 3] = 0 // 未知＝画面の地と同じ（見えなくする）
+        out[destIdx + 3] = 0 // occupancyGray が null を返す場合の保険（未知は薄い灰で不透明）
       } else {
         out[destIdx] = out[destIdx + 1] = out[destIdx + 2] = gray
         out[destIdx + 3] = 255
