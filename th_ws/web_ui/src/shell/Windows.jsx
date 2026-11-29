@@ -288,10 +288,12 @@ export default function Windows({
           <WindowShell className="confirm" testId="w4-save-ask"
             title={saveAsk.venueMap ? (saveAsk.route ? WIN_SAVE_TITLE_BOTH : WIN_SAVE_TITLE_MAP) : WIN_SAVE_TITLE}
             footer={<>
-              <button type="button" className="btn primary" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{WIN_SAVE_YES}</button>
+              {/* 進む側（保存）は右（Spec-webui §4 W-4）。どちらも塗らない枠（モックアップ .win .b） */}
               <ArmedButton idleLabel={WIN_SAVE_NO_IDLE} armedLabel={WIN_SAVE_NO_ARMED} onConfirm={onSaveNo} />
+              <button type="button" className="btn" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{WIN_SAVE_YES}</button>
             </>}>
-            <p data-testid="w4-save-body">
+            {/* 記録だけのときは経路の名前の 1 行（モックアップ .wl）。地図を含むときは何が捨てられるかを文で */}
+            <p className="wl" data-testid="w4-save-body">
               {saveAsk.venueMap
                 ? WIN_SAVE_BODY_MAP({ routeId: saveAsk.routeId, route: saveAsk.route })
                 : WIN_SAVE_BODY(saveAsk.routeId)}
