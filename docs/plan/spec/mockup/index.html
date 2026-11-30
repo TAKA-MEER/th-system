@@ -747,8 +747,8 @@ const S = {
 }
 const SUBS = {
   menu:[['top','一番上'],['field','試験場 ▸'],['drive','走行 ▸'],['maint','点検と校正 ▸']],
-  day:[['unloaded','地図未読込'],['home','待機'],['moving','移動中'],['paused','一時停止'],['blocked','経路が塞がれた'],['panel','盤の前'],['working','測定中'],['summon','呼び寄せ'],['waitclear','退避待ち']],
-  prep:[['entry','入口'],['mapping','地図作成中'],['reg','人の位置で登録'],['return','待機場所へ戻る途中']],
+  day:[['unloaded','地図未読込'],['unloaded_loading','地図読込中'],['home','待機'],['moving','移動中'],['paused','一時停止'],['blocked','経路が塞がれた'],['panel','盤の前'],['working','測定中'],['summon','呼び寄せ'],['waitclear','退避待ち']],
+  prep:[['entry','入口'],['entry_loading','入口・読込中'],['mapping','地図作成中'],['reg','人の位置で登録'],['return','待機場所へ戻る途中']],
 }
 const SCRS = [['menu','メインメニュー（M2）'],['day','試験（当日）F2'],['prep','試験準備']]
 const subOf = () => S.scr==='menu' ? (S.menu.win||S.menu.lvl) : S[S.scr].sub
@@ -819,8 +819,8 @@ function header(title, zone, state, alert, stCls){
   <div class="gap"></div>${zone?'<span class="zone">速度制限</span>':''}${state?`<span class="mst${cls}">${state}</span>`:''}</div>
   <div class="r2">${alert||''}</div></div>`   // 正常は出さない。異常のときだけここに出す（D45）   // 非常停止はここに描かない（render の estopHTML。D39）
 }
-const DAY_STATE = {unloaded:'準備中', home:'待機中', panel:'配電盤前', moving:'移動中', paused:'一時停止中', summon:'位置指示中', blocked:'経路待ち', working:'測定中', waitclear:'退避待ち'}
-const PREP_STATE = {entry:'準備中', mapping:'地図作成中', reg:'登録中', return:'待機場所へ移動中'}
+const DAY_STATE = {unloaded:'準備中', unloaded_loading:'準備中', home:'待機中', panel:'配電盤前', moving:'移動中', paused:'一時停止中', summon:'位置指示中', blocked:'経路待ち', working:'測定中', waitclear:'退避待ち'}
+const PREP_STATE = {entry:'準備中', entry_loading:'準備中', mapping:'地図作成中', reg:'登録中', return:'待機場所へ移動中'}
 
 /* ---------------- 地図 ---------------- */
 // 実機が作った地図（経路地図「試験ブロックC2」。2026-11-13。0.05 m／マス）を埋め込んだもの。生成: 作業用スクリプト
@@ -1118,6 +1118,8 @@ function dayView(){
   const path = (s==='moving'||s==='paused'||s==='blocked') ? [C(175,176),C(172,120),C(172,76),C(130,70),C(102,58),C(96,49)] : null
   if (s==='unloaded'){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}</div></div>`
+  } else if (s==='unloaded_loading'){
+    mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">会場地図を読み込んでいます…</p></div></div>`
   } else {
     mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null})
     if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
@@ -1249,6 +1251,7 @@ function prepView(){
   if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
       ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`
+  if (s==='entry_loading') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p class="note">地図を読み込んでいます</p></div></div>`
 
   // ---- 登録の帯（地図の下。D62・D66）。手順と警告はこの帯に重ねて出し、地図の大きさを変えない。出すのは 1 つだけ: 壁に近い ＞ 順番 ＞ 地図タップ ＞ 人の位置で登録 ＞ 登録（ふだん） ----
   let mk='', band='', bandCls=''
@@ -1278,13 +1281,13 @@ function prepView(){
   const regDis = !canReg || needTrk || needTgt
   // 帯はいつも出す（ふだんは登録: 方式 → 登録先。D5）。手順・警告のときはその帯に置き換える（高さは同じ）
   if (!band) band = `${mseg}${btn('regHome','待機場所を登録',{dis:regDis,why:regWhy})}${btn('regPanel','配電盤を登録',{dis:regDis,why:regWhy})}`
-  if (s!=='entry') mainInner += `<div class="flow reg${bandCls}" data-pos="band">${band}</div>`
+  if (s!=='entry' && s!=='entry_loading') mainInner += `<div class="flow reg${bandCls}" data-pos="band">${band}</div>`
 
   // 右列（走らせる型 §3.3）: ① ピンの件数 ② 停止│走行（予約）③ 保存・待機場所に戻る ④ 手動（常設。場内なので高速は出さない）
   const where = `<span>${({reg:'待機場所を登録',return:'待機場所へ'})[s]||'&nbsp;'}</span><b>ピン ${p.pins} 件</b>`
   const toggle = tog(stop, run, {note: runNote, big:true, help:'toggle'})
   const ops = `<div class="row">${btn('toast:地図とピンを保存した','保存',{cls:'save',dis:!mapping,why:'地図作成中に保存できます',help:'save'})}${btn('goHome','待機場所に戻る',{cls:'go',dis:!mapping,why:'地図作成中に押せます'})}</div>`
-  const unsaved = s!=='entry' ? '<span class="pill">未保存</span>' : ''
+  const unsaved = (s!=='entry' && s!=='entry_loading') ? '<span class="pill">未保存</span>' : ''
   return drvView({title:'試験準備', zone:true, state:PREP_STATE[s]||'',
     opbar: exitBtn() + trackerBar(s!=='reg') + brakeCtl('prep') + unsaved,
     main: mainInner, where, toggle, ops, jog:`<h3>手動</h3>${jogKit(false)}`})
