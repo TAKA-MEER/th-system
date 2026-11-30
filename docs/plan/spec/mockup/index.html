@@ -197,7 +197,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 
 /* 主表示 */
 .mainv{flex:1;min-width:0;min-height:0;position:relative;background:var(--inset);border:1px solid var(--bd);border-radius:10px;overflow:hidden}
-.mainv svg.map{position:absolute;inset:0;width:100%;height:100%}
+.mainv svg.map{position:absolute;inset:0;width:100%;height:100%;background:var(--map-unk)}
+.mainv:has(> svg.map){background:var(--map-unk)}
 .center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,17,23,.72)}
 .center .card{background:var(--panel);border:1px solid var(--bd-hi);border-radius:14px;padding:22px 26px;display:flex;flex-direction:column;gap:12px;align-items:stretch;min-width:420px;text-align:center}
 .center .card p{color:var(--mut);font-size:15px}
@@ -573,6 +574,13 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .fig .cell .cap{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:700}
 .oneline{font-size:19px;line-height:1.5}
 .tbl{width:100%;border-collapse:collapse;font-size:18px}
+/* S-50 異常の履歴（実機の FaultHistoryList と同じカード一覧。地はパネルの色） */
+.fh-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fh-row{border:1px solid var(--bd-hi);border-radius:8px;padding:6px 10px;background:var(--panel)}
+.fh-l1{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.fh-time{font-variant-numeric:tabular-nums;opacity:.85}
+.fh-dur{margin-left:auto}
+.fh-l2{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:14px;opacity:.85}
 .tbl td,.tbl th{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
 .tbl th{font-size:15px;color:var(--mut);font-weight:700}
 .tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -2095,8 +2103,7 @@ function settingsView(){
   if (s==='screen') body = `<div class="grp">${row('縦横',seg('ori',[['auto','自動'],['p','縦'],['l','横']],g.ori))}${row('文字',seg('font2',[['normal','ふつう'],['large','大'],['xl','特大']],g.font))}
       ${row('コストマップ',seg('cost',[['on','出す'],['off','出さない']],g.cost?'on':'off'))}${row('ヘルプ表示',seg('helpSet',[['on','出す'],['off','出さない']],S.help.on?'on':'off'))}</div>`
   if (s==='link') body = `<div class="grp">${row('カメラの画面',`<input class="inp" style="width:380px" value="http://192.168.5.23/" aria-label="カメラのアドレス">`)}</div>`
-  if (s==='log') body = `<table class="tbl"><tr><th>時刻</th><th>異常</th><th class="num">続いた時間</th><th>その時</th><th>止まった</th></tr>
-    ${[['11/16 14:02','LiDAR 途絶','0.4 秒','試験　移動中','✓'],['11/16 13:40','ESP32 切断','続いている','手動走行','✓'],['11/16 11:12','非常停止（画面）','44 秒','試験準備',''],['11/13 19:52','ESP32 切断','20 秒','教示（手動）','✓'],['11/13 19:52','LiDAR 途絶','39 秒','教示（手動）','✓'],['11/12 10:05','人検出の途絶','3 秒','試験　呼び寄せ','']].map(r=>`<tr>${r.map((v,i)=>`<td class="${i===2?'num':''}">${v}</td>`).join('')}</tr>`).join('')}</table>`
+  if (s==='log') body = `<ol class="fh-rows">${[['11/16 14:02','LiDAR 途絶','0.4 秒','試験　移動中','回復','一時停止'],['11/16 13:40','ESP32 切断','続いている','手動走行','回復','一時停止'],['11/16 11:12','非常停止（画面）','44 秒','試験準備','回復','一時停止'],['11/13 19:52','ESP32 切断','20 秒','教示（手動）','回復','一時停止'],['11/13 19:52','LiDAR 途絶','39 秒','教示（手動）','回復','一時停止'],['11/12 10:05','人検出の途絶','3 秒','試験　呼び寄せ','回復','一時停止']].map(r=>`<li class="fh-row"><div class="fh-l1"><span class="fh-time">${r[0]}</span><b>${r[1]}</b><span class="fh-dur">${r[2]}</span></div><div class="fh-l2"><span>${r[3]}</span><span>${r[4]}</span><span>${r[5]}</span></div></li>`).join('')}</ol>`
   if (s==='blind') body = `<div class="fig">${surroundSVG({blind:'fig'}).replace('class="map"','')}</div><div class="row" style="display:flex">${btn('toast:校正（S-40）の LiDAR 死角へ','校正で変える')}</div>`
   if (s==='dev') body = `<div class="grp">${row('開発モード',seg('devOn',[['off','切'],['on','入']],g.dev?'on':'off'))}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${[['link','疎通確認'],['lidar_fault','LiDAR 途絶'],['scan_stop','/scan 途絶で止める'],['opcheck','起動時の自動点検'],['auto_brake','自律系の自動ブレーキ']].map(([k,n])=>`<div class="chk ${g.devItems[k]?'on':''}" data-btn data-act="devItem" data-id="${k}" style="min-height:56px"><span class="bx">${g.devItems[k]?'✓':''}</span>${n}</div>`).join('')}</div>`

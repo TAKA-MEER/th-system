@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { ROUTE_PREVIEW_EMPTY } from '../i18n/screens.js'
 import { fitTransform, ROUTE_PREVIEW_PAD, centeredTransform, ROUTE_PREVIEW_HALF_SPAN_M, scanToPoints, SCAN_FALLBACK_MAX_M, mapDestRect, smoothPose, occupancyGridToPixels } from './routePreviewGeom.js'
-import { MAP_GO, MAP_SCAN, MAP_NEAR, SLOWDOWN_DISTANCE_M, ROBOT_HALF_M } from '../parts/mapColors.js'
+import { MAP_GO, MAP_SCAN, MAP_NEAR, MAP_UNKNOWN, SLOWDOWN_DISTANCE_M, ROBOT_HALF_M } from '../parts/mapColors.js'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 const SCAN_TOPIC = '/scan_filtered'
@@ -153,6 +153,9 @@ export default function RoutePreview({ preview, pose, targetIndex, mapData, load
       : fitTransform(pts, sz.w, sz.h, ROUTE_PREVIEW_PAD)
     const ctx = canvas.getContext('2d')
     ctx.clearRect(0, 0, canvas.width, canvas.height)
+    // 地図の枠の地＝未探索の薄い灰（D117・§6.1。地図ラスタが覆わない所も同じ灰）。
+    ctx.fillStyle = MAP_UNKNOWN
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
     if (TEST_MODE) window.__thRoutePreviewFit = { scale: fit ? fit.scale : null }
     if (TEST_MODE) window.__thRoutePreviewPose = pose ? { x: pose.x, y: pose.y } : null
     if (!fit) return

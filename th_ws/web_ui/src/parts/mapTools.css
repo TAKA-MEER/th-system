@@ -5,6 +5,10 @@
 
 .mapWrapInner{position:relative}
 
+/* 地図の枠の地は未探索と 1 つのトークン（D117・§6.1）。拡大・縮小・パン・回転で
+   SVG の viewBox の外にレターボックスが出ても、枠の中に白や画面の地が出ない。 */
+.mapWrap,.mapWrapInner,.mapWrap svg{background:var(--map-unk)}
+
 .mapTools{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:6}
 .mapToolBtn{min-height:44px;min-width:44px;display:grid;place-items:center;border-radius:8px;
   border:1px solid var(--bd-hi);background:var(--panel);color:var(--tx);

@@ -190,6 +190,31 @@ test('(f) 空のときは「フォルトの記録はありません」', async (
   await expect(page.getByTestId('recent-fault')).toHaveCount(0)
 })
 
+test('(h8) 履歴の一覧の地はパネルの色で、文字と明暗差が十分（真っ黒でない）', async ({ page }) => {
+  await gotoScreen(page, 'S01', { mode: 'IDLE' })
+  await setHistory(page, history(R(), R({ fault_type: 'ESP32_DISCONNECTED', started_at: T0 - 90, duration_s: 12 })))
+  await page.getByTestId('s01-open-settings').click()
+  await page.locator('#s50').waitFor()
+  await page.getByTestId('s50-sec-log').click()
+  const row = page.getByTestId('s50-faults').getByTestId('fh-row').first()
+  await expect(row).toBeVisible()
+  // 計算された色で確かめる: 行の地＝パネル（白）、行の文字は濃い色で明暗差が大きい。
+  const colors = await row.evaluate((el) => {
+    const bg = getComputedStyle(el).backgroundColor
+    const fg = getComputedStyle(el).color
+    const panel = getComputedStyle(document.documentElement).getPropertyValue('--panel')
+    return { bg, fg, panel }
+  })
+  expect(colors.bg).toBe('rgb(255, 255, 255)')
+  const lum = (rgb) => {
+    const m = rgb.match(/\d+(\.\d+)?/g).map(Number)
+    const f = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+    return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2])
+  }
+  const ratio = (lum(colors.bg) + 0.05) / (lum(colors.fg) + 0.05)
+  expect(ratio).toBeGreaterThan(7)
+})
+
 test('ヘッダは 2 行を超えず、非常停止が押せる（長い種別名・狭い幅でも）', async ({ page }) => {
   for (const size of [{ width: 420, height: 840 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(size)

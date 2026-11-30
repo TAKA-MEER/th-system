@@ -9,7 +9,7 @@
 #s14 .mapWrap{position:relative;flex:1 1 auto;min-height:0}
 #s14 .mapWrapInner{height:100%}
 #s14 .mapWrap svg{display:block;width:100%;height:100%;max-height:none;
-  background:var(--inset);border:1px solid var(--bd);border-radius:var(--r)}
+  background:var(--map-unk);border:1px solid var(--bd);border-radius:var(--r)}
 #s14 image{image-rendering:-webkit-optimize-contrast;image-rendering:pixelated}
 
 /* 入口の中央のカード（地図の上に重ねる。地図の大きさは変えない）。D120: 一覧だけをスクロールし、
