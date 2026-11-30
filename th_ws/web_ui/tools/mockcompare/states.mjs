@@ -110,6 +110,16 @@ const WIN_REGIONS = [
 const ESTOP_CHIP = { 'header-state': { why: 'Spec-webui §3.3.1: 「非常停止中」の札は非常停止の色（モックアップは中立の白）', only: ['色', '背景'] } }
 // 解消のあとのヘッダの「直近の異常」（Spec-webui §1）を出すための履歴の種（機体の /system/fault_history の形）
 const FAULT_HISTORY = { __thTestFaultHistory: { records: [{ fault_type: 'LIDAR_LOST', started_at: Math.floor(Date.now() / 1000) - 5, duration_s: 0.1, ongoing: false, mode: 'REPLAY', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSED' }] } }
+// S50-log 用: モックアップの異常の履歴と同じ 6 件（新しい順）。H8。
+const FH_LOG_T0 = Math.floor(Date.now() / 1000)
+const FAULT_HISTORY_LOG = { __thTestFaultHistory: { records: [
+  { fault_type: 'LIDAR_LOST', started_at: FH_LOG_T0 - 3600, duration_s: 0.4, ongoing: false, mode: 'PANEL_NAV', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE' },
+  { fault_type: 'ESP32_DISCONNECTED', started_at: FH_LOG_T0 - 7200, duration_s: 45, ongoing: false, mode: 'MANUAL', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE' },
+  { fault_type: 'UI_ESTOP', started_at: FH_LOG_T0 - 10800, duration_s: 44, ongoing: false, mode: 'PREP', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE' },
+  { fault_type: 'ESP32_DISCONNECTED', started_at: FH_LOG_T0 - 12600, duration_s: 20, ongoing: false, mode: 'TEACH_MANUAL', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE' },
+  { fault_type: 'LIDAR_LOST', started_at: FH_LOG_T0 - 13200, duration_s: 39, ongoing: false, mode: 'TEACH_MANUAL', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE' },
+  { fault_type: 'PERSON_DETECTOR_LOST', started_at: FH_LOG_T0 - 14400, duration_s: 3, ongoing: false, mode: 'SUMMON', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE' },
+] } }
 
 // S-00・S-01 の安定性の試験の印（data-pos="main"・"ops"）が「走らせる型」の main・rcol-ops のセレクタに当たる。
 // 同じ箱は conn-diag・conn-side・menu-tiles・menu-side で比べているので、ここでは数えない（道具の対応の都合）
@@ -269,9 +279,11 @@ export const STATES = [
 
   // ---------------- S-50 設定（見る・変える）----------------
   // notify・screen・dev: 押したときに効くので「保存」もいつ効くかの印も無い（D109。spec §3.15・モックアップも同じ）
+  // log は履歴のある状態で比べる（モックアップの異常の履歴と同じ件数・順）。シードは下の FAULT_HISTORY_LOG。
   ...['run', 'loc', 'notify', 'screen', 'link', 'log', 'blind', 'dev'].map((sec) =>
     S(`S50-${sec}`, `st('settings','${sec}')`, {
       screen: 'S01', state: { mode: 'IDLE', state: 'NONE', tracker_enabled: true },
+      ...(sec === 'log' ? { seeds: FAULT_HISTORY_LOG } : {}),
       after: clicks('s01-open-settings', `s50-sec-${sec}`),
     }, sec === 'link' ? { ignore: { 'foot-btn-1': { why: '機体から届かない値: 種にカメラのアドレスが無く、保存は押せない見た目', only: ['色', '背景'] } } } : {})),
 
