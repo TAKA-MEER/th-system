@@ -999,3 +999,35 @@ def test_slam_control_persists_venue_view_rotation():
     assert "write_venue_view_rotation" in src
     assert "msg.view_rotation_deg" in src
     assert "_venue_view_rotation_deg" in src
+
+
+def _slam_module_constants():
+    """slam_control.py のモジュール定数を読み取る（ast で数値のみ）。"""
+    import ast as _ast
+    src = open(SLAM_CONTROL, encoding="utf-8").read()
+    tree = _ast.parse(src, filename=SLAM_CONTROL)
+    consts = {}
+    for node in tree.body:
+        if isinstance(node, _ast.Assign) and isinstance(node.value, _ast.Constant):
+            for t in node.targets:
+                if isinstance(t, _ast.Name):
+                    consts[t.id] = node.value.value
+    return src, consts
+
+
+def test_reload_deserialize_timeout_covers_large_venue_map():
+    """H7: 8.2MB の会場地図の初回読み込み（冷えたキャッシュ）でも 1 回目で
+    開けるよう、deserialize の待ちは 60 秒以上であること。"""
+    _, c = _slam_module_constants()
+    assert c["DESERIALIZE_TIMEOUT_SEC"] >= 60.0
+
+
+def test_reload_localization_uses_restart_timeout():
+    """H7: 再起動直後の set_localization は通常の 5 秒ではなく 20 秒の
+    RESTART_CALL_TIMEOUT_SEC を使うこと（1 回目で失敗し 2 回目で通る症状の防止）。"""
+    src, c = _slam_module_constants()
+    assert c["RESTART_CALL_TIMEOUT_SEC"] == 20.0
+    assert "RESTART_CALL_TIMEOUT_SEC" in src
+    # _handle_map_reload の本文で使うこと
+    seg = src.split("def _handle_map_reload")[1].split("def _handle_map_reset")[0]
+    assert "RESTART_CALL_TIMEOUT_SEC" in seg
