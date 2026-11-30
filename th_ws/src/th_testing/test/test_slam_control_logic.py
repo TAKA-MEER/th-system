@@ -1024,13 +1024,27 @@ def test_reload_deserialize_timeout_covers_large_venue_map():
 
 def test_reload_localization_uses_restart_timeout():
     """H7: 再起動直後の set_localization は通常の 5 秒ではなく 20 秒の
-    RESTART_CALL_TIMEOUT_SEC を使うこと（1 回目で失敗し 2 回目で通る症状の防止）。"""
+    RESTART_CALL_TIMEOUT_SEC を使うこと（1 回目で失敗し 2 回目で通る症状の防止）。
+    実機ログ（/root/.ros/log）で「localization モード切替失敗」が何度も出ていた
+    ための厳密な縛り: _handle_map_reload の _set_localization(True, ...) が
+    引数なしに戻ったら赤。"""
     src, c = _slam_module_constants()
     assert c["RESTART_CALL_TIMEOUT_SEC"] == 20.0
     assert "RESTART_CALL_TIMEOUT_SEC" in src
     # _handle_map_reload の本文で使うこと
     seg = src.split("def _handle_map_reload")[1].split("def _handle_map_reset")[0]
-    assert "RESTART_CALL_TIMEOUT_SEC" in seg
+    assert "_set_localization(True, RESTART_CALL_TIMEOUT_SEC)" in seg, (
+        '_handle_map_reload が 20 秒の待ちで set_localization を呼ばない'
+        '（「localization モード切替失敗」が実機で多発する経路）')
+
+
+def test_reset_localization_uses_restart_timeout():
+    """H7: 教示の地図リセット（_handle_map_reset）の mapping モード明示も
+    再起動直後の初回なので RESTART_CALL_TIMEOUT_SEC(20s) を使うこと。"""
+    src, _ = _slam_module_constants()
+    seg = src.split("def _handle_map_reset")[1].split("# ── 地図の破棄")[0]
+    assert "_set_localization(False, RESTART_CALL_TIMEOUT_SEC)" in seg, (
+        '_handle_map_reset が 20 秒の待ちで set_localization を呼ばない')
 
 
 def test_restart_reapply_uses_restart_timeout():
