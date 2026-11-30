@@ -95,11 +95,22 @@ STARTUP_CALL_TIMEOUT_SEC    = 20.0  # 起動直後の初回呼び出しの応答
 SERVICE_TIMEOUT_SEC         = 5.0   # 通常運用時(ボタン押下時)の応答待ち。
                                      # serialize はディスク I/O を伴うため
                                      # toggle より長めに取る
-DESERIALIZE_TIMEOUT_SEC     = 30.0  # deserialize_map は 6.9MB のポーズグラフを
+RESTART_CALL_TIMEOUT_SEC    = 20.0  # 再起動直後の slam_toolbox への初回呼び出しの
+                                     # 応答待ち（set_localization_mode）。サービスは
+                                     # 出ていても応答が数秒遅れる実績があり
+                                     # (STARTUP_CALL_TIMEOUT_SEC と同事情)、通常の
+                                     # 5.0 秒では再起動直後の読み直しが 1 回目で
+                                     # 失敗し 2 回目で通る症状を生む（H7）
+DESERIALIZE_TIMEOUT_SEC     = 60.0  # deserialize_map は 6.9MB のポーズグラフを
                                      # 読むのでディスク I/O が重い
                                      # (2026-09-03 実測 .posegraph 6.9MB + .data
                                      # 29KB)。SERVICE_TIMEOUT_SEC(5s) では足りない
-                                     # 可能性があるため長めに取る
+                                     # 可能性があるため長めに取る。
+                                     # H7: 会場地図が 8.2MB まで大きくなり、初回の
+                                     # 読み込み（再起動直後・冷えたページキャッシュ）
+                                     # が 30 秒を超えて 1 回目で失敗する実測があった
+                                     # ため 60 秒に緩める（通常の大きさの会場地図は
+                                     # 1 回目で開けること。D121）。
 MAP_SAVE_ATTEMPTS          = 3      # A-21: 占有格子（pgm/yaml）の書き出しを
                                      # やり直す回数。2026-11-13 実機 T-21 で、
                                      # 通信が一瞬切れた瞬間の保存で map_saver が
@@ -538,7 +549,11 @@ class SlamControl(Node):
         try:
             self._restart_pending = False
             desired = self._mapping_active
-            err = self._apply_mapping(desired)
+            # 再起動直後の初回なので SERVICE_TIMEOUT_SEC(5s) ではなく
+            # RESTART_CALL_TIMEOUT_SEC(20s) を使う（H7 差し戻し:
+            # 「モードの再適用に失敗: set_localization_mode 呼び出し失敗:
+            # 応答がタイムアウトしました」が実機ログで多発）。
+            err = self._apply_mapping(desired, RESTART_CALL_TIMEOUT_SEC)
             if err:
                 self.get_logger().error(f'モードの再適用に失敗: {err}')
                 self._report('NG: 再起動後のモード再適用に失敗しました')
@@ -573,7 +588,7 @@ class SlamControl(Node):
             self._estimator_restarting = value
             self._pub_restarting.publish(Bool(data=value))
 
-    def _set_localization(self, enabled: bool) -> "str | None":
+    def _set_localization(self, enabled: bool, timeout_s: float = SERVICE_TIMEOUT_SEC) -> "str | None":
         """slam_toolbox の localization モードを切り替える。エラー文字列 or None を返す。
 
         /slam_toolbox/set_localization_mode (std_srvs/srv/SetBool):
@@ -587,7 +602,7 @@ class SlamControl(Node):
             return 'slam_toolbox に接続できません'
         req = SetBool.Request(data=enabled)
         result, err = call_and_wait(
-            self, self._cli_localization, req, SERVICE_TIMEOUT_SEC)
+            self, self._cli_localization, req, timeout_s)
         if err:
             return f'set_localization_mode 呼び出し失敗: {err}'
         if result is not None and not result.success:
@@ -595,13 +610,17 @@ class SlamControl(Node):
             return f'set_localization_mode 失敗: {msg}'
         return None
 
-    def _apply_mapping(self, active: bool) -> "str | None":
+    def _apply_mapping(self, active: bool, timeout_s: float = SERVICE_TIMEOUT_SEC) -> "str | None":
         """マッピングの有効/無効を切り替える。エラー文字列 or None を返す。
 
         地図作成中 (active=True) = localization オフ (enabled=False)。
         地図作成停止 (active=False) = localization オン (enabled=True、地図凍結・自己位置推定継続)。
+
+        timeout_s は set_localization_mode の応答待ち。ふだんの切り替えは
+        SERVICE_TIMEOUT_SEC(5s) のまま。再起動後の再適用（_check_slam_restart）は
+        初回呼び出しで遅れる実績があるため RESTART_CALL_TIMEOUT_SEC(20s) を渡す（H7 差し戻し）。
         """
-        err = self._set_localization(not active)
+        err = self._set_localization(not active, timeout_s)
         if err:
             return err
         self._set_active(active)
@@ -1176,8 +1195,9 @@ class SlamControl(Node):
                 return self._finish(response, err, '')
 
             # WS-9N: localization モードへ切り替えて地図を凍結する
-            # (/slam_toolbox/set_localization_mode)
-            err = self._set_localization(True)
+            # (/slam_toolbox/set_localization_mode)。再起動直後の初回なので
+            # SERVICE_TIMEOUT_SEC(5s) ではなく RESTART_CALL_TIMEOUT_SEC(20s) を使う（H7）。
+            err = self._set_localization(True, RESTART_CALL_TIMEOUT_SEC)
             if err:
                 return self._finish(response, f'localization モード切替失敗: {err}', '')
 
@@ -1238,7 +1258,8 @@ class SlamControl(Node):
                 return self._finish(response, err, '')
             # 再起動したノードは mapping モードで立ち上がる。明示しておく
             # （前回が localization で凍結されていても必ず作成中から始める）。
-            err = self._set_localization(False)
+            # 再起動直後の初回なので長い待ちを使う（H7）。
+            err = self._set_localization(False, RESTART_CALL_TIMEOUT_SEC)
             if err:
                 return self._finish(response, f'mapping モード切替失敗: {err}', '')
             self._set_active(True)

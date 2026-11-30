@@ -66,6 +66,7 @@ import {
   S20_PIN_YAW, S21_PREP_CHIP, S21_HEAD_DEST, S21_HEAD_PANEL, S21_WIZ_STEP_LABEL,
   S21_SELECT_HINT,
   S21_MAP_LOADING,
+  S21_RETRY, S21_OPEN_VENUE_FAIL,
   S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT,
   S21_DEST_HOME, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
   S21_PIN_GO, S21_MEASURE, S21_UNSTOP,
@@ -351,12 +352,17 @@ export default function S21Test({ onExit }) {
   // 保存した会場地図を開く（/map_session/open, slot:VENUE / mode:reload）。
   // 停止中以外は送らない（サーバ側も拒否する。二重の守り）。
   async function handleOpenVenueMap() {
-    if (!mapOpAllowed) return
+    if (!mapOpAllowed || venueBusy) return   // 押せない見た目・二重に送らない（D121）
     setVenueMsg(null)
     setVenueBusy(true)
-    const res = await openVenueMap()
-    setVenueMsg({ ok: !!res?.success, text: res?.message ?? '' })
-    setVenueBusy(false)
+    try {
+      const res = await openVenueMap()
+      setVenueMsg({ ok: !!res?.success, text: res?.message || (res?.success ? '' : S21_OPEN_VENUE_FAIL) })
+    } catch {
+      setVenueMsg({ ok: false, text: S21_OPEN_VENUE_FAIL })
+    } finally {
+      setVenueBusy(false)
+    }
   }
 
   // ── 理由バッジ（画面だけで分かる押せない理由）──
@@ -476,7 +482,14 @@ export default function S21Test({ onExit }) {
             </HelpTip>
           )}
           {venueMsg && !venueMsg.ok && (
-            <div className="note mt err" data-testid="s21-open-venue-msg">{venueMsg.text}</div>
+            <>
+              <div className="note mt err" data-testid="s21-open-venue-msg">{venueMsg.text}</div>
+              {!venueBusy && (
+                <button type="button" className="btn wide mt" data-testid="s21-map-gate-retry" onClick={() => handleOpenVenueMap()}>
+                  <span>{S21_RETRY}</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

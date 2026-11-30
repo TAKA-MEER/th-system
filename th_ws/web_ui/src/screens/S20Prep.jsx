@@ -83,6 +83,7 @@ import {
   S20_PINWARN_CANCEL, S20_PINWARN_MSG, S20_PINWARN_PLACE, S20_PINWARN_RETREAT,
   S20_REG_HERE_OK, S20_REGISTER_TITLE,
   S20_RESET_ARMED, S20_RESET_BUSY, S20_RESET_FAIL, S20_RESET_IDLE,
+  S20_MAP_LOADING, S20_RETRY,
   S20_WIZ_MSG_STEP1, S20_WIZ_MSG_STEP2, S20_WIZ_REGISTER,
   S20_UNSAVED,
   S20_METHOD_PERSON, S20_METHOD_POSE, S20_METHOD_TAP,
@@ -156,6 +157,11 @@ export default function S20Prep() {
   const setMapping = useStdSetBool('/slam_control/set_mapping')
   const startingRef = useRef(false)
   const [mapUnlocked, setMapUnlocked] = useState(false)
+  // D121: 入口で押した直後、機体が地図を開き終わるまで「地図を読み込んでいます」
+  // を出し、ボタンを押せない見た目にする（押しても反応が無いように見えた）。
+  // 開いたかどうかの判定は機体の状態（mappingActive / showMap）から導く。
+  const [entryBusy, setEntryBusy] = useState(false)
+  const [entryErr, setEntryErr] = useState(null)
   // H1-2: 入口カードのラッチ。入口（地図作成が始まっていない）が出たあとは、
   // /slam_control/mapping_active の揺れ（再送・順番入れ替え・slam_control の
   // 起動直後の true 等）で勝手に消えないようにする。押すまで出し続け、
@@ -294,16 +300,28 @@ export default function S20Prep() {
   async function handleStartMapping() {
     if (!mapOpAllowed) return   // 停止中以外は送らない（サーバ側も拒否する）
     if (startingRef.current) return   // 応答待ちの間の重ねて押下は送らない
-    if (mappingActive === false) {
-      startingRef.current = true
-      try {
-        const res = await setMapping(true)
-        if (res?.success === false) return   // 失敗時は解禁しない（留まる）
-      } finally {
-        startingRef.current = false
+    setEntryBusy(true)
+    setEntryErr(null)
+    try {
+      if (mappingActive === false) {
+        startingRef.current = true
+        try {
+          const res = await setMapping(true)
+          if (res?.success === false) {
+            setEntryErr(res?.message || S20_RESET_FAIL)
+            return
+          }
+        } catch {
+          setEntryErr(S20_RESET_FAIL)
+          return
+        } finally {
+          startingRef.current = false
+        }
       }
+      setMapUnlocked(true)
+    } finally {
+      setEntryBusy(false)
     }
-    setMapUnlocked(true)
   }
 
   // WS-9Y: 「新しい試験日として開始」。discard_map → reset_pins の順に呼ぶ。
@@ -311,23 +329,28 @@ export default function S20Prep() {
   async function handleResetVenue() {
     if (!mapOpAllowed) return   // 停止中以外は送らない（サーバ側も拒否する）
     setResetErr(null)
+    setEntryErr(null)
+    setEntryBusy(true)
     setResetBusy(true)
-    const d = await discardMap()
-    if (d?.success === false) {
-      setResetErr(d?.message || S20_RESET_FAIL)
+    try {
+      const d = await discardMap()
+      if (d?.success === false) {
+        setResetErr(d?.message || S20_RESET_FAIL)
+        return
+      }
+      const r = await resetPins()
+      if (r?.success === false) {
+        setResetErr(r?.message || S20_RESET_FAIL)
+      } else {
+        // D118: 新しい試験日は新しい会場地図を作り始めるので、回した向きは
+        // 前の会場のものとして引き継がず 0° に戻す（機体側の付帯ファイルも
+        // 0 になるので別の PC から開いても 0°）。「続きから再開」は送らない。
+        setRotationSend(0)
+      }
+    } finally {
+      setEntryBusy(false)
       setResetBusy(false)
-      return
     }
-    const r = await resetPins()
-    if (r?.success === false) {
-      setResetErr(r?.message || S20_RESET_FAIL)
-    } else {
-      // D118: 新しい試験日は新しい会場地図を作り始めるので、回した向きは
-      // 前の会場のものとして引き継がず 0° に戻す（機体側の付帯ファイルも
-      // 0 になるので別の PC から開いても 0°）。「続きから再開」は送らない。
-      setRotationSend(0)
-    }
-    setResetBusy(false)
   }
 
   // 登録（MAPPING で受理されると FSM が REGISTER にする）。方式で送り方が変わる。
@@ -589,17 +612,25 @@ export default function S20Prep() {
       {pins.length > 0 ? (
         <>
           <div className="note" data-testid="s20-map-gate-msg">{S20_ENTRY_REMAINING(pins.length)}</div>
+          {entryBusy ? (
+            <div className="note mt" data-testid="s20-map-gate-busy">{S20_MAP_LOADING}</div>
+          ) : (
+            <>
           <HelpTip helpKey="s20-resume">
             <button
               type="button"
               className="btn wide mt fwd"
               data-testid="s20-map-gate-start"
-              disabled={disabledAll || mappingActive == null || resetBusy || !mapOpAllowed}
+              disabled={disabledAll || mappingActive == null || resetBusy || !mapOpAllowed || entryBusy}
               onClick={handleStartMapping}
             >
               <span>{S20_RESUME}</span>
             </button>
           </HelpTip>
+            </>
+          )}
+          {entryErr && <div className="note err mt" data-testid="s20-map-gate-err">{entryErr}</div>}
+          {entryErr && !entryBusy && <button type="button" className="btn mt" data-testid="s20-map-gate-retry" onClick={handleStartMapping}><span>{S20_RETRY}</span></button>}
           {resetBusy ? (
             <div className="note mt" data-testid="s20-reset-busy">{S20_RESET_BUSY}</div>
           ) : (
@@ -620,17 +651,23 @@ export default function S20Prep() {
       ) : (
         <>
           <div className="note" data-testid="s20-map-gate-msg">{S20_MAP_GATE_MSG}</div>
-          <HelpTip helpKey="s20-resume">
-            <button
-              type="button"
-              className="btn wide mt"
-              data-testid="s20-map-gate-start"
-              disabled={disabledAll || mappingActive == null || !mapOpAllowed}
-              onClick={handleStartMapping}
-            >
-              <span>{S20_START_MAPPING}</span>
-            </button>
-          </HelpTip>
+          {entryBusy ? (
+            <div className="note mt" data-testid="s20-map-gate-busy">{S20_MAP_LOADING}</div>
+          ) : (
+            <HelpTip helpKey="s20-resume">
+              <button
+                type="button"
+                className="btn wide mt"
+                data-testid="s20-map-gate-start"
+                disabled={disabledAll || mappingActive == null || !mapOpAllowed || entryBusy}
+                onClick={handleStartMapping}
+              >
+                <span>{S20_START_MAPPING}</span>
+              </button>
+            </HelpTip>
+          )}
+          {entryErr && !entryBusy && <button type="button" className="btn mt" data-testid="s20-map-gate-retry" onClick={handleStartMapping}><span>{S20_RETRY}</span></button>}
+          {entryErr && <div className="note err mt" data-testid="s20-map-gate-err">{entryErr}</div>}
         </>
       )}
     </div>
