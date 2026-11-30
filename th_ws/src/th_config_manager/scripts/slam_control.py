@@ -549,7 +549,11 @@ class SlamControl(Node):
         try:
             self._restart_pending = False
             desired = self._mapping_active
-            err = self._apply_mapping(desired)
+            # 再起動直後の初回なので SERVICE_TIMEOUT_SEC(5s) ではなく
+            # RESTART_CALL_TIMEOUT_SEC(20s) を使う（H7 差し戻し:
+            # 「モードの再適用に失敗: set_localization_mode 呼び出し失敗:
+            # 応答がタイムアウトしました」が実機ログで多発）。
+            err = self._apply_mapping(desired, RESTART_CALL_TIMEOUT_SEC)
             if err:
                 self.get_logger().error(f'モードの再適用に失敗: {err}')
                 self._report('NG: 再起動後のモード再適用に失敗しました')
@@ -606,13 +610,17 @@ class SlamControl(Node):
             return f'set_localization_mode 失敗: {msg}'
         return None
 
-    def _apply_mapping(self, active: bool) -> "str | None":
+    def _apply_mapping(self, active: bool, timeout_s: float = SERVICE_TIMEOUT_SEC) -> "str | None":
         """マッピングの有効/無効を切り替える。エラー文字列 or None を返す。
 
         地図作成中 (active=True) = localization オフ (enabled=False)。
         地図作成停止 (active=False) = localization オン (enabled=True、地図凍結・自己位置推定継続)。
+
+        timeout_s は set_localization_mode の応答待ち。ふだんの切り替えは
+        SERVICE_TIMEOUT_SEC(5s) のまま。再起動後の再適用（_check_slam_restart）は
+        初回呼び出しで遅れる実績があるため RESTART_CALL_TIMEOUT_SEC(20s) を渡す（H7 差し戻し）。
         """
-        err = self._set_localization(not active)
+        err = self._set_localization(not active, timeout_s)
         if err:
             return err
         self._set_active(active)

@@ -1031,3 +1031,19 @@ def test_reload_localization_uses_restart_timeout():
     # _handle_map_reload の本文で使うこと
     seg = src.split("def _handle_map_reload")[1].split("def _handle_map_reset")[0]
     assert "RESTART_CALL_TIMEOUT_SEC" in seg
+
+
+def test_restart_reapply_uses_restart_timeout():
+    """H7 差し戻し: 再起動後の _apply_mapping（_check_slam_restart）は
+    RESTART_CALL_TIMEOUT_SEC(20s) を使うこと。ふだんの地図作成の切り替え
+    （_cb_toggle / _cb_set_mapping）は 5 秒のまま。"""
+    src, _ = _slam_module_constants()
+    seg = src.split("def _check_slam_restart")[1].split("def _report")[0]
+    assert "_apply_mapping(desired, RESTART_CALL_TIMEOUT_SEC)" in seg, (
+        '再起動後の再適用が 20 秒の待ちを使っていない')
+    seg_set = src.split("def _cb_set_mapping")[1].split("# ── 地図の保存")[0]
+    assert "RESTART_CALL_TIMEOUT_SEC" not in seg_set, (
+        'ふだんの set_mapping まで 20 秒に変えた（5 秒のままでよい）')
+    seg_tog = src.split("def _cb_toggle")[1].split("def _cb_set_mapping")[0]
+    assert "RESTART_CALL_TIMEOUT_SEC" not in seg_tog, (
+        'ふだんの toggle まで 20 秒に変えた（5 秒のままでよい）')
