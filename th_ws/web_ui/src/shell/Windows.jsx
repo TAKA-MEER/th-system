@@ -33,11 +33,10 @@
 // one Fragment.
 import { useEffect } from 'react'
 import { resumeChoices } from './limits.js'
-import { faultLabel } from '../i18n/faults.js'
+import { faultAction, faultShortLabel } from '../i18n/faults.js'
 import { reasonLabel } from '../i18n/reasons.js'
-import { modeLabel } from '../i18n/modes.js'
 import {
-  W6_TITLE, W6_CLOSE, W6_MODE, W6_REAR_BLIND, W6_AUTO_BRAKE_LABEL,
+  W6_TITLE, W6_CLOSE, W6_AUTO_BRAKE_LABEL,
   W6_AUTO_BRAKE_ON, W6_AUTO_BRAKE_OFF, W6_AUTO_BRAKE_UNKNOWN,
 } from '../i18n/screens.js'
 import { autoBrakeLabelKey } from './autoBrake.js'
@@ -46,17 +45,18 @@ import JogConsole from '../parts/JogConsole.jsx'
 import { isInZoneScreen } from '../screens/screenZone.js'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import GuideBanner from './GuideBanner.jsx'
+import WindowShell from './WindowShell.jsx'
 import FaultHistoryList from '../parts/FaultHistoryList.jsx'
-import { latestResolved, recordsSince, resolvedSummary } from '../ros/faultHistoryState.js'
+import { latestResolved, recordsSince, resolvedSummary, formatClock } from '../ros/faultHistoryState.js'
+import { IconEstopKnob } from '../parts/icons.jsx'
 import {
   WIN_HIDE_LABEL, WIN_RESUME_ACK, WIN_RESUME_YES, WIN_RESUME_NO,
   WIN_ESTOP_RESUME_PREV, WIN_ESTOP_TO_MENU,
-  WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED,
-  WIN_ESTOP_SYSTEM_TITLE, WIN_ESTOP_SYSTEM_BODY, WIN_ESTOP_SYSTEM_HINT, WIN_ESTOP_SYSTEM_HINT_RESUMABLE,
-  WIN_ESTOP_TITLE, WIN_ESTOP_BODY, WIN_ESTOP_HINT, WIN_FAULT_TITLE, WIN_FAULT_HINT,
+  WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED, WIN_FINISH_CANCEL, WIN_FINISH_NO_IDLE, WIN_FINISH_NO_ARMED, WIN_FINISH_YES,
+  WIN_ESTOP_TITLE, WIN_FAULT_TITLE, WIN_ESTOP_RESOLVED_TITLE, WIN_FAULT_RESOLVED_TITLE,
   WIN_PRESENCE_TITLE, WIN_PRESENCE_BODY, WIN_PREP_PAUSE_TITLE, WIN_PREP_PAUSE_BODY,
-  WIN_CARRY_TITLE, WIN_CARRY_BODY, WIN_CARRY_HINT, WIN_CARRY_RELEASED,
-  WIN_CARRY_RESUME, WIN_CARRY_DISMISS, WIN_CARRY_ESTOP_DISABLED, WIN_CARRY_ESP32_LOST,
+  WIN_CARRY_TITLE, WIN_CARRY_HINT, WIN_CARRY_ESP32_LOST,
+  ESTOP_CAUSE_UI, ESTOP_CAUSE_HW, ESTOP_ACTIVE_LABEL,
   FH_RESOLVED_PREFIX, FH_RESOLVED_MORE, FH_WIN_TITLE, FH_WIN_CLOSE,
 } from '../i18n/states.js'
 
@@ -73,15 +73,17 @@ const _ESTOP_PREV_NONRESUMABLE = new Set(['', 'INIT', 'IDLE', 'ESTOP', 'CARRY'])
 // only reads it back out, it never calls a service to get it.
 const ESTOP_DISABLED_IN_CARRY = 'estop_disabled_in_carry'
 
-// estopDismissed / setEstopDismissed are lifted to AppShell so the header's
-// "reopen" badge (outside this component, in the always-on-top layer) can
-// control the same flag. It now doubles as "W-1 dismissed", covering both
-// the ESTOP and fault-caused-PAUSE cases below.
+// w1Acked / setW1Acked are lifted to AppShell so the header's "reopen"
+// badge (outside this component, in the always-on-top layer) can control
+// the same flag. It is the local "確認を押した" state (H1-1): pressing
+// 確認 closes W-1 without waiting for the machine to leave PAUSE or clear
+// pause_reason (Spec-webui §4.1). AppShell reopens it on a new fault /
+// estop episode, covering both the ESTOP and fault-caused-PAUSE cases.
 export default function Windows({
   ros, w1Active, mode, stateName, prevMode, estopUi, estopHw, estopFromUi, fault, activeFaultTypes = [], pauseReason, attributes,
-  onTrigger, estopDismissed, setEstopDismissed, confirmOpen, onConfirmMount,
+  onTrigger, w1Acked, setW1Acked, confirmOpen, onConfirmMount,
   lastRejectReason, jogOpen, onJogClose, guideKey, guideDetail, onGuideClose,
-  saveAsk, onSaveYes, onSaveNo, saveBusy = false, saveError = null, autoBrake, autoBrakeCanToggle = false, confirmWindow,
+  saveAsk, onSaveYes, onSaveNo, onSaveCancel, saveBusy = false, saveError = null, autoBrake, autoBrakeCanToggle = false, confirmWindow,
   faultRecords = [], w1FaultType = '', w1SinceSec = 0, historyOpen = false, onHistoryClose,
   screenId,
 }) {
@@ -111,18 +113,15 @@ export default function Windows({
     if ((mode === 'ESTOP' || faultActive) && jogOpen) onJogClose()
   }, [mode, faultActive, jogOpen, onJogClose])
 
-  // A fresh W-1 occurrence always starts shown (§6.2: "non-display can be
-  // done regardless of resolution", but each new fault re-opens it).
-  useEffect(() => {
-    if (w1Active) setEstopDismissed(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [w1IsEstop, stateName, faultActive, pauseReason, setEstopDismissed])
-
-  const w1Open = w1Active && !estopDismissed
+  // §4.1: W-1 は隠せない（旧「非表示」は廃止）＝異常が続く間は出し続ける。
+  // 解消後に「確認」を押したときだけ閉じる（H1-1。閉じた状態は AppShell の
+  // w1Acked が持つ。従来は w1Open が w1Active をそのまま見ており、確認を
+  // 押しても機体の応答が無い限り閉じなかった）。
+  const w1Open = w1Active && !w1Acked
   const carryOpen = mode === 'CARRY'
   // W-4（保存確認。1b-7 SG-B3）はシェル所有。W-1／W-2 と同じ modal 扱い。
   const saveOpen = !!saveAsk
-  const hasModal = w1Open || carryOpen || confirmOpen || saveOpen || historyOpen
+  const hasModal = !!w1Open || carryOpen || confirmOpen || saveOpen || historyOpen
 
   // C-09f (ESTOP) / C-04,C-05 (fault-caused PAUSE): once the underlying
   // condition clears, the window becomes a resume confirmation instead of a
@@ -147,14 +146,13 @@ export default function Windows({
   // estopFromUi は文言の出し分けにだけ使う。フォルト起因なら「システムが安全のため
   // 停止しました」＋フォルト名、UI ボタン起因なら「非常停止ボタンが押されました」。
   const w1IsFaultEstop = w1IsEstop && !estopFromUi
+  // 非常停止の窓の 1 行目: どこで押されたか（ヘッダの文と同じ語。Header.jsx）
+  const estopCause = estopFromUi ? ESTOP_CAUSE_UI
+    : estopHw ? ESTOP_CAUSE_HW
+    : fault?.fault_type ? faultShortLabel(fault.fault_type) : ESTOP_ACTIVE_LABEL
   const estopCanResumePrev = w1IsEstop && !estopUi && !estopHw
     && !faultActive && fault?.severity !== 'CRITICAL'
     && !_ESTOP_PREV_NONRESUMABLE.has(prevMode ?? '')
-  const w1Resume = w1IsEstop
-    ? (estopCanResumePrev ? 'yes_no' : 'ack_only')
-    : resumeChoices(mode, attributes)
-  const resumeYesLabel = estopCanResumePrev ? WIN_ESTOP_RESUME_PREV : WIN_RESUME_YES
-  const resumeNoLabel = estopCanResumePrev ? WIN_ESTOP_TO_MENU : WIN_RESUME_NO
 
   // C-11/C-12: CARRY only offers a way out once the physical button is
   // released.
@@ -178,86 +176,79 @@ export default function Windows({
       <div id="overlay" className={hasModal ? 'has-modal' : ''}>
         <div className="backdrop" />
 
+        {/* UIR-F1（Spec-webui §4「窓の題は何が起きたか。その下に対処を 1 行」・モックアップ abWindow）:
+            題と 1 行だけにする（以前は本文・補足の箱・「解消しました」の札を重ねて、モックアップより 109 px 高かった）。
+            非常停止（W-2）は題「非常停止」の下に、どこで押されたかと時刻を薄く 1 行。解除・解消したら題が
+            「非常停止を解除しました」「異常が解消しました」に変わり、「確認」で閉じる（§4.1）。 */}
         {w1Active && (
-          <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''}`}>
-            <header>
-              {w1IsFaultEstop ? WIN_ESTOP_SYSTEM_TITLE
+          <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''} ${w1IsEstop ? 'em' : (w1Resolved ? '' : 'ab')}`}>
+            <header data-testid="w1-title">
+              {!w1IsEstop && !w1Resolved && <span className="win-mark warn" aria-hidden="true">▲</span>}
+              {w1Resolved && w1IsEstop ? WIN_ESTOP_RESOLVED_TITLE
+                : w1Resolved && !w1IsPresencePause && !w1IsPrepPause && !w1IsEstop ? WIN_FAULT_RESOLVED_TITLE
                 : w1IsEstop ? WIN_ESTOP_TITLE
                 : w1IsPresencePause ? WIN_PRESENCE_TITLE
-                : w1IsPrepPause ? WIN_PREP_PAUSE_TITLE : WIN_FAULT_TITLE}
+                : w1IsPrepPause ? WIN_PREP_PAUSE_TITLE
+                : (fault?.fault_type ? faultShortLabel(fault.fault_type) : WIN_FAULT_TITLE)}
             </header>
             <div className="bodyw">
-              <p>
-                {w1IsFaultEstop ? WIN_ESTOP_SYSTEM_BODY
-                  : w1IsEstop ? WIN_ESTOP_BODY
-                  : w1IsPresencePause ? WIN_PRESENCE_BODY
-                  : w1IsPrepPause ? WIN_PREP_PAUSE_BODY : faultLabel(fault?.fault_type)}
-              </p>
+              {w1IsEstop ? (
+                <>
+                  <p className="wl mut" data-testid="w1-cause">{`${estopCause}　${formatClock(w1SinceSec)}`}</p>
+                  {/* 重大フォルトで止まっている間は、そのフォルトの対処を 1 行 */}
+                  {w1IsFaultEstop && faultActive && fault?.fault_type && (
+                    <p className="wl" data-testid="w1-action">{faultAction(fault.fault_type)}</p>
+                  )}
+                </>
+              ) : w1IsPresencePause ? <p className="wl">{WIN_PRESENCE_BODY}</p>
+                : w1IsPrepPause ? <p className="wl">{WIN_PREP_PAUSE_BODY}</p>
+                : !w1Resolved ? <p className="wl" data-testid="w1-action">{faultAction(fault?.fault_type)}</p>
+                : !resolvedInfo ? <p className="wl mut">{fault?.fault_type ? faultShortLabel(fault.fault_type) : ''}</p>
+                : null}
               {resolvedInfo && (
-                <p className="hint mt fh-resolved" data-testid="w1-resolved-fault">
+                <p className="wl mut fh-resolved" data-testid="w1-resolved-fault">
                   {FH_RESOLVED_PREFIX}{resolvedInfo.label}（{resolvedInfo.duration}・{resolvedInfo.clock}）
                   {resolvedInfo.others > 0 && (
                     <span data-testid="w1-resolved-more"> {FH_RESOLVED_MORE(resolvedInfo.others)}</span>
                   )}
                 </p>
               )}
-              {w1IsFaultEstop && fault?.fault_type && (
-                <p className="hint mt">{faultLabel(fault.fault_type)}</p>
-              )}
-              {!w1Resolved && (
-                <p className="hint mt">
-                  {w1IsFaultEstop
-                    ? (estopCanResumePrev
-                        ? WIN_ESTOP_SYSTEM_HINT_RESUMABLE : WIN_ESTOP_SYSTEM_HINT)
-                    : w1IsEstop ? WIN_ESTOP_HINT : WIN_FAULT_HINT}
-                </p>
-              )}
             </div>
-            <footer>
-              {w1Resolved && w1Resume === 'ack_only' && (
-                <button type="button" className="btn primary" onClick={() => fire('ui.resume_ack')}>
+            {w1Resolved && (
+              <footer>
+                <button type="button" className="btn" data-testid="w1-confirm"
+                  onClick={() => {
+                    fire(w1IsEstop && estopCanResumePrev ? 'ui.resume_yes' : 'ui.resume_ack')
+                    setW1Acked?.(true) // H1-1: 機体の応答を待たずに窓を閉じる（§4.1）
+                  }}>
                   {WIN_RESUME_ACK}
                 </button>
-              )}
-              {w1Resolved && w1Resume === 'yes_no' && (
-                <>
-                  <button type="button" className="btn" onClick={() => fire('ui.resume_no')}>
-                    {resumeNoLabel}
-                  </button>
-                  <button type="button" className="btn primary" onClick={() => fire('ui.resume_yes')}>
-                    {resumeYesLabel}
-                  </button>
-                </>
-              )}
-              <button type="button" className="btn" onClick={() => setEstopDismissed(true)}>
-                {WIN_HIDE_LABEL}
-              </button>
-            </footer>
+              </footer>
+            )}
           </div>
         )}
 
         {historyOpen && (
-          <div className="win confirm fh-win show" data-testid="fh-window">
-            <header>{FH_WIN_TITLE}</header>
-            <div className="bodyw"><FaultHistoryList records={faultRecords} /></div>
-            <footer>
-              <button type="button" className="btn primary" data-testid="fh-close" onClick={onHistoryClose}>
-                {FH_WIN_CLOSE}
-              </button>
-            </footer>
-          </div>
+          <WindowShell className="confirm fh-win" testId="fh-window" title={FH_WIN_TITLE}
+            footer={<button type="button" className="btn primary" data-testid="fh-close" onClick={onHistoryClose}>{FH_WIN_CLOSE}</button>}>
+            <FaultHistoryList records={faultRecords} />
+          </WindowShell>
         )}
 
+        {/* UIR-F1（モックアップ abWindow の carry・resolved）: 題「非常停止」と、機体のボタンの絵＋戻し方を 1 行。
+            ボタンを戻したら題が「非常停止を解除しました」に変わり、「確認」で閉じる。 */}
         {carryOpen && (
-          <div className="win carry show">
-            <header>{WIN_CARRY_TITLE}</header>
+          <div className={`win carry show ${carryHwReleased ? 'resolved' : 'em'}`} data-testid="w2-window">
+            <header data-testid="w2-title">{carryHwReleased ? WIN_ESTOP_RESOLVED_TITLE : WIN_CARRY_TITLE}</header>
             <div className="bodyw">
-              <p>{WIN_CARRY_BODY}</p>
-              <p className="hint mt">{WIN_CARRY_HINT}</p>
-              {/* C-2: the UI estop button stays visible and clickable in
-                  CARRY (it must not be hidden), but it can't do anything
-                  while the drive is already cut -- say so plainly. */}
-              <p className="hint mt">{WIN_CARRY_ESTOP_DISABLED}</p>
+              {carryHwReleased ? (
+                <p className="wl mut" data-testid="w2-released">{`${ESTOP_CAUSE_HW}　${formatClock(w1SinceSec)}`}</p>
+              ) : (
+                <div className="pict">
+                  <IconEstopKnob />
+                  <p className="wl">{WIN_CARRY_HINT}</p>
+                </div>
+              )}
               {/* 2026-11-10: 手押し中に ESP32 が切れると、物理ボタンの状態が
                   分からず、戻しても解除できない。原因を W-2 の中で言う。
                   /safety/fault は最新 1 件しか持たず、LIDAR_LOST と同時に立つと
@@ -266,23 +257,20 @@ export default function Windows({
                   消える（Spec-webui.md §4 W-2）。 */}
               {(activeFaultTypes.includes('ESP32_DISCONNECTED')
                 || (faultActive && fault?.fault_type === 'ESP32_DISCONNECTED')) && (
-                <p className="hint mt" data-testid="w2-esp32-lost">{WIN_CARRY_ESP32_LOST}</p>
+                <p className="wl" data-testid="w2-esp32-lost">{WIN_CARRY_ESP32_LOST}</p>
               )}
+              {/* C-2: 画面の非常停止を押しても機体が拒む（駆動は既に切れている）。押したときだけ理由を出す */}
               {lastRejectReason === ESTOP_DISABLED_IN_CARRY && (
-                <p className="hint mt">{reasonLabel(lastRejectReason)}</p>
-              )}
-              {carryHwReleased && (
-                <div className="mt">
-                  <div className="row"><span className="pill ok">{WIN_CARRY_RELEASED}</span></div>
-                  <button type="button" className="btn primary wide mt" onClick={() => fire('ui.carry_resume')}>
-                    {WIN_CARRY_RESUME}
-                  </button>
-                  <button type="button" className="btn wide mt" onClick={() => fire('ui.finish')}>
-                    {WIN_CARRY_DISMISS}
-                  </button>
-                </div>
+                <p className="wl">{reasonLabel(lastRejectReason)}</p>
               )}
             </div>
+            {carryHwReleased && (
+              <footer>
+                <button type="button" className="btn" data-testid="w2-confirm" onClick={() => fire('ui.carry_resume')}>
+                  {WIN_RESUME_ACK}
+                </button>
+              </footer>
+            )}
           </div>
         )}
 
@@ -298,31 +286,27 @@ export default function Windows({
             画面の portal ではなくシェルが直接描く（「終了」後は画面が S-01 に
             変わっているため）。 */}
         {saveOpen && (
-          <div className="win confirm show" data-testid="w4-save-ask">
-            <header>
+          <WindowShell className="confirm" testId="w4-save-ask"
+            title={saveAsk.venueMap ? (saveAsk.route ? WIN_SAVE_TITLE_BOTH : WIN_SAVE_TITLE_MAP) : WIN_SAVE_TITLE}
+            footer={<>
+              {/* 進む側（保存）は右（Spec-webui §4 W-4）。どちらも塗らない枠（モックアップ .win .b） */}
+              {/* 教示の「終了」（機体が FINISH で待っている間。D112）: 左から やめる／破棄して終了／保存して終了 */}
+              {saveAsk.finish && (
+                <button type="button" className="btn" data-testid="w4-save-cancel" disabled={saveBusy} onClick={onSaveCancel}>{WIN_FINISH_CANCEL}</button>
+              )}
+              <ArmedButton idleLabel={saveAsk.finish ? WIN_FINISH_NO_IDLE : WIN_SAVE_NO_IDLE}
+                armedLabel={saveAsk.finish ? WIN_FINISH_NO_ARMED : WIN_SAVE_NO_ARMED}
+                disabled={saveBusy} onConfirm={onSaveNo} />
+              <button type="button" className="btn" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{saveAsk.finish ? WIN_FINISH_YES : WIN_SAVE_YES}</button>
+            </>}>
+            {/* 記録だけのときは経路の名前の 1 行（モックアップ .wl）。地図を含むときは何が捨てられるかを文で */}
+            <p className="wl" data-testid="w4-save-body">
               {saveAsk.venueMap
-                ? (saveAsk.route ? WIN_SAVE_TITLE_BOTH : WIN_SAVE_TITLE_MAP)
-                : WIN_SAVE_TITLE}
-            </header>
-            <div className="bodyw">
-              <p data-testid="w4-save-body">
-                {saveAsk.venueMap
-                  ? WIN_SAVE_BODY_MAP({ routeId: saveAsk.routeId, route: saveAsk.route })
-                  : WIN_SAVE_BODY(saveAsk.routeId)}
-              </p>
-              {saveError && <p className="note" role="alert" data-testid="w4-save-error">{saveError}</p>}
-            </div>
-            <footer>
-              <button type="button" className="btn primary" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>
-                {WIN_SAVE_YES}
-              </button>
-              <ArmedButton
-                idleLabel={WIN_SAVE_NO_IDLE}
-                armedLabel={WIN_SAVE_NO_ARMED}
-                onConfirm={onSaveNo}
-              />
-            </footer>
-          </div>
+                ? WIN_SAVE_BODY_MAP({ routeId: saveAsk.routeId, route: saveAsk.route })
+                : WIN_SAVE_BODY(saveAsk.routeId)}
+            </p>
+            {saveError && <p className="note" role="alert" data-testid="w4-save-error">{saveError}</p>}
+          </WindowShell>
         )}
 
         {/* W-5 (route-blocked): opened by screens (WP-UI-03+) */}
@@ -359,32 +343,33 @@ export default function Windows({
           only one JogConsole per screen may set it — keep that invariant if
           a future screen ever combines both. */}
       <div id="jogWin" className={jogOpen ? 'show' : ''}>
+        {/* モックアップの .w6（UIR-F4）: 頭「手動」＋閉じる／上段に自動ブレーキの切り替え／下段に手動の一式 */}
         <div className="jw-hd">
-          <span className="jw-t">{W6_TITLE}</span>
-          <span className="grow" />
-          <button type="button" className="btn sm" onClick={onJogClose}>{W6_CLOSE}</button>
+          <b className="jw-t">{W6_TITLE}</b>
+          <button type="button" className="btn" onClick={onJogClose}>{W6_CLOSE}</button>
         </div>
-        <div className="jw-m">{W6_MODE.replace('{mode}', modeLabel(mode))}</div>
-        {/* SG-C9: ジョグ中の自動ブレーキの状態と、後方の死角（Spec-modes.md §8、
-            Spec-safety.md §2.3）。表示だけ（切替は S-11/S-13 の画面側）。 */}
-        <div className="jw-s" data-testid="w6-status">
+        {/* SG-C9: ジョグ中の自動ブレーキの状態は切り替えの見た目で分かるので、文は読み上げ用だけ残す。
+            後方の死角の文は出さない（Spec-safety §2.3: 現構成では後方に死角が無い。2026-11-23） */}
+        <div className="sr-only" data-testid="w6-status">
           <span data-testid="w6-auto-brake" data-state={autoBrakeLabelKey(autoBrake)}>
             {W6_AUTO_BRAKE_LABEL}：{{
               on: W6_AUTO_BRAKE_ON, off: W6_AUTO_BRAKE_OFF, unknown: W6_AUTO_BRAKE_UNKNOWN,
             }[autoBrakeLabelKey(autoBrake)]}
           </span>
-          <span className="warn-tx" data-testid="w6-rear-blind">{W6_REAR_BLIND}</span>
         </div>
         {/* A-15: 表示を切替にする（Spec-webui §3.5 ジョグ介入）。W-6 を開いている間は
             スティックに触れていなくても押せる（開いている間の心拍は AppShell の
-            useManualPanelHeartbeat。機体が最終判断。拒否の理由は出す）。ON→OFF は W-4 で確認する。
+            useManualPanelHeartbeat。機体が最終判断。拒否の理由は出す）。ON→OFF はロックの2回押し。
             閉じる・状態が変わる・心拍の途絶で機体が ON に戻す。 */}
-        <div className="jw-s" data-testid="w6-auto-brake-ctl">
+        <div className="jw-b">
+          <span className="cap">{W6_AUTO_BRAKE_LABEL}</span>
           <AutoBrakeToggle
             brake={autoBrake ?? null}
             canToggle={autoBrakeCanToggle && jogOpen}
             prefix="w6"
-            confirmWindow={confirmWindow}
+            statusTestId="w6-auto-brake-toggle-state"
+            mode={mode}
+            stateName={stateName}
           />
         </div>
         <JogConsole ros={ros} disabled={!jogOpen} keyboard inZone={isInZoneScreen(screenId)} />

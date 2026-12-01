@@ -46,7 +46,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | **`th_params`** | `ament_cmake` + python | **パラメータ registry・導出・監査**（§7） | 新規（`th_config_manager` の一部を吸収） |
 | **`th_state`** | `ament_cmake` + python | **状態機械**。遷移表が正本 | 新規（`th_mode_manager` を置換） |
 | `th_safety` | `ament_cmake` (C++) | `safety_monitor` / **`obstacle_limiter`** / twist_mux 設定 | 既存・拡張 |
-| **`th_transit`** | `ament_cmake` + python | 走行方式の挙動ノード（`FOLLOW` / `MANUAL` / `TEACH_*` / `LINE` / `LEASH`） | 新規（`th_planning` を置換） |
+| **`th_transit`** | `ament_cmake` + python | 走行方式の挙動ノード（`FOLLOW` / `MANUAL` / `TEACH_*`） | 新規（`th_planning` を置換） |
 | **`th_route`** | `ament_cmake` + python | 教示の記録・再生・**地図セッション** | 新規（`slam_control.py` を吸収） |
 | **`th_onsite`** | `ament_cmake` + python | 試験場内（`PREP` / `PANEL_NAV` / `AT_PANEL` / `SUMMON` / `HOME_NAV`） | 新規（`panel_navigator` / `summon_navigator` を置換） |
 | **`th_maintenance`** | `ament_cmake` + python | 始業点検・校正・故障診断 | 新規（`th_calibration` を吸収） |
@@ -76,8 +76,6 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | **`fault_recorder`** | **`th_state`** | **`scripts/fault_recorder.py`** | **フォルト履歴の記録（Spec-safety.md §3.5.5）。`/safety/active_faults` と `/system/state` を購読し `/system/fault_history` とファイルへ書くだけ。純コアは `th_state/fault_history_core.py`。挙動に影響しない** |
 | **`speaker_announcer`** | **`th_state`** | **`scripts/speaker_announcer.py`** | **機体スピーカーの報知判定（Spec-safety.md §11）。`/system/state` と `/safety/limiter_status` を見て `/speaker/cue`（`std_msgs/String` の JSON）へ 2 Hz。純コアは `th_state/speaker_announce_core.py`。報知は安全装置ではない** |
 | `follow_runner` | `th_transit` | `scripts/follow_runner.py` | `FOLLOW` / `TEACH_FOLLOW` / `PREP` の走行 |
-| `line_runner` | `th_transit` | `scripts/line_runner.py` | `LINE`（後回し） |
-| `leash_runner` | `th_transit` | `scripts/leash_runner.py` | `LEASH`（後回し） |
 | `route_recorder` | `th_route` | `scripts/route_recorder.py` | 教示の記録 |
 | `replay_runner` | `th_route` | `scripts/replay_runner.py` | 教示再生 |
 | `map_session` | `th_route` | `scripts/map_session.py` | 地図スロット |
@@ -140,7 +138,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | 理由 | |
 | --- | --- |
 | 遷移表が文字列で書かれている | 数値と文字列の二重管理は必ずずれる（`DD-3`） |
-| モードの増減で採番し直しになる | 18 モードは今後も増える（`LINE` / `LEASH` の後にも） |
+| モードの増減で採番し直しになる | 17 モードは今後も増える |
 | 既存の流儀と揃う | `FollowStatus` / `SearchStatus` / `SummonStatus` は既に `string state` を使い、CLAUDE.md も「文字列定義は .msg のコメントが正」としている |
 
 **タイプミスは起動時に落ちる。**`th_state` はロード時に遷移表の全 `mode` / `state` が
@@ -159,8 +157,6 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | | `TEACH_FOLLOW` | 教示（追従） | S-12 | 場外 | **要** |
 | | `TEACH_MANUAL` | 教示（手動） | S-13 | 場外 | 不要 |
 | | `REPLAY` | 教示再生 | S-14 | 場外 | 不要 |
-| | `LINE` | ライン誘導 | S-15 | 場外 | 不要 |
-| | `LEASH` | 電子リード | S-16 | 場外 | 不要 |
 | 試験場内 | `PREP` | 試験準備 | S-20 | **場内** | **要**（登録時のみ） |
 | | `PANEL_NAV` | 配電盤へ移動 | S-21 | **場内** | 不要 |
 | | `AT_PANEL` | 配電盤前 | S-21 | **場内** | 不要 |
@@ -185,10 +181,8 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `CARRY` | `NONE` |
 | `FOLLOW` | `SELECT` / `CONFIRM` / `RUN` / `PAUSE` |
 | `MANUAL` | `RUN` / `PAUSE` |
-| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `SAVED` |
+| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `FINISH` / `SAVED` |
 | `REPLAY` | `ROUTE_SEL` / `LOCALIZE` / `READY` / `RUN` / `PAUSE` / `SAVED` |
-| `LINE` | `SETUP` / `PLANNED` / `RUN` / `PAUSE` / `ARRIVED` |
-| `LEASH` | `DEV_CHECK` / `READY` / `RUN` / `HOLD` / `PAUSE` |
 | `PREP` | `MAPPING` / `REGISTER` / `RETURN` / `EDIT` / `SAVED` |
 | `PANEL_NAV` | `NAV` / `BLOCKED` / `PAUSE` / `ALIGN` |
 | `AT_PANEL` | `IDLE_P` / `WORKING` / `PAUSE` |
@@ -199,14 +193,9 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 
 **`STOP` という状態名は存在しない**（`Spec-modes.md` §3.1.1）。「停止」は操作の名前である。
 
-**`ARRIVED` は `LINE` にしか無い**（唯一の自動停止。`F-02`）。
 `PANEL_NAV` / `SUMMON` / `HOME_NAV` の到着は**滞在する状態ではない**。
 状態として持つと**到達不能状態になり `validate()` が落ちる**ので、状態集合から外す。
 到着したことは `effects: [mark_arrived]` と `/system/state.last_event` で表す。
-
-> **2026-08-16 反映済み**: 正本 `Spec-modes.md` §3・§3.1.2 の `ARRIVED` 表記を
-> 「到着（`AT_PANEL` へ）」に直し、**§3.0-① に「滞在するのは `LINE` だけ」と明記した**
-> （[DetailedDesign-open.md](DetailedDesign-open.md) §3 A-4）。
 
 ### 3.1 フラグ
 
@@ -225,7 +214,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 
 ---
 
-## 4. 画面（15）とゾーン
+## 4. 画面（13）とゾーン
 
 **ゾーンは 3 値である**（`Spec-modes.md` §7）。真偽値にしてはいけない
 （`OPCHECK` / `CALIB` に場外の `v_max` が適用されてしまう）。
@@ -239,8 +228,6 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `S-12` | 教示（追従） | `OUT` | `v_max` |
 | `S-13` | 教示（手動） | `OUT` | `v_max` |
 | `S-14` | 教示再生走行 | `OUT` | `v_max` |
-| `S-15` | ライン誘導走行 | `OUT` | `v_max` |
-| `S-16` | 電子リード走行 | `OUT` | `v_leash` |
 | `S-20` | 試験準備 | **`IN`** | `v_slow` |
 | `S-21` | 試験 | **`IN`** | `v_slow` |
 | `S-30` | 始業点検 | **`NA`** | `v_check` |
@@ -321,7 +308,7 @@ def derive_limits(screens, now_ms, p):
 | **`PinList.msg`** | `Header header` / `Pin[] pins` / `string map_instance_id`（`MapSessionStatus.instance_id` と同じ意味。ピン登録時点の地図の生存世代。`WS-9AL` で追加） | transient_local |
 | **`RouteInfo.msg`** | `string id` / `string name` / `uint32 generation` / `float32 length_m` / `uint32 point_count` / `float32 start_yaw` / `builtin_interfaces/Time recorded_at` | 教示経路のメタ |
 | **`RouteStatus.msg`** | `Header header` / `string state` / `RouteInfo current` / `float32 recorded_m` / `float32 elapsed_sec` / `uint32 points` / `int32 target_index`（再生中の pure-pursuit 目標点の添字。記録中・未走行は -1。`demo-teach-replay` で追加） / `float32 start_yaw`（記録側のみ。記録開始時の向き [rad]。記録を開いていないときは 0。S-13 表示用。1b-7 S-13 で追加） / `bool saved`（記録側のみ。`finalize_route_file` 成功時だけ true。FSM の `SAVED` とは無関係。WS-9K-E2 で追加） / `bool arrived`（再生側のみ。経路の終端まで走り切ったときだけ true。`PAUSE` の原因が終端到達かフォルト/ジョグ/停止ボタンかを UI が区別するのに使う。WS-9P で追加） / `float32 cross_track_m`（再生側のみ。現在位置の経路からの横ずれ [m]。S-14 表示用） / `float32 cross_track_max_m`（再生側のみ。この再生での横ずれの最大値 [m]。停止しても残し `load_route` で 0 に戻す） / `string localize_quality`（再生側のみ。全域ローカライズの確度。`''` 未評価／`searching` 探索中／`high` 成立／`low_margin` 成立したが `m` 低／`failed` 不成立／`unknown` pgm 無しの旧経路。W-01 P2） / `float32 localize_score`（再生側のみ。最後の探索の `s`。W-01 P2） / `float32 localize_margin`（再生側のみ。最後の探索の `m`。W-01 P2） / `bool has_map`（再生側のみ。読み込んだ経路に保存地図があるか。1b-11 SG-B14） / `bool map_save_failed`（記録側のみ。保存時に地図の画像＝pgm/yaml が揃わなかったら true。S-13 の「保存しました」に警告を添える。A-21 で追加） | S-12/S-13/S-14 の表示源 |
-| **`MapSessionStatus.msg`** | `Header header` / `string slot`（`VENUE`/`ROUTE`） / `string session_id` / `string mode`（`UNLOADED`/`MAPPING`/`LOCALIZING`） / `bool dirty` / `string instance_id`（地図の生存世代を表す乱数トークン。まっさらな地図作成を始めるたび新規発行、読み直しに成功したら読み込んだ地図のものを継承。`WS-9AL` で追加） | §6.4 |
+| **`MapSessionStatus.msg`** | `Header header` / `string slot`（`VENUE`/`ROUTE`） / `string session_id` / `string mode`（`UNLOADED`/`MAPPING`/`LOCALIZING`） / `bool dirty` / `string instance_id`（地図の生存世代を表す乱数トークン。まっさらな地図作成を始めるたび新規発行、読み直しに成功したら読み込んだ地図のものを継承。`WS-9AL` で追加） / `float32 view_rotation_deg`（会場地図の表示の向き。15° 刻み・度・[0, 360）。試験準備の「回す」で回した向きを会場地図と一緒に保存し、試験（当日）・再開した試験準備で出す（D118。slot:VENUE のときだけ有効）） | §6.4 |
 | **`CheckStatus.msg`** | `Header header` / `string item` / `string result`（`OK`/`WARN`/`NG`/`UNKNOWN`） / `string detail` / `string next_screen` / `string basis_json`（判定の根拠。JSON 配列 `{key,value,threshold,unit,cmp,ok}`。最終判定のときだけ。ラベルは WebUI の i18n） | 始業点検 4 項目 |
 | **`CalibStatus.msg`** | `Header header` / `string item` / `string step` / `string result` / `string preview_before` / `string preview_after` / `string detail` | 校正ウィザード |
 | **`PinWarning.msg`** | `bool active` / `string kind` / `float32 nearest_m` / `float32 min_m` / `float32 retreat_x` / `float32 retreat_y` / `float32 retreat_yaw` | `pin_registrar` → WebUI（latched）。登録座標が壁（global costmap の 253 帯）に近すぎるときの警告。`WS-9AB`（2026-09-10）で新設 |
@@ -348,11 +335,10 @@ def derive_limits(screens, now_ms, p):
 | `/map_session/open` | `OpenMapSession`: `string slot` / `string session_id` / `string mode` → `bool success` / `string message` | `th_route` |
 | `/map_session/save` | `std_srvs/Trigger` | `th_route` |
 | `/map_session/discard` | `std_srvs/Trigger` | `th_route` |
-| `/onsite/two_point` | `TwoPointPress`: `string purpose`（`HOME`/`PANEL`/`SUMMON`/`LINE_POSE`） / `uint8 index`（1 or 2） → `bool accepted` / `string reject_reason_key` / `float32 yaw` | `th_onsite` |
+| `/onsite/two_point` | `TwoPointPress`: `string purpose`（`HOME`/`PANEL`/`SUMMON`） / `uint8 index`（1 or 2） → `bool accepted` / `string reject_reason_key` / `float32 yaw` | `th_onsite` |
 | `/onsite/register_pin` | `RegisterPin`: `string kind` / `string name` / `string method`（`TWO_POINT`/`PLANE`/`ROBOT_POSE`） → `bool success` / `Pin pin` / `string message` | `th_onsite` |
 | `/onsite/resolve_pin` | `ResolvePin`: `string action`（`place`/`retreat`/`cancel`） → `bool success` / `string message` | `th_onsite`。`PinWarning` が出ているピンの扱いを決める。`WS-9AB`（2026-09-10）で新設 |
-| `/onsite/edit_pin` | `EditPin`: `string id` / `string new_name` / **`bool is_delete`** → `bool success` / `string message` | `th_onsite`。**`delete` は C++ の予約語**で、rosidl が生成する C++ ヘッダがコンパイル不能になる（`WP-MSG-01` で実測）。`is_delete` に改名した。**SG-B16（1b-11）で再登録を追加**: `bool update_pose` / `float64 x` / `float64 y` / `float64 yaw`（map frame）。`update_pose=true` で同じ id のまま位置と向きを上書きする（`Spec-onsite.md` §2.3）。`new_name` が非空なら改名も同時に行う |
-| `/onsite/declare_home` | `DeclareHome`: `bool force` → `bool success` / `float32 offset_m` / `float32 offset_deg` / `string message` | `th_onsite` |
+| `/onsite/edit_pin` | `EditPin`: `string id` / `string new_name` / **`bool is_delete`** → `bool success` / `string message` | `th_onsite`。**`delete` は C++ の予約語**で、rosidl が生成する C++ ヘッダがコンパイル不能になる（`WP-MSG-01` で実測）。`is_delete` に改名した。**SG-B16（1b-11）で再登録を追加**: `bool update_pose` / `float64 x` / `float64 y` / `float64 yaw`（map frame）。`update_pose=true` で同じ id のまま位置と向きを上書きする（`Spec-onsite.md` §2.3）。`new_name` が非空なら改名も同時に行う。**R-5（2026-11-27 D60・D64）で順番変更を追加**: `int32 move`（-1: 前へ、1: 後へ）で 1 つずつ動かす操作と、`string[] order_ids`（空でなければ配電盤の並びをまとめて決める。押さなかった盤は現在の順のまま後ろへ）で並びを決める操作。順番は `pins.yaml` のリストの並び（`/onsite/pins` の配列の並び）として保存される |
 | `/onsite/map_erase` | `EraseMapRegion`: `float32 x0,y0,x1,y1` / `bool undo` → `bool success` | `th_route` |
 | `/opcheck/run_item` | `RunCheck`: `string item` → `bool started` / `string message` | `th_maintenance` |
 | `/opcheck/answer` | `AnswerCheck`: `string item` / `bool ok` → `bool accepted` | `th_maintenance` |
@@ -470,6 +456,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/route/preview` | `nav_msgs/Path`（`odom` フレーム） | reliable, depth 1, 2 Hz（記録中／再生中の経路点列。WebUI の経路プレビュー描画用。`demo-teach-replay` で新設） |
 | **`/route/catalog`** | `RouteList` | **transient_local**, depth 1（サービス `/route/list` と同内容） |
 | `/map_session/status` | `MapSessionStatus` | transient_local, depth 1 |
+| **`/venue/map_view_rotation`** | **`std_msgs/Float32`（会場地図の表示の向き。度。WebUI→`slam_control`）** | **transient_local, depth 1, reliable（発行者は WebUI（S-20 の「回す」）。受信した向きを会場地図の付帯ファイル `map.view_rotation_deg` へ保存し、`MapSessionStatus.view_rotation_deg` で画面へ戻す。D118）** |
 | **`/map_live`** | **`nav_msgs/OccupancyGrid`** | **transient_local, depth 1, reliable（`slam_toolbox` の出力。bringup が `/map` から remap する。購読するのは `map_freezer` だけ。Spec-onsite §4.0.2）** |
 | **`/map`** | **`nav_msgs/OccupancyGrid`** | **transient_local, depth 1, reliable（発行者は `map_freezer`。地図更新 ON・PREP・教示・地図を開く前は `/map_live` をそのまま通し、地図を開いて地図更新 OFF の間は取っておいた写しを出し続ける（再配信 5 秒）。購読者 `map_downsampler`・`onsite_map_downsampler`・`pin_registrar`・Nav2 global_costmap の static layer・WebUI は付け替えない）** |
 | **`/map_session/freeze_anchor`** | **`std_msgs/String`（JSON `{boot, seq, event}`。`event` は `opening`/`opened`/`saving`/`saved`/`save_failed`/`unloaded`）** | **transient_local, depth 20, reliable（発行者は `slam_control`。`opening`＝deserialize の直前、`opened`＝成功直後、`saving`＝保存の直前、`saved`＝保存と凍結の成功直後、`unloaded`＝地図作成開始・リセット・破棄・再起動検知・読み直し失敗。`map_freezer` が写しを取る契機に使う。`/map_session/status` は VENUE スロットだけなので経路地図を含められず、別に設けた）** |
@@ -512,7 +499,6 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | --- | --- | --- | --- |
 | `v_max` | m/s | (b) | ゾーン `OUT` |
 | `v_slow` | m/s | (b) | ゾーン `IN` |
-| `v_leash` | m/s | (b) | `LEASH`（一定速） |
 | `v_reverse` | m/s | (b) | 後退（全モード共通の上限） |
 | `v_jog_panel` | m/s | (b) | `AT_PANEL` のジョグ |
 | `v_check` | m/s | (b) | `OPCHECK` のモーター確認 |
@@ -551,7 +537,6 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `nav_tolerance_m` ／ `nav_tolerance_deg` | m / deg | given（Nav2 の現行設定値） |
 | `person_position_sigma_m` | m | **(c)**（`O-c3`） |
 | `blocked_lookahead_m` | m | (b) |
-| `home_declare_tolerance_m` ／ `home_declare_tolerance_deg` | m / deg | (b) |
 | `align_tolerance_rad` | rad | (b) |
 | `route_sample_interval_m` ／ `route_jump_m` | m | (b) |
 | `replay_drift_m_per_100m` | m | **(c)**（`O-c4`） |
@@ -634,7 +619,6 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `restart_max_count` ／ `restart_wait_ms` | — / ms | (c)。**`O-d4`。マニュアル側で決める**ので registry.yaml に placeholder として置く（`WP-STATE-03`） |
 | `blocked_hold_ms` ／ `unblocked_hold_ms` | ms | (b) |
 | `route_gap_timeout_ms` | ms | (b) |
-| `leash_stop_latency_ms` | ms | (c) |
 | `calib_linear_distance_m` | m | (b)。校正 LINEAR の指定距離（SG-B21） |
 | `calib_rotation_deg` | deg | (b)。校正 ROTATION の指定角度（SG-B21） |
 | `calib_run_timeout_ms` | ms | (b)。校正の自律走行のタイムアウト（SG-B21） |
@@ -687,6 +671,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `arrival_xy_tol_m` | m | (b)。盤前到着の位置許容（W-13） |
 | **`speaker_enabled`** | — | given。機体スピーカーの入切（Spec-safety §11。`speaker_announcer`） |
 | **`speaker_volume`** | — | given。機体スピーカーの音量（0〜100。既定 60 は暫定。実機で決める。Spec-safety §11。`speaker_announcer`） |
+| **`manual_chime_enabled`** | — | given。手動で走行している間（実際に動いている間）にも走行のメロディを鳴らすか（既定 ON。Spec-safety §11。`speaker_announcer`） |
 | `tick_hz` | Hz | (b)。退避待ちゲートの tick レート（W-13） |
 | `match_tol_m` | m | (b)。人物追跡の照合許容距離（W-13） |
 | `target_confidence_min` | — | (b)。人物追跡の対象確信度下限（`state_manager` / `person_tracker_bridge` で同名・同値。W-13） |
@@ -756,9 +741,11 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.enter_mode` | S-01 | 走行方式・試験準備・始業点検・校正の各ボタン。`arg_json` に `{"mode": "..."}` |
 | `ui.stop` | 全画面 | **停止**（操作カード左上） |
 | `ui.confirm` | S-10 / S-12 | **確認**（操作カード中上） |
-| `ui.run` | S-10 / S-12 / S-14 / S-15 / S-16 | **走行 / 再生**（操作カード右上）。ラベルは状態で変わるがトリガは 1 つ |
+| `ui.run` | S-10 / S-12 / S-14 | **走行 / 再生**（操作カード右上）。ラベルは状態で変わるがトリガは 1 つ |
 | `ui.save` | S-12 / S-13 / S-14 / S-20 | **保存**（操作カード左下） |
 | `ui.finish` | 全画面 | **終了**（画面左上の操作バー） |
+| `ui.discard` | W-4（教示の「終了」） | **破棄して終了**（二段階。2026-11-30 D112） |
+| `ui.finish_cancel` | W-4（教示の「終了」） | **やめる**＝記録の一時停止へ戻る（D112。`T-TEACH-10`） |
 | `ui.jog.hold` | 全走行方式 / S-20 / S-21 | 仮想スティック。**リースなので繰り返し送る**（§8.4） |
 | `ui.select_target` | S-10 / S-12 / S-20 / S-21 | レーダーの候補タップ。`arg_json` に `{"index": n}` |
 | `ui.route_select` | S-12 / S-13 / S-14 | 経路の選択。`{"id": "...", "reverse": bool}` |
@@ -767,6 +754,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.working` | S-21 | 作業中ボタン。`{"on": bool}` |
 | `ui.goto` | S-21 | 行き先の選択。`{"kind": "PANEL"|"HOME"|"SUMMON", "pin_id": "..."}` |
 | `ui.register` | S-20 | 「人の位置で待機場所を登録」「人の位置で配電盤を登録」 |
+| **`ui.cancel`** | S-20 | 人の位置で登録している途中の帯の **やめる**（ピンを立てずに `MAPPING` へ。`SM-3.1.2-147`） |
 | `ui.return_home` | S-20 | 「1 ボタンで待機場所に戻す」 |
 | `ui.map_edit` | S-20 | 地図修正へ入る |
 | `ui.check_item` | S-30 | 点検項目の選択。`{"item": "..."}`。実行中に押すと今の項目を中断して切り替える（T-OPC-10） |
@@ -783,19 +771,15 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | 事象 | 出すノード |
 | --- | --- |
 | `evt.link_ok` | `connectivity_checker`（必須 3 者が疎通） |
-| `evt.arrived` | `panel_navigator` / `home_navigator` / `summon_navigator` / `line_runner` |
+| `evt.arrived` | `panel_navigator` / `home_navigator` / `summon_navigator` |
 | `evt.align_done` | 各 navigator |
 | `evt.blocked` ／ `evt.unblocked` | 各 navigator |
 | `evt.target_lost` | `person_tracker_bridge` |
 | `evt.auto_selected` | `person_tracker_bridge`（`auto_select_hold_s` 成立） |
 | `evt.clear_ok` ／ `evt.clear_timeout` | `wait_clear_gate` |
 | `evt.localize_done` ／ `evt.localize_low` | `replay_runner` |
-| `evt.leash_taut` ／ `evt.leash_slack` ／ `evt.leash_absent` | `leash_runner`（後回し） |
-| `evt.line_lost` | `line_runner`（後回し） |
 | `evt.plane_done` | `pin_registrar` |
 | **`evt.two_point_done`** | `pin_registrar`（2 点指示の②が押された） |
-| **`evt.setup_done`** | `line_runner`（現在地・向き・目的地の 3 指定が揃った） |
-| **`evt.leash_present`** | `leash_runner`（デバイス接続確認 OK） |
 | **`evt.unblocked`** | 各 navigator |
 | `evt.register_ok` ／ `evt.register_rejected` | `pin_registrar` |
 | `evt.record_broken` | `route_recorder`（記録の連続性が切れた → `IDLE` へ） |

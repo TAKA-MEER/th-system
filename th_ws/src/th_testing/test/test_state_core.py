@@ -18,8 +18,7 @@ def _mk_ctx(**overrides):
         target_selected=False, target_confident=False,
         fault_active=False, fault_severity="", fault_type="",
         hw_estop=False, ui_estop=False,
-        route_ids=(), pin_kinds=(), leash_present=False, leash_taut=False,
-        line_visible=False, camera_present=False,
+        route_ids=(), pin_kinds=(), camera_present=False,
         check_item="", check_result="", calib_item="", calib_preview_sane=False,
         map_update_available=False, now_ms=0, arg={},
     )
@@ -253,12 +252,12 @@ def _carry_ctx(prev_mode, prev_state, **over):
 
 @pytest.mark.rule("C-11-running")
 def test_carry_resume_running_goes_to_pause(state_core_bundle):
-    """走行中の 9 モードは同モードの PAUSE へ（勝手に走り出さない）。"""
+    """走行中の 7 モードは同モードの PAUSE へ（勝手に走り出さない）。"""
     core, _, _, _ = state_core_bundle
     for prev_mode, run_state in [
             ("FOLLOW", "RUN"), ("MANUAL", "RUN"),
             ("TEACH_FOLLOW", "REC"), ("TEACH_MANUAL", "REC"),
-            ("REPLAY", "RUN"), ("LINE", "RUN"), ("LEASH", "RUN"),
+            ("REPLAY", "RUN"),
             ("PANEL_NAV", "NAV"), ("HOME_NAV", "NAV")]:
         d = core.step("CARRY", "NONE", "ui.carry_resume",
                       _carry_ctx(prev_mode, run_state))
@@ -285,10 +284,6 @@ def test_carry_resume_stopped_returns_to_prev_state(state_core_bundle):
             ("TEACH_MANUAL", "SAVED"),
             ("REPLAY", "ROUTE_SEL"), ("REPLAY", "READY"), ("REPLAY", "PAUSE"),
             ("REPLAY", "SAVED"),
-            ("LINE", "SETUP"), ("LINE", "PLANNED"), ("LINE", "PAUSE"),
-            ("LINE", "ARRIVED"),
-            ("LEASH", "DEV_CHECK"), ("LEASH", "READY"), ("LEASH", "HOLD"),
-            ("LEASH", "PAUSE"),
             ("PANEL_NAV", "PAUSE"),
             ("HOME_NAV", "PAUSE")]:
         d = core.step("CARRY", "NONE", "ui.carry_resume",
@@ -744,12 +739,12 @@ def _resume_ctx(prev_mode, prev_state, **over):
 
 @pytest.mark.rule("C-09c-running")
 def test_estop_resume_running_goes_to_pause(state_core_bundle):
-    """走行中の 9 モードは同モードの PAUSE へ（勝手に走り出さない）。"""
+    """走行中の 7 モードは同モードの PAUSE へ（勝手に走り出さない）。"""
     core, _, _, _ = state_core_bundle
     for prev_mode, run_state in [
             ("FOLLOW", "RUN"), ("MANUAL", "RUN"),
             ("TEACH_FOLLOW", "REC"), ("TEACH_MANUAL", "REC"),
-            ("REPLAY", "RUN"), ("LINE", "RUN"), ("LEASH", "RUN"),
+            ("REPLAY", "RUN"),
             ("PANEL_NAV", "NAV"), ("HOME_NAV", "NAV")]:
         d = core.step("ESTOP", "NONE", "ui.resume_yes",
                       _resume_ctx(prev_mode, run_state))
@@ -773,10 +768,6 @@ def test_estop_resume_stopped_returns_to_prev_state(state_core_bundle):
             ("TEACH_MANUAL", "SAVED"),
             ("REPLAY", "ROUTE_SEL"), ("REPLAY", "READY"), ("REPLAY", "PAUSE"),
             ("REPLAY", "SAVED"),
-            ("LINE", "SETUP"), ("LINE", "PLANNED"), ("LINE", "PAUSE"),
-            ("LINE", "ARRIVED"),
-            ("LEASH", "DEV_CHECK"), ("LEASH", "READY"), ("LEASH", "HOLD"),
-            ("LEASH", "PAUSE"),
             ("PANEL_NAV", "PAUSE"),
             ("HOME_NAV", "PAUSE")]:
         # AT_HOME/PAUSE は C-09c-at-home（IDLE_H）が先に拾うためここに含めない。
@@ -1164,6 +1155,25 @@ def test_prep_return_stop_falls_to_pause_others_inert(state_core_bundle):
         assert d.rule_id == "T-PREP-10"
 
 
+@pytest.mark.rule("T-PREP-21")
+def test_prep_register_cancel_returns_to_mapping_without_pin(state_core_bundle):
+    """登録の途中の「やめる」→ PREP/MAPPING（T-PREP-21。SM-3.1.2-147。D110）。
+    途中の 1 点目は reject_register で捨て、place_pin は出さない（ピンを立てない）。
+    MAPPING では「やめる」に行が無く、何も動かない。"""
+    core, _, _, _ = state_core_bundle
+    d = core.step("PREP", "REGISTER", "ui.cancel", _mk_ctx())
+    assert d.accepted is True, "登録の途中の「やめる」が拒否された"
+    assert (d.to_mode, d.to_state) == ("PREP", "MAPPING"), \
+        f"行き先が違う: {d.to_mode}/{d.to_state}"
+    assert d.rule_id == "T-PREP-21", d.rule_id
+    names = [e.name for e in d.effects]
+    assert "reject_register" in names, f"途中の 1 点目を捨てていない: {names}"
+    assert "place_pin" not in names, f"やめたのにピンを立てる: {names}"
+
+    d = core.step("PREP", "MAPPING", "ui.cancel", _mk_ctx())
+    assert d.accepted is False, "登録していないのに「やめる」が通った"
+
+
 @pytest.mark.rule("T-PREP-16")
 def test_prep_pause_resume_yes_returns_to_return(state_core_bundle):
     """PREP/PAUSE の「はい」→ RETURN（T-PREP-16。汎用 C-04 の MAPPING ではない）。
@@ -1238,7 +1248,6 @@ def test_presence_lost_pauses_only_when_driving(state_core_bundle):
                              ("MANUAL", "RUN", "PAUSE"),
                              ("TEACH_FOLLOW", "REC", "PAUSE"),
                              ("REPLAY", "RUN", "PAUSE"),
-                             ("LINE", "RUN", "PAUSE"),
                              ("PANEL_NAV", "NAV", "PAUSE"),
                              ("PANEL_NAV", "ALIGN", "PAUSE"),
                              ("SUMMON", "ALIGN", "PAUSE"),
@@ -1361,6 +1370,104 @@ def test_idle_discard_discards_route(state_core_bundle):
     assert d.rule_id == "T-IDLE-02"
     assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
     assert [e.name for e in d.effects] == ["discard_route"]
+
+
+# ============================================================
+# D112（2026-11-30）: 教示の「終了」は保存の確認待ち FINISH で止まり、
+# W-4 の答えで初めて IDLE へ移る（SM-3.1.1-10）。「やめる」は PAUSE へ戻る。
+# ============================================================
+_TEACH_MODES_D112 = ["TEACH_FOLLOW", "TEACH_MANUAL"]
+
+
+@pytest.mark.rule("T-TEACH-07")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["REC", "PAUSE", "FINISH"])
+def test_teach_finish_waits_in_finish(state_core_bundle, mode, state):
+    """記録があるときの ui.finish は IDLE へ移らず FINISH で止まり、W-4 を出す。
+    変異: to_state を NONE／to_mode を IDLE に戻すと赤くなる（従来の「先に IDLE」）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.finish", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-07"
+    assert (d.to_mode, d.to_state) == (mode, "FINISH")
+    assert [e.name for e in d.effects] == ["ask_save_if_unsaved"]
+
+
+@pytest.mark.rule("SM-3.1.1-10")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["ROUTE_SEL", "SAVED"])
+def test_teach_finish_without_record_goes_idle(state_core_bundle, mode, state):
+    """未保存の記録が無い（選択前・保存済み）なら、今までどおりすぐ IDLE。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.finish", _mk_ctx())
+    assert d.accepted is True
+    assert d.rule_id == "C-08"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+
+
+@pytest.mark.rule("T-TEACH-08")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_save_goes_idle_and_finalizes(state_core_bundle, mode):
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.save", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-08"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+    assert "finalize_route" in [e.name for e in d.effects]
+    assert "discard_route" not in [e.name for e in d.effects]
+
+
+@pytest.mark.rule("T-TEACH-09")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_discard_goes_idle_and_discards(state_core_bundle, mode):
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.discard", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-09"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+    assert "discard_route" in [e.name for e in d.effects]
+    assert "finalize_route" not in [e.name for e in d.effects]
+
+
+@pytest.mark.rule("T-TEACH-10")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_cancel_returns_to_pause_keeping_record(state_core_bundle, mode):
+    """「やめる」は元のモードの PAUSE へ。保存も破棄も出さない（記録を続けられる）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.finish_cancel", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-10"
+    assert (d.to_mode, d.to_state) == (mode, "PAUSE")
+    assert d.effects == () or list(d.effects) == []
+
+
+@pytest.mark.rule("T-TEACH-11")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_rejects_jog(state_core_bundle, mode):
+    """FINISH 中のスティックは記録を黙って再開しない（拒否）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "ui.jog.hold", _mk_ctx())
+    assert d.accepted is False
+    assert d.reject_reason_key == "teach_finish_pending"
+
+
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_recoverable_fault_goes_pause(state_core_bundle, mode):
+    """FINISH 中の回復フォルトは PAUSE へ（記録は残る。W-1 が出る）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, "FINISH", "fault.recoverable", _mk_ctx(fault_active=True, fault_type="LIDAR_LOST"))
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == (mode, "PAUSE")
+
+
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_finish_estop_resume_goes_pause(state_core_bundle, mode):
+    """FINISH 中の非常停止を解除して「戻る」→ 同モードの PAUSE（記録を失わない）。"""
+    core = state_core_bundle[0]
+    d = core.step("ESTOP", "NONE", "ui.resume_yes",
+                  _mk_ctx(prev_mode=mode, prev_state="FINISH"))
+    assert d.accepted is True, d.reject_reason_key
+    assert (d.to_mode, d.to_state) == (mode, "PAUSE")
 
 
 # ============================================================

@@ -100,15 +100,15 @@ export const SERVICES = {
   SHUTDOWN_EXECUTE: '/shutdown/execute',
   // WP-UI-06: S-20。2 点指示（two_point）とピンの改名/削除（edit_pin）。
   ONSITE_TWO_POINT: '/onsite/two_point',
+  // 2026-11-30 D114: 経路の削除（names.json の endpoints に既にある）。
+  ROUTE_DELETE: '/route/delete',
   ONSITE_EDIT_PIN: '/onsite/edit_pin',
   // brief-onsite-register-fix REG-2: 機体姿勢での直接登録（/onsite/register_pin,
   // RegisterPin.srv, method=ROBOT_POSE）。names.json の endpoints に既にあるので
   // 辞書ゲートを通る。
   ONSITE_REGISTER_PIN: '/onsite/register_pin',
-  // WP-UI-07: S-21。待機場所の宣言（home_declarer）。選んだ配電盤のゴール保留は
-  // `/onsite/select_pin` だが、names.json（辞書ゲート）に無いため TOPICS/SERVICES には
-  // 載せず useOnsiteService.js 内のローカル定数で扱う（useOdomPose と同型）。
-  ONSITE_DECLARE_HOME: '/onsite/declare_home',
+  // 2026-11-27 D58: 待機場所の宣言（/onsite/declare_home・DeclareHome）は廃止され
+  // 機体側に無いので、ここにも names.json にも載せない。
   // brief-onsite-fix E: 保存した会場地図（slot:VENUE）を当日に読み直す。
   // S-21 の「保存した会場地図を開く」ボタンが呼ぶ（slam_control /map_session/open）。
   MAP_SESSION_OPEN: '/map_session/open',
@@ -189,9 +189,8 @@ export const SRV_TYPES = {
   ONSITE_EDIT_PIN: 'th_system_msgs/EditPin',
   // REG-2: 機体姿勢での直接登録。
   ONSITE_REGISTER_PIN: 'th_system_msgs/RegisterPin',
-  // WP-UI-07: S-21。待機場所宣言 / ピン選択（select_pin はサービス名が
-  // names.json に無いため S21Test 側のローカル定数で呼ぶ。型はここ）。
-  ONSITE_DECLARE_HOME: 'th_system_msgs/DeclareHome',
+  // S-21。ピン選択（select_pin はサービス名が names.json に無いため
+  // S21Test 側のローカル定数で呼ぶ。型はここ）。待機場所宣言（D58 廃止）は無い。
   ONSITE_SELECT_PIN: 'th_system_msgs/GoToPanel',
   // brief-onsite-fix E: /map_session/open の SRV 型。
   MAP_SESSION_OPEN: 'th_system_msgs/OpenMapSession',
@@ -202,6 +201,9 @@ export const SRV_TYPES = {
   ONSITE_RESOLVE_PIN: 'th_system_msgs/ResolvePin',
   // WP-UI-08: S-30 の ESTOP 項目の目視確認回答。
   OPCHECK_ANSWER: 'th_system_msgs/AnswerCheck',
+  // 2026-11-30 D114: 教示経路の削除（/route/delete。route_recorder が受ける）。
+  // サービス名は names.json の endpoints に既にあるので辞書ゲートを通る。
+  ROUTE_DELETE: 'th_system_msgs/DeleteRoute',
   // WP-MAINT-03: S-40 の直接サービス 3 つ。
   CALIB_SUBMIT: 'th_system_msgs/SubmitCalib',
   CALIB_START: 'th_system_msgs/StartCalib',

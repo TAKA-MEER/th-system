@@ -8,8 +8,6 @@
 #   - to_mode は §4.2 の表でモード跨ぎが無いモードでは列自体が省略されているが、
 #     このファイルでは全行に "="（不変）を明示する。
 #   - C-06r は C-06b より前に置く（layer 0 内は記載順に走査するため。§3.1 規則1）。
-#   - LINE/LEASH の一部行は実装を段階8へ後回しにしており、§3.3 のeffect一覧に無い効果名
-#     （例: plan_line_route）は転記していない（空リスト）。表そのものは含める。
 
 - id: C-01
   layer: 0
@@ -690,13 +688,11 @@
   - name: clear_prev
     args: {}
   spec_ref: SM-3.1.1-10
-# C-13-replay-no-route / C-13-leash-no-device: 1b-11 SG-B13（方式選択の前提。
+# C-13-replay-no-route: 1b-11 SG-B13（方式選択の前提。
 # DetailedDesign-transit.md §0.4）。C-13 より前に置き、前提を満たさない選択だけ
 # 理由付きで拒否する（T-ATP-05-working と同じ明示の拒否行の流儀）。
-# mode は IDLE に限る（MANUAL からは mode_entry 表自体が REPLAY/LEASH を許さない
-# ので C-13 の mode_entry_denied が出る）。LINE のカメラは信号源（/camera/status
-# の発行者）がリポジトリに無いため対象外（報告参照。deny 既定にすると LINE に
-# 入れなくなる後退になる）。
+# mode は IDLE に限る（MANUAL からは mode_entry 表自体が REPLAY を許さない
+# ので C-13 の mode_entry_denied が出る）。
 - id: C-13-recoverable-fault-active
   layer: 0
   mode:
@@ -723,18 +719,6 @@
   spec_ref: SM-3.1.1-15
   reject: true
   reject_reason_key: no_route_recorded
-- id: C-13-leash-no-device
-  layer: 0
-  mode: IDLE
-  state: '*'
-  event: ui.enter_mode
-  guard: enter_leash_no_device
-  to_mode: null
-  to_state: null
-  effects: []
-  spec_ref: SM-3.1.1-15
-  reject: true
-  reject_reason_key: device_not_connected
 - id: C-13
   layer: 0
   mode:
@@ -1107,6 +1091,90 @@
   - name: ask_save
     args: {}
   spec_ref: SM-3.1.2-019
+# T-TEACH-07〜-11: 教示の「終了」（SM-3.1.1-10・2026-11-30 D112）。記録（REC／PAUSE）が
+# あるときの ui.finish は IDLE へ移らず、保存の確認待ち FINISH に入る（記録は止めたまま保持）。
+# W-4 の答えで初めて終わる: 「保存して終了」ui.save → IDLE（finalize_route）／
+# 「破棄して終了」ui.discard → IDLE（discard_route）／「やめる」ui.finish_cancel → PAUSE
+# （記録を続けられる）。ROUTE_SEL／SAVED では未保存の記録が無いので C-08 のまま IDLE。
+# FINISH 中のスティックは拒否する（記録を黙って再開しない）。FINISH 中の回復フォルトは
+# C-03 が PAUSE へ、非常停止は ESTOP_RESUME_PAUSE_EXTRA 経由で PAUSE へ戻す（どちらも記録は残る）。
+- id: T-TEACH-07
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state:
+  - REC
+  - PAUSE
+  - FINISH
+  event: ui.finish
+  guard: null
+  to_mode: '='
+  to_state: FINISH
+  effects:
+  - name: ask_save_if_unsaved
+    args: {}
+  spec_ref: SM-3.1.1-10
+  override_common: true
+- id: T-TEACH-08
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.save
+  guard: null
+  to_mode: IDLE
+  to_state: NONE
+  effects:
+  - name: finalize_route
+    args: {}
+  - name: clear_prev
+    args: {}
+  spec_ref: SM-3.1.1-10
+- id: T-TEACH-09
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.discard
+  guard: null
+  to_mode: IDLE
+  to_state: NONE
+  effects:
+  - name: discard_route
+    args: {}
+  - name: clear_prev
+    args: {}
+  spec_ref: SM-3.1.1-10
+- id: T-TEACH-10
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.finish_cancel
+  guard: null
+  to_mode: '='
+  to_state: PAUSE
+  effects: []
+  spec_ref: SM-3.1.1-10
+- id: T-TEACH-11
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: FINISH
+  event: ui.jog.hold
+  guard: null
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.1-10
+  override_common: true
+  reject: true
+  reject_reason_key: teach_finish_pending
 - id: T-REPLAY-01
   layer: 10
   mode: REPLAY
@@ -1287,150 +1355,6 @@
     args:
       key: route_unreadable
   spec_ref: SM-3.1.2-020
-- id: T-LINE-01
-  layer: 10
-  mode: LINE
-  state: SETUP
-  event: evt.setup_done
-  guard: null
-  to_mode: '='
-  to_state: PLANNED
-  effects: []
-  spec_ref: SM-3.1.2-030
-- id: T-LINE-02
-  layer: 10
-  mode: LINE
-  state: PLANNED
-  event: ui.run
-  guard: null
-  to_mode: '='
-  to_state: RUN
-  effects: []
-  spec_ref: SM-3.1.2-031
-- id: T-LINE-03
-  layer: 10
-  mode: LINE
-  state: RUN
-  event: evt.arrived
-  guard: null
-  to_mode: '='
-  to_state: ARRIVED
-  effects: []
-  spec_ref: SM-3.1.2-032
-- id: T-LINE-04
-  layer: 10
-  mode: LINE
-  state: RUN
-  event: evt.line_lost
-  guard: null
-  to_mode: '='
-  to_state: PAUSE
-  effects:
-  - name: guide
-    args:
-      key: line_lost
-  spec_ref: SM-3.1.2-033
-- id: T-LINE-05
-  layer: 10
-  mode: LINE
-  state: RUN
-  event: ui.stop
-  guard: null
-  to_mode: '='
-  to_state: PAUSE
-  effects: []
-  spec_ref: SM-3.1.2-034
-- id: T-LINE-06
-  layer: 10
-  mode: LINE
-  state:
-  - PAUSE
-  - ARRIVED
-  event: ui.run
-  guard: line_visible
-  to_mode: '='
-  to_state: RUN
-  effects: []
-  spec_ref: SM-3.1.2-035
-- id: T-LEASH-01
-  layer: 10
-  mode: LEASH
-  state: DEV_CHECK
-  event: evt.leash_present
-  guard: null
-  to_mode: '='
-  to_state: READY
-  effects: []
-  spec_ref: SM-3.1.2-036
-- id: T-LEASH-07
-  layer: 10
-  mode: LEASH
-  state: DEV_CHECK
-  event: evt.leash_absent
-  guard: null
-  to_mode: '='
-  to_state: DEV_CHECK
-  effects:
-  - name: guide
-    args:
-      key: leash_not_connected
-  spec_ref: SM-3.1.2-037
-- id: T-LEASH-02
-  layer: 10
-  mode: LEASH
-  state:
-  - READY
-  - PAUSE
-  event: ui.run
-  guard: leash_taut
-  to_mode: '='
-  to_state: RUN
-  effects: []
-  spec_ref: SM-3.1.2-038
-- id: T-LEASH-03
-  layer: 10
-  mode: LEASH
-  state:
-  - READY
-  - PAUSE
-  event: ui.run
-  guard: leash_slack
-  to_mode: '='
-  to_state: HOLD
-  effects: []
-  spec_ref: SM-3.1.2-038
-- id: T-LEASH-04
-  layer: 10
-  mode: LEASH
-  state: RUN
-  event: evt.leash_slack
-  guard: null
-  to_mode: '='
-  to_state: HOLD
-  effects: []
-  spec_ref: SM-3.1.2-039
-- id: T-LEASH-05
-  layer: 10
-  mode: LEASH
-  state: HOLD
-  event: evt.leash_taut
-  guard: null
-  to_mode: '='
-  to_state: RUN
-  effects: []
-  spec_ref: SM-3.1.2-040
-- id: T-LEASH-06
-  layer: 10
-  mode: LEASH
-  state:
-  - RUN
-  - HOLD
-  event: ui.stop
-  guard: null
-  to_mode: '='
-  to_state: PAUSE
-  effects: []
-  spec_ref: SM-3.1.2-041
 - id: T-PREP-01
   layer: 10
   mode: PREP
@@ -1496,6 +1420,21 @@
     args:
       key: register_target_lost
   spec_ref: SM-3.1.2-045
+# D110（2026-11-29）/ SM-3.1.2-147: 登録の途中の「やめる」。ピンを立てずに MAPPING へ戻る。
+# pin_registrar の受付中状態（途中の 1 点目・向き・壁の警告）は reject_register で捨てる
+# （T-PREP-05 と同じ effect）。登録の方式（画面側の選択）は変えない。
+- id: T-PREP-21
+  layer: 10
+  mode: PREP
+  state: REGISTER
+  event: ui.cancel
+  guard: null
+  to_mode: '='
+  to_state: MAPPING
+  effects:
+  - name: reject_register
+    args: {}
+  spec_ref: SM-3.1.2-147
 # A-11 ③（SM-3.1.2-144）: 戻る先の地図が無い（会場地図を持たず地図作成も始まっていない
 # ＝ /map_session/status の VENUE が UNLOADED）ときは RETURN へ進めず拒否する。
 # venue_navigator の _venue_gate と同じ基準（ctx.venue_unloaded）。T-PREP-06 より前に置く。

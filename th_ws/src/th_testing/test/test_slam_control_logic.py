@@ -967,3 +967,97 @@ def test_commit_map_patch_effect_uses_map_patch_target():
     seg = seg[:seg.index("self.get_logger().debug")]
     assert "map_patch_target(self._open_route_base, self._venue_loaded)" in seg
     assert "_commit_venue_patch" in seg and "_commit_route_patch" in seg
+
+
+def test_venue_view_rotation_round_trip(tmp_path):
+    """H2-3: 回した向きは会場地図の付帯ファイルへ保存し、読み直せる。"""
+    sys.path.insert(0, _CONF_PKG + "/..")
+    from th_config_manager.slam_control_logic import (
+        clamp_view_rotation_deg, read_venue_view_rotation,
+        venue_view_rotation_path, write_venue_view_rotation)
+    base = str(tmp_path / "map")
+    assert read_venue_view_rotation(base) == 0.0  # 無い古い地図は 0°
+    assert write_venue_view_rotation(base, 90) == 90.0
+    assert os.path.exists(venue_view_rotation_path(base))
+    assert read_venue_view_rotation(base) == 90.0
+    # 15° 刻みへ丸める・[0, 360) へ戻す
+    assert clamp_view_rotation_deg(47) == 45.0
+    assert clamp_view_rotation_deg(360) == 0.0
+    assert clamp_view_rotation_deg(-15) == 345.0
+    assert clamp_view_rotation_deg(float("nan")) == 0.0
+    assert write_venue_view_rotation(base, 47) == 45.0
+    assert read_venue_view_rotation(base) == 45.0
+    # 新しい試験日（前の会場の向きを引き継がない）は 0 に戻す
+    assert write_venue_view_rotation(base, 0) == 0.0
+    assert read_venue_view_rotation(base) == 0.0
+
+
+def test_slam_control_persists_venue_view_rotation():
+    """H2-3（配線）: 回した向きを受けて保存し、MapSessionStatus で出す。"""
+    src = open(SLAM_CONTROL, encoding="utf-8").read()
+    assert "'/venue/map_view_rotation'" in src
+    assert "write_venue_view_rotation" in src
+    assert "msg.view_rotation_deg" in src
+    assert "_venue_view_rotation_deg" in src
+
+
+def _slam_module_constants():
+    """slam_control.py のモジュール定数を読み取る（ast で数値のみ）。"""
+    import ast as _ast
+    src = open(SLAM_CONTROL, encoding="utf-8").read()
+    tree = _ast.parse(src, filename=SLAM_CONTROL)
+    consts = {}
+    for node in tree.body:
+        if isinstance(node, _ast.Assign) and isinstance(node.value, _ast.Constant):
+            for t in node.targets:
+                if isinstance(t, _ast.Name):
+                    consts[t.id] = node.value.value
+    return src, consts
+
+
+def test_reload_deserialize_timeout_covers_large_venue_map():
+    """H7: 8.2MB の会場地図の初回読み込み（冷えたキャッシュ）でも 1 回目で
+    開けるよう、deserialize の待ちは 60 秒以上であること。"""
+    _, c = _slam_module_constants()
+    assert c["DESERIALIZE_TIMEOUT_SEC"] >= 60.0
+
+
+def test_reload_localization_uses_restart_timeout():
+    """H7: 再起動直後の set_localization は通常の 5 秒ではなく 20 秒の
+    RESTART_CALL_TIMEOUT_SEC を使うこと（1 回目で失敗し 2 回目で通る症状の防止）。
+    実機ログ（/root/.ros/log）で「localization モード切替失敗」が何度も出ていた
+    ための厳密な縛り: _handle_map_reload の _set_localization(True, ...) が
+    引数なしに戻ったら赤。"""
+    src, c = _slam_module_constants()
+    assert c["RESTART_CALL_TIMEOUT_SEC"] == 20.0
+    assert "RESTART_CALL_TIMEOUT_SEC" in src
+    # _handle_map_reload の本文で使うこと
+    seg = src.split("def _handle_map_reload")[1].split("def _handle_map_reset")[0]
+    assert "_set_localization(True, RESTART_CALL_TIMEOUT_SEC)" in seg, (
+        '_handle_map_reload が 20 秒の待ちで set_localization を呼ばない'
+        '（「localization モード切替失敗」が実機で多発する経路）')
+
+
+def test_reset_localization_uses_restart_timeout():
+    """H7: 教示の地図リセット（_handle_map_reset）の mapping モード明示も
+    再起動直後の初回なので RESTART_CALL_TIMEOUT_SEC(20s) を使うこと。"""
+    src, _ = _slam_module_constants()
+    seg = src.split("def _handle_map_reset")[1].split("# ── 地図の破棄")[0]
+    assert "_set_localization(False, RESTART_CALL_TIMEOUT_SEC)" in seg, (
+        '_handle_map_reset が 20 秒の待ちで set_localization を呼ばない')
+
+
+def test_restart_reapply_uses_restart_timeout():
+    """H7 差し戻し: 再起動後の _apply_mapping（_check_slam_restart）は
+    RESTART_CALL_TIMEOUT_SEC(20s) を使うこと。ふだんの地図作成の切り替え
+    （_cb_toggle / _cb_set_mapping）は 5 秒のまま。"""
+    src, _ = _slam_module_constants()
+    seg = src.split("def _check_slam_restart")[1].split("def _report")[0]
+    assert "_apply_mapping(desired, RESTART_CALL_TIMEOUT_SEC)" in seg, (
+        '再起動後の再適用が 20 秒の待ちを使っていない')
+    seg_set = src.split("def _cb_set_mapping")[1].split("# ── 地図の保存")[0]
+    assert "RESTART_CALL_TIMEOUT_SEC" not in seg_set, (
+        'ふだんの set_mapping まで 20 秒に変えた（5 秒のままでよい）')
+    seg_tog = src.split("def _cb_toggle")[1].split("def _cb_set_mapping")[0]
+    assert "RESTART_CALL_TIMEOUT_SEC" not in seg_tog, (
+        'ふだんの toggle まで 20 秒に変えた（5 秒のままでよい）')

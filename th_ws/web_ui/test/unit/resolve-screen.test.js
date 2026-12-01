@@ -167,3 +167,40 @@ test('CALIB は state によらず S-40（settingsOpen でも）', () => {
     assert.equal(resolveScreen({ ...base, mode: 'CALIB', subState, settingsOpen: true }), 'S40')
   }
 })
+
+// D107（2026-11-28）: 非常停止の間は押したときの画面のまま（メインメニューへ移らない）。
+import { holdRouteForEstop } from '../../src/screens/screenRouting.js'
+
+function routeAfter(seq) {
+  let held = null
+  let screen = null
+  for (const [mode, subState] of seq) {
+    const r = holdRouteForEstop(held, mode, subState)
+    held = r.held
+    screen = resolveScreen({ ...base, mode: r.route.mode, subState: r.route.subState })
+  }
+  return screen
+}
+
+test('D107: 手動走行で非常停止にしても S-11 のまま', () => {
+  assert.equal(routeAfter([['MANUAL', 'RUN'], ['ESTOP', 'NONE']]), 'S11')
+})
+
+test('D107: 試験（当日）で非常停止にしても S-21 のまま。機体の非常停止（CARRY）でも同じ', () => {
+  assert.equal(routeAfter([['AT_HOME', 'IDLE_H'], ['ESTOP', 'NONE']]), 'S21')
+  assert.equal(routeAfter([['PANEL_NAV', 'NAV'], ['CARRY', 'NONE']]), 'S21')
+  assert.equal(routeAfter([['PANEL_NAV', 'NAV'], ['ESTOP', 'NONE'], ['CARRY', 'NONE']]), 'S21')
+})
+
+test('D107: 故障診断（OPCHECK/REPAIR）で非常停止にしても S-31 のまま', () => {
+  assert.equal(routeAfter([['OPCHECK', 'REPAIR'], ['ESTOP', 'NONE']]), 'S31')
+})
+
+test('D107: 押す前を覚えていない（非常停止の間に開き直した）ならメインメニュー', () => {
+  assert.equal(routeAfter([['ESTOP', 'NONE']]), 'S01')
+})
+
+test('D107: 解除して確認したあとは機体が戻した mode で決める（IDLE ならメインメニュー）', () => {
+  assert.equal(routeAfter([['REPLAY', 'RUN'], ['ESTOP', 'NONE'], ['IDLE', 'NONE']]), 'S01')
+  assert.equal(routeAfter([['REPLAY', 'RUN'], ['ESTOP', 'NONE'], ['REPLAY', 'PAUSE']]), 'S14')
+})

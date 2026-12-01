@@ -7,6 +7,8 @@ import AudienceView from './audience/AudienceView.jsx'
 import OperationCardHarness from './TestHarness.jsx'
 import S00Connect from './screens/S00Connect.jsx'
 import S01Main from './screens/S01Main.jsx'
+import S10Follow from './screens/S10Follow.jsx'
+import S12TeachFollow from './screens/S12TeachFollow.jsx'
 import S11Manual from './screens/S11Manual.jsx'
 import S13TeachManual from './screens/S13TeachManual.jsx'
 import S14Replay from './screens/S14Replay.jsx'
@@ -22,7 +24,7 @@ import { SCREEN_NAMES, DRIVE_MANUAL, DRIVE_LEAVE } from './i18n/screens.js'
 // 画面ルーティングの純ロジックは screens/screenRouting.js（ユニットテスト対象）。
 import {
   SCREEN_IDS, MODE_TO_SCREEN, resolveScreen, initialPassedConnect,
-  latchFirstMode, isReopenFirstMode,
+  latchFirstMode, isReopenFirstMode, holdRouteForEstop,
 } from './screens/screenRouting.js'
 
 // ?view=audience で観客向け表示 (docs/voice-and-audience.md §1)。
@@ -46,6 +48,10 @@ const TEST_SCREEN = typeof window !== 'undefined' ? window.__thTestScreen : unde
 // __thTestReopen で connectOpen の初期値を false にする（e2e/helpers.js の
 // gotoReopen()）。開き直しかどうかは最初に受け取った mode で決まる。
 const TEST_REOPEN = typeof window !== 'undefined' && window.__thTestReopen === true
+// e2e 専用 (§0 原則 4): 中身が例外で落ちても非常停止が残ることの試し。
+// __thTestThrow があれば本文は投げるだけの部品になる。
+const TEST_THROW = typeof window !== 'undefined' && window.__thTestThrow === true
+function ThrowingBody() { throw new Error('e2e: throwing body') }
 
 // e2e 用の DRIVE テスト画面: 常設走行タブ (driveTab) と、W-6 を開く「手動」
 // ボタンだけを並べる。runTestDrive() は __thTestScreen === 'DRIVE_S11' を
@@ -105,11 +111,16 @@ function Screens() {
     if (mode && MODE_TO_SCREEN[mode]) setSettingsOpen(false)
   }, [mode])
 
+  // D107: 非常停止（ESTOP・CARRY）の間は、押す前の mode・state で画面を決める（画面を切り替えない）。
+  const estopHeldRef = useRef(null)
+  const hold = holdRouteForEstop(estopHeldRef.current, mode, state?.state ?? null)
+  estopHeldRef.current = hold.held
+
   const screen = TEST_SCREEN === 'S21'
     ? 'S21'
     : resolveScreen({
-      testScreen: TEST_SCREEN, passedConnect, connectOpen, reopenPassed, mode, settingsOpen,
-      subState: state?.state ?? null,
+      testScreen: TEST_SCREEN, passedConnect, connectOpen, reopenPassed, mode: hold.route.mode, settingsOpen,
+      subState: hold.route.subState,
     })
 
   if (screen === 'DRIVE_S11') {
@@ -132,6 +143,20 @@ function Screens() {
   // FSM が IDLE になり、その /system/state を見てここが S-01 に戻す。
   // onFinish を渡して画面側から直接切り替えさせない（それをやると
   // 「画面は戻ったが FSM は戻っていない」という乖離を作り直すことになる）。
+  if (screen === 'S10') {
+    return (
+      <AppShell screenName={SCREEN_NAMES.S10} screenId={SCREEN_IDS.S10}>
+        <S10Follow />
+      </AppShell>
+    )
+  }
+  if (screen === 'S12') {
+    return (
+      <AppShell screenName={SCREEN_NAMES.S12} screenId={SCREEN_IDS.S12}>
+        <S12TeachFollow />
+      </AppShell>
+    )
+  }
   if (screen === 'S11') {
     return (
       <AppShell screenName={SCREEN_NAMES.S11} screenId={SCREEN_IDS.S11}>
@@ -229,9 +254,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       : (
         <SystemStateProvider>
           <FixedStage>
-            {(TEST_MODE && !TEST_SCREEN)
-              ? <AppShell><OperationCardHarness /></AppShell>
-              : <Screens />}
+            {TEST_THROW
+              ? <AppShell screenName="投げる画面"><ThrowingBody /></AppShell>
+              : (TEST_MODE && !TEST_SCREEN)
+                ? <AppShell><OperationCardHarness /></AppShell>
+                : <Screens />}
           </FixedStage>
         </SystemStateProvider>
       )}

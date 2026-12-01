@@ -9,9 +9,12 @@ import { S40_ITEM_LABELS } from './calib.js'
 export const SCREEN_NAMES = {
   S00: '接続確認',
   S01: 'メインメニュー',
-  // S-11 (手動操作) は driveTab kind='manual' の常設タブで使用 (WP-UI-03)。
-  // 画面名の正式値は後続パケットで確定するが、テスト用に名前だけ用意する。
-  S11: '手動操作',
+  // S-10 追従走行（FOLLOW）・S-12 教示（追従）（TEACH_FOLLOW）。
+  // 型「走らせる」（Spec-webui.md §3.4）。正式値は names.json / Spec-webui.md §2 が正。
+  S10: '追従走行',
+  S12: '教示（追従）',
+  // S-11 手動走行（Spec-webui.md §2 の画面名の表）。
+  S11: '手動走行',
   // P5 / demo-teach-replay: S-13 教示（手動）と S-14 教示再生。
   // 正式値は names.json / Spec-webui.md §3.7 が正。
   S13: '教示（手動）',
@@ -32,6 +35,22 @@ export const SCREEN_NAMES = {
 }
 
 // ---------------------------------------------------------------- S-00 ----
+// 再起動中の札（Spec-webui §3.1「状態の札 確認中／再起動中　2 回目」・D21）
+export const S00_RESTART_CHIP = (n) => `再起動中　${n} 回目`
+export const S00_DIAG_PC = 'PC'
+export const S00_DIAG_AP = 'Wi-Fi AP（ラズパイ）'
+export const S00_DIAG_TABLET = 'タブレット'
+export const S00_DIAG_LIDAR = 'LiDAR'
+export const S00_DIAG_ESP32 = 'ESP32'
+export const S00_DIAG_CAM = 'カメラ'
+export const S00_DIAG_REQUIRED = '必須'
+export const S00_DIAG_OPTIONAL = '任意'
+export const S00_DIAG_CHECKED_AT = (time) => `確かめた時刻 ${time}`
+export const S00_DIAG_FIX_LIDAR = 'LiDAR の電源とケーブルを確かめる'
+export const S00_DIAG_FIX_ESP32 = 'ESP32 の電源とケーブルを確かめる'
+export const S00_DIAG_FIX_PC = 'PC 側のノードの起動を確かめる'
+export const S00_DIAG_FIX_AP = 'タブレットを AP に近づけて確かめる'
+export const S00_DIAG_FIX_CAM = 'カメラの電源を確かめる（なくても運用に入れます）'
 export const S00_CHECK_TITLE = '疎通確認'
 export const S00_COL_DEVICE = '機器'
 export const S00_COL_REQ = '扱い'
@@ -83,7 +102,7 @@ export const S00_NOT_READY = '必須機器が繋がっていません'
 // 1b-6 SG-B7: start.sh が数えた起動回数（control_attempt。2 以上が再起動）。
 // Spec-ops.md §2.4・Spec-webui.md §3.1 の文言どおり。
 export const S00_RESTARTING = (n) => `制御系を再起動しています（${n} 回目）`
-export const S00_ADVANCE = 'メインメニュー画面へ'
+export const S00_ADVANCE = 'メインメニューへ'
 // 疎通確認で止まったときに開発モードの設定へ入る導線（2026-09-23）
 export const S00_OPEN_DEV = '開発モードの設定'
 
@@ -137,10 +156,23 @@ export const S01_NET_OK = '接続・自動判定ともに正常です'
 export const S01_NET_CHECKING = '確認中…'
 export const S01_NET_WARN = '始業点検の自動判定に要確認があります'
 export const S01_NET_SUPPRESSED = '自動判定の警告を開発モードで消しています'
-export const S01_NET_OPEN = '詳細を見る'
+// モックアップ（操作バーの右）。押すと S-00 相当の詳細
+export const S01_NET_OPEN = '接続確認'
+export const S01_BATTERY_TITLE = 'バッテリー'
+export const S01_BATTERY_NA = '—'
 export const S01_NET_LINK_DOWN = '未接続: '
 
 // 運用の終了 (DetailedDesign-webui.md §8.3 / Spec-webui.md §3.2.1).
+export const S01_TILE_FIELD = '試験場'
+export const S01_TILE_DRIVE = '走行'
+export const S01_TILE_MAINT = '点検と校正'
+export const S01_TILE_AUTO = '自律測定'
+export const S01_TILE_SETTINGS = '設定'
+export const S01_BACK = '戻る'
+export const S01_CONNECT = '接続確認'
+export const S01_AUTO_TITLE = '自律動作を許可しますか'
+export const S01_AUTO_NO = '許可しない'
+export const S01_AUTO_YES = '許可する'
 export const SHUTDOWN_TITLE = '運用の終了'
 export const SHUTDOWN_UNSAVED_LABEL = '未保存のデータ'
 export const SHUTDOWN_NONE = 'なし'
@@ -212,6 +244,8 @@ export const STICK_LABELS = {
   reverse: '後退',
 }
 export const STICK_ACTIVE = '操作中'
+// 走らせる型の右列 ④ の見出し（モックアップの <h3>手動</h3>）
+export const JOG_HEADING = '手動'
 export const STICK_FWD = '前進'
 export const STICK_BACK = '後退'
 export const STICK_LEFT = '左'
@@ -221,18 +255,24 @@ export const STICK_RIGHT = '右'
 export const FOLLOW_RADAR_SLOT = '対象選択'
 
 // W-6 手動操作パネル (DetailedDesign-webui.md §6.3)。
-export const W6_TITLE = '手動操作（触れている間だけ）'
+export const W6_TITLE = '手動'
 export const W6_CLOSE = '閉じる'
-export const W6_MODE = 'モードは「{mode}」のまま変わりません'
 // SG-C9 (W-6 分)。後方の死角は Spec-safety.md §2.3 の文言。自動ブレーキの状態は
 // ジョグ中に必ず出す（Spec-modes.md §8「無効化不可が外れることを試験員に隠さない」）。
-export const W6_REAR_BLIND = '後方は死角があります'
 export const W6_AUTO_BRAKE_LABEL = '自動ブレーキ'
 export const W6_AUTO_BRAKE_ON = 'ON'
 export const W6_AUTO_BRAKE_OFF = 'OFF'
 export const W6_AUTO_BRAKE_UNKNOWN = '不明'
-// A-15: W-6 と自律系の画面の切替。文言は S-11 の切替と同じ意味（確認 W-4 も同じ）。
+// A-15: W-6 と自律系の画面の切替。2026-11-27 書き直し後は W-4 でなくロックの2回押し。
 export const AB_TO_OFF = 'OFF にする'
+// 手動系の操作バーの語（モックアップの .opbar .cap「自動ブレーキ」）
+export const AB_CAP = '自動ブレーキ'
+// 手動系の「停止する」（1 つだけ）を止まっている間に押したときの理由（§3.3.3）
+export const STOPONE_DENY = '止まっています'
+export const AB_LOCK_ON = '入' // 鍵の印。押してもすぐには外れない
+export const AB_LOCK_ARMED = 'もう一度押すと外す' // 黄。約3秒で戻る
+export const AB_LOCK_OPEN = '切│入' // ロックが外れた表示
+export const AB_LOCK_OFF = '切'
 export const AB_TO_ON = 'ON にする'
 export const AB_HINT_OFF = 'OFF のあいだは障害物に近づいても減速しません。画面の警告を見て操作してください'
 export const AB_CONFIRM_TITLE = '自動ブレーキを OFF にしますか'
@@ -275,6 +315,42 @@ export const S11_APPROACH_WARN_AROUND = (d) => `機体の周囲から ${Math.rou
 export const S11_REAR_TITLE = '後退'
 export const S11_REAR_NOTE = '後方は LiDAR の死角。後退速度を制限中'
 export const S11_MANUAL_TITLE = '手動操作'
+// S-11 計器（Spec-webui.md §3.5 D81・D82）。語は間の列に 1 つずつだけ。
+export const S11_GAUGE_SPEED_UNIT = 'm/s'
+export const S11_GAUGE_ROT_UNIT = 'rad/s'
+export const S11_GAUGE_ACTUAL = '速度'
+export const S11_GAUGE_TARGET = '目標'
+export const S11_GAUGE_OUTPUT = '出力'
+export const S11_GAUGE_ENCODER = 'エンコーダ'
+export const S11_GAUGE_LEFT = '左'
+export const S11_GAUGE_RIGHT = '右'
+export const S11_GAUGE_PERCENT = '%'
+export const S11_GAUGE_PER_SEC = '/秒'
+export const S11_GAUGE_NO_VALUE = '—'
+export const S11_GAUGE_NEAR_LABEL = (text) => text
+
+// ---------------------------------------------------------------- S-10（追従走行）・S-12（教示（追従））----
+// Spec-webui.md §3.4・§3.6。型「走らせる」。主表示は対象選択レーダー
+// （RadarSelect）。右列 ① S-10 は対象までの距離、S-12 は記録の量。
+// ② 停止│走行 ③ 向く（薄い緑の別ボタン。ui.confirm）④ スティック常設。
+export const S10_DISTANCE_LABEL = '対象まで'
+export const S10_NO_TARGET = '対象を選んでいません'
+export const S10_DIST = (m) => `${m.toFixed(1)} m`
+// レーダーの左上の見出し（モックアップの .radar .cap）。対象を選んでいる間は番号と信頼度
+export const S10_RADAR_CAP = (n, conf) => (conf == null ? `対象: ${n} 番` : `対象: ${n} 番（信頼度 ${conf}%）`)
+export const S12_REC_LABEL = '記録'
+export const S12_REC_M = (m) => `${Number(m).toFixed(1)} m`
+export const S12_REC_TIME = (sec) => { const t = Math.max(0, Math.round(Number(sec))); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
+export const S12_MAP_CAPTION = '地図と経路'
+export const S12_MAP_SWAP = '地図とレーダーの大きさを入れ替え'
+export const S12_RUN_DENY_ROUTE = '経路を選んでから'
+export const S10_RUN_DENY_TARGET = '対象を選んでから'
+export const S10_RUN_DENY_FACE = '向いてから'
+export const S10_FACE_DENY_RUNNING = '走っています'
+export const S10_FACE_DENY_FACED = '向いています'
+export const S10_FACE_DENY_STOPPED = '止まっています'
+export const S12_SAVE_DENY_EMPTY = '記録がまだありません'
+export const S12_SAVE_DENY_SAVED = '保存しました'
 
 // ---------------------------------------------------------------- S-13 (教示（手動）) ----
 // P5 / demo-teach-replay. Spec-transit.md §0.5 / U-5: 教示（手動）＝手動走行画面＋
@@ -283,17 +359,19 @@ export const S11_MANUAL_TITLE = '手動操作'
 // 走行に関する見出し（障害物／後退／手動操作）は S-11 の定数を再利用する。
 export const S13_TAB_TEACH = '教示'
 export const S13_TEACH_TITLE = '教示'
-export const S13_ROUTE_NAME_LABEL = '経路名'
+export const S13_ROUTE_NAME_LABEL = '名前'
 export const S13_ROUTE_NAME_PLACEHOLDER = '経路名を入力'
 // 1b-7 S-13: 経路選択（Spec-webui.md §3.6「新規経路」／「既存経路の再設定」）。
 // 「記録開始」ボタンは無い（Spec-transit.md §3.2 手順 4）。選ぶとすぐに記録が始まる。
 export const S13_ROUTE_NEW_TITLE = '新規経路'
 export const S13_ROUTE_EXISTING_TITLE = '既存経路の再設定'
-export const S13_NEW_START = 'この名前で記録を始める'
+export const S13_NEW_START = '新しい経路'
 // 既存の録り直し・同名の新規は上書き（旧版は 1 世代残る）なので二段階アーム式
 // （Spec-webui.md §6）。parts/ArmedButton.jsx の idle/armed に渡す。
 export const S13_RESELECT = '録り直す'
-export const S13_RESELECT_ARMED = '本当に上書きする'
+export const S13_RESELECT_ARMED = 'もう一度押すと上書き'
+// 入口のカードの経路の長さ（RouteEntryCard）
+export const ROUTE_LEN = (m) => `${Number(m).toFixed(1)} m`
 export const S13_RECORDING = '記録中'
 export const S13_PAUSED = '一時停止中'
 export const S13_PAUSE_HINT = 'スティックを操作すると続きから記録します'
@@ -322,6 +400,9 @@ export const S14_EMPTY = '教示済みの経路がありません'
 export const S14_FWD = '順再生'
 export const S14_REV = '逆再生'
 export const S14_PROCEED = 'この経路で進む'
+export const S14_DELETE = '削除'
+export const S14_DELETE_ARMED = 'もう一度押すと削除'
+export const S14_DELETE_FAILED = (message) => message || '削除できませんでした'
 export const S14_POSE_TITLE = '初期姿勢'
 export const S14_POSE_LOCALIZE = '初期姿勢を推定しています…'
 export const S14_POSE_LOCALIZE_TIMEOUT =
@@ -340,14 +421,16 @@ export const S14_POINTS = '点数'
 export const S14_SPEED_TITLE = '再生速度'
 // 経路からのずれ（Spec-webui.md §3.7 / Spec-transit.md §4.4）。
 // 走行中、現在位置が経路から横にどれだけ外れているか [m] とこの再生での最大値。
-export const S14_XTRACK_TITLE = '経路からのずれ'
+export const S14_XTRACK_TITLE = 'ずれ'   // モックアップの ① と同じ語（値と 1 行に収める）
 export const S14_XTRACK_EMPTY = '--'
-export const S14_XTRACK_VALUE = (nowM, maxM) => `いま ${nowM.toFixed(2)} m・最大 ${maxM.toFixed(2)} m`
+export const S14_XTRACK_VALUE = (nowM, maxM) => `いま ${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
 // 初期姿勢の確度（W-01 P3 / DetailedDesign-transit-localize-options.md §4）。
 // /route/status（RouteStatus）の localize_quality を数値なしの 2 値＋目安文に写す。
 // 数値を出さないのは設計判断（数値の意味を試験員に説明できないため）。
 export const S14_QUALITY_TITLE = '確度'
 export const S14_QUALITY_HIGH = '高い'
+// high の ① の表示（Spec-webui.md §3.7 の確度の印の 4 語）。確度の 2 値は文に残さない。
+export const S14_QUALITY_DECIDED = '位置が決まりました'
 export const S14_QUALITY_LOW = '低い'
 export const S14_QUALITY_LOW_HINT = '似た場所が複数あり、取り違えの可能性があります'
 export const S14_QUALITY_FAILED = '見つかりません'
@@ -362,9 +445,23 @@ export const S14_QUALITY_SEARCHING = '探しています'
 export const S14_QUALITY_SEARCHING_HINT = '地図を読み込んでいます。短い経路で数秒、長い地図で30〜45秒かかります'
 // A-22: 経路を選んでから地図を読み込み終わるまで、地図の上に出す（Spec-webui.md §3.7）。
 export const S14_MAP_LOADING = '地図を読み込んでいます'
+export const S14_LOADING_CHIP = '読み込み中'   // ヘッダの札（§3.7 の地図の読み込み。モックアップ）
+// 経路一覧の「地図の画像なし」の印と、選んだときの 1 行（Spec-webui.md §3.7・A-21）。
+// 地図の有無は機体が送る /route/status の has_map で分かる（読み込んだ経路だけ）。
+export const S14_NO_MAP_TAG = '地図の画像なし'
+export const S14_NO_MAP_LINE = '始点の印に置いて再生する（途中からの再開はできない）'
+// 終端（§3.7）。① に経路名と併せて出す。
+export const S14_END = '終点'
+export const S14_START_LABEL = '始点'
+// 経路を選び直す（§3.7。一時停止中だけ。T-REPLAY-11）。押せない間の理由も出す。
+export const S14_RESELECT = '経路を選び直す'
+export const S14_RESELECT_REASON = '一時停止中に選び直せます'
+// 経路を選ぶまでは「再生」は押せない（§3.7 入口）。押せない理由（§3.3.3）。
+export const S14_SELECT_REASON = '経路を選んでから'
 // 「完全グローバルで探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
 // FSM は REPLAY/LOCALIZE でだけ受け付ける（transitions.yaml T-REPLAY-03）。
 export const S14_GLOBAL_BUTTON = '完全グローバルで探す'
+export const S14_GLOBAL_REASON = '位置を探している間に使えます'
 // A-21: 地図の画像（pgm/yaml）を持たない経路（localize_quality='unknown'）の案内。
 // 始点決め打ちでしか再生できず、「完全グローバルで探す」は押しても効かないので
 // 無効にし、理由をこの文で示す（Spec-transit.md §4.2）。
@@ -426,7 +523,7 @@ export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // （実機 2026-09-09。two_point_too_close の連発の原因）。
 export const S20_WIZ_MSG_STEP1 = '登録したい場所に立って押してください'
 export const S20_WIZ_MSG_STEP2 = '機体に向いてほしい方向へ一歩進んで押してください'
-export const S20_WIZ_REGISTER = 'この位置を登録'
+export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記録」（S-21 の呼び寄せと同じ語）
 // WS-9AB (2026-09-10): 壁近接警告の 3 択ダイアログ。
 export const S20_PINWARN_MSG = (near, min) =>
   `このピンは壁から ${near} m しか離れていません（推奨 ${min} m 以上）。`
@@ -470,7 +567,56 @@ export const S20_RESET_BANNER = '前回の試験場内地図・ピンが残っ�
 export const S20_RESET_IDLE = '新しい試験日として開始（前回の地図・ピンを消去）'
 export const S20_RESET_ARMED = 'もう一度押すと消去します'
 export const S20_RESET_BUSY = '地図を初期化しています…'
+export const S20_MAP_LOADING = '地図を読み込んでいます'   // D121: 入口で押した直後、機体が開くまで（モックアップの entry_loading）
+export const S20_RETRY = 'もう一度'   // D121: 失敗したときの「もう一度」
 export const S20_RESET_FAIL = '初期化に失敗しました'
+// 画面の作り直し（Spec-webui.md §3.10）。タブ・次にやること・手順バーは無い。
+export const S20_METHOD_PERSON = '人の位置で'
+export const S20_METHOD_POSE = 'いまの姿勢で'
+export const S20_METHOD_TAP = '地図をタップして'
+export const S20_REG_HOME_SHORT = '待機場所を登録'
+export const S20_RETURN_HOME_SHORT = '待機場所に戻る'
+export const S20_REG_PANEL_SHORT = '配電盤を登録'
+export const S20_RESUME = '続きから再開'
+export const S20_START_MAPPING = '地図作成を開始'
+export const S20_ENTRY_REMAINING = (n) => `前回の試験場内地図とピン（${n} 件）が残っています`
+export const S20_PIN_COUNT = (n) => `ピン ${n} 件`
+export const S20_RESERVED_NOTE = '追従走行の予約'
+export const S20_ORDER_START = '順番を決める'
+export const S20_ORDER_COUNT = (n, total) => `順番 ${n} / ${total}`
+export const S20_ORDER_NEXT = (n) => `${n} 番目の配電盤を押す`
+export const S20_ORDER_DONE = 'すべて決めました'
+export const S20_ORDER_COMMIT = '決める'
+export const S20_ORDER_REDO = 'やり直す'
+export const S20_PIN_CLOSE = '閉じる'
+export const S20_PIN_ORDER_POS = (i, total) => `順番 ${i} / ${total}`
+export const S20_PIN_PREV = '前へ'
+export const S20_PIN_NEXT = '後へ'
+export const S20_PIN_REREGISTER_PERSON = '人の位置で登録し直す'
+// UIR-F3: 地図の下の帯の見出し（モックアップの .flow .stp）
+export const S20_KIND_HOME = '待機場所'
+export const S20_KIND_PANEL = '配電盤'
+export const S20_WIZ_STEP_KIND = (kind, n) => `${kind} ${n}/2`
+export const S20_PINWARN_TITLE = '壁に近い'
+export const S20_REREG_TITLE = '登録し直す'
+// ① の左（いましていること。モックアップの where の span）
+export const S20_WHERE_REG = '待機場所を登録'
+export const S20_WHERE_RETURN = '待機場所へ'
+export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
+export const S20_ENTRY_CHIP = '準備中'
+export const S20_REASON_REG_RETURNING = '待機場所へ戻る途中は登録できません'
+export const S20_REASON_ENTRY = '地図作成を始めてから押せます'
+export const S20_TAPMODE_MSG = '地図を押して、そのまま向けたい方へドラッグしてください'
+export const S20_REASON_NO_HOME = '待機場所が登録されていません'
+export const S20_REASON_STICK_SAVE = 'スティックに触れている間は保存できません'
+export const S20_REASON_SAVE_STOP = '停止してから保存できます'
+export const S20_REASON_REG_TRACKER = '人検出を動かすと登録できます'
+export const S20_REASON_REG_BUSY = '登録中は別の登録を始められません'
+export const S20_REASON_REG_MAP = '地図作成を始めてから登録できます'
+export const S20_REASON_ORDER_PANELS = '配電盤を 2 件以上登録してから決められます'
+export const S20_REASON_FIRST = 'いちばん前です'
+export const S20_REASON_LAST = 'いちばん後ろです'
+export const S20_REASON_REREG_PERSON = '人の位置での登録し直しは機体に対応していません'
 
 // 対象選択レーダー（parts/RadarSelect.jsx。S-20 / S-21 で共用。Spec-webui.md §9.1）。
 export const RADAR_ARIA = '対象選択レーダー'
@@ -521,6 +667,11 @@ export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした'
 // WS-9Y: /map_session/open（reload。最大 45s+30s）の間、地図タブに出す
 // オーバーレイ文言。押す前提は「機体を待機場所（HOME ピン）に置いてから」。
 export const S21_MAP_LOADING = '会場地図を読み込んでいます…'
+export const S21_RETRY = 'もう一度'   // D121: 失敗したら理由と「もう一度」を出す
+export const S21_HEAD_DEST = '行き先'
+export const S21_PREP_CHIP = '準備中'
+export const S21_HEAD_PANEL = '盤の前'
+export const S21_WIZ_STEP_LABEL = (n) => `呼び寄せ ${n}/2`
 export const S21_OPEN_VENUE_HINT = '機体を待機場所（待機場所ピンの位置）に置いてから押してください'
 // brief-onsite-ux2 F-6: 「会場地図を開く」まで地図タブに地図を出さない表示ゲート。
 export const S21_MAP_GATE_MSG = '保存した会場地図を開いてください'
@@ -533,12 +684,12 @@ export const S21_PIN_MOVE = '移動'
 export const S21_NEXT_DEST_TITLE = '次の行き先'
 export const S21_DEST_HOME = '待機場所'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
-export const S21_DEST_SUMMON_HERE = 'その場で呼ぶ'
+export const S21_DEST_SUMMON_HERE = '呼び寄せ'
 export const S21_PICK_PANEL_HINT = '移動したいピンを押してください'
 // UX-7: ピンが 1 件も無いときの空表示。以前はカード見出し（S21_PREP_TITLE）を
 // そのまま出していて、同じ文字列が 2 回並んでいた。
 export const S21_PINS_EMPTY = '登録済みのピンがありません（前日の試験準備で登録します）'
-export const S21_SUMMON_TITLE = '(b) その場で呼ぶ'
+export const S21_SUMMON_TITLE = '(b) 呼び寄せ'
 export const S21_SUMMON_START = '呼び寄せ（2 点指示）'
 export const S21_WAIT_TITLE = '退避待ち — 退いてください'
 // SG-C8: 見失っている間（distance_m < 0）は距離を出さない。
@@ -594,6 +745,28 @@ export const BADGE_GOTO_PAUSED = '一時停止中は選べません（「走行�
 // 行き先と「走行」を押せない。画面は幅が狭いので理由の前半（推定が立ち上がり直した）は省く。機体の拒否理由は reasons.js venue_not_loaded。
 export const BADGE_VENUE_NOT_LOADED = '会場地図がありません。待機場所へ手で戻して、地図を開き直してください'
 export const BADGE_GOTO_MOVING = '移動中は行き先を選べません。着いてから選んでください'
+// S-21 作り直し（Spec-webui §3.11）。タブ・手順バー・待機場所の宣言を無くし、
+// 右列の固定 9 個と地図の吹き出しに置き換えた。
+export const S21_PIN_GO = '行き先にする'
+export const S21_MEASURE = '測定機能へ'
+export const S21_UNSTOP = '停止を解く'
+export const S21_UNSTOP_TITLE = '腕が格納位置にありますか'
+export const S21_UNSTOP_BODY = '測定機構の腕が格納位置にあることを確かめてください'
+export const S21_UNSTOP_YES = '解く'
+export const S21_UNSTOP_NO = 'やめる'
+export const S21_MEASURE_AT_PANEL_ONLY = '配電盤の前でだけ押せます'
+export const S21_UNSTOP_ADJUST = '測定機能が旋回中なので解けません'
+export const S21_ABORT_NONE = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
+export const S21_RECORD = '記録'
+export const S21_NO_TARGET = '対象を選んでから記録できます'
+export const S21_BLOCKED_TITLE = '経路が塞がれています'
+export const S21_BLOCKED_BODY = '空けば自動で続きを走ります'
+export const S21_WHERE_REMAIN = (m) => `残り ${m.toFixed(1)} m`
+export const S21_WHERE_AT_PANEL = (name) => `${name} の前`
+export const S21_WHERE_TO = (name) => `${name} へ`
+export const S21_SUMMON_POS = '呼び寄せの位置'
+export const S21_WIZ_STEP1 = '機体に来てほしい位置に立って「記録」'
+export const S21_WIZ_STEP2 = '機体に向いてほしい方向へ 1 歩動いて「記録」'
 
 // ---------------------------------------------------------------- S-50 設定（WS-9X） ----
 // screens/S50Settings.jsx の表示文字列。Spec-webui.md §3.15 のタブ構成。
@@ -607,6 +780,20 @@ export const S01_FINISH_ESCAPE = '終了して待機に戻る'
 // 判定は人の責任なので S-01 に常時出す（DetailedDesign-transit.md §0.4）。
 export const S01_TEACH_NOTE = '教示は保管場所から開始してください（復路では教示できません）'
 export const S50_BACK = '戻る'
+export const S50_SEC_RUN = '速さとブレーキ'
+export const S50_SEC_LOC = '再生の位置合わせ'
+export const S50_SEC_NOTIFY = '知らせる'
+export const S50_SEC_SCREEN = '画面'
+export const S50_SEC_LINK = 'つなぎ先'
+export const S50_SEC_LOG = '異常の履歴'
+export const S50_SEC_BLIND = 'LiDAR 死角'
+export const S50_SEC_DEV = '開発モード'
+export const S50_WHEN_NEXT_BOOT = '次の起動から'
+export const S50_WHEN_MAP_RELOAD = '次に地図を読み直したときから'
+export const S50_WHEN_NOW = 'すぐ'
+export const S50_HELP_TITLE = 'ヘルプ表示'
+export const S50_HELP_SHOW = '出す'
+export const S50_HELP_HIDE = '出さない'
 export const S50_TAB_GENERAL = '一般'
 export const S50_TAB_DISPLAY = '表示'
 export const S50_TAB_DEV = '開発モード'
@@ -632,7 +819,7 @@ export const S50_BLIND_GOTO_CALIB = '校正で変更する'
 export const S50_BLIND_NOTE =
   '今の死角マスクの表示だけです。変えるときは校正（S-40 の「LiDAR 死角」）で行います'
   + '（上限の検査・安全判定への同時反映・履歴が付きます）。'
-export const S50_SEC_SLAM = '再生の自己位置推定（slam_toolbox）'
+export const S50_SEC_SLAM = '再生の自己位置推定'
 export const S50_SLAM_NOTE =
   '変更は「YAML に保存」してから、次に「この経路で進む」を押したときに有効になります'
   + '（SLAM がその場では読み直さないため）。補正頻度を上げる＝間隔を小さく、'
@@ -643,7 +830,8 @@ export const S50_PRESET_NOTE =
   '「保存」は走行中の値に触れません。次の起動から有効になります'
   + '（再起動後に反映）。保存済みでまだ効いていない値は「次回から」で示します。'
   + '低速≦中速≦高速でなければ保存できません（高速の上限は 100%）。'
-export const S50_PRESET_SAVE = '保存（再起動後に反映）'
+// いつ効くかは横の印（「次の起動から」など。P6）が言うので、ボタンは「保存」だけ（モックアップ）
+export const S50_PRESET_SAVE = '保存'
 export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
 export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
 export const S50_PRESET_NEXT_PREFIX = '次回から'
@@ -656,6 +844,7 @@ export const S50_SPEAKER_NOTE =
 export const S50_SPEAKER_ON = 'スピーカー ON'
 export const S50_SPEAKER_OFF = 'スピーカー OFF'
 export const S50_SPEAKER_VOLUME = '音量'
+export const S50_SPEAKER_MANUAL_CHIME = '手動でも鳴らす'
 export const S50_SPEAKER_TEST = '試しに鳴らす'
 export const S50_SPEAKER_TEST_SENT = '鳴らしました'
 export const S50_SPEAKER_SEND_FAILED = '送信できませんでした'
@@ -786,7 +975,6 @@ export const S30_ABORT_NOTE = '結果は記録しません。左の一覧から�
 export const S30_DETAIL_RUNNING_OTHER = '別の項目を確認中です'
 export const S30_GOTO_CALIB = '校正へ'
 // 判定の保持表示（Spec-webui §3.12「結果」）。「戻る」を押すまで消さない。
-export const S30_RESULT_TITLE = '判定結果'
 export const S30_RESULT_BACK = '戻る'
 // 判定の根拠（Spec-webui §3.12「判定の根拠」/ 2026-10-13 決定）。機体が basis_json に
 // 載せるキー -> 日本語。結果には「測った値 ／ 基準」を並べ、基準を満たさなかった項目を強調する。
@@ -835,15 +1023,13 @@ export const S30_ESTOP_STEP1 = '非常停止ボタンを押してください'
 export const S30_ESTOP_STEP2 = '押されていることが画面に出ています。実物と一致していますか'
 export const S30_ESTOP_STEP3 = '非常停止ボタンを解除してください'
 export const S30_ESTOP_STEP4 = '解除されたことが画面に出ています。一致していますか'
-export const S30_ESTOP_PRESSED = '押されています'
-export const S30_ESTOP_RELEASED = '解除されています'
 
 // 項目 2: MOTOR（DetailedDesign-maintenance.md §2.3）。
-export const S30_MOTOR_FORWARD = '前進'
-export const S30_MOTOR_BACK = '後退'
-export const S30_MOTOR_LEFT = '左超信地旋回'
-export const S30_MOTOR_RIGHT = '右超信地旋回'
-export const S30_MOTOR_HOLD_NOTE = '押している間だけ低速で動きます。離すと止まります。'
+export const S30_MOTOR_FORWARD = '前'
+export const S30_MOTOR_BACK = '後'
+export const S30_MOTOR_LEFT = '左'
+export const S30_MOTOR_RIGHT = '右'
+export const S30_MOTOR_MEANINGS = '前＝前に進む／後＝後ろに進む／左＝その場で左に回る／右＝その場で右に回る'
 export const S30_MOTOR_CMD_L = '指令(左)'
 export const S30_MOTOR_CMD_R = '指令(右)'
 export const S30_MOTOR_MEAS_L = '実測(左)'
@@ -855,9 +1041,32 @@ export const S30_STATUS_WAITING = 'データ待ち…'
 // SG-C13: IMU の校正状態・LiDAR のライブスキャンと死角マスク（Spec-checks.md §2.4 #3・#4）
 export const S30_IMU_CALIB_TITLE = '校正状態（3 が校正済み）'
 export const S30_IMU_CALIB_LABELS = { sys: 'sys', gyro: 'gyro', accel: 'accel', mag: 'mag' }
-export const S30_LIDAR_VIEW_TITLE = '生スキャン（灰色の扇＝死角マスク、赤い点＝マスクの内側）'
+export const S30_LIDAR_VIEW_TITLE = '生スキャン（灰色の扇＝死角マスク、濃い点＝マスクの内側）'
 export const S30_LIDAR_NO_SCAN = 'スキャン待ち…'
 export const S30_LIDAR_MASK_UNKNOWN = '死角マスクを取得できませんでした'
+
+
+// ---- UIR-P7（Spec-webui §3.12・§3.13・§3.14。モックアップ check/calib と同じ語）----
+export const S30_BACK = '戻る'
+export const S30_CONFIRM = '確かめる'
+export const S30_ABORT2 = 'やめる'
+export const S30_GOTO_REPAIR = '故障診断へ'
+export const S30_COUNTS_TITLE = '結果の数'
+// 選んだ項目の手順文（Spec-checks.md §2.4。モックアップ CHECK_STEPS と同じ文）。
+export const S30_STEPS = {
+  ESTOP: ['「確かめる」を押す', '非常停止ボタンを押す', '画面の「押す」に印が付いたら、実物と見比べる', 'ボタンを回して戻す', '「戻す」に印が付いたら、実物と見比べる'],
+  MOTOR: ['機体のまわりを空けて「確かめる」を押す', '前・後・左・右を 1 つずつ押し続ける（押している間だけ動く）', '機体が動いたかを目で見る', '4 方向とも指令と実測が合えば印が付く'],
+  IMU: ['機体を動かさずに「確かめる」を押す', '止まったまま待つ（ジャイロのずれを測る）', 'だめなら IMU の校正へ'],
+  LIDAR: ['「確かめる」を押す', '図の柱の位置と実物の柱を見比べる', '死角がずれていれば LiDAR の死角の校正へ'],
+}
+// いまの段（0始まり）。実行中だけ 1 へ進み、押下・解除の進みで動く。
+export function s30StepIndex(item, { running, sawPress, sawRelease, answered }) {
+  if (item === 'ESTOP' && running) return !sawPress ? 1 : !answered?.press ? 2 : !sawRelease ? 3 : 4
+  if (!running) return 0
+  return 1
+}
+export const S31_ABORT = 'やめる'
+export const S31_TO_CHECK = '始業点検へ戻る'
 
 // ---------------------------------------------------------------- S-31 (故障診断) ----
 export const S31_TITLE = '故障診断'

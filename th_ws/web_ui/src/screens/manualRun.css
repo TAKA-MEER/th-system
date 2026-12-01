@@ -1,0 +1,47 @@
+/* screens/manualRun.css — S-11 手動走行・S-13 教示（手動）だけの配置。
+ *
+ * 型は「走らせる」（src/shell/Layouts.jsx の RunLayout）。骨組みに CSS は無いため
+ * この 2 画面の分だけここに書く（S-20 の S20Prep.css と同じ流儀）。
+ */
+/* D106: 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める。ここには中身だけを書く。 */
+
+
+/* S-11 主表示（モックアップの .mainv.withtelem）: まわりの図は右（幅 = 主表示 − 410）、計器は左 10・上下 10・幅 390 の白い区画。
+ * 縦長も左右（§3.5 D82）。地の色は地図の未知の色。 */
+#s11 .blk.mainv { background: var(--map-unk); }
+.s11-main { position: absolute; inset: 0; }
+.s11-main .surround-wrap { position: absolute; top: 0; bottom: 0; right: 0; width: calc(100% - 410px); display: flex; }
+.s11-main .surround-wrap > .help-wrap { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.surround-svg { display: block; width: 100%; height: 100%; min-height: 0; }
+
+/* 計器（parts/SpeedGauge.jsx。モックアップの .telem） */
+.s11-main > .help-wrap { position: absolute; top: 10px; bottom: 10px; left: 10px; width: 390px; display: flex; }
+.telem { flex: 1; min-width: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--bd); border-radius: 8px; padding: 6px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; color: var(--tx); font-variant-numeric: tabular-nums; box-sizing: border-box; }
+.telem.gap-warn { outline: 2px solid var(--warn); outline-offset: -2px; }
+.telem .top { display: flex; align-items: center; justify-content: space-between; }
+.telem .big { display: flex; align-items: baseline; gap: 6px; }
+.telem .big b { font-size: 44px; font-weight: 800; line-height: 1.05; }
+.telem .big small, .telem .rot small { font-size: 15px; color: var(--mut); }
+.telem .rot { display: flex; align-items: center; gap: 6px; }
+.telem .rot b { font-size: 26px; font-weight: 800; }
+.telem .sp > svg { display: block; }
+.telem .whs { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; justify-items: center; row-gap: 0; }
+.telem .whs .gauge-labels, .telem .whs .gauge-wheelvals { display: contents; }
+.telem .whs .c { font-size: 12px; color: var(--mut); text-align: center; line-height: 1.2; }
+.telem .whs .g svg, .telem .whs .c svg { display: block; }
+.telem .whs .v { font-size: 26px; font-weight: 800; }
+.telem .whs .v.s { font-size: 17px; font-weight: 600; color: var(--mut); }
+.telem .whs .v.m { font-size: 20px; }
+.telem .whs div.v { width: 100%; max-width: 110px; text-align: center; }
+.telem .whs div.v b { font-size: 20px; font-weight: 900; display: block; }
+.telem .whs div.v svg { display: block; margin-top: 2px; }
+/* 縦長: 計器は上下いっぱい、車輪の帯を長く（モックアップの 340） */
+#stage[data-orientation="portrait"] .telem .whs .g svg, #stage[data-orientation="portrait"] .telem .whs .c svg { height: 340px; }
+
+/* S-13 主表示: 作成中の地図。入口は中央のカード */
+.s13-main { position: absolute; inset: 0; }
+/* 作成中の地図は主表示いっぱい（モックアップの svg.map。地の色は地図の未知の色） */
+#s13 .blk.mainv { background: var(--map-unk); }
+#s13 .s13-main .mapWrapInner { position: absolute; inset: 0; height: 100%; }
+#s13 .s13-main .mapWrapInner > svg { display: block; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+

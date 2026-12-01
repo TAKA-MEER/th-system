@@ -131,7 +131,9 @@ export async function gotoScreenWithRouteRobot(page, screen, state, { routes, pr
     window.__thTestRoutePreview = pv
     window.__thTestRouteStatus = st
     if (ps) window.__thTestOdomPose = ps
-    if (sc) window.__thTestRouteScan = sc
+    // S-13 の RoutePreview は __thTestRouteScan、S-14 の OnsiteMap 経路は
+    // useScan の __thTestScan を読む。両方に seed してどちらの画面でも通るように。
+    if (sc) { window.__thTestRouteScan = sc; window.__thTestScan = sc }
     if (mp) window.__thTestRouteMap = mp
     if (rp) window.__thTestRoutePose = rp
   }, { s: state, scr: screen, r: routes, pv: preview, st: status, ps: pose, sc: scan, mp: map, rp: routePose })
@@ -268,7 +270,10 @@ export async function stdSetBoolCalls(page) {
 // gotoScreenWithOnsite の mappingActive を明示的に seed していない場合、
 // mappingActive===null（不明）のままだとボタンが非活性なので既定で true を渡す。
 export async function unlockOnsiteMap(page) {
-  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  // 画面の作り直し（Spec-webui §3.10）: 地図作成中（mappingActive===true）は
+  // 入口カードが出ずに地図が直接出る。この場合は押すものが無いので何もしない。
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  if (await gate.count()) await gate.click()
 }
 
 // brief-onsite-ux2 F-6: S-21 の地図タブは「保存した会場地図を開く」（/map_session/open
@@ -284,6 +289,11 @@ export async function unlockOnsiteVenueMap(page) {
 // __thSetTestPersonTargets, mirroring __thSetTestState).
 export async function setTestOnsitePins(page, v) {
   await page.evaluate((x) => window.__thSetTestOnsitePins(x), v)
+}
+
+// /slam_control/mapping_active を送り直す（useMappingActive の test hook）。
+export async function setTestMappingActive(page, v) {
+  await page.evaluate((x) => window.__thSetTestMappingActive(x), v)
 }
 
 export async function setTestPersonTargets(page, v) {
@@ -434,4 +444,22 @@ export async function setTestSpeaker(page, value) {
 
 export async function speakerParamCalls(page) {
   return page.evaluate(() => window.__thSpeakerParamCalls ?? [])
+}
+
+// S-11 の計器・まわりの図（Spec-webui.md §3.5）: /odom・WheelFeedback・
+// WheelCommand（/esp32/wheel_cmd_speed）・LimiterStatus・/scan・死角の値を種で流す。
+// モーター出力・エンコーダは機体から届かないので種では与えず、画面は「—」を出す。
+export async function gotoScreenWithManualTelemetry(page, screen, state, telemetry) {
+  await page.addInitScript(({ s, scr, t }) => {
+    window.__thTestState = s
+    window.__thTestScreen = scr
+    window.__thTestWheelSpeeds = t.wheels ?? { measured: [], command: [] }
+    window.__thTestOdomTwist = t.twist ?? null
+    window.__thTestLimiterStatus = t.limiter ?? null
+    window.__thTestScan = t.scan ?? null
+    if (t.blindRanges) {
+      window.__thTunableStubs = { lidar_filter: { values: { blind_angle_ranges: t.blindRanges } } }
+    }
+  }, { s: state, scr: screen, t: telemetry })
+  await page.goto('/')
 }

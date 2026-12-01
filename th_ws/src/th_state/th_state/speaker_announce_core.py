@@ -8,9 +8,10 @@ rclpy を import しない（`th_testing` から直接 pytest できる。follow
 # 鳴らすものの集合（ラズパイ側と JSON の文字列で合意する）。
 CUE_NONE = "none"
 CUE_DRIVE = "drive"
+CUE_MANUAL = "manual"
 CUE_BLOCKED = "blocked"
 CUE_WARNING = "warning"
-CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_BLOCKED, CUE_WARNING})
+CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_MANUAL, CUE_BLOCKED, CUE_WARNING})
 
 # Spec-safety.md §11 の表の転記。「自律で走っている間」に鳴る (mode, state)。
 # 写し間違いを防ぐため、FSM 側の定義との対応をコメントに残す:
@@ -32,20 +33,39 @@ DRIVE_STATES = frozenset({
     # §2.1 の自律系の走行（2026-10-14 の spec 改定で追加）。
     ("FOLLOW", "RUN"),
     ("TEACH_FOLLOW", "REC"),
-    ("LINE", "RUN"),
-    ("LEASH", "RUN"),
 })
 
 # run_state（attributes.yaml）を持つが §11 の表に無く鳴らさないもの。
-# 手動走行・教示（手動）は自律系ではないので鳴らさない。
 # test_speaker_announce_core が attributes.yaml と突き合わせて縛る。
 NON_DRIVE_RUN_STATES = frozenset({
-    # 手動走行（自律ではない。接近警告だけ鳴る）。
-    ("MANUAL", "RUN"),
-    ("TEACH_MANUAL", "REC"),
     # 地図作成中の連れ回し（走行ではない。is_driving も PREP は RETURN だけ）。
     ("PREP", "MAPPING"),
 })
+
+# 手動で走行している間も鳴らす（Spec-safety.md §11。
+# 2026-11-30 D116 で追加、D119 で自律の走行のメロディと別の曲になった）。
+# 判定は「機体が実際に動いている」ときだけ（止まったら鳴らない。
+# 入切 `manual_chime_enabled`（既定 ON。S-50）はノードが持つ）。
+# 手動系すべて（手動走行・教示（手動）・試験準備や試験（当日）のジョグ など）が
+# 対象。手動走行・教示（手動）の走行状態（DRIVE_STATES の外）＋ジョグ介入中
+# （SystemState.jog_active。MANUAL/PAUSE など自律の走行状態でない所でジョグして
+# いる間も）。ジョグの有無はノードが SystemState から取る。
+MANUAL_DRIVE_STATES = frozenset({
+    ("MANUAL", "RUN"),
+    ("TEACH_MANUAL", "REC"),
+})
+
+# 「実際に動いている」のしきい値。指令ではなくオドメトリ（ホイールの実速度。
+# esp32_bridge が出す /odom の twist）で見る。止まっているとき（スティックを
+# 離している・非常停止・手押し）に鳴らないようにする。指令ベースの
+# approach_warning_moving（obstacle_limiter の muxed 指令）とは別に、実速度で見る。
+MOVING_LINEAR_EPS_MPS = 0.02
+MOVING_ANGULAR_EPS_RADPS = 0.05
+
+
+def is_actually_moving(linear_mps: float, angular_rps: float) -> bool:
+    return (abs(linear_mps) >= MOVING_LINEAR_EPS_MPS
+            or abs(angular_rps) >= MOVING_ANGULAR_EPS_RADPS)
 
 # 塞がれ待ちの状態名。PANEL_NAV/SUMMON/HOME_NAV が持つ（state_core.MODE_STATES）。
 # モードを列挙せず状態名で見るので、BLOCKED を持つモードが増えても拾われる。
@@ -61,16 +81,30 @@ def warning_audible(approach_warning: bool, approach_warning_moving: bool) -> bo
     return bool(approach_warning and approach_warning_moving)
 
 
-def decide_cue(mode, state, approach_warning: bool) -> str:
-    """「いま鳴らすもの」を返す。優先は warning > blocked > drive（§11）。
+def decide_cue(mode, state, approach_warning: bool, *,
+               moving: bool = False, jog_active: bool = False,
+               manual_chime_enabled: bool = True) -> str:
+    """「いま鳴らすもの」を返す。優先は warning > blocked > drive > manual（§11）。
 
     mode/state が未受信（None）や未知の組合せのときは "none"
    （分からないものは鳴らさない。安全側＝沈黙）。
+
+    moving（実際に動いているか）はオドメトリの実速度からノードが渡す。
+    手動のメロディ（D119）は、入切が ON で実際に動いている間だけ鳴る。
+
+    BLOCKED の解除は音の判定だけ /odom の実速度でも外す（D119）:
+    /system/state がまだ BLOCKED でも実際に動き出していれば走行の音にする。
+    走行・安全の判定は変えない（報知は安全装置ではない）。
     """
     if approach_warning:
         return CUE_WARNING
     if state == BLOCKED_STATE:
-        return CUE_BLOCKED
+        # 塞がれて待っている間は注意の音。実際に動き出したら走行の音に切る
+        # （障害物をどかして走り出しても注意の音のまま走らない。音だけの判定）。
+        return CUE_DRIVE if moving else CUE_BLOCKED
     if mode is not None and state is not None and (mode, state) in DRIVE_STATES:
         return CUE_DRIVE
+    if (manual_chime_enabled and moving and mode is not None
+            and ((mode, state) in MANUAL_DRIVE_STATES or jog_active)):
+        return CUE_MANUAL
     return CUE_NONE

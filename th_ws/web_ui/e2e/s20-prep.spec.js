@@ -6,10 +6,10 @@
 import { test, expect } from '@playwright/test'
 import {
   gotoScreen, gotoScreenWithOnsite, onsiteServiceCalls,
-  setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls,
+  setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
   stubServices,
 } from './helpers.js'
-import { onsiteMapTransform } from '../src/mapGeometry.js'
+import { canvasToWorld, onsiteMapTransform, unrotateViewPoint } from '../src/mapGeometry.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
 function pin(id, name, kind, x, y, yawDeg = 90) {
@@ -27,6 +27,13 @@ const PINS = [
   pin('p1', '盤 A-1', 'PANEL', 86, 88, 92),
   pin('p2', '盤 A-2', 'PANEL', 176, 88, 91),
   pin('p3', '待機場所', 'HOME', 70, 190, 274),
+]
+// 地図の上で実際に押せるピン（ROUTE_MAP の範囲内）。実ピン（PINS）は 86m 等の
+// 大きな座標で、実地図の倍率では画面外に飛ぶため、クリックする試験はこれを使う。
+const CLICK_PINS = [
+  pin('p1', '盤 A-1', 'PANEL', -0.5, 0.5, 92),
+  pin('p2', '盤 A-2', 'PANEL', 0.5, 0.5, 91),
+  pin('p3', '待機場所', 'HOME', -0.5, -0.5, 274),
 ]
 
 const TARGETS = {
@@ -73,6 +80,26 @@ test('S-20 表示とタイトル', async ({ page }) => {
   await expect(page.locator('[data-testid="s20-map-robot"]')).toBeVisible()
 })
 
+// ヘッダの上段（青い帯）の画面名称は白（モックアップのヘッダ）。#app の文字が
+// 濃くなった（2df1c494）あと、青の帯の上で画面名称が濃く読めなくなるのを防ぐ。
+test('ヘッダの画面名称は青い帯の上で白', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true },
+  )
+  await page.locator('#screenName').waitFor()
+  await expect(page.locator('#screenName')).toHaveText('試験準備')
+  const color = await page.locator('#screenName').evaluate((el) => getComputedStyle(el).color)
+  expect(color).toBe('rgb(255, 255, 255)')
+  // プロジェクト名（高見舎プロジェクト）は白。上の小さな「MIRS2602-」は帯に馴染む薄い青
+  // （D106: モックアップ .theme-light .hdr .brand small{color:#cfdcf0} に合わせた。2026-11-28）
+  await expect(page.locator('.proj')).toHaveCount(1)
+  const projColor = await page.locator('.proj').evaluate((el) => getComputedStyle(el).color)
+  expect(projColor).toBe('rgb(255, 255, 255)')
+  const projSmall = await page.locator('.proj small').evaluate((el) => getComputedStyle(el).color)
+  expect(projSmall).toBe('rgb(207, 220, 240)')
+})
+
 // MAP-1: 追従対象者（/person/status、base_link 相対）を地図上に表示する。
 // is_lost:false のときだけ baseToWorld() で map 座標に変換して出す。
 test('MAP-1: 追従対象者は is_lost:false のときだけ地図に出る', async ({ page }) => {
@@ -97,7 +124,7 @@ test('MAP-1: 追従対象者は is_lost:false のときだけ地図に出る', a
 })
 
 test('終了は ui.finish が 1 回だけ送られる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-finish"]').click()
   const finish = (await triggers(page)).filter((c) => c.trigger === 'ui.finish')
@@ -105,8 +132,9 @@ test('終了は ui.finish が 1 回だけ送られる', async ({ page }) => {
 })
 
 test('待機場所/配電盤の登録は ui.register の kind を送る', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
   await page.locator('[data-testid="s20-reg-home"]').click()
   let reg = (await triggers(page)).filter((c) => c.trigger === 'ui.register')
@@ -120,11 +148,12 @@ test('待機場所/配電盤の登録は ui.register の kind を送る', async 
 })
 
 test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2 で /onsite/two_point を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, // Step1->2 のスタブ
   })
   await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   await expect(page.locator('[data-testid="s20-wizard"]')).not.toBeVisible()
 
   // 配電盤を選んでから REGISTER へ（purpose が PANEL になることを見る）。
@@ -149,8 +178,33 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
   await expect(page.locator('[data-testid="s20-wiz-done"]')).toHaveText('向き 90°')
 })
 
+// SM-3.1.2-147（D110）: 登録の途中の「やめる」は ui.cancel を送る（機体が MAPPING へ戻し、
+// 途中の 1 点目を捨てる）。1 点目を記録したあと（Step 2）でも押せる。
+test('登録の途中の「やめる」は ui.cancel を 1 回送る', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
+    pins: PINS, targets: TARGETS,
+    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
+  })
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-wiz-cancel"]')).toHaveCount(0)
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await setTestState(page, { state: 'REGISTER' })
+  await page.locator('[data-testid="s20-wiz-press"]').click()   // 1 点目を記録 → Step 2
+  const cancel = page.locator('[data-testid="s20-wiz-cancel"]')
+  await expect(cancel).toBeEnabled()
+  await expect(cancel).toHaveText('やめる')
+  await cancel.click()
+  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.cancel')
+  expect(sent, '「やめる」が ui.cancel を送っていない').toHaveLength(1)
+  // 機体が MAPPING に戻すと帯は登録の方式に戻り、次の登録は Step 1 から始まる。
+  await setTestState(page, { state: 'MAPPING' })
+  await expect(page.locator('[data-testid="s20-wizard"]')).toHaveCount(0)
+  await setTestState(page, { state: 'REGISTER' })
+  await expect(page.locator('[data-testid="s20-wizard"] .stp')).toHaveText('待機場所 1/2')
+})
+
 test('2 点指示が拒否されたら理由を表示して Step を進めない', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: false, reject_reason_key: 'tracker_lost' },
   })
@@ -166,7 +220,7 @@ test('2 点指示が拒否されたら理由を表示して Step を進めない
 // two_point の応答は accepted:true + reject_reason_key:'pin_close_to_wall'。
 // ウィザードは「done」にならず、3 択ダイアログが出て /onsite/resolve_pin を呼ぶ。
 test('WS-9AB: 壁に近すぎる警告で 3 択が出て /onsite/resolve_pin を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: 'pin_close_to_wall', yaw: 0 },
     resolvePin: { success: true, message: 'ok' },
@@ -200,7 +254,7 @@ test('WS-9AB: 壁に近すぎる警告で 3 択が出て /onsite/resolve_pin を
 // 拒否理由が i18n に無いと生キーが丸見えになり「なぜ失敗するか」が伝わらない。
 // 日本語（生キーでない）が出ることと、理由があれば Step が進まないことを固定する。
 test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キーでない）', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: false, reject_reason_key: 'two_point_too_close' },
   })
@@ -220,7 +274,7 @@ test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キ�
 // 誤解され、一歩進むことを知らされないまま拒否され続ける。Step1/Step2 で
 // 表示文言が変わることを固定する。
 test('REG-1: 2 点指示の Step1 と Step2 で表示文言が変わる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
   })
@@ -242,14 +296,16 @@ test('REG-1: 2 点指示の Step1 と Step2 で表示文言が変わる', async 
 // 登録」を押すと /onsite/register_pin に {kind:'HOME', method:'ROBOT_POSE'} が
 // 飛び、成功スタブで成功メッセージ、失敗スタブで生キーでない日本語が出る。
 test('REG-2: 機体姿勢で登録（HOME）は registerPin{method:ROBOT_POSE} を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   // 成功スタブ（call 時に読むので click 前に設定）。
   await page.evaluate(() => {
     window.__thTestRegisterPinHere = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
   })
-  await page.locator('[data-testid="s20-reg-home-here"]').click()
+  // 画面の作り直し: 方式の切り替えで「いまの姿勢で」を選ぶ（別ボタンは無い）。
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
   const calls = await onsiteServiceCalls(page)
   const reg = calls.find((c) => c.service === '/onsite/register_pin')
   expect(reg, '「いまの姿勢で待機場所を登録」が /onsite/register_pin を呼んでいない').toBeTruthy()
@@ -260,18 +316,47 @@ test('REG-2: 機体姿勢で登録（HOME）は registerPin{method:ROBOT_POSE} �
   await page.evaluate(() => {
     window.__thTestRegisterPinHere = { success: true, pin: {}, message: '' }
   })
-  await page.locator('[data-testid="s20-reg-home-here"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
   await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toContainText('待機場所')
 })
 
+// H1-6: 「現在の機体の姿勢で登録しました」の表示は数秒で消え、閉じることもできる。
+test('H1-6: 登録の成功表示は数秒で消える（Playwright clock）', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    window.__thTestRegisterPinHere = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
+  })
+  await page.clock.install()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toBeVisible()
+  await page.clock.fastForward(5000)
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toHaveCount(0)
+})
+
+test('H1-6: 登録の成功表示は閉じるボタンでも消せる', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    window.__thTestRegisterPinHere = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
+  })
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toBeVisible()
+  await page.locator('[data-testid="s20-reg-here-msg-close"]').click()
+  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toHaveCount(0)
+})
+
 test('REG-2: 機体姿勢で登録（PANEL）と失敗時の日本語表示', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   await page.evaluate(() => {
     window.__thTestRegisterPinHere = { success: true, pin: {}, message: '' }
   })
-  await page.locator('[data-testid="s20-reg-panel-here"]').click()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
   const calls = await onsiteServiceCalls(page)
   const reg = calls.find((c) => c.service === '/onsite/register_pin')
   expect(reg).toBeTruthy()
@@ -282,7 +367,7 @@ test('REG-2: 機体姿勢で登録（PANEL）と失敗時の日本語表示', as
   await page.evaluate(() => {
     window.__thTestRegisterPinHere = { success: false, pin: {}, message: '自己位置（地図座標）が取得できません' }
   })
-  await page.locator('[data-testid="s20-reg-panel-here"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
   const msg = page.locator('[data-testid="s20-reg-here-msg"]')
   await expect(msg).toBeVisible()
   await expect(msg).toHaveClass(/(^|\s)err(\s|$)/)
@@ -293,7 +378,7 @@ test('REG-2: 機体姿勢で登録（PANEL）と失敗時の日本語表示', as
 // まま（REGISTER にならない）。以前は 3 択ダイアログが isRegister（state===
 // REGISTER）でも囲っていたため、この経路では絶対に表示できなかった。
 test('WS-9AC: いまの姿勢で登録が壁に近いと state=MAPPING のままでも 3 択が出る', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
 
   await page.evaluate(() => {
@@ -302,7 +387,8 @@ test('WS-9AC: いまの姿勢で登録が壁に近いと state=MAPPING のまま
       message: '壁から 0.28m しかありません。このまま登録 / 離して登録 / やめる を選んでください',
     }
   })
-  await page.locator('[data-testid="s20-reg-panel-here"]').click()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
   // MAPPING のまま。/onsite/pin_warning の topic 更新を模す。
   await page.evaluate(() => {
     window.__thSetTestPinWarning({
@@ -311,60 +397,61 @@ test('WS-9AC: いまの姿勢で登録が壁に近いと state=MAPPING のまま
     })
   })
   await expect(page.locator('[data-testid="s20-pinwarn"]')).toBeVisible()
-  // 未解決の警告が出ている間は登録系ボタンを無効化する。
-  await expect(page.locator('[data-testid="s20-reg-panel-here"]')).toBeDisabled()
-  await expect(page.locator('[data-testid="s20-reg-home"]')).toBeDisabled()
+  // 警告の帯は登録の帯に重ねて出る（地図の大きさを変えない。D62）。登録ボタンは隠れる。
+  await expect(page.locator('[data-testid="s20-reg-panel"]')).toHaveCount(0)
 })
 
 // 2026-09-09 レビューで確認: ROBOT_POSE は _place_pin_effect() を直接呼ぶため、
 // 2 点指示ウィザードの受付状態（_accepting/_p1/_yaw）を横から上書きして壊してしまう。
 // ウィザードが開いている（isRegister）間はボタンを無効化して、この衝突を防ぐ。
-test('REG-2: 2点指示ウィザードが開いている間は「いまの姿勢で登録」を無効化', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+test('REG-2: 2点指示ウィザードが開いている間は登録の帯が手順に置き換わる', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
   })
   await page.locator('#s20').waitFor()
-  await expect(page.locator('[data-testid="s20-reg-home-here"]')).toBeEnabled()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await expect(page.locator('[data-testid="s20-reg-home"]')).toBeEnabled()
 
+  await page.locator('[data-testid="s20-method-person"]').click()
   await page.locator('[data-testid="s20-reg-home"]').click()
   await setTestState(page, { state: 'REGISTER' })
   await expect(page.locator('[data-testid="s20-wizard"]')).toBeVisible()
 
-  await expect(page.locator('[data-testid="s20-reg-home-here"]')).toBeDisabled()
-  await expect(page.locator('[data-testid="s20-reg-panel-here"]')).toBeDisabled()
+  // 手順の帯は登録の帯に重ねて出る。方式の切り替えと登録ボタンは隠れる。
+  await expect(page.locator('[data-testid="s20-reg-home"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-method-pose"]')).toHaveCount(0)
 })
 
-test('停止/保存の操作カードと対象選択（radar）', async ({ page }) => {
+test('停止│走行は予約で押せない見た目（走行も停止も送らない）。保存は ui.save を送る', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true },
   )
   await page.locator('#s20').waitFor()
-  await unlockOnsiteMap(page)
 
-  // 「停止」「走行」は PREP では inert（2026-09-10 WS-9AA。将来の追従走行に予約）。
-  // ボタンは両方出て ui.stop / ui.run を送るが、FSM 側は状態を変えない自己ループ。
-  // ただし RETURN 中の停止だけは PAUSE に落とす（SM-3.1.2-050a）。ここは MAPPING の試験。
-  await expect(page.locator('#s20 .op-run')).toBeVisible()
-  await page.locator('#s20 .op-run').click()
-  expect(
-    (await triggers(page)).some((c) => c.trigger === 'ui.run'),
-    '走行ボタンが ui.run を送っていない',
-  ).toBe(true)
+  // 画面の作り直し（Spec-webui §3.3.2）: 試験準備の停止│走行は予約。
+  // 待機場所へ戻る途中（RETURN）だけ「停止する」が押せる。ここは MAPPING なので
+  // 両方とも押せない見た目で、理由も予約であることを示す。
+  const stop = page.locator('[data-testid="s20-stop-run-stop"]')
+  const run = page.locator('[data-testid="s20-stop-run-run"]')
+  await expect(stop).toBeDisabled()
+  await expect(run).toBeDisabled()
+  // 予約の説明は押したときだけ理由として出す（§3.3.3。下に文を出すと ③④ が上下した）
+  await expect(page.locator('[data-testid="s20-stop-run-run-reason"]')).toHaveCount(0)
+  await page.locator('[data-testid="s20-stop-run-run-why"]').click()
+  await expect(page.locator('[data-testid="s20-stop-run-run-reason"]')).toContainText('予約')
 
-  // 操作カード: 停止(ui.stop)。保存は、この PINS/TARGETS シードだと全段完了で
-  // 「次にやること」ボタンも保存になるため、重複を避けて操作カード側には出ない
-  // （brief-onsite-ux-fix UX-6-c）。保存自体はそちらのボタンで送る。
-  await page.locator('#s20 .op-stop').click()
-  await expect(page.locator('#s20 .op-save')).toBeHidden()
-  await page.locator('[data-testid="s20-next-action"]').click()
+  // 保存（右列 ③）は ui.save を送る。押しても方式は抜けない。
+  await page.locator('[data-testid="s20-save"]').click()
   const t = await triggers(page)
-  expect(t.some((c) => c.trigger === 'ui.stop'), '停止が ui.stop を送っていない').toBe(true)
   expect(t.some((c) => c.trigger === 'ui.save'), '保存が ui.save を送っていない').toBe(true)
+  expect(t.some((c) => c.trigger === 'ui.stop' || c.trigger === 'ui.run'),
+    '予約の停止│走行が何か送った').toBe(false)
 
-  // 対象選択タブ: レーダーに候補 2 件。
-  await page.getByRole('tab', { name: '対象選択' }).click()
+  // 対象選択レーダーは地図の右上に重なる（対象選択タブは無い）。人の位置でを選ぶ。
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  // 対象選択レーダーは地図の右上に重なる（対象選択タブは無い）。
   await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
   await page.locator('[data-testid="radar-cand-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
@@ -373,9 +460,10 @@ test('停止/保存の操作カードと対象選択（radar）', async ({ page 
 })
 
 test('レーダーの空表示と見失い表示', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+  // 画面の作り直し: レーダーは地図の上に常に出る（タブは無い）。地図作成中を seed する。
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: true })
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: '対象選択' }).click()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
   await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
   await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
@@ -395,9 +483,9 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
 // 2026-09-08 実機で確認: 対象を見失った後に再選択できないと復帰不能になる
 // （multiple_sensor_person_tracking は明示選択でしか再取得しない設計）。
 test('見失った状態でも候補をタップして選び直せる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: { ...TARGETS, is_lost: true } })
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: { ...TARGETS, is_lost: true }, mappingActive: true })
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: '対象選択' }).click()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
   await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
   await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
@@ -409,12 +497,11 @@ test('見失った状態でも候補をタップして選び直せる', async ({
 })
 
 test('待機場所のピンが無ければ 1 ボタンで戻すは非活性、あれば ui.return_home', async ({ page }) => {
-  // HOME ピン無し → 非活性。
-  await gotoScreenWithOnsite(page, 'S20', PREP, {
+  // HOME ピン無し → 非活性（右列 ③ はタブ無しで常に出る）。
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: [pin('p1', '盤 A-1', 'PANEL', 86, 88, 92)], targets: TARGETS,
   })
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: 'ピン' }).click()
   await expect(page.locator('[data-testid="s20-return-home"]')).toBeDisabled()
 
   // HOME ピン有り → クリックで ui.return_home。
@@ -424,18 +511,18 @@ test('待機場所のピンが無ければ 1 ボタンで戻すは非活性、�
   expect(back, '待機場所に戻すが ui.return_home を送っていない').toBeTruthy()
 })
 
-test('ピン一覧の編集（改名）と削除は /onsite/edit_pin を呼ぶ', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
+test('ピンの吹き出しの編集（改名）と削除は /onsite/edit_pin を呼ぶ', async ({ page }) => {
+  // 地図の実データ（routeMap）を seed するとピンが画面内に入る。
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: CLICK_PINS, targets: TARGETS, routeMap: ROUTE_MAP, mappingActive: true })
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: 'ピン' }).click()
 
-  // 一覧にピン名と向きが出ること。
+  // ピンを押すと吹き出しが出て、ピン名と向きが出ること（ピン一覧タブは無い）。
+  await page.locator('[data-testid="s20-map-pin-p1"]').click()
+  await expect(page.locator('[data-testid="s20-pin-balloon"]')).toBeVisible()
   await expect(page.locator('[data-testid="s20-pin-name-p1"]')).toHaveText('盤 A-1')
-  await expect(page.locator('[data-testid="s20-pin-name-p3"]')).toHaveText('待機場所')
 
   // 改名。
-  await page.locator('[data-testid="s20-pin-edit-p1"]').click()
-  await expect(page.locator('[data-testid="s20-pin-editor"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-pin-edit-name"]')).toHaveValue('盤 A-1')
   await page.locator('[data-testid="s20-pin-edit-name"]').fill('盤 A-1改')
   await page.locator('[data-testid="s20-pin-rename"]').click()
   const calls = await onsiteServiceCalls(page)
@@ -444,7 +531,7 @@ test('ピン一覧の編集（改名）と削除は /onsite/edit_pin を呼ぶ',
   expect(rename.request).toMatchObject({ id: 'p1', new_name: '盤 A-1改', is_delete: false })
 
   // 削除（SG-C12: 二段階アーム。1 回目は何も送らず、2 回目で送る）。
-  await page.locator('[data-testid="s20-pin-edit-p1"]').click()
+  await page.locator('[data-testid="s20-map-pin-p1"]').click()
   const delBtn = page.locator('[data-testid="s20-pin-delete"] button')
   await delBtn.click()
   expect((await onsiteServiceCalls(page)).some((c) => c.request?.is_delete === true),
@@ -457,12 +544,11 @@ test('ピン一覧の編集（改名）と削除は /onsite/edit_pin を呼ぶ',
   expect(del.request.id).toBe('p1')
 })
 
-// 空の pins で tab ピンに「ピンがありません」相当（testid s20-pins-empty）が出る。
-test('ピンが 0 件なら空表示', async ({ page }) => {
+// 画面の作り直し: ピン一覧タブは無い。右列 ① の件数で 0 件が分かる。
+test('ピンが 0 件なら右列に「ピン 0 件」が出る', async ({ page }) => {
   await gotoScreen(page, 'S20', PREP)
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: 'ピン' }).click()
-  await expect(page.locator('[data-testid="s20-pins-empty"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-pin-count"]')).toContainText('ピン 0 件')
 })
 
 // brief-onsite-fix C.5: 実地図（/route/map_view）が届いていれば占有格子ラスタが
@@ -496,16 +582,19 @@ test('地図シードなしならラスタは描かれない（モックアッ�
 
 // brief-onsite-ux2 F-6: 押す前は地図タブに OnsiteMap がマウントされない
 // （地図作成開始ボタンと案内文だけ）。押すと現れる。
-test('F-6: 「地図作成開始」を押すまで s20-map は存在せず、押すと現れる', async ({ page }) => {
+test('F-6: 地図作成中でなければ入口カードが出て、「地図作成を開始」を押すと地図が現れる', async ({ page }) => {
+  // 画面の作り直し: 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。
+  // mappingActive===false なら入口カード。押すと set_mapping で開始して地図が出る。
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true },
+    { pins: [], targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="s20-map-gate-msg"]')).toBeVisible()
   const startBtn = page.locator('[data-testid="s20-map-gate-start"]')
   await expect(startBtn).toBeEnabled()
+  await expect(startBtn).toContainText('地図作成を開始')
   await startBtn.click()
   await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
 })
@@ -518,22 +607,49 @@ test('F-6: mappingActive 不明の間は「地図作成開始」が非活性', a
   await expect(page.locator('[data-testid="s20-map-gate-start"]')).toBeDisabled()
 })
 
-// brief-onsite-ux2 F-6 の核心: mappingActive===true（起動時から動いている通常
-// ケース）で「地図作成開始」を押しても /slam_control/toggle_mapping を呼ばない
-// （呼ぶと動いている地図作成を誤って止めてしまう）。表示だけ解禁する。
-test('F-6: mappingActive===true なら toggle_mapping を呼ばずに表示だけ解禁', async ({ page }) => {
+// 画面の作り直し: mappingActive===true（起動時から動いている通常ケース）は
+// 入口カードが出ずに地図が直接出る。set_mapping / toggle_mapping は呼ばない。
+test('F-6: mappingActive===true なら入口カードが出ず地図が直接出る（何も呼ばない）', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     { pins: PINS, targets: TARGETS, mappingActive: true },
   )
   await page.locator('#s20').waitFor()
-  await page.locator('[data-testid="s20-map-gate-start"]').click()
   await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-gate-start"]')).toHaveCount(0)
   const calls = await stdTriggerCalls(page)
   expect(calls.some((c) => c.service === '/slam_control/toggle_mapping'),
     'toggle_mapping は使わない（押下が重なると反転する。A-11）').toBe(false)
   expect(await stdSetBoolCalls(page),
     'mappingActive===true なのに set_mapping を呼んだ').toEqual([])
+})
+
+// H1-2: 入口カードは押すまで出し続ける。入口を出した状態で mapping_active を
+// 揺らしても（再送・順番入れ替え）カードが消えないこと。機体が本当に地図作成
+// （別の状態から MAPPING へ）に入ったときだけ消える。
+test('H1-2: 入口を出した状態で mapping_active を揺らしてもカードが残る。MAPPING に入ったら消える', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  await expect(gate).toBeVisible()
+  // 再送（同じ値）・順番入れ替え（true を送って false に戻す）でも残る。
+  await setTestMappingActive(page, false)
+  await expect(gate).toBeVisible()
+  await setTestMappingActive(page, true)
+  await page.waitForTimeout(300)
+  await expect(gate).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await setTestMappingActive(page, false)
+  await expect(gate).toBeVisible()
+  // 機体が本当に地図作成に入った（REGISTER から MAPPING へ）ら消える。
+  await setTestState(page, { state: 'REGISTER' })
+  await setTestMappingActive(page, true)
+  await setTestState(page, { state: 'MAPPING' })
+  await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
+  await expect(gate).toHaveCount(0)
 })
 
 // mappingActive===false なら set_mapping(true) を呼んでから表示を解禁する。
@@ -552,20 +668,22 @@ test('F-6: mappingActive===false なら toggle_mapping を呼んでから表示�
   expect(await stdSetBoolCalls(page)).toEqual([{ service: '/slam_control/set_mapping', data: true }])
 })
 
-// WS-9Y: 前回セッションのピンが残っているときだけ「新しい試験日として開始」を出す。
-test('WS-9Y: ピンが残っていれば地図ゲートにリセット案内が出る', async ({ page }) => {
+// WS-9Y: 前回セッションのピンが残っていれば入口カードに「新しい試験日として開始」を出す。
+// 画面の作り直し: 入口カードは地図作成中でないときにだけ出る（mappingActive===false）。
+test('WS-9Y: ピンが残っていれば入口カードにリセット案内が出る', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: PINS, targets: TARGETS, mappingActive: true },
+    { pins: PINS, targets: TARGETS, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   await expect(page.locator('[data-testid="s20-reset-venue"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-gate-start"]')).toContainText('続きから再開')
 })
 
 test('WS-9Y: ピンが 0 件ならリセット案内は出ない', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: [], targets: TARGETS, mappingActive: true },
+    { pins: [], targets: TARGETS, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   await expect(page.locator('[data-testid="s20-reset-venue"]')).toHaveCount(0)
@@ -581,7 +699,7 @@ test('WS-9Y: リセットは2回押しで discard_map → reset_pins の順に�
   })
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: PINS, targets: TARGETS, mappingActive: true },
+    { pins: PINS, targets: TARGETS, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   const btn = page.locator('[data-testid="s20-reset-venue"] button')
@@ -594,6 +712,36 @@ test('WS-9Y: リセットは2回押しで discard_map → reset_pins の順に�
   ])
 })
 
+// H2-3b: 「新しい試験日として開始」では回した向きを 0° に戻して機体へ送る
+// （前の会場の向きを新しい地図に引き継がない。D118 の追補）。
+test('H2-3b: 新しい試験日として開始したら回した向きを 0° に戻して機体へ送る', async ({ page }) => {
+  await stubServices(page, {
+    '/slam_control/discard_map': { success: true, message: '' },
+    '/onsite/reset_pins': { success: true, message: '' },
+  })
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const btn = page.locator('[data-testid="s20-reset-venue"] button')
+  await btn.click()
+  await btn.click()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([0])
+})
+
+// H2-3b: 「続きから再開」では回した向きを送らず、保存値のまま保つ。
+test('H2-3b: 続きから再開では回した向きを送らない（保存値のまま）', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__thVenueMapRotationPublishes ?? [])).toEqual([])
+})
+
 // 失敗時はエラー文言を出し、reset_pins は呼ばない（discard_map の失敗で止まる）。
 test('WS-9Y: discard_map が失敗したら reset_pins を呼ばずエラーを出す', async ({ page }) => {
   await stubServices(page, {
@@ -601,7 +749,7 @@ test('WS-9Y: discard_map が失敗したら reset_pins を呼ばずエラーを�
   })
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: PINS, targets: TARGETS, mappingActive: true },
+    { pins: PINS, targets: TARGETS, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   const btn = page.locator('[data-testid="s20-reset-venue"] button')
@@ -613,10 +761,97 @@ test('WS-9Y: discard_map が失敗したら reset_pins を呼ばずエラーを�
 })
 
 // brief-onsite-fix F-2: レーダーに機体マーク（前方上向き三角＋中心丸）が出る。
-test('レーダーに機体マーク（radar-heading）が描かれる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 } })
+// D115 (H1-7): 試験準備に入ったときの登録の方式は「いまの姿勢で」を選んだ状態。
+test('D115: 入ったときは登録の方式が「いまの姿勢で」', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: true },
+  )
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: '対象選択' }).click()
+  await expect(page.locator('[data-testid="s20-method-pose"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-testid="s20-method-person"]')).toHaveAttribute('aria-pressed', 'false')
+  // 入っている間は選び直した方式を保つ。
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await expect(page.locator('[data-testid="s20-method-tap"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(300)
+  await expect(page.locator('[data-testid="s20-method-tap"]')).toHaveAttribute('aria-pressed', 'true')
+})
+
+// H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
+test('H1-5: 方式が「いまの姿勢で」「地図をタップして」のとき人検出の窓は出ない', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: PINS, targets: TARGETS, mappingActive: true },
+  )
+  await page.locator('#s20').waitFor()
+  // 入ったときは「いまの姿勢で」（D115）なので窓は出ていない。
+  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await page.locator('[data-testid="s20-method-person"]').click()
+  await expect(page.getByTestId('radar')).toBeVisible()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await page.locator('[data-testid="s20-method-person"]').click()
+  await expect(page.getByTestId('radar')).toBeVisible()
+})
+
+// H4-1: レーダーは地図に重ねる（Spec-webui.md §3.10「レーダーを地図の右上に重ねる」）。
+// 方式を切り替えても地図の大きさと位置は変わらず（レーダーが出ていてもいなくても）、
+// レーダーは地図の bounding box の内側・右上にあり、地図の道具・回すボタンと重ならない。
+// 横長・縦長の両方で確かめる。
+for (const [name, viewport] of [["横長", { width: 1280, height: 720 }], ["縦長", { width: 768, height: 1024 }]]) {
+  test(`H4-1-${name}: 方式を切り替えても地図の大きさ・位置は変わらずレーダーは右上に重なる`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await gotoScreenWithOnsite(
+      page, 'S20', PREP,
+      { pins: PINS, targets: TARGETS, mappingActive: true },
+    )
+    await page.locator('#s20').waitFor()
+    const map = page.locator('[data-testid="s20-map"]')
+    await expect(map).toBeVisible()
+    // 入った直後（いまの姿勢で。レーダー無し）の地図の位置と大きさ。
+    await expect(page.getByTestId('radar')).toHaveCount(0)
+    const before = await map.boundingBox()
+    // 「人の位置で」に切り替えるとレーダー（250×250）が出る。
+    await page.locator('[data-testid="s20-method-person"]').click()
+    const radar = page.locator('[data-testid="radar"]')
+    await expect(radar).toBeVisible()
+    const after = await map.boundingBox()
+    // 地図の大きさと位置は±1pxで変わらない（レーダーの有無で地図を狭めない）。
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1)
+    // レーダーは地図の bounding box の内側（右上）にある。
+    const rb = await radar.boundingBox()
+    expect(rb.x).toBeGreaterThanOrEqual(after.x - 1)
+    expect(rb.y).toBeGreaterThanOrEqual(after.y - 1)
+    expect(rb.x + rb.width).toBeLessThanOrEqual(after.x + after.width + 1)
+    expect(rb.y + rb.height).toBeLessThanOrEqual(after.y + after.height + 1)
+    expect(rb.x + rb.width).toBeGreaterThan(after.x + after.width - 40) // 右端に寄っている
+    expect(rb.y).toBeLessThan(after.y + 40) // 上端に寄っている
+    // 地図の道具（右下）と回すボタン（左上）と重ならない。
+    const overlaps = async (a, b) => {
+      const inter = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+        * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+      return inter > 0
+    }
+    const tools = page.locator('[data-testid="s20-map-tools"]')
+    if (await tools.count()) {
+      expect(await overlaps(rb, await tools.boundingBox())).toBe(false)
+    }
+    const rot = page.locator('[data-testid="s20-map-rotate-left"]')
+    if (await rot.count()) {
+      expect(await overlaps(rb, await rot.boundingBox())).toBe(false)
+    }
+  })
+}
+
+test('レーダーに機体マーク（radar-heading）が描かれる', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true })
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   await expect(page.locator('[data-testid="radar-heading"]')).toBeVisible()
 })
 
@@ -637,13 +872,12 @@ test('MAPTAP: 地図タップ登録はドラッグ→確定で register_pin{meth
   await expect(page.locator('[data-testid="s20-map-reset-view"]')).toBeVisible()
   await expect(page.locator('[data-testid="s20-map-scale"]')).toBeVisible()
 
-  // 地図タブから離れてから入口ボタンを押す（タブが切り替わることを見るため）。
-  await page.getByRole('tab', { name: '対象選択' }).click()
   await page.evaluate(() => {
     window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: '地図タップで登録しました' }
   })
-  await page.locator('[data-testid="s20-reg-panel-maptap"]').click()
-  await expect(page.locator('[data-testid="s20-tab-map"]')).toHaveAttribute('aria-selected', 'true')
+  // 画面の作り直し: 方式の切り替えで「地図をタップして」を選ぶ（タブは無い）。
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
 
   // SVG 内ドラッグ（press→move→release）で確定カードが出る。
   const map = page.locator('[data-testid="s20-map"]')
@@ -684,7 +918,8 @@ test('MAPTAP: キャンセルでカードが消えサービスを呼ばない', 
   await page.evaluate(() => {
     window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: '地図タップで登録しました' }
   })
-  await page.locator('[data-testid="s20-reg-home-maptap"]').click()
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
 
   const map = page.locator('[data-testid="s20-map"]')
   const box = await map.boundingBox()
@@ -721,7 +956,9 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   await page.evaluate(() => {
     window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: 'ok' }
   })
-  await page.locator('[data-testid="s20-reg-panel-maptap"]').click()
+  // 画面の作り直し: 方式の切り替えで「地図をタップして」を選ぶ（タブは無い）。
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
 
   // OnsiteMap.jsx が実際に使う変換（zoom=1・pan=0 の初期状態）で、選んだ world 座標
   // が SVG の viewBox 上のどこに来るかを求める（本番コードと同じ mapGeometry.js）。
@@ -757,6 +994,52 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   expect(reg.request.tap1_y).toBeCloseTo(worldTap1.y, 1)
   expect(reg.request.tap2_x).toBeCloseTo(worldTap2.x, 1)
   expect(reg.request.tap2_y).toBeCloseTo(worldTap2.y, 1)
+})
+
+// H2-2: 地図を 90° 回した状態でも、地図タップ登録の位置と向きは画面で見たとおりに届く。
+// 画面の viewBox の 2 点をドラッグしたら、その 2 点を逆回転して canvasToWorld
+// した値が tap1/tap2 として届く（回転を戻し忘れると違う world 座標になる）。
+test('H2-2: 地図を 90° 回してもタップ登録の位置と向きは見たとおりに届く', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    {
+      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      mappingActive: true,
+    },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: 'ok' }
+  })
+  const right = page.locator('[data-testid="s20-map-rotate-right"]')
+  for (let i = 0; i < 6; i += 1) await right.click()
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+
+  const t = onsiteMapTransform(ROUTE_MAP, 340, 250, 24, 22)
+  const vb1 = [150, 110], vb2 = [190, 110]
+  const exp1 = canvasToWorld(...unrotateViewPoint(vb1[0], vb1[1], 170, 125, 90), ROUTE_MAP.info, t.view)
+  const exp2 = canvasToWorld(...unrotateViewPoint(vb2[0], vb2[1], 170, 125, 90), ROUTE_MAP.info, t.view)
+  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
+  const scale = Math.min(box.width / 340, box.height / 250)
+  const drawW = 340 * scale, drawH = 250 * scale
+  const offX = box.x + (box.width - drawW) / 2
+  const offY = box.y + (box.height - drawH) / 2
+  await page.mouse.move(offX + vb1[0] * scale, offY + vb1[1] * scale)
+  await page.mouse.down()
+  await page.mouse.move(offX + vb2[0] * scale, offY + vb2[1] * scale, { steps: 5 })
+  await page.mouse.up()
+
+  await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()
+  await page.locator('[data-testid="s20-maptap-confirm"]').click()
+  const calls = await onsiteServiceCalls(page)
+  const reg = calls[calls.length - 1]
+  expect(reg.request.method).toBe('MAP_TAP')
+  expect(reg.request.tap1_x).toBeCloseTo(exp1[0], 1)
+  expect(reg.request.tap1_y).toBeCloseTo(exp1[1], 1)
+  expect(reg.request.tap2_x).toBeCloseTo(exp2[0], 1)
+  expect(reg.request.tap2_y).toBeCloseTo(exp2[1], 1)
 })
 
 // 実機確認（2026-09-15）: 「タブレット操作で地図の拡大ができない」の回帰テスト。
@@ -804,14 +1087,15 @@ test('MAPTAP: 2本指ピンチでズームできる（タブレットでの拡�
 // ── 1b-11 ──────────────────────────────────────────────────
 
 // SG-B16: ピンの再登録（機体の現在姿勢）。同じ id のまま update_pose で送る。
+// 画面の作り直し: ピンを押すと吹き出しが出る（ピン一覧タブは無い）。
 test('ピン再登録: 機体位置で更新は同じ id の edit_pin(update_pose) を呼ぶ', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, {
-    pins: PINS, targets: TARGETS, pose: { x: 1.25, y: -0.5, yaw: 0.5 },
-    editPin: { success: true, message: '更新しました' },
+    pins: CLICK_PINS, targets: TARGETS, pose: { x: 1.25, y: -0.5, yaw: 0.5 }, routeMap: ROUTE_MAP,
+    editPin: { success: true, message: '更新しました' }, mappingActive: true,
   })
   await page.locator('#s20').waitFor()
-  await page.getByRole('tab', { name: 'ピン' }).click()
-  await page.locator('[data-testid="s20-pin-edit-p1"]').click()
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-map-pin-p1"]').click()
   await page.locator('[data-testid="s20-pin-reregister"]').click()
   const calls = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/edit_pin')
   expect(calls).toHaveLength(1)
@@ -827,15 +1111,14 @@ test('ピン再登録: 機体位置で更新は同じ id の edit_pin(update_pos
 // 同じ id の edit_pin に載り、register_pin は呼ばれない。
 test('ピン再登録: 地図タップ→数値補正→確定は register_pin でなく edit_pin(update_pose)', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, {
-    pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+    pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
     mappingActive: true, editPin: { success: true, message: '更新しました' },
   })
   await page.locator('#s20').waitFor()
   await unlockOnsiteMap(page)
-  await page.getByRole('tab', { name: 'ピン' }).click()
-  await page.locator('[data-testid="s20-pin-edit-p2"]').click()
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-map-pin-p2"]').click()
   await page.locator('[data-testid="s20-pin-reregister-maptap"]').click()
-  await expect(page.locator('[data-testid="s20-tab-map"]')).toHaveAttribute('aria-selected', 'true')
 
   const box = await page.locator('[data-testid="s20-map"]').boundingBox()
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
@@ -874,7 +1157,8 @@ test('MAPTAP: 数値補正した x,y,向きが register_pin(MAP_TAP) に載る',
   await page.evaluate(() => {
     window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: 'ok' }
   })
-  await page.locator('[data-testid="s20-reg-panel-maptap"]').click()
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
   const box = await page.locator('[data-testid="s20-map"]').boundingBox()
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
   await page.mouse.down()
@@ -890,4 +1174,94 @@ test('MAPTAP: 数値補正した x,y,向きが register_pin(MAP_TAP) に載る',
   // 向き 180°: ② は ① の真左。
   expect(reg.request.tap2_y).toBeCloseTo(0.3, 5)
   expect(reg.request.tap2_x).toBeLessThan(reg.request.tap1_x)
+})
+
+// ── 画面の作り直し（Spec-webui.md §3.10） ──────────────────────────────────
+
+// R-5（D60・D64）: 順番を決める。配電盤を押した順に番号 →「決める」で
+// /onsite/edit_pin に order_ids が載る（押さなかった盤は現在の順のまま後ろへ）。
+test('順番を決める: 押した順に order_ids で edit_pin を呼ぶ', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: CLICK_PINS, targets: TARGETS, routeMap: ROUTE_MAP, mappingActive: true,
+    editPin: { success: true, message: '順番を変えました' },
+  })
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-order-start"]').click()
+  await expect(page.locator('[data-testid="s20-order-band"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-order-count"]')).toContainText('順番 0 / 2')
+  await page.locator('[data-testid="s20-map-pin-p2"]').click()
+  await expect(page.locator('[data-testid="s20-order-count"]')).toContainText('順番 1 / 2')
+  await page.locator('[data-testid="s20-map-pin-p1"]').click()
+  await expect(page.locator('[data-testid="s20-order-count"]')).toContainText('順番 2 / 2')
+  await page.locator('[data-testid="s20-order-commit"]').click()
+  const calls = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/edit_pin')
+  expect(calls, '順番を決めるが /onsite/edit_pin を呼んでいない').toHaveLength(1)
+  expect(calls[0].request.order_ids).toEqual(['p2', 'p1'])
+  await expect(page.locator('[data-testid="s20-order-band"]')).toHaveCount(0)
+})
+
+// R-5: 配電盤の前へ／後へは move=-1／+1 で edit_pin を呼ぶ。端では押せない。
+test('ピン吹き出し: 配電盤の「前へ」「後へ」で move を送る。端では押せない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: CLICK_PINS, targets: TARGETS, routeMap: ROUTE_MAP, mappingActive: true,
+    editPin: { success: true, message: '順番を変えました' },
+  })
+  await page.locator('#s20').waitFor()
+  // p1 は配電盤の先頭（順番 1 / 2）。「前へ」は押せない。
+  await page.locator('[data-testid="s20-map-pin-p1"]').click()
+  await expect(page.locator('[data-testid="s20-pin-move-prev"]')).toBeDisabled()
+  await page.locator('[data-testid="s20-pin-move-next"]').click()
+  let calls = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/edit_pin')
+  expect(calls.some((c) => c.request.id === 'p1' && c.request.move === 1),
+    '「後へ」が move:1 で /onsite/edit_pin を呼んでいない').toBe(true)
+
+  // p2 は配電盤の後尾。「後へ」は押せない。
+  await page.locator('[data-testid="s20-map-pin-p2"]').click()
+  await expect(page.locator('[data-testid="s20-pin-move-next"]')).toBeDisabled()
+  await page.locator('[data-testid="s20-pin-move-prev"]').click()
+  calls = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/edit_pin')
+  expect(calls.some((c) => c.request.id === 'p2' && c.request.move === -1),
+    '「前へ」が move:-1 で /onsite/edit_pin を呼んでいない').toBe(true)
+})
+
+// 人の位置での登録し直しは機体に対応していない（吹き出しの登録し直しは
+// いまの姿勢で／地図をタップしてだけ効く）。押せない見た目＋理由で出す。
+test('人の位置での登録し直しは機体に対応していない（押せない＋理由）', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: CLICK_PINS, targets: TARGETS, routeMap: ROUTE_MAP, mappingActive: true,
+  })
+  await page.locator('#s20').waitFor()
+  // 方式は入ったとき「いまの姿勢で」（D115）。人の位置でを選ぶ。
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-map-pin-p1"]').click()
+  const btn = page.locator('[data-testid="s20-pin-reregister"]')
+  await expect(btn).toBeDisabled()
+  // §3.3.3: 押せないボタンは押すと理由が出る。ReasonButton は aria-disabled で
+  // 押下を受け付けるので、Playwright の通常 click（enabled 待ち）は使わず force で押す。
+  await btn.click({ force: true })
+  await expect(page.locator('[data-testid="s20-pin-reregister-reason"]')).toContainText('機体に対応していません')
+})
+
+// §3.3: 右列・下端のボタンはどの状態でも位置を変えない（data-pos の位置が動かない）。
+test('状態を変えても data-pos の位置が動かない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: PINS, targets: TARGETS, mappingActive: true,
+  })
+  await page.locator('#s20').waitFor()
+  const box = async (pos) => page.locator(`[data-pos="${pos}"]`).boundingBox()
+  const before = {
+    opbar: await box('opbar'), toggle: await box('toggle'),
+    ops: await box('ops'), jog: await box('jog'),
+  }
+  // REGISTER（登録中）へ変えても、右列の位置は動かない。
+  await setTestState(page, { state: 'REGISTER' })
+  await expect(page.locator('[data-testid="s20-wizard"]')).toBeVisible()
+  const after = {
+    opbar: await box('opbar'), toggle: await box('toggle'),
+    ops: await box('ops'), jog: await box('jog'),
+  }
+  for (const pos of ['opbar', 'toggle', 'ops', 'jog']) {
+    expect(after[pos].x, `data-pos=${pos} の x が動いた`).toBeCloseTo(before[pos].x, 0)
+    expect(after[pos].y, `data-pos=${pos} の y が動いた`).toBeCloseTo(before[pos].y, 0)
+  }
 })

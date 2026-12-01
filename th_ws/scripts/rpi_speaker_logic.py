@@ -4,8 +4,8 @@
 rclpy を import しない（ホストの素の pytest で試験する。PC 側の
 speaker_announce_core と同じ二層）。ROS に触る部分は rpi_speaker_play.py が持つ。
 
-受信する cue JSON（/speaker/cue。PC の speaker_announcer が 2 Hz で出す）:
-  {"cue": "none"|"drive"|"blocked"|"warning", "enabled": bool,
+受信する cue JSON（/speaker/cue。PC の speaker_announcer が出す）:
+  {"cue": "none"|"drive"|"manual"|"blocked"|"warning", "enabled": bool,
    "volume": 0〜100, "test": bool, "rpi_ok": str/bool（読まない）}
 
 出す status JSON（/speaker/status。1 Hz）:
@@ -15,13 +15,14 @@ import json
 
 CUE_NONE = "none"
 CUE_DRIVE = "drive"
+CUE_MANUAL = "manual"
 CUE_BLOCKED = "blocked"
 CUE_WARNING = "warning"
-CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_BLOCKED, CUE_WARNING})
+CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_MANUAL, CUE_BLOCKED, CUE_WARNING})
 
 # cue → wav ファイル名（wav 自体は make_speaker_chimes.py が作る）。
-CUE_WAVS = {CUE_DRIVE: "drive.wav", CUE_BLOCKED: "blocked.wav",
-            CUE_WARNING: "warning.wav"}
+CUE_WAVS = {CUE_DRIVE: "drive.wav", CUE_MANUAL: "manual.wav",
+            CUE_BLOCKED: "blocked.wav", CUE_WARNING: "warning.wav"}
 
 # 配信がこの秒数途絶えたら止める（PC 側は 2 Hz で出す）。
 STALE_S = 1.0

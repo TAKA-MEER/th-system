@@ -16,6 +16,9 @@ export function useStdSetBool(serviceName) {
       window.__thStdSetBoolCalls = window.__thStdSetBoolCalls ?? []
       window.__thStdSetBoolCalls.push({ service: serviceName, data: !!data })
       const stub = window.__thTestServices?.[serviceName]
+      // H7: 遅延スタブ（関数→Promise）も使える。読み込み中の表示を e2e で
+      // 観察するには「押した直後」を見ないと縛れないため。
+      if (typeof stub === 'function') return stub(data)
       return Promise.resolve(stub ?? { success: true, message: '' })
     }
     return new Promise((resolve, reject) => {

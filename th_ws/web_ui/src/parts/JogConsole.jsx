@@ -14,17 +14,22 @@
 //
 // It never publishes directly; all it knows about the wire is that
 // useJogLease exists. This keeps "送出を 1 箇所に閉じる" (§4.2).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useJogLease } from '../ros/useJogLease.js'
 import { scaleJogCmd } from './stickGeometry.js'
 import { clampPresetForZone } from '../screens/screenZone.js'
 import { useKeyboardJog } from './useKeyboardJog.js'
+import { useScreenFrozen } from '../shell/screenFrozen.js'
 import VirtualStick from './VirtualStick.jsx'
 import SpeedPreset from './SpeedPreset.jsx'
 import preset from '../generated/speed_presets.json'
 import { SPD_SLIDER_ARIA, KBD_HINT, KBD_HINT_KEYS } from '../i18n/screens.js'
+import './jogConsole.css'
 
-export default function JogConsole({ ros, disabled = false, keyboard = false, inZone = false }) {
+export default function JogConsole({ ros, disabled: disabledProp = false, keyboard = false, inZone = false, onHeldChange = null }) {
+  // D107: 非常停止の間は画面が残る。指令は出さない（無効化＝その場で 0 を 1 回送って止める）
+  const frozen = useScreenFrozen()
+  const disabled = disabledProp || frozen
   const [selectedPct, setSelectedPct] = useState(preset.speed_preset_mid)
   // 場内の画面（S-20・S-21）は中速までに制限する（Spec-webui.md「速度プリセット」）。
   // 選択が高速のまま場内の画面に入っても、ここで中速に落ちる（表示・送出の両方）。
@@ -49,6 +54,10 @@ export default function JogConsole({ ros, disabled = false, keyboard = false, in
   // low forward preset doesn't also slow cornering (stickGeometry.js).
   const scaled = scaleJogCmd(effectiveRaw, speedPct)
 
+  // S-20: スティックに触れている間は「保存」を押せなくする（Spec-webui §3.10）。
+  // 親（画面）が生の held を知るための通知だけ。送出は useJogLease のまま。
+  useEffect(() => { onHeldChange?.(effectiveHeld) }, [effectiveHeld])
+
   // Keep operator release distinct from a safety/UI disable: only the former
   // gets a braking tail; disabling must stop the publisher immediately.
   useJogLease(ros, effectiveHeld, scaled, !disabled)
@@ -65,6 +74,8 @@ export default function JogConsole({ ros, disabled = false, keyboard = false, in
   return (
     <div className="stickBox">
       <div className="slider">
+        {/* 塗り（いまの速さの割合）。見た目は走らせる型の右列だけ（jogConsole.css） */}
+        <i className="sl-fill" style={{ height: `${speedPct * 100}%` }} aria-hidden="true" />
         <input
           type="range"
           min="0"

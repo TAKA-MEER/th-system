@@ -10,20 +10,23 @@
 import { SPD_HIGH, SPD_MID, SPD_LOW } from '../i18n/screens.js'
 import { REPLAY_SPEED_RATIOS } from './replaySpeed.js'
 
+// 左から低速・中速・高速（モックアップと同じ順）。
 const ORDER = [
-  { ratio: REPLAY_SPEED_RATIOS.high, label: SPD_HIGH },
-  { ratio: REPLAY_SPEED_RATIOS.mid, label: SPD_MID },
   { ratio: REPLAY_SPEED_RATIOS.low, label: SPD_LOW },
+  { ratio: REPLAY_SPEED_RATIOS.mid, label: SPD_MID },
+  { ratio: REPLAY_SPEED_RATIOS.high, label: SPD_HIGH },
 ]
 
 export default function ReplaySpeedControl({ value, onSelect, disabled = false }) {
   return (
-    <div className="spd" data-testid="s14-replay-speed">
+    // D106: モックアップの .mseg（つながった 3 段の切り替え）。右列のボタン（.btn）とは別の部品なので .btn を付けない
+    <div className="spd mseg" data-testid="s14-replay-speed">
       {ORDER.map(({ ratio, label }) => (
         <button
           key={label}
           type="button"
-          className={`btn sm ${value === ratio ? 'on' : ''}`}
+          className={`seg${value === ratio ? ' on' : ''}`}
+          aria-pressed={value === ratio}
           disabled={disabled}
           onClick={() => onSelect(ratio)}
         >

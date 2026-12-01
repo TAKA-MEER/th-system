@@ -13,7 +13,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { TOPICS } from './topics'
 import {
-  SPEAKER_NODE, SPEAKER_PARAM_ENABLED, SPEAKER_PARAM_VOLUME, SPEAKER_PARAM_TEST,
+  SPEAKER_NODE, SPEAKER_PARAM_ENABLED, SPEAKER_PARAM_VOLUME, SPEAKER_PARAM_MANUAL_CHIME,
+  SPEAKER_PARAM_TEST,
   parseSpeakerCue, parseSpeakerStatus, setSpeakerParamRequest, subscribeSpeaker,
 } from './speakerState.js'
 
@@ -72,6 +73,8 @@ export function useSpeaker(ros) {
         setCue((prev) => (prev ? { ...prev, enabled: !!value } : prev))
       } else if (name === SPEAKER_PARAM_VOLUME) {
         setCue((prev) => (prev ? { ...prev, volume: value } : prev))
+      } else if (name === SPEAKER_PARAM_MANUAL_CHIME) {
+        setCue((prev) => (prev ? { ...prev, manual_chime: !!value } : prev))
       }
       return Promise.resolve({ successful: true })
     }
@@ -81,7 +84,8 @@ export function useSpeaker(ros) {
 
   const setEnabled = (value) => setSpeakerParam(SPEAKER_PARAM_ENABLED, !!value)
   const setVolume = (value) => setSpeakerParam(SPEAKER_PARAM_VOLUME, value)
+  const setManualChime = (value) => setSpeakerParam(SPEAKER_PARAM_MANUAL_CHIME, !!value)
   const testChime = () => setSpeakerParam(SPEAKER_PARAM_TEST, true)
 
-  return { cue, status, setEnabled, setVolume, testChime }
+  return { cue, status, setEnabled, setVolume, setManualChime, testChime }
 }

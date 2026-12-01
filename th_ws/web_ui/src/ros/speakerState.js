@@ -16,9 +16,10 @@ import { encodeParamValue, withTimeout } from './paramCodec.js'
 export const SPEAKER_NODE = 'speaker_announcer'
 export const SPEAKER_PARAM_ENABLED = 'speaker_enabled'
 export const SPEAKER_PARAM_VOLUME = 'speaker_volume'
+export const SPEAKER_PARAM_MANUAL_CHIME = 'manual_chime_enabled'
 export const SPEAKER_PARAM_TEST = 'test_chime'
 
-export const CUES = ['none', 'drive', 'blocked', 'warning']
+export const CUES = ['none', 'drive', 'manual', 'blocked', 'warning']
 
 // /speaker_announcer/{set,get}_parameters はノード固有の標準サービス名で
 // 辞書 (names.json) に無いため、useOnsiteService.js の select_pin と同じく
@@ -48,6 +49,9 @@ export function parseSpeakerCue(raw) {
     cue: obj.cue,
     enabled: obj.enabled === true,
     volume,
+    // 2026-11-30 D116。古い機体（入切の無い配信）では既定 ON として扱う
+    // （フィールドが無いのは話を聞く側には無い値でしかない）。
+    manual_chime: obj.manual_chime !== false,
     test: obj.test === true,
     rpi_ok: obj.rpi_ok === true,
   }

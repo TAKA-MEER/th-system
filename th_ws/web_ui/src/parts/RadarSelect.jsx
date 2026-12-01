@@ -21,12 +21,13 @@ import {
   RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_LOST,
   RADAR_LOST_RESELECT, RADAR_SELECTED,
 } from '../i18n/screens.js'
-import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarToSvg } from './radarGeometry.js'
+import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarToSvg, radarViewBox } from './radarGeometry.js'
+import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 
-// 論理 viewBox は 240x240（radarGeometry はこの座標系が前提。変更禁止）。
+// 論理 viewBox は基準 240x240（radarGeometry はこの座標系が前提。変更禁止）。
+// 遠い候補のため広げるときは radarViewBox が決める（H1-4）。
 // 表示サイズは CSS（.radar の width:100% / max-height）が決める
 // （brief-onsite-ux UX-2-c: 固定 px で描かない）。
-const RADAR_VB = 240
 const CX = RADAR_CX
 const CY = RADAR_CY
 
@@ -36,12 +37,18 @@ export default function RadarSelect({
   isLost = false,
   onSelect,
   confidence,
+  // 円のまわりの余白（viewBox の単位）。S-10・S-12 の区画いっぱいのレーダーは、モックアップと同じく
+  // 外の輪（2 m）を図の 8 割にする（30）。軸の線は輪の外へ 10 だけ伸ばす。既定 0 は従来どおり。
+  pad = 0,
 }) {
+  const ax = RADAR_PX_PER_M * 2 + (pad > 0 ? 10 : 0)
   return (
     <div className="card">
       <svg
         className="radar"
-        viewBox={`0 0 ${RADAR_VB} ${RADAR_VB}`}
+        // H1-4: 候補が外の輪より遠くても全部見えるよう viewBox を候補に合わせる
+        // （基準内なら従来どおり。SVG が枠に合わせて縮むので縦長・横長とも見切れない）。
+        viewBox={radarViewBox(candidates, pad)}
         role="group"
         aria-label={RADAR_ARIA}
         data-testid="radar"
@@ -49,19 +56,19 @@ export default function RadarSelect({
         <circle className="rv-ring" cx={CX} cy={CY} r={RADAR_PX_PER_M * 2} />
         <circle className="rv-ring" cx={CX} cy={CY} r={RADAR_PX_PER_M} />
         {/* 前方（機体 +x / 画面の上）の軸線を強調。F-2。 */}
-        <line className="rv-axis rv-axis-fwd" x1={CX} y1={CY - RADAR_PX_PER_M * 2} x2={CX} y2={CY} />
-        <line className="rv-axis" x1={CX - RADAR_PX_PER_M * 2} y1={CY} x2={CX + RADAR_PX_PER_M * 2} y2={CY} />
-        {/* 機体マーク（中心の丸＋上向き三角）。候補より下のレイヤに描いて隠れないようにする。 */}
+        <line className="rv-axis rv-axis-fwd" x1={CX} y1={CY - ax} x2={CX} y2={CY} />
+        <line className="rv-axis" x1={CX - ax} y1={CY} x2={CX + ax} y2={CY} />
+        {/* 機体マーク（中心の丸＋上向き三角。進むの色＝緑。候補より下のレイヤに描いて隠れないようにする。 */}
         <g data-testid="radar-heading">
           <polygon
             points={`${CX},${CY - 20} ${CX - 10},${CY + 6} ${CX + 10},${CY + 6}`}
-            fill="none"
-            stroke="#90caf9"
+            fill={MAP_GO}
+            stroke={MAP_PIN_EDGE}
             strokeWidth="2"
             strokeLinejoin="round"
           />
-          <circle cx={CX} cy={CY} r={6} fill="#90caf9" />
-          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fill="#90caf9">
+          <circle cx={CX} cy={CY} r={6} fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth="1.5" />
+          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO}>
             {RADAR_HEADING}
           </text>
         </g>
@@ -104,6 +111,8 @@ export default function RadarSelect({
                   }}
                 >
                   <circle r={10} />
+                  {sel && <circle r={15} fill="none" stroke={MAP_PIN} strokeWidth="2.5" />}
+                  <text y={4} textAnchor="middle" className="rv-num">{i + 1}</text>
                   {sel && <text y={-18} textAnchor="middle" className="rv-sel">{RADAR_SELECTED}</text>}
                   {/* 確信度は選択中の候補にだけ添える。confidence は追跡中の対象 1 つを
                       表すスカラなので、未選択の先頭候補に出すと「確信度 0%」が

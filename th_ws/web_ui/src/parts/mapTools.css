@@ -1,0 +1,34 @@
+/* parts/mapTools.css — 地図の端の道具と凡例（Spec-webui.md §6.1）。
+   地図の部品専用。shell/theme.css の全体には触らず、地図の CSS はここにまとめる
+   （W0a が共通部分を作り直しているため）。
+   色は parts/mapColors.js の色を inline style で受ける。ここでは配置と形だけ。 */
+
+.mapWrapInner{position:relative}
+
+/* 地図の枠の地は未探索と 1 つのトークン（D117・§6.1）。拡大・縮小・パン・回転で
+   SVG の viewBox の外にレターボックスが出ても、枠の中に白や画面の地が出ない。 */
+.mapWrap,.mapWrapInner,.mapWrap svg{background:var(--map-unk)}
+
+.mapTools{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:6}
+.mapToolBtn{min-height:44px;min-width:44px;display:grid;place-items:center;border-radius:8px;
+  border:1px solid var(--bd-hi);background:var(--panel);color:var(--tx);
+  padding:6px 10px;font-size:calc(var(--fs) * .9);font-weight:700}
+.mapToolBtn.on{background:var(--sel-bg);border-color:var(--sel-bg);color:var(--sel-tx)}
+
+.mapLegend{position:absolute;right:0;bottom:calc(100% + 8px);z-index:7;
+  background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;
+  padding:10px 12px 8px;min-width:280px}
+.mapLegend ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.mapLegend li{display:flex;align-items:center;gap:8px;color:var(--tx);font-size:calc(var(--fs,16px) * .75)}
+.mapLegendClose{position:absolute;top:4px;right:4px;width:28px;height:28px;display:grid;place-items:center;
+  border-radius:6px;color:var(--tx)}
+
+/* 地図の左上の道具（試験準備。Spec-webui §3.10・モックアップの .mapctl）: 左上 10 px・間 8・高さ 56。
+   回転はアイコンだけの 56 角、画面の道具（順番を決める）は語のボタン。地は白（少し透ける） */
+.mapctl{position:absolute;left:10px;top:10px;z-index:6;display:flex;gap:8px;align-items:stretch}
+.mapctl .mapToolBtn.ico{min-width:56px;min-height:56px;padding:0;border-radius:4px;background:#ffffffee;box-shadow:0 1px 3px #0000001f}
+/* 地図の svg を広げる規則（theme.css の .screen#s20 .mapWrap svg・幅 100%）に負けて 54 px に広がり、線が太く見えていた（UIR-F4）。
+   モックアップ .b.ico svg と同じ 26 px に固定する */
+.mapctl .mapToolBtn.ico svg{width:26px !important;height:26px !important;max-height:none !important;margin:0;flex:none;background:none !important;border:0 !important;border-radius:0 !important}
+.mapctl .help-wrap,.mapctl .reason-wrap{display:flex}
+.mapctl .btn{min-height:56px;padding:0 16px;font-size:16px;font-weight:700;border-radius:4px;background:#ffffffee;border:1px solid var(--bd-hi);box-shadow:0 1px 3px #0000001f}

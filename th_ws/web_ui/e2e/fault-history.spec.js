@@ -31,14 +31,17 @@ test('(a) 0.1 秒で解消しても、再開確認に「解消した異常」が
   await setTestFault(page, lidar(false))
   await setHistory(page, history(R()))
   const win = page.locator('.win.fault.show')
-  await expect(win.getByRole('button', { name: 'はい' })).toBeVisible()   // 再開確認に変わった
+  await expect(win.getByTestId('w1-confirm')).toBeVisible()   // 再開確認に変わった
+  await expect(win.getByRole('button', { name: 'はい' })).toHaveCount(0)
+  await expect(win.getByRole('button', { name: 'いいえ' })).toHaveCount(0)
+  await expect(win.getByRole('button', { name: '非表示' })).toHaveCount(0)
   await expect(win.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 途絶（0.1 秒・12:34:56）')
   // 残る: 時間が経っても、他の履歴の更新があっても、再開を押すまで消えない。
   await page.waitForTimeout(700)
   await expect(win.getByTestId('w1-resolved-fault')).toBeVisible()
-  await win.getByRole('button', { name: 'はい' }).click()
+  await win.getByTestId('w1-confirm').click()
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
-  expect(calls.map((c) => c.trigger)).toContain('ui.resume_yes')
+  expect(calls.map((c) => c.trigger)).toContain('ui.resume_ack')
 })
 
 test('(b) 同じ種別が短時間に続いたら「ほか N 回」', async ({ page }) => {
@@ -68,7 +71,7 @@ test('(g) 逆順: 履歴が解消より先に届く／解消より後に届く�
   await gotoWithState(p2, PAUSED)
   await setTestFault(p2, lidar(true))
   await setTestFault(p2, lidar(false))
-  await expect(p2.getByRole('button', { name: 'はい' })).toBeVisible()
+  await expect(p2.getByTestId('w1-confirm')).toBeVisible()
   await expect(p2.getByTestId('w1-resolved-fault')).toHaveCount(0)
   await setHistory(p2, history(R()))
   await expect(p2.getByTestId('w1-resolved-fault')).toBeVisible()
@@ -79,7 +82,7 @@ test('(g2) 前のフォルトの記録は、別種別のフォルトの再開確
   await setHistory(page, history(R({ fault_type: 'ESP32_DISCONNECTED', started_at: T0 - 600 })))
   await setTestFault(page, lidar(true))
   await setTestFault(page, lidar(false))
-  await expect(page.getByRole('button', { name: 'はい' })).toBeVisible()
+  await expect(page.getByTestId('w1-confirm')).toBeVisible()
   await expect(page.getByTestId('w1-resolved-fault')).toHaveCount(0)
 })
 
@@ -128,7 +131,7 @@ test('(c)(d) ヘッダに「直近の異常」が出て、押すと一覧の窓�
     R({ fault_type: 'ESP32_DISCONNECTED', started_at: T0 - 3000, duration_s: 185,
         mode: 'IDLE', state: 'IDLE', outcome: 'NONE' })))
   const chip = page.getByTestId('recent-fault')
-  await expect(chip).toHaveText('直近の異常：速度指令経路 途絶 12:36:36')
+  await expect(chip).toHaveText('直近の異常　速度指令経路 途絶　12:36:36')
   await chip.click()
   const win = page.getByTestId('fh-window')
   await expect(win).toBeVisible()
@@ -157,7 +160,7 @@ test('(c)(d) ヘッダに「直近の異常」が出て、押すと一覧の窓�
 
 test('(c2) 継続中のフォルトがある間は、ヘッダは現在のフォルトが優先（直近の異常は出さない）', async ({ page }) => {
   await gotoWithState(page, { mode: 'IDLE', state: 'IDLE' })
-  await setHistory(page, history(R()))
+  await setHistory(page, history(R({ started_at: Math.floor(Date.now() / 1000) })))
   await expect(page.getByTestId('recent-fault')).toBeVisible()
   await setTestFault(page, { active: true, fault_type: 'UI_DISCONNECTED', severity: 'RECOVERABLE' })
   await expect(page.getByTestId('recent-fault')).toHaveCount(0)
@@ -169,7 +172,7 @@ test('(e) S-50 の「フォルト履歴」タブに同じ一覧が出る', async
   await setHistory(page, history(R(), R({ fault_type: 'ESP32_DISCONNECTED', started_at: T0 - 90, duration_s: 12 })))
   await page.getByTestId('s01-open-settings').click()
   await page.locator('#s50').waitFor()
-  await page.getByTestId('s50-tab-faults').click()
+  await page.getByTestId('s50-sec-log').click()
   const rows = page.getByTestId('s50-faults').getByTestId('fh-row')
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(1).getByTestId('fh-dur')).toHaveText('12 秒')
@@ -181,10 +184,35 @@ test('(f) 空のときは「フォルトの記録はありません」', async (
   await gotoScreen(page, 'S01', { mode: 'IDLE' })
   await page.getByTestId('s01-open-settings').click()
   await page.locator('#s50').waitFor()
-  await page.getByTestId('s50-tab-faults').click()
+  await page.getByTestId('s50-sec-log').click()
   await expect(page.getByTestId('fh-empty')).toHaveText('フォルトの記録はありません')
   // ヘッダの窓も同じ空表示（記録が 0 件ならチップ自体が出ない）。
   await expect(page.getByTestId('recent-fault')).toHaveCount(0)
+})
+
+test('(h8) 履歴の一覧の地はパネルの色で、文字と明暗差が十分（真っ黒でない）', async ({ page }) => {
+  await gotoScreen(page, 'S01', { mode: 'IDLE' })
+  await setHistory(page, history(R(), R({ fault_type: 'ESP32_DISCONNECTED', started_at: T0 - 90, duration_s: 12 })))
+  await page.getByTestId('s01-open-settings').click()
+  await page.locator('#s50').waitFor()
+  await page.getByTestId('s50-sec-log').click()
+  const row = page.getByTestId('s50-faults').getByTestId('fh-row').first()
+  await expect(row).toBeVisible()
+  // 計算された色で確かめる: 行の地＝パネル（白）、行の文字は濃い色で明暗差が大きい。
+  const colors = await row.evaluate((el) => {
+    const bg = getComputedStyle(el).backgroundColor
+    const fg = getComputedStyle(el).color
+    const panel = getComputedStyle(document.documentElement).getPropertyValue('--panel')
+    return { bg, fg, panel }
+  })
+  expect(colors.bg).toBe('rgb(255, 255, 255)')
+  const lum = (rgb) => {
+    const m = rgb.match(/\d+(\.\d+)?/g).map(Number)
+    const f = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+    return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2])
+  }
+  const ratio = (lum(colors.bg) + 0.05) / (lum(colors.fg) + 0.05)
+  expect(ratio).toBeGreaterThan(7)
 })
 
 test('ヘッダは 2 行を超えず、非常停止が押せる（長い種別名・狭い幅でも）', async ({ page }) => {
@@ -192,7 +220,7 @@ test('ヘッダは 2 行を超えず、非常停止が押せる（長い種別�
     await page.setViewportSize(size)
     await gotoWithState(page, { mode: 'FOLLOW', state: 'RUN', zone: 'IN' })
     const before = (await page.locator('#hdr').boundingBox()).height
-    await setHistory(page, history(R({ fault_type: 'MUX_DEAD' })))
+    await setHistory(page, history(R({ fault_type: 'MUX_DEAD', started_at: Math.floor(Date.now() / 1000) })))
     await expect(page.getByTestId('recent-fault')).toBeVisible()
     const after = (await page.locator('#hdr').boundingBox()).height
     expect(after).toBe(before)

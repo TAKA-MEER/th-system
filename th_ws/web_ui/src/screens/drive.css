@@ -1,0 +1,68 @@
+/* screens/drive.css — 追従走行・手動走行・教示（追従）・教示（手動）（S-10〜S-13）に共通の中身（D106）。
+ *
+ * モックアップの drvView（.g-drv）の右列: ② 停止│走行は .tg.big（高さ 68・字 23）、
+ * 手動系は「停止する」だけの .b.stopone（高さ 68・字 23）。
+ * 骨組み（.g-drv・右列の幅と並び）は theme.css の共通の規則のまま。
+ */
+:is(#s10, #s12, #s14, #s20, #s21) .stoprun { min-height: 68px; }
+:is(#s10, #s12, #s14, #s20, #s21) .stoprun button { min-height: 64px; font-size: 23px; font-weight: 800; }
+
+/* 教示の入口（S-12・S-13。parts/RouteEntryCard.jsx）: モックアップの .center .card.wide。D120: 一覧だけをスクロールし「新しい経路」は固定。 */
+.drv-entry { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(244, 246, 249, .78); }
+.drv-entry .card.wide { min-width: 560px; max-width: 92%; max-height: 100%; min-height: 0; margin: 0; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 8px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; overflow: hidden; }
+/* 一覧だけが縦にスクロールする（overflow-y:auto・min-height:0）。タッチでは縦のスクロールだけを許し、
+   ドラッグを押下と取り違えない（touch-action:pan-y。スクロール中の指の動きは click にならない）。 */
+.drv-entry .rtl-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.drv-entry .rtl { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.drv-entry .rtl-list .rt { flex: 0 0 auto; }
+.drv-entry .rtl > .help-wrap { display: flex; }
+.drv-entry .rt { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border: 1px solid var(--bd-hi); border-radius: 4px; font-size: 19px; font-weight: 700; background: var(--panel); color: var(--tx); text-align: left; justify-content: flex-start; box-shadow: 0 1px 3px #0000001f; box-sizing: border-box; }
+.drv-entry .rt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drv-entry .rt small { font-size: 15px; color: var(--mut); font-weight: 400; }
+.drv-entry .rt.danger { background: var(--jis-y); color: #161b22; border-color: #a88a00; }
+.drv-entry .rt.danger small { color: inherit; }
+/* 「新しい経路」の行: 押す所は行の左（語）、右に名前の欄。スクロールの外に固定するので高さは内容だけ（flex:0 0 auto） */
+.drv-entry .rt-new { padding: 0; flex: 0 0 auto; }
+.drv-entry .rt-new > .help-wrap { flex: 1; min-width: 0; align-self: stretch; display: flex; }
+.drv-entry .rt-new .rt-go { flex: 1; min-height: 58px; padding: 0 14px; border: 0; border-radius: 4px 0 0 4px; background: transparent; font-size: 19px; font-weight: 700; color: var(--tx); justify-content: flex-start; box-shadow: none; }
+.drv-entry .rt-new .rt-go.danger { background: var(--jis-y); color: #161b22; }
+.drv-entry .rt-new small { padding-right: 14px; }
+.drv-entry .rt-new input { width: 9em; font: inherit; color: var(--tx); background: transparent; border: 0; border-bottom: 1px solid var(--bd-hi); padding: 2px 0; }
+.drv-entry .rt-empty { min-height: 60px; display: flex; align-items: center; padding: 0 14px; color: var(--mut); font-size: 15px; }
+
+/* ① 記録の量（S-12・S-13）: 語は左、値は右（モックアップの where の span・b） */
+.drv-rec { display: flex; align-items: baseline; gap: 12px; flex: 1; min-width: 0; }
+/* 保存の結果・拒否の理由: 主表示の上端の中央に重ねる（モックアップの .nearlab と同じ置き場） */
+.drv-notes { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100% - 28px); }
+.drv-notes .note { margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; }
+/* 保存はモックアップの .b（機体が動かないので塗らない・枠 1。Spec-webui §3.3.1） */
+:is(#s12, #s13) .rcol .btn.save { background: var(--panel); border: 1px solid var(--bd-hi); color: var(--tx); font-weight: 600; }
+:is(#s12, #s13) .rcol .btn.save.dis, :is(#s12, #s13) .rcol .btn.save:disabled { background: transparent; border-color: var(--bd); color: #7d8592; }
+
+/* 手動系の操作バー（S-11・S-13）: 「自動ブレーキ」の語＋鍵の「入」200×56（モックアップの .opbar .cap・.b.lockb・.tg.sm.brk）。
+ * ON／OFF の札は語と切り替えの見た目で分かるので画面には出さない（読み上げ・試験のために要素は残す） */
+:is(#s11, #s13, #s20, #jogWin) [data-pos="opbar"] > .cap { margin-left: 14px; font-size: 16px; font-weight: 700; color: var(--mut); white-space: nowrap; }
+:is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] { display: flex; align-items: center; gap: 12px; }
+:is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] > .pill { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb { min-width: 200px; min-height: 56px; gap: 10px; padding: 0 16px; font-size: 18px; font-weight: 600; justify-content: center; background: var(--panel); border: 1px solid var(--bd-hi); border-radius: 4px; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb svg { width: 22px; height: 22px; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb.armed { background: var(--jis-y); border-color: #a88a00; color: #161b22; }
+:is(#s11, #s13, #s20, #jogWin) .brake-sides { width: 200px; min-height: 60px; border: 2px solid var(--bd-hi); border-radius: 4px; background: var(--inset); }
+:is(#s11, #s13, #s20, #jogWin) .brake-side { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; }
+:is(#s11, #s13, #s20, #jogWin) .brake-side.cur { background: var(--sel-bg); color: var(--sel-tx); }
+:is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] > .note { margin: 0; font-size: 15px; }
+
+/* 手動系の「停止する」だけ（S-11・S-13。モックアップの .g-drv .b.stopone）: 幅いっぱい・高さ 68・字 23。押せるときだけ黒 */
+.stopone-wrap, .stopone-wrap > .help-wrap, .stopone-wrap .reason-wrap { display: flex; width: 100%; }
+.stopone-wrap .btn.stopone { width: 100%; min-height: 68px; font-size: 23px; font-weight: 800; }
+.stopone-wrap .btn.stopone:not(.dis) { background: var(--stop); border-color: var(--stop); color: #fff; }
+/* 近い障害物の距離（モックアップの .nearlab）: 太い黄の縁・字 22 */
+.drv-notes .nearlab { font-size: 22px; font-weight: 800; padding: 8px 16px; border: 3px solid var(--warn); color: var(--warn-tx); background: var(--panel); border-radius: 8px; white-space: nowrap; }
+/* 主表示の左下の小さな添え書き（S-13 の開始時の向き） */
+.drv-cap { position: absolute; left: 12px; bottom: 10px; z-index: 2; font-size: 15px; color: var(--mut); pointer-events: none; }
+.drv-cap b { color: var(--tx); }
+:is(#s12, #s13) .rrow .row > .help-wrap, :is(#s12, #s13) .rrow .row .reason-wrap { display: flex; flex: 1 1 0; min-width: 0; }
+:is(#s12, #s13) .rrow .row .btn { flex: 1; width: 100%; min-height: 56px; }
+/* 鍵の 1 回目（黄の「もう一度押すと外す」）で幅が変わらないよう 200 に固定し、語は少し小さくする */
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb { width: 200px; min-width: 0; white-space: nowrap; overflow: hidden; }
+:is(#s11, #s13, #s20, #jogWin) .btn.lockb.armed { padding: 0 8px; gap: 6px; font-size: 16px; }

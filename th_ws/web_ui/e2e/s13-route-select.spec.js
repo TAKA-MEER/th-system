@@ -16,7 +16,6 @@ import { gotoScreen, gotoScreenWithRouteCatalog } from './helpers.js'
 async function openTeach(page) {
   await page.locator('#s13').waitFor()
   // ROUTE_SEL では初期表示は走行タブ → 教示タブへ切替。
-  await page.getByRole('tab', { name: '教示' }).click()
 }
 
 async function routeSelectCalls(page) {
@@ -29,7 +28,7 @@ test('S-13 新規経路 sends ui.route_select with new:true and the entered name
   await openTeach(page)
 
   await page.locator('[data-testid="s13-route-name"]').fill('デモ経路')
-  await page.getByRole('button', { name: 'この名前で記録を始める' }).click()
+  await page.getByRole('button', { name: '新しい経路' }).click()
 
   const sels = await routeSelectCalls(page)
   expect(sels.length, '新規選択が ui.route_select を送っていない').toBe(1)
@@ -43,7 +42,7 @@ test('S-13 新規経路 空欄なら route_ で始まる自動名になる', asy
   await openTeach(page)
 
   await page.locator('[data-testid="s13-route-name"]').fill('   ')
-  await page.getByRole('button', { name: 'この名前で記録を始める' }).click()
+  await page.getByRole('button', { name: '新しい経路' }).click()
 
   const sels = await routeSelectCalls(page)
   expect(sels.length, '新規選択が ui.route_select を送っていない').toBe(1)
@@ -60,7 +59,7 @@ test('S-13 新規経路 / \\ は入力欄で _ に置換され、その値が id
   await field.fill('校舎1周/本番\\午後')
   await expect(field).toHaveValue('校舎1周_本番_午後')
 
-  await page.getByRole('button', { name: 'この名前で記録を始める' }).click()
+  await page.getByRole('button', { name: '新しい経路' }).click()
   const sels = await routeSelectCalls(page)
   expect(sels.length, '新規選択が ui.route_select を送っていない').toBe(1)
   expect(sels[0].argJson.id, '正規化後の値が id になっていない').toBe('校舎1周_本番_午後')
@@ -76,7 +75,7 @@ test('S-13 既存経路の再設定 sends ui.route_select with the id (no new fl
   await page.getByRole('button', { name: '録り直す' }).click()
   expect(await routeSelectCalls(page), 'アームの1段目で送ってはいけない').toEqual([])
 
-  await page.getByRole('button', { name: '本当に上書きする' }).click()
+  await page.getByRole('button', { name: 'もう一度押すと上書き' }).click()
   const sels = await routeSelectCalls(page)
   expect(sels.length, '2段目で ui.route_select を送っていない').toBe(1)
   expect(sels[0].argJson.id, '選んだ既存経路の id が送られていない').toBe('route_a')
@@ -103,7 +102,7 @@ test('S-13 新規名が既存 id と衝突するときはアームを挟む（�
   await newBox.getByRole('button', { name: '録り直す' }).click()
   expect(await routeSelectCalls(page), 'アームの1段目で送ってはいけない').toEqual([])
 
-  await newBox.getByRole('button', { name: '本当に上書きする' }).click()
+  await newBox.getByRole('button', { name: 'もう一度押すと上書き' }).click()
   const sels = await routeSelectCalls(page)
   expect(sels.length, '2段目で ui.route_select を送っていない').toBe(1)
   expect(sels[0].argJson.new).toBe(true)

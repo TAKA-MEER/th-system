@@ -1,4 +1,5 @@
 speaker_announcer:
   ros__parameters:
+    manual_chime_enabled: true
     speaker_enabled: true
     speaker_volume: 60

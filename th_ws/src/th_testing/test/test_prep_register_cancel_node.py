@@ -1,0 +1,233 @@
+"""
+test_prep_register_cancel_node.py — 試験準備の登録の途中の「やめる」（SM-3.1.2-147・T-PREP-21。D110）。
+
+PREP/REGISTER で ui.cancel を送ると、ピンを立てずに PREP/MAPPING へ戻る。途中の 1 点目は捨てる
+（続けて 2 点目を押しても受け付けない）。本物の state_manager と pin_registrar を起動し、
+/system/trigger（画面と同じ入口）→ /system/effect → pin_registrar の経路を通す。
+ピンの数は pin_registrar が出す /onsite/pins（transient_local）で数える。
+
+  a: 1 点目を記録 →「やめる」→ MAPPING。2 点目は no_pending で拒否、ピンは増えない。
+  b: 対照。「やめる」を押さずに 2 点目まで押すとピンが 1 本増える（この仕掛けで
+     ピンが立つことを確かめ、a の「増えない」が空振りでないことを示す）。
+
+変異: transitions.yaml の T-PREP-21 を消す → a が赤（ui.cancel が拒否される）／
+T-PREP-21 の reject_register を外す → a が赤（2 点目が受け付けられる）。
+"""
+import json
+import os
+import time
+import unittest
+
+import pytest
+import rclpy
+import yaml
+from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
+                       QoSReliabilityPolicy)
+
+import launch
+import launch_ros.actions
+import launch_testing
+import launch_testing.actions
+
+from geometry_msgs.msg import Point, TransformStamped
+from std_msgs.msg import Bool
+from th_system_msgs.msg import (FaultStatus, PersonStatus, PersonTargets, PinList,
+                                SystemState)
+from th_system_msgs.srv import TwoPointPress, UiTrigger
+from tf2_ros import StaticTransformBroadcaster
+
+_LATCHED = QoSProfile(
+    depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+    durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+    history=QoSHistoryPolicy.KEEP_LAST)
+
+_TH_TESTING_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+_WS_ROOT = os.path.abspath(os.path.join(_TH_TESTING_ROOT, '..', '..'))
+_WORKTREE_ROOT = os.path.abspath(os.path.join(_WS_ROOT, '..'))
+
+
+def _find_generated_dir() -> str:
+    candidates = [
+        os.environ.get('TH_GENERATED_DIR', ''),
+        '/root/th_data/generated',
+        os.path.join(_WS_ROOT, 'data', 'generated'),
+    ]
+    for path in candidates:
+        if path and os.path.isdir(path):
+            return path
+    pytest.fail('生成パラメータ置き場が見つからない。')
+
+
+_GENERATED = _find_generated_dir()
+_VENUE_DIR = os.path.join(_WORKTREE_ROOT, '.briefs', 'tmp', 'reg_cancel_venue')
+
+
+def _prepare_venue_dir() -> None:
+    os.makedirs(_VENUE_DIR, exist_ok=True)
+    with open(os.path.join(_VENUE_DIR, 'pins.yaml'), 'w', encoding='utf-8') as f:
+        yaml.safe_dump({'pins': [], 'map_instance_id': ''}, f)
+
+
+_prepare_venue_dir()
+
+
+@pytest.mark.launch_test
+def generate_test_description():
+    state_manager = launch_ros.actions.Node(
+        package='th_state', executable='state_manager.py', name='state_manager',
+        parameters=[{'link_wait_timeout_ms': 600_000, 'screen_stale_ms': 600_000,
+                     'ui_active_window_s': 5, 'jog_lease_ms': 1200}],
+        output='screen')
+    registrar = launch_ros.actions.Node(
+        package='th_onsite', executable='pin_registrar.py', name='pin_registrar',
+        parameters=[os.path.join(_GENERATED, 'pin_registrar.yaml'),
+                    {'venue_dir': _VENUE_DIR}],
+        output='screen')
+    return launch.LaunchDescription([
+        state_manager, registrar, launch_testing.actions.ReadyToTest(),
+    ]), {}
+
+
+class TestPrepRegisterCancel(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        rclpy.init()
+
+    @classmethod
+    def tearDownClass(cls):
+        rclpy.shutdown()
+
+    def setUp(self):
+        self.node = rclpy.create_node('test_prep_register_cancel_client')
+        self._states = []
+        self._pins = None
+        self.node.create_subscription(SystemState, '/system/state', self._states.append, _LATCHED)
+        self.node.create_subscription(PinList, '/onsite/pins', self._on_pins, _LATCHED)
+        self.pub_fault = self.node.create_publisher(FaultStatus, '/safety/fault', 5)
+        self.pub_hw = self.node.create_publisher(Bool, '/safety/estop_hw', 10)
+        self.pub_targets = self.node.create_publisher(PersonTargets, '/person/targets', 1)
+        self.pub_person = self.node.create_publisher(PersonStatus, '/person/status', 10)
+        # pin_registrar が対象を map 座標へ直すための map→base_link（原点・無回転）。
+        self._tf = StaticTransformBroadcaster(self.node)
+        t = TransformStamped()
+        t.header.stamp = self.node.get_clock().now().to_msg()
+        t.header.frame_id = 'map'
+        t.child_frame_id = 'base_link'
+        t.transform.rotation.w = 1.0
+        self._tf.sendTransform(t)
+        self.cli = self.node.create_client(UiTrigger, '/system/trigger')
+        self.cli_two = self.node.create_client(TwoPointPress, '/onsite/two_point')
+        assert self.cli.wait_for_service(timeout_sec=15.0), 'state_manager 未起動'
+        assert self.cli_two.wait_for_service(timeout_sec=15.0), 'pin_registrar 未起動'
+        self.pub_fault.publish(FaultStatus(active=False, fault_type='', severity=''))
+        self.pub_hw.publish(Bool(data=False))
+        self._person(1.0, 0.0)
+        self._spin(0.5)
+        self._trigger('ui.finish')
+        assert self._wait('IDLE', 'NONE')
+        res = self._trigger('ui.enter_mode', {'mode': 'PREP'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('PREP', 'MAPPING')
+        # /onsite/pins は起動時に 1 回出る（transient_local）。数え始めの値を取る。
+        end = time.time() + 8.0
+        while self._pins is None and time.time() < end:
+            self._spin(0.1)
+        assert self._pins is not None, '/onsite/pins が届かない'
+
+    def tearDown(self):
+        self._trigger('ui.finish')
+        self.node.destroy_node()
+
+    def _on_pins(self, msg):
+        self._pins = len(msg.pins)
+
+    def _spin(self, d=0.2):
+        end = time.time() + d
+        while time.time() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+
+    def _person(self, x, y):
+        """登録の対象（state_manager は /person/targets、pin_registrar は /person/status を見る）。"""
+        self.pub_targets.publish(PersonTargets(
+            candidates=[Point(x=x, y=y, z=0.0)], selected_index=0, confidence=0.9,
+            is_lost=False, lost_reason=''))
+        st = PersonStatus()
+        st.position.x = x
+        st.position.y = y
+        st.confidence = 0.9
+        st.is_lost = False
+        st.lost_reason = ''
+        self.pub_person.publish(st)
+        self._spin(0.4)
+
+    def _call(self, cli, req):
+        fut = cli.call_async(req)
+        end = time.time() + 6.0
+        while time.time() < end and not fut.done():
+            self._spin(0.02)
+        assert fut.done(), f'{cli.srv_name} の応答が来ない'
+        return fut.result()
+
+    def _trigger(self, trigger, arg=None):
+        req = UiTrigger.Request()
+        req.trigger = trigger
+        req.arg_json = json.dumps(arg) if arg else ''
+        req.requester = 'test'
+        return self._call(self.cli, req)
+
+    def _press(self, index):
+        req = TwoPointPress.Request()
+        req.purpose = 'HOME'
+        req.index = index
+        return self._call(self.cli_two, req)
+
+    def _ms(self):
+        self._spin(0.2)
+        return (self._states[-1].mode, self._states[-1].state) if self._states else None
+
+    def _wait(self, mode, state, timeout=8.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            if self._ms() == (mode, state):
+                return True
+        return False
+
+    def _start_register(self):
+        res = self._trigger('ui.register', {'kind': 'HOME'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('PREP', 'REGISTER'), f'REGISTER へ入らない ({self._ms()})'
+        self._spin(0.5)   # begin_two_point が pin_registrar に届くまで
+        res = self._press(1)
+        assert res.accepted, f'1 点目が記録されない: {res.reject_reason_key}'
+
+    def test_a_cancel_returns_to_mapping_without_pin(self):
+        before = self._pins
+        self._start_register()
+
+        res = self._trigger('ui.cancel')
+        assert res.accepted, f'登録の途中の「やめる」が拒否された: {res.reject_reason_key}'
+        assert self._wait('PREP', 'MAPPING'), f'MAPPING へ戻らない ({self._ms()})'
+
+        # 途中の 1 点目は捨ててある: 続けて 2 点目を押しても受け付けない。
+        self._spin(0.5)
+        self._person(2.0, 0.0)
+        res = self._press(2)
+        assert not res.accepted, 'やめたのに 2 点目が受け付けられた（1 点目が残っている）'
+        assert res.reject_reason_key == 'no_pending', res.reject_reason_key
+
+        self._spin(1.5)
+        assert self._pins == before, f'やめたのにピンが増えた ({before} → {self._pins})'
+        assert self._ms() == ('PREP', 'MAPPING')
+
+    def test_b_control_without_cancel_places_pin(self):
+        before = self._pins
+        self._start_register()
+        self._person(2.0, 0.0)
+        res = self._press(2)
+        assert res.accepted, f'2 点目が受け付けられない: {res.reject_reason_key}'
+        assert self._wait('PREP', 'MAPPING'), f'登録で MAPPING へ戻らない ({self._ms()})'
+        end = time.time() + 6.0
+        while self._pins == before and time.time() < end:
+            self._spin(0.1)
+        assert self._pins == before + 1, f'対照でピンが立たない ({before} → {self._pins})'

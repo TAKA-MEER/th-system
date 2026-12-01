@@ -24,9 +24,14 @@
 import { test, expect } from '@playwright/test'
 import { gotoWithState, setTestState, setTestFault, setTestActiveFaults } from './helpers.js'
 
-test('W-2 says the drive is already cut, before the UI estop is ever pressed', async ({ page }) => {
+// UIR-F1（Spec-webui §4 W-2・モックアップ abWindow の carry）: 窓は題「非常停止」と戻し方の 1 行。
+// 以前の「駆動は既に切れています」は窓から外した（画面の非常停止を押して機体が拒んだときだけ理由を出す。下の試験）。
+test('W-2 (機体のボタン) は題「非常停止」と戻し方の 1 行を出し、ヘッダは「機体の非常停止ボタン」', async ({ page }) => {
   await gotoWithState(page, { mode: 'CARRY', estop_hw: true })
-  await expect(page.locator('.win.carry.show')).toContainText('駆動は既に切れています')
+  await expect(page.getByTestId('w2-title')).toHaveText('非常停止')
+  await expect(page.locator('.win.carry.show')).toContainText('機体後部の赤いボタンを右へひねって戻す')
+  await expect(page.locator('#faultTx')).toHaveText('機体の非常停止ボタン')
+  await expect(page.locator('#modePill')).toHaveText('非常停止中')
 })
 
 test('W-2 says ESP32 is disconnected, so the button state is unknown and cannot be released (2026-11-10)', async ({ page }) => {
@@ -69,7 +74,7 @@ test('pressing the UI estop in CARRY surfaces estop_disabled_in_carry via System
   // through /system/state (see file header).
   await setTestState(page, { last_reject_reason: 'estop_disabled_in_carry' })
 
-  await expect(page.locator('.win.carry.show')).toContainText('手押し中は非常停止を操作できません')
+  await expect(page.locator('.win.carry.show')).toContainText('非常停止中は非常停止を操作できません')
 })
 
 test('the estop button does not visually claim success (no "engaged" look) while in CARRY', async ({ page }) => {

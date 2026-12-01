@@ -44,6 +44,9 @@ export function useOnsiteService() {
       window.__thOnsiteServiceCalls = window.__thOnsiteServiceCalls ?? []
       window.__thOnsiteServiceCalls.push({ service, request })
       const stub = window[stubKey]
+      // H7: 遅延スタブ（関数→Promise）も使える。読み込み中の表示を e2e で
+      // 観察するには「押した直後」を見ないと縛れないため。
+      if (typeof stub === 'function') return stub(request)
       return Promise.resolve(stub !== undefined ? stub : defaultStub(service))
     }
     return new Promise((resolve, reject) => {

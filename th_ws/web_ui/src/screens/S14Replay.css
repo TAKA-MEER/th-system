@@ -1,0 +1,68 @@
+/* screens/S14Replay.css — S-14 教示再生の骨組み（型「走らせる」）。
+   配置は試験（当日）S-21 と同じ（shell/Layouts.jsx の RunLayout）。
+   共通部分（theme.css）には触らず、S-14 の分だけここに書く。 */
+/* D106: 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める。ここには中身だけを書く。 */
+
+/* 主表示は操作バーの下から本文の下端までを使い切る（モックアップ）。 */
+#s14 .mainv{min-width:0;min-height:0;display:flex;flex-direction:column}
+#s14 [data-pos="main"]{min-height:0}
+#s14 .mapWrap{position:relative;flex:1 1 auto;min-height:0}
+#s14 .mapWrapInner{height:100%}
+#s14 .mapWrap svg{display:block;width:100%;height:100%;max-height:none;
+  background:var(--map-unk);border:1px solid var(--bd);border-radius:var(--r)}
+#s14 image{image-rendering:-webkit-optimize-contrast;image-rendering:pixelated}
+
+/* 入口の中央のカード（地図の上に重ねる。地図の大きさは変えない）。D120: 一覧だけをスクロールし、
+   順逆のトグル・「この経路で進む」・「削除」はスクロールの外に固定する。 */
+#s14 .s14-select-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(480px,92%);max-height:100%;min-height:0;overflow:hidden;margin-bottom:0;z-index:5;
+  display:flex;flex-direction:column}
+/* 一覧だけが縦にスクロールする（overflow-y:auto・min-height:0）。タッチでは縦のスクロールだけを許す。 */
+#s14 .rtl-list{flex:1 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-gutter:stable}
+#s14 .s14-fixed{flex:0 0 auto;display:flex;flex-direction:column}
+#s14 .rtl{display:flex;flex-direction:column;gap:2px}
+#s14 .s14-dir-seg{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:10px}
+#s14 .s14-dir-seg .btn{width:100%;border-radius:0}
+#s14 .s14-dir-seg .btn:first-child{border-radius:8px 0 0 8px}
+#s14 .s14-dir-seg .btn:last-child{border-radius:0 8px 8px 0}
+#s14 .s14-select-card .help-wrap{display:block;width:100%}
+#s14 .s14-proceed{width:100%;margin-top:10px}
+/* 右列のヘルプ付きボタンは幅いっぱい（S-21 と同じ決まり）。 */
+#s14 [data-pos="ops"] > .help-wrap{display:flex;min-width:0}
+#s14 [data-pos="ops"] > .help-wrap > .reason-wrap{flex:1 1 auto;display:flex;min-width:0}
+#s14 [data-pos="ops"] > .help-wrap > .reason-wrap > .btn{flex:1 1 auto;min-width:0}
+#s14 [data-pos="ops"] > .help-wrap > .spd{flex:1 1 auto}
+/* 再生速度は幅いっぱいの 3 段（低速／中速／高速。モックアップの .mseg: 枠 1・角 4・段の高さ 56・字 16 太さ 700）。 */
+#s14 [data-pos="ops"] .mseg{display:flex;flex-direction:row;gap:0;flex:1 0 auto;border:1px solid var(--bd-hi);border-radius:4px;overflow:hidden;
+  background:var(--panel);box-shadow:0 1px 3px #0000001f}
+#s14 [data-pos="ops"] .mseg .seg{flex:1;min-width:0;min-height:56px;padding:0 4px;margin:0;border:0;border-right:1px solid var(--bd-hi);
+  border-radius:0;background:transparent;font:inherit;font-size:16px;font-weight:700;line-height:1.2;color:var(--mut);cursor:pointer}
+#s14 [data-pos="ops"] .mseg .seg:last-child{border-right:0}
+#s14 [data-pos="ops"] .mseg .seg.on{background:var(--sel-bg);color:var(--sel-tx)}
+#s14 [data-pos="ops"] .mseg .seg:disabled{opacity:.35;cursor:not-allowed}
+/* ④ 手動は幅いっぱい（モックアップと同じ）。 */
+#s14 [data-pos="jog"] > .help-wrap{display:block;width:100%}
+#s14 [data-pos="jog"] > .help-wrap > .reason-wrap{display:flex;width:100%}
+#s14 [data-pos="jog"] .btn{width:100%}
+#s14 .rt{display:flex;align-items:baseline;gap:10px;padding:10px 12px;border:1px solid var(--bd);
+  border-radius:8px;cursor:pointer;background:var(--panel)}
+#s14 .rt.on{border-color:var(--sel-bg);background:var(--sel-bg);color:var(--sel-tx)}
+#s14 .rt small{margin-left:auto;color:var(--mut)}
+#s14 .rt.on small{color:var(--sel-tx)}
+#s14 .tagx{font-size:calc(var(--fs) * .8);font-weight:700;border:1px solid currentColor;
+  border-radius:999px;padding:1px 8px;white-space:nowrap}
+
+/* 右列 ① の「どこへ・あとどれだけ」相当（確度の印・ずれ・終点）。 */
+/* D106: モックアップの .where と同じ 1 行（語は左・値は右。高さ 40・字 24 太さ 800）。中身を .where の並びに直に載せる */
+#s14 .s14-where{display:contents}
+#s14 .s14-where .mkline{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+#s14 .s14-where .mkline > span:not(.rm){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* 印（✓・!・×）は丸のまま（モックアップの .where .mk{flex:none}） */
+#s14 .s14-where .mkline > .rm{flex:none}
+/* 終点: 経路の名前は左・「終点」は右（モックアップの end） */
+#s14 .s14-where [data-testid="s14-ended"]{display:contents}
+#s14 .s14-where .note{flex:1;min-width:0;margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis}
+/* 一時停止の案内は「再開する」の明滅が示す（§3.7）。① の 1 行を押し広げないよう、読み上げ用にだけ残す */
+#s14 .s14-guide{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* 地図の更新の切り替えは出さない（使えない間。§3.3 (c)）。 */

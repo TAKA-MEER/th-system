@@ -2,7 +2,7 @@
 // and the estop release bar (DetailedDesign-webui.md §1/§2).
 // Screens (WP-UI-02+) are rendered as `children`; this packet builds no
 // screen content (DetailedDesign-wp1.md WP-UI-01 §1).
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Component } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useActiveScreenPublisher } from '../ros/useActiveScreenPublisher.js'
@@ -11,6 +11,7 @@ import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { TOPICS, MSG_TYPES } from '../ros/topics.js'
 import attributes from '../generated/attributes.json'
 import Header from './Header.jsx'
+import { IconRelease } from '../parts/icons.jsx'
 import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
@@ -18,6 +19,8 @@ import { stampToMs } from './effectDispatch.js'
 import { isW1Active, stopReason, showEstopRelease } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
+import { ScreenFrozenContext } from './screenFrozen.js'
+import { HeaderChipContext } from './headerChip.js'
 import { ESTOP_RELEASE_NOTE, ESTOP_RELEASE_BUTTON, stopReasonLabel } from '../i18n/states.js'
 import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
@@ -25,18 +28,30 @@ import { readDevMode, DEV_MODE_EVENT } from '../parts/devMode.js'
 import { useDevMode } from '../ros/useDevMode.js'
 import { useManualPanelHeartbeat } from '../ros/useManualPanelHeartbeat.js'
 import { useFaultHistory } from '../ros/useFaultHistory.js'
-import { latestRecord, recentFaultText } from '../ros/faultHistoryState.js'
+import { latestRecord, recentFaultText, isWithinRecentWindow } from '../ros/faultHistoryState.js'
+import { isAutonomousRun } from './autonomous.js'
 import './theme.css'
 
 // DetailedDesign-wp1.md WP-UI-01 §3.1: /safety/estop_ui is republished at
 // 2Hz while held, not sent once and latched client-side.
 const ESTOP_UI_HZ = 2
 
+/* §0 原則 4: 中身の描画が例外で落ちても非常停止は残って押せる。
+   ヘッダをバウンダリの外に置き、本文だけを隔離する。 */
+class BodyErrorBoundary extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (this.state.failed) return <div className="body-error-fallback" role="alert">画面を表示できませんでした。非常停止ボタンは押せます。表示を直すには画面を読み直してください。</div>
+    return this.props.children
+  }
+}
+
 function EstopReleaseBar({ show, onRelease }) {
   return (
     <div id="release" className={show ? 'show' : ''}>
       <div className="rt">{ESTOP_RELEASE_NOTE}</div>
-      <button type="button" id="releaseBtn" onClick={onRelease}>{ESTOP_RELEASE_BUTTON}</button>
+      <button type="button" id="releaseBtn" onClick={onRelease}><IconRelease />{ESTOP_RELEASE_BUTTON}</button>
     </div>
   )
 }
@@ -86,7 +101,15 @@ function AppShellInner({ screenName, screenId, children }) {
   // holding it (DetailedDesign-safety.md §6.3 only specifies press/release
   // semantics for a single operator client).
   const [uiEngaged, setUiEngaged] = useState(false)
-  const [estopDismissed, setEstopDismissed] = useState(false)
+  // 画面が差し替える札（shell/headerChip.js。S-00 の再起動中）
+  const [chipOverride, setChipOverride] = useState(null)
+  // H1-1: 「確認」を押したあとの W-1 の閉じ。Spec-webui §4.1 は「確認」で窓を
+  // 閉じる（走行は再開しない）と言うが、従来は閉じる状態を持たず、機体が
+  // pause_reason を戻す／PAUSE を抜ける副作用にだけ頼っていた。機体がそれを
+  // しない場合（resume_state が PAUSE のまま等）は確認を押しても開き直した。
+  // ここで閉じ、新しい異常（FAULT の再発・非常停止・pause_reason の再付与）で
+  // 開き直す。ヘッダの異常バッジでも開き直せる。
+  const [w1Acked, setW1Acked] = useState(false)
 
   // フォルト履歴（Spec-safety.md §3.5.5）。W-1 の再開確認に「解消した異常」を添え、
   // ヘッダに「直近の異常」を残し、押すと一覧の窓を開く（Spec-webui.md §1・§4.1）。
@@ -101,6 +124,13 @@ function AppShellInner({ screenName, screenId, children }) {
   const [jogOpen, setJogOpen] = useState(false)
   // A-15: W-6 を開いている間の心拍（スティックに触れていなくても自動ブレーキを切り替えられる）。
   useManualPanelHeartbeat(ros, jogOpen)
+  // 状態が変わったら W-6 は閉じる（心拍も止まり、機体が自動ブレーキを ON に戻す）。
+  const jogModeStateRef = useRef(null)
+  useEffect(() => {
+    const key = `${state?.mode}/${state?.state}`
+    if (jogModeStateRef.current != null && jogModeStateRef.current !== key) setJogOpen(false)
+    jogModeStateRef.current = key
+  }, [state?.mode, state?.state])
   const jogPanelApi = useMemo(() => ({
     isOpen: jogOpen,
     open: () => setJogOpen(true),
@@ -120,6 +150,7 @@ function AppShellInner({ screenName, screenId, children }) {
   const mode = state?.mode ?? null
   const stateName = state?.state ?? null
   const estopUi = !!state?.estop_ui
+  const frozen = mode === 'ESTOP' || mode === 'CARRY'
   const estopHw = !!state?.estop_hw
 
   // 1b-6 (SG-B2): /system/effect の guide を W-3 の帯に出す。since は
@@ -128,8 +159,11 @@ function AppShellInner({ screenName, screenId, children }) {
 
   // 1b-7 (SG-B3): /system/effect の ask_save／ask_save_if_unsaved を W-4 の
   // 保存確認に出す。「はい」→ ui.save（保存）、「いいえ」→ ui.discard（破棄）。
-  const { saveAsk, saveBusy, saveError, closeSaveAsk, saveYes: handleSaveYes, saveNo: handleSaveNo } =
-    useSaveConfirm(ros, state?.unsaved, sendTrigger)
+  // D112: 教示の「終了」は機体が FINISH（保存の確認待ち）で止まる。その間は W-4 を状態から出す。
+  const finishPending = stateName === 'FINISH'
+  const { saveAsk, saveBusy, saveError, closeSaveAsk, saveYes: handleSaveYes, saveNo: handleSaveNo,
+    saveCancel: handleSaveCancel } =
+    useSaveConfirm(ros, state?.unsaved, sendTrigger, finishPending)
 
   // W-6 bottom edge floats above the estop release bar: --dock-h feeds
   // #jogWin's `bottom: calc(var(--dock-h, 0px) + 10px)` (theme.css, ported
@@ -195,18 +229,34 @@ function AppShellInner({ screenName, screenId, children }) {
 
   const w1Active = isW1Active(mode, stateName, !!fault?.active || faultPauseSeen,
     state?.pause_reason ?? '', !!state?.jog_active)
+  // H1-1: 確認済み（閉じた）W-1 を、新しい異常のエピソードでだけ開き直す。
+  // W-1 が出ていない間はリセットし、フォルト再発・非常停止・pause_reason の
+  // fault／presence_lost への再付与を「新しい異常」とみなす。
+  const w1PrevEpisodeRef = useRef({ fault: false, estop: false, pauseReason: '' })
+  useEffect(() => {
+    const prev = w1PrevEpisodeRef.current
+    const faultNow = !!fault?.active
+    const estopNow = mode === 'ESTOP' || estopUi || estopHw
+    const newEpisode = (!prev.fault && faultNow) || (!prev.estop && estopNow)
+      || ((pauseReason === 'fault' || pauseReason === 'presence_lost') && prev.pauseReason !== pauseReason)
+    if (!w1Active || newEpisode) setW1Acked(false)
+    w1PrevEpisodeRef.current = { fault: faultNow, estop: estopNow, pauseReason }
+  }, [w1Active, fault?.active, mode, estopUi, estopHw, pauseReason])
   // W-1 を開いた時点（PAUSE/ESTOP に入った時刻）。「解消した異常」に添えるのは
   // これ以降に起きて解消した記録だけ（Spec-webui.md §4.1。2026-11-10）。
   const w1SinceSec = Number(state?.since?.sec) || 0
   // WS-9R: 速度上限が 0 に落ちている理由（在席未確認・障害物・指令途絶など）。
-  const stopBanner = stopReasonLabel(stopReason(state, limiterStatus, fault, attributes))
+  const stopReasonKey = stopReason(state, limiterStatus, fault, attributes)
+  const stopBanner = stopReasonLabel(stopReasonKey)
+  // 経路が塞がれた（再試行中）は注意の帯にする（明るい地・濃い文字）。
+  const stopBannerWarn = stopReasonKey === 'blocked'
   // C-2 (WP-CARRY-01 §4/§7): server-side reject reason for a UI estop press
   // rejected during CARRY (C-06r), surfaced to W-2 -- see Windows.jsx.
   const lastRejectReason = state?.last_reject_reason ?? ''
 
   if (!w1Active) w1FaultTypeRef.current = ''
   // 履歴の窓は W-1／W-2 より下（それらが出ている間は開かない）。
-  const historyShown = historyOpen && !(w1Active && !estopDismissed) && mode !== 'CARRY'
+  const historyShown = historyOpen && !(w1Active && !w1Acked) && mode !== 'CARRY'
 
   // 1b-7 (SG-B3): W-1／W-2 が勝つ。IDLE を離れたら（別の方式に入った）W-4 は
   // 閉じる（答えの送り先 T-IDLE-01/-02 は IDLE でしか受けない）。
@@ -274,16 +324,24 @@ function AppShellInner({ screenName, screenId, children }) {
       <Header
         screenName={screenName}
         mode={mode}
+        stateName={stateName}
         stale={stale}
         zone={zone}
         fault={fault}
         devMode={devMode}
         estopEngaged={uiEngaged || mode === 'ESTOP'}
+        estopFromUi={!!state?.estop_from_ui}
+        estopHw={estopHw}
         onEstopClick={handleEstopClick}
-        faultBadgeVisible={w1Active && estopDismissed}
-        onFaultBadgeClick={() => setEstopDismissed(false)}
-        recentFaultText={recentFaultText(latestRecord(faultRecords))}
+        faultBadgeVisible={w1Active && w1Acked}
+        onFaultBadgeClick={() => setW1Acked(false)}
+        recentFaultText={(()=>{
+          const rec = latestRecord(faultRecords)
+          return rec && isWithinRecentWindow(rec, Math.floor(Date.now()/1000)) ? recentFaultText(rec) : null
+        })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
+        autoBrakeOff={state?.auto_brake === false}
+        chipOverride={chipOverride}
       />
       {/* Screens (WP-UI-02+) read mode/state/stale themselves via
           useSystemState() -- see ros/useSystemState.js -- rather than
@@ -298,16 +356,26 @@ function AppShellInner({ screenName, screenId, children }) {
               何も出ず、操作者に理由が分からなかった。
               非常停止・フォルトは W-1 の窓が別に説明するので、窓が出ている間は
               二重に出さない。 */}
-          {!w1Active && stopBanner && (
-            <div className="stop-banner" role="status" data-testid="stop-banner">
+          {/* S-21 の経路が塞がれた窓（W-5）が出ている間は帯を出さない（§4: 窓が説明するものは二重に出さない）。 */}
+          {!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') && stopBanner && (
+            <div className={`stop-banner${stopBannerWarn ? ' warn' : ''}`} role="status" data-testid="stop-banner">
               {stopBanner}
             </div>
           )}
-          <main id="body">
-            {children}
-          </main>
+          {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
+              走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
+          <HeaderChipContext.Provider value={setChipOverride}>
+          <ScreenFrozenContext.Provider value={frozen}>
+            <main id="body" inert={frozen ? '' : undefined}>
+              <BodyErrorBoundary>{children}</BodyErrorBoundary>
+            </main>
+          </ScreenFrozenContext.Provider>
+          </HeaderChipContext.Provider>
         </JogPanelContext.Provider>
       </ConfirmWindowContext.Provider>
+      {isAutonomousRun(mode, stateName) && (
+        <div className="autonomous-frame" data-testid="autonomous-frame" aria-hidden="true" />
+      )}
       <Windows
         ros={ros}
         screenId={screenId}
@@ -323,8 +391,8 @@ function AppShellInner({ screenName, screenId, children }) {
         pauseReason={state?.pause_reason ?? ''}
         attributes={attributes}
         onTrigger={sendTrigger}
-        estopDismissed={estopDismissed}
-        setEstopDismissed={setEstopDismissed}
+        w1Acked={w1Acked}
+        setW1Acked={setW1Acked}
         confirmOpen={confirmOpen}
         onConfirmMount={setConfirmMount}
         lastRejectReason={lastRejectReason}
@@ -336,6 +404,7 @@ function AppShellInner({ screenName, screenId, children }) {
         saveAsk={saveAsk}
         onSaveYes={handleSaveYes}
         onSaveNo={handleSaveNo}
+        onSaveCancel={handleSaveCancel}
         saveBusy={saveBusy}
         saveError={saveError}
         autoBrake={state?.auto_brake}

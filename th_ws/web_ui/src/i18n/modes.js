@@ -6,7 +6,7 @@ export const MODE_NAMES = {
   INIT: '起動中',
   IDLE: '待機',
   ESTOP: '非常停止',
-  CARRY: '手押し',
+  CARRY: '非常停止',
   FOLLOW: '追従走行',
   MANUAL: '手動走行',
   TEACH_FOLLOW: '教示（追従）',
@@ -21,6 +21,8 @@ export const MODE_NAMES = {
   HOME_NAV: '待機場所へ移動',
   // Spec-modes.md §2.3（2026-09-08 追加）。当日の試験画面はこのモードで開く。
   AT_HOME: '試験（当日）',
+  // Spec-modes.md §2.5（2026-11-01 追加）。自律測定。
+  AUTO_MEASURE: '自律測定',
   OPCHECK: '始業点検',
   CALIB: '校正',
 }

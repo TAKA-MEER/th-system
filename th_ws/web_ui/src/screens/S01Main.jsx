@@ -1,13 +1,16 @@
 // screens/S01Main.jsx — S-01, the main menu screen (SCREEN_NAMES.S01 in
 // i18n/screens.js; DetailedDesign-wp1.md WP-UI-02).
 //
-// Two independent things live here: mode selection (menuItems() drives
-// which of the 10 buttons are enabled -- screens/mainMenuItems.js) and the
+// Spec-webui §3.2: 一番上は 5 タイル（試験場 ▸・走行 ▸・点検と校正 ▸・自律測定・
+// 設定）と下の段の「運用の終了」「接続確認」。下の階層は「戻る」で上へ。
+// タイルの大きさの順位は mainMenuItems.js の TILE_SIZES の 1 か所だけが持つ。
+// ライン誘導・電子リードの入口は消した（2026-11-27 D7）。
+//
+// Two independent things live here: mode selection (menuItems() drives which
+// of the 9 buttons are enabled -- screens/mainMenuItems.js) and the
 // shutdown flow (SHUTDOWN_TITLE in i18n/screens.js; DetailedDesign-webui.md
-// §8.3 / DetailedDesign-state.md §12.5's 5 steps). Both use the shared W-4
-// confirm window (shell/confirmWindow.js) for anything beyond a single
-// button press, since M-3 forbids expanding the unsaved list into the card
-// itself.
+// §8.3 / DetailedDesign-state.md §12.5's 5 steps). Both use the shared
+// WindowShell (shell/WindowShell.jsx) via the W-4 confirm window portal.
 //
 // 1b-6 (SG-B6): W-4 の「保存」「破棄」は項目ごとの本物の操作を呼ぶ。
 //   venue_map … 保存: /map_session/open (slot VENUE, mode save)
@@ -30,27 +33,102 @@ import { useStdTrigger } from '../ros/useStdTrigger.js'
 import { useOnsiteService } from '../ros/useOnsiteService.js'
 import { SERVICES } from '../ros/topics.js'
 import { useConfirmWindow } from '../shell/confirmWindow.js'
+import WindowShell from '../shell/WindowShell.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
-import { menuItems, MENU_GROUPS, needsFinishEscape } from './mainMenuItems.js'
+import HelpTip from '../parts/HelpTip.jsx'
+import ReasonButton from '../parts/ReasonButton.jsx'
+import { menuItems, TOP_TILES, GROUP_TILES, needsFinishEscape } from './mainMenuItems.js'
 import attributes from '../generated/attributes.json'
 import modeEntry from '../generated/mode_entry.json'
 import { modeLabel } from '../i18n/modes.js'
 import { reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import {
-  GROUP_MOVE_TITLE, GROUP_FIELD_TITLE, GROUP_MAINT_TITLE, S01_SETTINGS,
-  S01_FINISH_ESCAPE, S01_TEACH_NOTE,
-  S01_NET_TITLE, S01_NET_OK, S01_NET_CHECKING, S01_NET_WARN,
+  IconBack,
+} from '../parts/icons.jsx'
+import {
+  S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_SETTINGS,
+  S01_BACK, S01_AUTO_TITLE, S01_AUTO_NO, S01_AUTO_YES,
+  S01_FINISH_ESCAPE,
+  S01_NET_TITLE, S01_NET_WARN, S01_BATTERY_TITLE, S01_BATTERY_NA,
   S01_NET_SUPPRESSED, S01_NET_OPEN, S01_NET_LINK_DOWN, S00_ITEMS,
   WIN_REASON_TITLE, WIN_REASON_OK,
-  SHUTDOWN_TITLE, SHUTDOWN_UNSAVED_LABEL, SHUTDOWN_NONE, SHUTDOWN_BUTTON, SHUTDOWN_HINT,
-  SHUTDOWN_WIN_TITLE, SHUTDOWN_WIN_INTRO, SHUTDOWN_WIN_NONE, SHUTDOWN_SAVE,
+  SHUTDOWN_TITLE, SHUTDOWN_UNSAVED_LABEL, SHUTDOWN_NONE, SHUTDOWN_BUTTON,
+  SHUTDOWN_WIN_NONE, SHUTDOWN_SAVE,
   SHUTDOWN_DISCARD_IDLE, SHUTDOWN_DISCARD_ARMED, SHUTDOWN_CANCEL, SHUTDOWN_CONFIRM,
   SHUTDOWN_LOADING, SHUTDOWN_STOPPING, SHUTDOWN_BLOCKED_HINT,
   SHUTDOWN_DONE_TITLE, SHUTDOWN_DONE_BODY, SHUTDOWN_RESOLVED,
   SHUTDOWN_LOAD_ERROR, SHUTDOWN_ITEM_FAILED, SHUTDOWN_NO_ACTION, unsavedCountLabel, unsavedLabel,
 } from '../i18n/screens.js'
 
-const GROUP_TITLES = { move: GROUP_MOVE_TITLE, field: GROUP_FIELD_TITLE, maint: GROUP_MAINT_TITLE }
+// タイルの印（モックアップ ic() と同じ線画。24 の枠・線 1.8）。D28: 印はメインメニューだけ
+const MENU_PATHS = {
+  field: <><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></>,
+  drive: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v6.5M4.6 15.6l5.1-2.3M19.4 15.6l-5.1-2.3" /></>,
+  maint: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2.5h6V4" /><path d="M8.5 10.5l1.6 1.6 3.4-3.4M8.5 16.5l1.6 1.6 3.4-3.4" /></>,
+  measure: <><path d="M3.5 17a8.5 8.5 0 1 1 17 0" /><path d="M12 17l4.5-5.5" /><circle cx="12" cy="17" r="1.4" /><path d="M6 13.5l1 .6M18 13.5l-1 .6M12 9v1.2" /></>,
+  gear: <><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></>,
+  day: <><path d="M5 21V3.5" /><path d="M5 4h12l-2.5 4.5L17 13H5" /></>,
+  prep: <><path d="M3 6l6-2 6 2 6-2v8" /><path d="M3 6v14l6-2 4 1.4" /><path d="M9 4v14" /><path d="M15 21l1-3.5 5-5 2.5 2.5-5 5z" /></>,
+  follow: <><circle cx="7.5" cy="4.5" r="2" /><path d="M7.5 7.5v6l-2 6.5M7.5 13.5l2.5 6.5M4.5 10.5h6" /><path d="M14 12h7.5M18.5 9l3 3-3 3" /></>,
+  manual: <><circle cx="12" cy="6.5" r="3" /><path d="M12 9.5v6" /><rect x="4.5" y="15.5" width="15" height="5.5" rx="2" /></>,
+  replay: <><path d="M2.5 19c3.5-9 7.5 3 11.5-6.5" /><circle cx="2.5" cy="19" r="1" fill="currentColor" /><path d="M14.5 8.5l7 4-7 4z" /></>,
+  teachF: <><circle cx="7" cy="4.5" r="2" /><path d="M7 7.5v6l-2 6.5M7 13.5l2.5 6.5M4 10.5h6" /><circle cx="17.5" cy="12" r="4.2" /><circle cx="17.5" cy="12" r="1.6" fill="currentColor" /></>,
+  teachM: <><circle cx="8" cy="7" r="2.6" /><path d="M8 9.6v5" /><rect x="2.5" y="14.6" width="11" height="5" rx="2" /><circle cx="17.5" cy="10" r="4.2" /><circle cx="17.5" cy="10" r="1.6" fill="currentColor" /></>,
+  check: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2.5h6V4" /><path d="M8.5 11.5l2 2 4.5-4.5" /></>,
+  calib: <><rect x="2.5" y="8" width="19" height="8" rx="1.5" /><path d="M6.5 8v3M10.5 8v4M14.5 8v3M18.5 8v4" /></>,
+}
+const MenuIcon = ({ k }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {MENU_PATHS[k]}
+  </svg>
+)
+const TILE_ICONS = Object.fromEntries(Object.keys(MENU_PATHS).map((k) => [k, <MenuIcon k={k} />]))
+const GROUP_ICON = { field: <MenuIcon k="field" />, drive: <MenuIcon k="drive" />, maint: <MenuIcon k="maint" /> }
+
+const GROUP_NAMES = { field: S01_TILE_FIELD, drive: S01_TILE_DRIVE, maint: S01_TILE_MAINT }
+
+const TILE_GC = {
+  field: '#26a69a',
+  drive: '#8f8a3e',
+  maint: '#a1887f',
+}
+
+const TILE_HELP = {
+  field: 's01-field', drive: 's01-drive', maint: 's01-maint',
+  auto: 's01-auto', settings: 's01-settings',
+}
+
+const MODE_HELP = {
+  FOLLOW: 's01-mode-follow', MANUAL: 's01-mode-manual',
+  TEACH_FOLLOW: 's01-mode-teach-follow', TEACH_MANUAL: 's01-mode-teach-manual',
+  REPLAY: 's01-mode-replay', PREP: 's01-mode-prep', AT_HOME: 's01-mode-at-home',
+  OPCHECK: 's01-mode-opcheck', CALIB: 's01-mode-calib',
+}
+
+// グリッドの置き場所（モックアップ LAYOUT・TOP_TILES・GROUPS の既定）。階層ごと・向きごと
+const LAYOUT = {
+  top: {
+    landscape: { cols: '1.35fr 1fr 1fr', rows: '1fr 1fr .42fr' },
+    portrait: { cols: '1fr 1fr', rows: '1.25fr 1fr .42fr' },
+  },
+  field: { landscape: { cols: '1.3fr 1fr', rows: '1fr' }, portrait: { cols: '1fr', rows: '1.3fr 1fr' } },
+  drive: { landscape: { cols: 'repeat(6,1fr)', rows: '1.3fr 1fr' }, portrait: { cols: '1fr 1fr', rows: '1.25fr 1fr 1fr' } },
+  maint: { landscape: { cols: '1.4fr 1fr', rows: '1fr' }, portrait: { cols: '1fr', rows: '1.3fr 1fr' } },
+}
+const AREAS = {
+  landscape: {
+    field: '1/1/4/2', drive: '1/2/3/3', maint: '1/3/3/4', auto: '3/2/4/3', settings: '3/3/4/4',
+    AT_HOME: '1/1/2/2', PREP: '1/2/2/3',
+    FOLLOW: '1/1/2/4', MANUAL: '1/4/2/7', REPLAY: '2/1/3/3', TEACH_FOLLOW: '2/3/3/5', TEACH_MANUAL: '2/5/3/7',
+    OPCHECK: '1/1/2/2', CALIB: '1/2/2/3',
+  },
+  portrait: {
+    field: '1/1/2/3', drive: '2/1/3/2', maint: '2/2/3/3', auto: '3/1/4/2', settings: '3/2/4/3',
+    AT_HOME: '1/1/2/2', PREP: '2/1/3/2',
+    FOLLOW: '1/1/2/2', MANUAL: '1/2/2/3', REPLAY: '2/1/3/2', TEACH_FOLLOW: '2/2/3/3', TEACH_MANUAL: '3/1/4/2',
+    OPCHECK: '1/1/2/2', CALIB: '2/1/3/2',
+  },
+}
 
 function parseUnsaved(message) {
   try {
@@ -75,7 +153,8 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const onsite = useOnsiteService()
   const confirmWindow = useConfirmWindow()
 
-  // null | { kind: 'reason', reasonKey } | { kind: 'shutdown' }
+  const [lvl, setLvl] = useState('top')
+  // null | { kind: 'reason', reasonKey } | { kind: 'shutdown' } | { kind: 'auto' }
   const [activeWindow, setActiveWindow] = useState(null)
 
   const [shutdownPhase, setShutdownPhase] = useState('idle') // idle|loading|ready|executing|stopping|done
@@ -100,11 +179,10 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const disabledAll = stale || mode == null || mode === 'INIT'
 
   const items = menuItems(state, modeEntry, attributes, {
-    // 1b-11 SG-B13: 経路の本数は /route/catalog、リードデバイスは /system/state。
+    // 1b-11 SG-B13: 経路の本数は /route/catalog。
     // TEST_MODE の未 seed（useRouteCatalog 初期値 []）は「0 本」として扱い、
     // 教示再生を止める（空の一覧で押せる方が誤り。サーバ側も同じく拒否する）。
     routeCount: routes.length,
-    leashPresent: state?.leash_present,
   })
   const liveUnsaved = state?.unsaved ?? []
 
@@ -113,30 +191,64 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     confirmWindow.close()
   }
 
-  async function handleMenuClick(item) {
-    if (disabledAll) return
-    if (!item.enabled) {
-      setActiveWindow({ kind: 'reason', reasonKey: item.reasonKey })
-      confirmWindow.open()
-      return
-    }
+  function openReason(reasonKey) {
+    setActiveWindow({ kind: 'reason', reasonKey })
+    confirmWindow.open()
+  }
+
+  async function enterMode(targetMode) {
     try {
-      const res = await sendTrigger('ui.enter_mode', { mode: item.mode })
+      const res = await sendTrigger('ui.enter_mode', { mode: targetMode })
       if (!res?.accepted) {
-        setActiveWindow({ kind: 'reason', reasonKey: res?.reject_reason_key ?? null })
-        confirmWindow.open()
+        openReason(res?.reject_reason_key ?? null)
         return
       }
       // accepted: hand off to main.jsx, which owns the screen FSM — the
-      // destination for this mode comes from the MODE_TO_SCREEN map there
-      // (DetailedDesign-wp3.md WP-TRANSIT-01 §11 c1: screen transitions are
-      // a map so later packets add one row per screen). If no screen is
-      // mapped yet (e.g. a mode whose screen is a later packet), it's a
-      // no-op here; /system/state will reflect the mode change anyway.
-      if (onEnter) onEnter(item.mode)
+      // destination for this mode comes from the MODE_TO_SCREEN map there.
+      // If no screen is mapped yet (e.g. a mode whose screen is a later
+      // packet), it's a no-op here; /system/state will reflect the mode
+      // change anyway.
+      if (onEnter) onEnter(targetMode)
     } catch {
-      setActiveWindow({ kind: 'reason', reasonKey: null })
+      openReason(null)
+    }
+  }
+
+  async function handleMenuClick(item) {
+    if (disabledAll) return
+    if (!item.enabled) {
+      openReason(item.reasonKey)
+      return
+    }
+    await enterMode(item.mode)
+  }
+
+  function handleTile(tile) {
+    if (disabledAll) return
+    if (tile.kind === 'group') {
+      setLvl(tile.key)
+    } else if (tile.kind === 'settings') {
+      if (onOpenSettings) onOpenSettings()
+    } else if (tile.kind === 'auto') {
+      setActiveWindow({ kind: 'auto' })
       confirmWindow.open()
+    } else if (tile.kind === 'mode') {
+      const item = items.find((it) => it.mode === tile.mode)
+      if (item) handleMenuClick(item)
+    }
+  }
+
+  async function handleFinishEscape() {
+    if (disabledAll) return
+    try {
+      const res = await sendTrigger('ui.finish')
+      if (!res?.accepted) {
+        openReason(res?.reject_reason_key ?? null)
+        return
+      }
+      if (onEnter) onEnter('IDLE')
+    } catch {
+      openReason(null)
     }
   }
 
@@ -227,236 +339,262 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     }
   }
 
-  const renderGroup = (group) => (
-    <div className="card" key={group.key}>
-      <h3>{GROUP_TITLES[group.key]}</h3>
-      {/* 1b-11 SG-B13: 教示は保管場所起点（Spec-transit.md §0.6・§3.5）。
-          判定は人の責任なので S-01 に常時案内を出す
-          （DetailedDesign-transit.md §0.4）。 */}
-      {group.key === 'move' && <div className="note">{S01_TEACH_NOTE}</div>}
-      <div className="btnrow n2">
-        {group.modes.map((m) => {
-          const item = items.find((it) => it.mode === m)
-          return (
-            <button
-              key={m}
-              type="button"
-              className={`btn ${item.enabled ? '' : 'dis'}`}
-              disabled={disabledAll}
-              onClick={() => handleMenuClick(item)}
-              data-testid={`s01-mode-${m}`}
-            >
-              {modeLabel(m)}
-            </button>
-          )
-        })}
-      </div>
-      {/* WS-9X: 「設定」は FSM のモードではないので menuItems() も
-          .btnrow（モード選択ボタンのグリッド）にも入れない。S-50 を開く
-          だけ（onOpenSettings）。stale / INIT でも設定は読めるように
-          disabledAll では切らない。 */}
-      {group.key === 'maint' && onOpenSettings && (
+  function renderTile(tile, key) {
+    const isGroup = tile.kind === 'group'
+    const isMode = tile.kind === 'mode'
+    let name = ''
+    let item = null
+    if (isGroup) name = GROUP_NAMES[tile.key]
+    else if (tile.kind === 'auto') name = S01_TILE_AUTO
+    else if (tile.kind === 'settings') name = S01_TILE_SETTINGS
+    else if (isMode) {
+      item = items.find((it) => it.mode === tile.mode)
+      name = modeLabel(tile.mode)
+    }
+    // 「設定」は FSM を動かさないので disabledAll に縛らない（昔から）。
+    const disabled = tile.kind === 'settings' ? false : (disabledAll || (item ? !item.enabled : false))
+    const testId = isMode ? `s01-mode-${tile.mode}`
+      : tile.kind === 'auto' ? 's01-open-auto'
+      : tile.kind === 'settings' ? 's01-open-settings'
+      : `s01-group-${tile.key}`
+    const helpKey = isMode ? MODE_HELP[tile.mode] : TILE_HELP[tile.key]
+    const reason = disabled && item && !disabledAll ? (reasonLabel(item.reasonKey) ?? null) : null
+    // 区画の色（mockup pal-new。--gc は CSS が地の色・アイコン・縁に使う）。
+    // 試験場 #26a69a／走行 #8f8a3e（黄土。紫は使わない）／点検と校正 #a1887f。
+    // 自律測定・設定は無地（白）。
+    const gc = isGroup ? TILE_GC[tile.key]
+      : isMode ? TILE_GC[lvl]
+      : null
+    return (
+      <HelpTip key={tile.key} helpKey={helpKey}>
         <button
           type="button"
-          className="btn wide mt"
-          onClick={onOpenSettings}
-          data-testid="s01-open-settings"
+          className={`tile ${tile.size} ${gc ? 'g' : ''} ${disabled ? 'dis' : ''}`}
+          style={{ '--area-l': AREAS.landscape[key], '--area-p': AREAS.portrait[key], ...(gc ? { '--gc': gc } : {}) }}
+          disabled={tile.kind === 'settings' ? undefined : (disabledAll ? disabledAll : undefined)}
+          onClick={() => handleTile(tile)}
+          data-testid={testId}
+          data-tile-size={tile.size}
+          data-reason={reason ?? ''}
         >
-          {S01_SETTINGS}
+          <span className="tile-ic" aria-hidden="true">{TILE_ICONS[tile.icon]}</span>
+          <span className="nm">{name}{isGroup && <span className="ar">▸</span>}</span>
         </button>
-      )}
-    </div>
+      </HelpTip>
+    )
+  }
+
+  // 向きは固定の論理キャンバスで決まる（#stage[data-orientation]）。横長・縦長の両方の値を CSS 変数で渡し、
+  // theme.css が向きで選ぶ（描画のときに向きを読まない）
+  const topTiles = (lvl === 'top' ? TOP_TILES : GROUP_TILES[lvl]).map((t) => renderTile(t, t.key))
+
+  const groupName = GROUP_NAMES[lvl]
+
+  // §3.2「接続確認（S-00 の要約。押すと S-00 相当の詳細）」: モックアップ（§6.7）どおり操作バーの右に
+  // 「接続確認」を置く（どの階層でも同じ場所）。平常のときは要約を出さない（§0 原則 10・D45）。
+  // 未接続・自動判定の要確認・開発モードで消しているときだけ右列の上に 1 区画出す。
+  const netDetail = onOpenConnect && (
+    <HelpTip helpKey="s01-connect">
+      <button
+        type="button"
+        className="btn exit"
+        onClick={onOpenConnect}
+        data-testid="s01-net-open"
+      >
+        <span>{S01_NET_OPEN}</span>
+      </button>
+    </HelpTip>
   )
+  const autoWarn = !!auto && !auto.suppressed && autoCheckWarns(auto)
+  const netNotice = linkDown.length > 0 || autoWarn || !!auto?.suppressed
 
   return (
-    <div className="screen" id="s01">
-      <div className="split-col">
-      {/* ネットワーク接続確認の要約（Spec-webui.md §3.2・Spec-ops.md §2.6）。
-          S-00 と同じ警告を出す。警告だけでボタン類の活性は変えない（C-r4）。
-          タップで S-00 相当の詳細へ。 */}
-      <div className="card" data-testid="s01-net-summary">
-        <h3>{S01_NET_TITLE}</h3>
-        {linkDown.length > 0 && (
-          <div className="row mb">
-            <span className="pill ng" data-testid="s01-net-link-down">
-              {S01_NET_LINK_DOWN}
-              {linkDown.map((k) => S00_ITEMS.find((it) => it.key === k)?.label ?? k).join('、')}
-            </span>
-          </div>
-        )}
-        {!auto && <div className="note">{S01_NET_CHECKING}</div>}
-        {auto?.suppressed && <div className="note">{S01_NET_SUPPRESSED}</div>}
-        {auto && !auto.suppressed && autoCheckWarns(auto) && (
-          <div className="row mb">
-            <span className="pill ng" data-testid="s01-net-warn">{S01_NET_WARN}</span>
-          </div>
-        )}
-        {auto && !auto.suppressed && !autoCheckWarns(auto) && auto.overall === 'OK' && linkDown.length === 0 && (
-          <div className="note">{S01_NET_OK}</div>
-        )}
-        {auto && !auto.suppressed && auto.overall !== 'OK' && !autoCheckWarns(auto) && (
-          <div className="note">{S01_NET_CHECKING}</div>
-        )}
-        {onOpenConnect && (
-          <button
-            type="button"
-            className="btn wide mt"
-            onClick={onOpenConnect}
-            data-testid="s01-net-open"
-          >
-            {S01_NET_OPEN}
-          </button>
-        )}
-      </div>
-      {MENU_GROUPS.filter((g) => g.key === 'move').map(renderGroup)}
-      </div>
-      <div className="split-col">
-      {MENU_GROUPS.filter((g) => g.key !== 'move').map(renderGroup)}
-
-      {needsFinishEscape(mode) && (
-        <div className="card">
-          <button
-            type="button"
-            className="btn danger wide"
-            disabled={disabledAll}
-            onClick={async () => {
-              try {
-                const res = await sendTrigger('ui.finish')
-                if (!res?.accepted) {
-                  setActiveWindow({ kind: 'reason', reasonKey: res?.reject_reason_key ?? null })
-                  confirmWindow.open()
-                  return
-                }
-                if (onEnter) onEnter('IDLE')
-              } catch {
-                setActiveWindow({ kind: 'reason', reasonKey: null })
-                confirmWindow.open()
-              }
-            }}
-            data-testid="s01-finish-escape"
-          >
-            {S01_FINISH_ESCAPE}
-          </button>
-        </div>
-      )}
-
-      <div className="card">
-        <h3>{SHUTDOWN_TITLE}</h3>
-        {shutdownPhase === 'done' ? (
-          <div className="note">
-            <div className="b">{SHUTDOWN_DONE_TITLE}</div>
-            <div>{SHUTDOWN_DONE_BODY}</div>
-          </div>
-        ) : shutdownPhase === 'stopping' ? (
-          <div className="note" data-testid="shutdown-stopping">
-            <div className="b">{SHUTDOWN_STOPPING}</div>
-          </div>
-        ) : (
-          <>
-            <div className="row mb">
-              <span className="grow sm">{SHUTDOWN_UNSAVED_LABEL}</span>
-              <span className={`pill ${liveUnsaved.length ? 'ng' : 'ok'}`}>
-                {liveUnsaved.length ? unsavedCountLabel(liveUnsaved.length) : SHUTDOWN_NONE}
-              </span>
-            </div>
-            <button type="button" className="btn danger wide" disabled={disabledAll} onClick={openShutdown}>
-              {SHUTDOWN_BUTTON}
+    <div className="screen layout" id="s01">
+      <div className="opbar" data-pos="opbar">
+        {lvl !== 'top' && (
+          <HelpTip helpKey="s01-back">
+            <button
+              type="button"
+              className="btn exit"
+              onClick={() => setLvl('top')}
+              data-testid="s01-back"
+            >
+              <IconBack />
+              <span>{S01_BACK}</span>
             </button>
-            <div className="hint mt">{SHUTDOWN_HINT}</div>
-          </>
+          </HelpTip>
         )}
+        {/* 接続確認は右端（モックアップ: margin-left:auto の空の印の後ろ） */}
+        <span className="push" />
+        {netDetail}
       </div>
-
-      </div>
-
-      {activeWindow?.kind === 'reason' && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
-        <>
-          <header>{WIN_REASON_TITLE}</header>
-          <div className="bodyw">
-            <p>{reasonLabel(activeWindow.reasonKey) ?? UNKNOWN_REASON_LABEL}</p>
+      <div className="content g-menu">
+        <div className="mcol" data-pos="main">
+          {lvl !== 'top' && (
+            <div className="banner" style={{ '--gc': TILE_GC[lvl] }}>
+              <span className="banner-ic" aria-hidden="true">{GROUP_ICON[lvl]}</span>{groupName}
+            </div>
+          )}
+          <div
+            className="tiles"
+            data-testid="s01-tiles"
+            data-lvl={lvl}
+            style={{
+              '--cols-l': LAYOUT[lvl].landscape.cols, '--rows-l': LAYOUT[lvl].landscape.rows,
+              '--cols-p': LAYOUT[lvl].portrait.cols, '--rows-p': LAYOUT[lvl].portrait.rows,
+            }}
+          >
+            {topTiles}
           </div>
-          <footer>
-            <button type="button" className="btn primary" onClick={closeWindow}>{WIN_REASON_OK}</button>
-          </footer>
-        </>,
-        confirmWindow.mountNode,
-      )}
+        </div>
+        <div className="side" data-pos="ops">
+          {/* バッテリー（モックアップの区画）。機体から値が届かないので「—」（Spec-webui §0・brief「届かない値」） */}
+          <div className="sec" data-testid="s01-battery">
+            <h3>{S01_BATTERY_TITLE}</h3>
+            <div className="big">{S01_BATTERY_NA}</div>
+          </div>
 
-      {activeWindow?.kind === 'shutdown' && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
-        <>
-          <header>{SHUTDOWN_WIN_TITLE}</header>
-          <div className="bodyw">
-            {shutdownPhase === 'loading' && <p className="mut sm">{SHUTDOWN_LOADING}</p>}
-            {shutdownPhase !== 'loading' && (
+          <div className="sec full" data-testid="s01-shutdown-card">
+            <h3>{SHUTDOWN_TITLE}</h3>
+            {shutdownPhase === 'done' ? (
+              <div className="note">
+                <div className="b">{SHUTDOWN_DONE_TITLE}</div>
+                <div>{SHUTDOWN_DONE_BODY}</div>
+              </div>
+            ) : shutdownPhase === 'stopping' ? (
+              <div className="note" data-testid="shutdown-stopping">
+                <div className="b">{SHUTDOWN_STOPPING}</div>
+              </div>
+            ) : (
               <>
-                <div className="sm mb">{SHUTDOWN_WIN_INTRO}</div>
-                {unsavedItems.length === 0 ? (
-                  <div className="note">{SHUTDOWN_WIN_NONE}</div>
-                ) : (
-                  <table className="lst">
-                    <tbody>
-                      {unsavedItems.map((key) => (
-                        <tr key={key}>
-                          <td>{unsavedLabel(key)}</td>
-                          <td className="r">
-                            {resolvedItems.has(key) ? (
-                              <span className="pill ok">{SHUTDOWN_RESOLVED}</span>
-                            ) : !ITEM_ACTIONS[key] ? (
-                              <span className="xs mut" data-testid={`shutdown-noaction-${key}`}>
-                                {SHUTDOWN_NO_ACTION}
-                              </span>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn sm"
-                                  disabled={busyKey != null}
-                                  onClick={() => runItem(key, 'save')}
-                                  data-testid={`shutdown-save-${key}`}
-                                >
-                                  {SHUTDOWN_SAVE}
-                                </button>
-                                {' '}
-                                <ArmedButton
-                                  className="sm"
-                                  idleLabel={SHUTDOWN_DISCARD_IDLE}
-                                  armedLabel={SHUTDOWN_DISCARD_ARMED}
-                                  onConfirm={() => runItem(key, 'discard')}
-                                />
-                                {itemErrors[key] && (
-                                  <div className="xs tone-ng" data-testid={`shutdown-error-${key}`}>
-                                    {itemErrors[key]}
-                                  </div>
-                                )}
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                {shutdownError && <div className="note mt">{reasonLabel(shutdownError) ?? shutdownError}</div>}
+                <div className="kv">
+                  {SHUTDOWN_UNSAVED_LABEL}
+                  <span className={`cnt ${liveUnsaved.length ? '' : 'none'}`}>
+                    {liveUnsaved.length ? unsavedCountLabel(liveUnsaved.length) : SHUTDOWN_NONE}
+                  </span>
+                </div>
+                <HelpTip helpKey="s01-shutdown">
+                  <button type="button" className="btn halt" disabled={disabledAll} onClick={openShutdown} data-testid="s01-shutdown">
+                    {SHUTDOWN_BUTTON}
+                  </button>
+                </HelpTip>
               </>
             )}
           </div>
-          <footer>
+          {/* 異常のときだけ出る区画は右列の下に足す（出入りしても上のボタンを動かさない） */}
+          {netNotice && (
+            <div className="sec net" data-testid="s01-net-summary">
+              <h3>{S01_NET_TITLE}</h3>
+              {/* 1 行だけ（未接続 ＞ 自動判定の要確認 ＞ 開発モードで消している） */}
+              {linkDown.length > 0 ? (
+                <div className="kv warn" data-testid="s01-net-link-down">
+                  {S01_NET_LINK_DOWN}
+                  {linkDown.map((k) => S00_ITEMS.find((it) => it.key === k)?.label ?? k).join('、')}
+                </div>
+              ) : autoWarn ? (
+                <div className="kv warn" data-testid="s01-net-warn">{S01_NET_WARN}</div>
+              ) : (
+                <div className="kv">{S01_NET_SUPPRESSED}</div>
+              )}
+            </div>
+          )}
+
+          {needsFinishEscape(mode) && (
+            <div className="sec full esc">
+              <button
+                type="button"
+                className="btn danger wide"
+                disabled={disabledAll}
+                onClick={handleFinishEscape}
+                data-testid="s01-finish-escape"
+              >
+                {S01_FINISH_ESCAPE}
+              </button>
+            </div>
+          )}
+
+        </div>
+      </div>
+
+      {activeWindow?.kind === 'reason' && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
+        <WindowShell className="confirm" testId="s01-reason-window" title={WIN_REASON_TITLE}>
+          <p>{reasonLabel(activeWindow.reasonKey) ?? UNKNOWN_REASON_LABEL}</p>
+          <div className="mt">
+            <button type="button" className="btn primary" onClick={closeWindow}>{WIN_REASON_OK}</button>
+          </div>
+        </WindowShell>,
+        confirmWindow.mountNode,
+      )}
+
+      {activeWindow?.kind === 'auto' && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
+        <WindowShell className="confirm" testId="s01-auto-window" title={S01_AUTO_TITLE}
+          footer={<>
+            <button type="button" className="btn" onClick={closeWindow} data-testid="s01-auto-no">{S01_AUTO_NO}</button>
+            <button type="button" className="btn primary" onClick={() => { closeWindow(); enterMode('AUTO_MEASURE') }} data-testid="s01-auto-yes">{S01_AUTO_YES}</button>
+          </>}>
+        </WindowShell>,
+        confirmWindow.mountNode,
+      )}
+
+      {/* W-4 運用の終了（Spec-webui §3.2.1・モックアップ menu shutdown）: 題と、未保存の項目ごとに「保存」「破棄」の行。
+          下端は「やめる」と「停止する」。未保存が残る間「停止する」は押せず、押すと理由（§3.3.3） */}
+      {activeWindow?.kind === 'shutdown' && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
+        <WindowShell className="confirm s01-shutdown-win" testId="s01-shutdown-window" title={SHUTDOWN_TITLE}
+          footer={<>
             <button type="button" className="btn" onClick={closeWindow}>{SHUTDOWN_CANCEL}</button>
-            {!allResolved && shutdownPhase === 'ready' && (
-              <span className="hint" data-testid="shutdown-blocked-reason">
-                {SHUTDOWN_BLOCKED_HINT(unsavedItems.length - resolvedItems.size)}
-              </span>
-            )}
-            <button
-              type="button"
-              className="btn danger"
+            <ReasonButton
               disabled={shutdownPhase !== 'ready' || !allResolved}
+              reason={shutdownPhase === 'ready' && !allResolved ? SHUTDOWN_BLOCKED_HINT(unsavedItems.length - resolvedItems.size) : null}
+              reasonTestId="shutdown-blocked-reason"
               onClick={confirmShutdown}
+              data-testid="shutdown-confirm"
             >
               {SHUTDOWN_CONFIRM}
-            </button>
-          </footer>
-        </>,
+            </ReasonButton>
+          </>}>
+          {shutdownPhase === 'loading' && <p className="wl mut">{SHUTDOWN_LOADING}</p>}
+          {shutdownPhase !== 'loading' && (
+            <>
+              {unsavedItems.length === 0 ? (
+                <p className="wl">{SHUTDOWN_WIN_NONE}</p>
+              ) : (
+                <div className="srows">
+                  {unsavedItems.map((key) => (
+                    <div className="srow" key={key}>
+                      <span className="sname">{unsavedLabel(key)}</span>
+                      {resolvedItems.has(key) ? (
+                        <span className="sdone">{SHUTDOWN_RESOLVED}</span>
+                      ) : !ITEM_ACTIONS[key] ? (
+                        <span className="sdone" data-testid={`shutdown-noaction-${key}`}>{SHUTDOWN_NO_ACTION}</span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={busyKey != null}
+                            onClick={() => runItem(key, 'save')}
+                            data-testid={`shutdown-save-${key}`}
+                          >
+                            {SHUTDOWN_SAVE}
+                          </button>
+                          <ArmedButton
+                            idleLabel={SHUTDOWN_DISCARD_IDLE}
+                            armedLabel={SHUTDOWN_DISCARD_ARMED}
+                            onConfirm={() => runItem(key, 'discard')}
+                          />
+                        </>
+                      )}
+                      {itemErrors[key] && (
+                        <div className="serr" data-testid={`shutdown-error-${key}`}>{itemErrors[key]}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {shutdownError && <p className="wl">{reasonLabel(shutdownError) ?? shutdownError}</p>}
+            </>
+          )}
+        </WindowShell>,
         confirmWindow.mountNode,
       )}
     </div>

@@ -64,27 +64,41 @@ test('(c) run_state の無いモード（AT_HOME）は従来どおり: 確認後
   await expect(win(page)).toHaveCount(0)
 })
 
-test('(d) 走行モード（PANEL_NAV）: 「はい」で機体が pause_reason を戻すと閉じる', async ({ page }) => {
+test('(d) 走行モード（PANEL_NAV）: 「確認」(ui.resume_ack) で機体が pause_reason を戻すと閉じる', async ({ page }) => {
   await gotoWithState(page, { mode: 'PANEL_NAV', state: 'NAV', pause_reason: '' })
   await setTestState(page, { state: 'PAUSE', pause_reason: 'fault' })
   await setTestFault(page, { active: true, ...FT })
   await setTestFault(page, { active: false, ...FT })
   await expect(win(page)).toBeVisible()
-  await win(page).getByRole('button', { name: 'はい' }).click()
-  expect(await triggers(page)).toContain('ui.resume_yes')
+  // D48: 「はい／いいえ」は廃止。「確認」だけ（SM-3.1.1-05）。
+  await expect(win(page).getByRole('button', { name: 'はい' })).toHaveCount(0)
+  await expect(win(page).getByRole('button', { name: 'いいえ' })).toHaveCount(0)
+  await win(page).getByRole('button', { name: '確認' }).click()
+  expect(await triggers(page)).toContain('ui.resume_ack')
   await setTestState(page, { state: 'PAUSE', pause_reason: '' })
   await expect(win(page)).toHaveCount(0)
 })
 
-test('(d2) 走行モード（PANEL_NAV）: 「いいえ」でも同様に閉じる', async ({ page }) => {
-  await gotoWithState(page, { mode: 'PANEL_NAV', state: 'NAV', pause_reason: '' })
+// H1-1: Spec-webui §4.1 は「確認」で窓を閉じる（走行は再開しない）。従来は
+// 閉じる状態を持たず、機体が pause_reason を戻す／PAUSE を抜ける応答にだけ
+// 頼っていたため、応答が無いと確認を押しても開き直した。機体の応答がなくても
+// 確認で閉じ、同じフォルトが再発したらまた出ること。
+test('(f) 確認を押したら機体の応答がなくても W-1 が閉じ、同じフォルトが来たらまた出る', async ({ page }) => {
+  await gotoWithState(page, { mode: 'MANUAL', state: 'RUN', pause_reason: '' })
   await setTestState(page, { state: 'PAUSE', pause_reason: 'fault' })
   await setTestFault(page, { active: true, ...FT })
+  await expect(win(page)).toBeVisible()
   await setTestFault(page, { active: false, ...FT })
-  await win(page).getByRole('button', { name: 'いいえ' }).click()
-  expect(await triggers(page)).toContain('ui.resume_no')
-  await setTestState(page, { state: 'PAUSE', pause_reason: '' })
+  await expect(win(page).getByRole('button', { name: '確認' })).toBeVisible()
+  await win(page).getByRole('button', { name: '確認' }).click()
+  expect(await triggers(page)).toContain('ui.resume_ack')
+  // 機体は PAUSE のまま（pause_reason も fault のまま）。それでも窓は閉じる。
   await expect(win(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  await expect(win(page)).toHaveCount(0)
+  // 同じフォルトがもう一度来たらまた出る。
+  await setTestFault(page, { active: true, ...FT })
+  await expect(win(page)).toBeVisible()
 })
 
 test('(e) 古い機体（pause_reason が無い）は従来どおり PAUSE を抜けるまで保持', async ({ page }) => {
