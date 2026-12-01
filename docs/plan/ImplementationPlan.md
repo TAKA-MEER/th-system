@@ -426,6 +426,8 @@ bash scripts/run_tests.sh --all --sim  # 単体 ＋ 結合 ＋ シミュレー�
 
 ### 直近 — WebUI の作り直しの実装（2026-11-27 着手）
 
+**2026-12-01 `main` にマージ済み**（`a03ab8aa`。実機で「多少問題は残るが運用可能」とユーザーが判断。実機確認の残り R-99〜R-106 などは試験項目 §7。本体のチェックアウトは `main` に戻してよい）。
+
 spec は 2026-11-27 に改めた（`Spec-webui.md` を書き直し・D7／D12／D47／D48／D58／D68〜D75／D91／D100。経緯は [ui-redesign.md](ui-redesign.md)・[decisions](ui-redesign-decisions.md)）。作業ブランチ `feat/ui-improvement` を土台に、組ごとのブランチで codex に投げる。**A-9・A-18・A-20〜A-26 の UI の指摘はこの作業で受ける。**
 
 | # | 組 | ブランチ | 状態 |
