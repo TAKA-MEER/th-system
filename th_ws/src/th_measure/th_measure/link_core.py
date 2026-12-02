@@ -116,6 +116,8 @@ class StatusFields:
     pending_command: str = ""
     pause_reason: str = ""
     blocked: bool = False
+    # 8-g P8（§6.9）: 塞がれた理由。blocked=false の間は空で出す。
+    blocked_reason: str = ""
     reentry_required: bool = False
     speed_limit_name: str = "stop"
     speed_table: dict = field(default_factory=dict)
@@ -139,6 +141,7 @@ class StatusFields:
             "pending_command": self.pending_command,
             "pause_reason": self.pause_reason,
             "blocked": bool(self.blocked),
+            "blocked_reason": (self.blocked_reason if self.blocked else ""),
             "reentry_required": bool(self.reentry_required),
             "v_limit_mps": effective_v_limit(
                 self.speed_limit_name, self.speed_table, self.v_cap_mps),
