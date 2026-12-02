@@ -994,10 +994,12 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         assert res.accepted is True, res.reject_reason
         assert self._wait_mode_state('AUTO_MEASURE', 'NAV', timeout=10.0) is True
         assert self._wait_follow_goals(1, timeout=10.0) is True
-        # 走行が始まったあと、横（左の後ろ半分）に環の物が出る。
+        # 走行が始まったあと、横（ちょうど 90°）に環の物が出る。境界は
+        # 許さない（止まった状態なら BLOCKED になる方位）ので、走行中は
+        # 見ないことが縛れる。
         self.corner_clear = False
         self.corner_inner = True
-        self.corner_ring = [1.65]  # 左後ろ（進む向き +X に対する後ろ半分）
+        self.corner_ring = [1.5707963267948966]  # 左（進む向き +X に対する 90°）
         self._publish_corner()
         time.sleep(0.6)
         with self._lock:
