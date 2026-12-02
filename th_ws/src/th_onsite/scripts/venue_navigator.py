@@ -1122,15 +1122,25 @@ class VenueNavigator(Node):
             return
         # 8-g P8（§6.9）: AUTO_MEASURE で止まった状態から走り出すときの
         # 2 つの確認（FollowPath を送る直前だけ。走行中は見ない）。
-        # 着く所の確認（走り出す前）と走り出す向きの確認。だめなら送らず
-        # BLOCKED（理由はそれぞれ goal_obstacle／corner_obstacle）。
+        # 着く所の確認（走り出す前）は走行中の送り直しでも見るが、走り出す
+        # 向きの確認は止まっているときだけ。だめなら送らず BLOCKED
+        # （理由はそれぞれ goal_obstacle／corner_obstacle）。
         if self._mode == 'AUTO_MEASURE':
             if self._goal_obstructed():
                 self.get_logger().warn(
                     '着く所の確認: 目的地の円の中に障害物 → 送らず BLOCKED')
                 self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
                 return
-            if not self._start_direction_allowed(path):
+            # 「走行中」の判定は FollowPath の goal handle が生きているかで
+            # 行う。PAUSE／BLOCKED／到着／完了では _cancel_follow_path・
+            # _follow_result_done・_on_arrived が handle を None にするので、
+            # NAV に居るだけでは見分けられない「止まった状態から再送する」
+            # 場合（NAV 入口・PAUSE 再開・BLOCKED からの走り直し）でだけ
+            # 向きを確認できる。走行中の meas.reroute は handle が生きて
+            # いるため確認しない（§6.9「走行中は見ない」）。送出中
+            # （_follow_send_in_flight）も既に送り出し済みなので走行中扱い。
+            if (not self._follow_goal_live()
+                    and not self._start_direction_allowed(path)):
                 self.get_logger().warn(
                     '走り出す向きの確認: 円の中の物が進む向きを塞ぐ → 送らず BLOCKED')
                 self._go_blocked(json.dumps({'reason': 'corner_obstacle'}))
@@ -1528,6 +1538,13 @@ class VenueNavigator(Node):
         return (self._corner_status is not None
                 and self._corner_status_rx_at is not None
                 and self._now() - self._corner_status_rx_at <= 1.0)
+
+    def _follow_goal_live(self) -> bool:
+        """FollowPath のゴールが生きているか（走行中か）。送出中も走行中扱い。
+        8-g P8（§6.9）の走り出す向きの確認は止まった状態からだけ行うため、
+        この判定で走行中の送り直し（meas.reroute 等）を除外する。"""
+        return (self._follow_goal_handle is not None
+                or self._follow_send_in_flight)
 
     def _start_direction_allowed(self, path) -> bool:
         """8-g P8（§6.9）: 走り出す向きの確認。最新の corner_status で

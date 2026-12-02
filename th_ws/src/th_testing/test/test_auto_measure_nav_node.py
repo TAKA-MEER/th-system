@@ -155,8 +155,8 @@ def _clear_grid_frame(frame_id, unknown_band=None):
     return m
 
 
-def _goal_blocked_grid():
-    """8-g P8（着く所の確認用）: 目的地 (3, 0) から 0.5 m の円に致死セル。"""
+def _goal_blocked_grid(value=100):
+    """8-g P8（着く所の確認用）: 目的地 (3, 0) から 0.5 m の円にセル。"""
     m = OccupancyGrid()
     m.header.frame_id = 'map'
     m.info.resolution = 0.05
@@ -171,7 +171,7 @@ def _goal_blocked_grid():
         for ix in range(200):
             x = -5.0 + (ix + 0.5) * 0.05
             if (x - 3.0) ** 2 + y ** 2 <= 0.5 ** 2:
-                data[iy * 200 + ix] = 100
+                data[iy * 200 + ix] = int(value)
     m.data = data
     return m
 
@@ -339,7 +339,8 @@ class TestAutoMeasureNavNode(unittest.TestCase):
 
     def _publish_costmap(self):
         if getattr(self, 'goal_blocked', False):
-            self.pub_costmap.publish(_goal_blocked_grid())
+            self.pub_costmap.publish(
+                _goal_blocked_grid(getattr(self, 'goal_block_value', 100)))
         else:
             self.pub_costmap.publish(_clear_grid_frame('map'))
 
@@ -510,6 +511,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.corner_inner = None
         self.corner_ring = []
         self.goal_blocked = False
+        self.goal_block_value = 100
         self.map_unknown_band = None
         self._publish_costmap()
         ms = self._mode_state()
@@ -888,11 +890,13 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         """m. 8-g P8（§6.9）: 着く所の確認。走行中に目的地の円に致死セルが
         現れたら FollowPath を取り消して BLOCKED（goal_obstacle）。"""
         self._ensure_auto_measure_wait()
+        with self._lock:
+            follows_before = self.follow_goals
         res = self._call_measure('meas.goal', command_id=self._next_cid(),
                                  map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
         assert res.accepted is True, res.reject_reason
         assert self._wait_mode_state('AUTO_MEASURE', 'NAV', timeout=10.0) is True
-        assert self._wait_follow_goals(1, timeout=10.0) is True
+        assert self._wait_follow_goals(follows_before + 1, timeout=10.0) is True
         with self._lock:
             c0 = self.follow_cancel_count
         # 目的地の周りに致死セルを出す。
@@ -949,3 +953,90 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         time.sleep(3.0)
         assert self._mode_state() == ('AUTO_MEASURE', 'NAV'), \
             '跡の中の不明で止まっている: %s' % (self._mode_state(),)
+
+    def test_o_stopped_reroute_direction_blocked(self):
+        """o. 8-g P8（§6.9）: 止まった状態（BLOCKED）からの meas.reroute では
+        走り出す向きの確認がかかり、円の中の物が経路の始まりの向きに
+        あると FollowPath を送らず BLOCKED（corner_obstacle）のまま。"""
+        self._ensure_auto_measure_wait()
+        self.corner_clear = False
+        self.corner_inner = True
+        self.corner_ring = [0.0]  # 前方（経路の始まりの向き）
+        self._publish_corner()
+        time.sleep(0.6)
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True
+        assert self._wait_blocked_reason('corner_obstacle') is True
+        self._spin(1.0)
+        with self._lock:
+            follows_before = self.follow_goals
+        rcid = self._next_cid()
+        res = self._call_measure('meas.reroute', command_id=rcid)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True, \
+            '止まった状態の reroute で向きの確認が効いていない？'
+        self._spin(1.0)
+        with self._lock:
+            assert self.follow_goals == follows_before, \
+                '止まった状態の reroute で FollowPath が送られた'
+        assert self._wait_blocked_reason('corner_obstacle') is True, \
+            [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
+
+    def test_p_moving_reroute_direction_not_checked(self):
+        """p. 8-g P8（§6.9）: 走行中に meas.reroute を送っても走り出す向きの
+        確認はかからない。横（後ろ半分）の環の物があっても BLOCKED に
+        ならず、FollowPath が送り直される。"""
+        self._ensure_auto_measure_wait()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'NAV', timeout=10.0) is True
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        # 走行が始まったあと、横（左の後ろ半分）に環の物が出る。
+        self.corner_clear = False
+        self.corner_inner = True
+        self.corner_ring = [1.65]  # 左後ろ（進む向き +X に対する後ろ半分）
+        self._publish_corner()
+        time.sleep(0.6)
+        with self._lock:
+            follows_before = self.follow_goals
+            computes_before = len(self.compute_goals)
+        rcid = self._next_cid()
+        res = self._call_measure('meas.reroute', command_id=rcid)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(follows_before + 1, timeout=12.0) is True, \
+            '走行中の reroute で FollowPath が再送されていない'
+        with self._lock:
+            assert len(self.compute_goals) > computes_before, \
+                '走行中の reroute で ComputePathToPose が呼ばれていない'
+        self._spin(2.0)
+        assert self._mode_state() == ('AUTO_MEASURE', 'NAV'), \
+            '走行中の reroute で向きの確認が BLOCKED にした: %s' % (self._mode_state(),)
+        with self._lock:
+            st = self._statuses[-1] if self._statuses else None
+        assert st is None or not (st.blocked and st.blocked_reason == 'corner_obstacle'), \
+            '走行中の reroute で corner_obstacle が出ている'
+
+    def test_q_goal_99_not_obstructed(self):
+        """q. 8-g P8（§6.9）: 着く所の確認は致死（100）だけ数える。目的地の
+        円に内接（99）だけなら goal_obstacle にしない（走行を続ける）。"""
+        self._ensure_auto_measure_wait()
+        with self._lock:
+            follows_before = self.follow_goals
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'NAV', timeout=10.0) is True
+        assert self._wait_follow_goals(follows_before + 1, timeout=10.0) is True
+        self.goal_blocked = True
+        self.goal_block_value = 99
+        self._publish_costmap()
+        self._spin(2.0)
+        assert self._mode_state() == ('AUTO_MEASURE', 'NAV'), \
+            '内接（99）だけで goal_obstacle にしている: %s' % (self._mode_state(),)
+        with self._lock:
+            st = self._statuses[-1] if self._statuses else None
+        assert st is None or not (st.blocked and st.blocked_reason == 'goal_obstacle'), \
+            '内接（99）だけで goal_obstacle が出ている'
