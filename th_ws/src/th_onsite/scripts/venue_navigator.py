@@ -296,6 +296,9 @@ class VenueNavigator(Node):
         # ログの重複抑制の鍵（判定の種類とマスが変わったときだけ出し直す）。
         self._path_ahead_detail = None
         self._blocked_log_key = None
+        # 起動前確認（着く所／走り出す向き）の warn の重複抑制の鍵: 判定の
+        # 理由が変わったとき（初めてと、変わったとき）だけ出す。
+        self._check_warn_reason = None
         # Nav2 TF 停滞の検知用。打ち切り回数と最初の打ち切り時の機体位置
         # （錨。ここから動かなければ停滞）、controller の progress 失敗
         # （/rosout）の受信時刻の列と、episode ごとの発火ラッチ。
@@ -456,6 +459,7 @@ class VenueNavigator(Node):
         # 8-g P9: 新しい BLOCKED の episode では記録の重複抑制を下ろす。
         if not self._blocked:
             self._blocked_log_key = None
+            self._check_warn_reason = None
         if not self._blocked:
             self._cleared_this_episode = False
             self._clear_done_at = 0.0
@@ -1294,7 +1298,8 @@ class VenueNavigator(Node):
         # （理由はそれぞれ goal_obstacle／corner_obstacle）。
         if self._mode == 'AUTO_MEASURE':
             if self._goal_obstructed():
-                self.get_logger().warn(
+                self._warn_if_reason_changed(
+                    'goal_obstacle',
                     '着く所の確認: 目的地の円の中に障害物 → 送らず BLOCKED')
                 self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
                 return
@@ -1308,7 +1313,8 @@ class VenueNavigator(Node):
             # （_follow_send_in_flight）も既に送り出し済みなので走行中扱い。
             if (not self._follow_goal_live()
                     and not self._start_direction_allowed(path)):
-                self.get_logger().warn(
+                self._warn_if_reason_changed(
+                    'corner_obstacle',
                     '走り出す向きの確認: 円の中の物が進む向きを塞ぐ → 送らず BLOCKED')
                 self._go_blocked(json.dumps({'reason': 'corner_obstacle'}))
                 return
@@ -1771,6 +1777,18 @@ class VenueNavigator(Node):
             self._costmap_warned = True
             self.get_logger().warn(text)
 
+    def _warn_if_reason_changed(self, reason: str, text: str):
+        """起動前確認の warn を、理由が変わったときだけ出す。
+
+        BLOCKED の間は見直しのたびに 0.5 秒ごとに呼ばれるため、そのまま
+        ではログが埋まる（8-g P9 の塞がりの記録と同じ重複抑制）。
+        新しい BLOCKED の episode（_go_blocked）で鍵は下ろす。
+        """
+        if self._check_warn_reason == reason:
+            return
+        self._check_warn_reason = reason
+        self.get_logger().warn(text)
+
     def _path_ahead_status(self, running: bool = False) -> str:
         """保持した経路の先（機体から 1.5 m）が、いまの障害物マップで空いているかを
         'clear' / 'blocked' / 'unknown' で返す。
@@ -1937,7 +1955,8 @@ class VenueNavigator(Node):
         # 同じ約 0.5 秒周期。ALIGN では見ない。走り出す前の確認は
         # _send_follow_path が行う）。
         if self._mode == 'AUTO_MEASURE' and self._goal_obstructed():
-            self.get_logger().warn(
+            self._warn_if_reason_changed(
+                'goal_obstacle_running',
                 '走行中に着く所の円の中に障害物 → 走行を取り消して BLOCKED')
             self._cancel_follow_path()
             self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
