@@ -156,6 +156,7 @@ string  pending_command_id   # 進行中の指示（無ければ空）
 string  pending_command
 string  pause_reason         # SystemState.pause_reason と同じ
 bool    blocked              # 塞がれて止まっている（BLOCKED）
+string  blocked_reason       # 塞がれた理由（blocked=false なら空。§6.9。2026-12-02 追加）
 bool    reentry_required     # 自己位置を見失ったあと、自律測定を抜けて入り直すまで true（-142）
 float32 v_limit_mps          # いま効いている速度の上限（本システムと測定機能の指定の小さい方）
 float32 w_limit_radps
@@ -403,6 +404,23 @@ builtin_interfaces/Time checked_at
 | 局所コストマップのしきい値 | **角の円では致死（OccupancyGrid の値 100＝物そのもの）だけを数える。**内接（99）とそれ未満の膨らみは数えない。数えると `inflation_radius` の分（sim・実機とも約 0.3 m 以上）さらに手前で断り、0.689 m に余裕を二重に足すことになる（申し送り 25 の発端） |
 | 変えないもの | 腕が振れる範囲の確認（§6.5）と前後の並進の進む先（§6.4）は、いままでどおり内接（99）以上を数える。理由の名前（`obstacle_scan`・`obstacle_costmap`）、5 Hz、鮮度、`state_manager` 側のラッチと 1 秒の途絶は変えない |
 | 確かめ方 | 本物の `measure_clearance` を生成 yaml 先渡しで起動し: 中心から 0.6 m のスキャン点 → `clear=false`／0.75 m → `clear=true`／円の中に値 99 のセルだけ → `clear=true`／値 100 のセル → `clear=false`／`corner_clear_radius_m` を走らせたまま変えると判定が変わる |
+
+### 6.9 二段の円・着く所の確認・通った跡（2026-12-02 決定。fk 申し送り 28・29。計画書 8-g の P8）
+
+[Spec-measure.md](../spec/Spec-measure.md) §4.2・§4.4・§5 の改定（[Spec-open.md](../spec/Spec-open.md) F-61・F-62・F-63）。地図を作りながら走るので、着いてから見えた物が確認の円に入って出られなくなる・止まっていた所が `/map` で不明のまま残って通るたびに止まる、の 2 つを直す。
+
+| 項目 | 決まり |
+| --- | --- |
+| 内側の円 | 新しい registry 値 **`corner_inner_radius_m`**（class b・given・0.589 m＝角が描く円 0.389 m ＋ 余裕 0.2 m。`consumers: [params_audit, measure_clearance]`）。`corner_clear_radius_m`（0.689 m）と同じ扱い（生成 yaml から渡し、走らせたまま変えられる）。内側 ≥ 外側の設定は内側＝外側として扱う（二段にならない＝従来どおり） |
+| `/measure/corner_status` に足す欄 | 今の `clear`（外側 0.689 m の円に物が無い）の意味は変えない。**`inner_clear`**（bool。内側の円に物が無い）と **`ring_bearings_rad`**（内側と外側の間にある物の `base_link` での方位 [rad] の一覧。5° 刻みにまとめて重複を除く。無ければ空）を足す。スキャン・局所コストマップ（致死 100 だけ）の両方から取る。スキャンが古い・TF が取れないときは `clear=false`・`inner_clear=false`・`ring_bearings_rad=[]`（確かめられないものを空きと扱わない） |
+| 向きの判定（純関数） | **`ring_allows_direction(bearings, dir_rad)`**: 一覧のすべての方位が `dir_rad` から 90° を超えて離れていれば（`abs(wrap(b - dir)) > π/2`）True。空なら True。ROS に依らない純関数にしてホストの pytest で縛る。`state_manager`（`th_state`）と `venue_navigator`（`th_onsite`）の両方が使う。パッケージの依存を増やさない置き場は実装で決めてよい（両方に同じ関数を置くなら、同じ表で両方を縛る試験を付ける） |
+| `state_manager` の受ける前の確認 | `inner_clear=false` なら従来どおり `corner_obstacle`（どの指示も）。`inner_clear=true` で `clear=false` のとき: **旋回（`meas.turn`）は受ける。前後の並進は、`FORWARD` なら方位 0、`BACKWARD` なら π で `ring_allows_direction` が True なら受ける**（False なら `corner_obstacle`）。**目的地（-121）と発進（-130）は内側だけで受ける**（向きは経路を引いてから `venue_navigator` が確かめる）。`ALIGN` へ戻る発進は旋回なので内側だけ。お立会試験の停止命令（`WORKING` → `ADJUST`）も同じ確認を使う。ラッチと 1 秒の途絶（届かなければ塞がり扱い）は変えない |
+| 走り出す向きの確認（`venue_navigator`） | **`AUTO_MEASURE` で止まった状態から走り出すとき**（`NAV` に入って最初に FollowPath を送る前・`PAUSE` から `NAV` へ戻って送る前・`BLOCKED` から走り直す前）、引いた経路の始まりの向き（機体から経路に沿って約 0.3 m 先の点への方位を `base_link` で）を求め、最新の `/measure/corner_status` で **`clear=true`、または `inner_clear=true` かつ `ring_allows_direction` が True** なら送る。そうでなければ送らずに `BLOCKED`（理由 `corner_obstacle`）。`/measure/corner_status` が 1 秒届かない・内側に物があるときも送らない。走行中は見ない（走っている途中の円は当てない） |
+| 着く所の確認（F-63。`venue_navigator`） | **`AUTO_MEASURE` の `NAV` の間（走り出す前と走行中。手前 1.5 m の検査と同じ約 0.5 秒周期）**、目的地の位置 (x, y) から **`corner_clear_radius_m`（0.689 m）の円の中に、`/global_costmap/costmap` の致死（100）のセル**があれば、走行を止めて（FollowPath を取り消す）`BLOCKED`（理由 `goal_obstacle`）。global costmap は SLAM の地図と障害物の層（スキャン）を含むので、スキャンで見えた物もここに載る。`BLOCKED` の間も同じ周期で見直し、空けば従来の走り直しに戻る（測定機能は引き直し・中止を指示できる）。`ALIGN` では見ない（着いたあとの円は発進前の確認が見る）。障害物マップが無い・古いときは手前の検査の扱いに揃える（走行中は止めない） |
+| 通った跡（F-62。`venue_navigator`） | **`AUTO_MEASURE` に入ってから、機体の形（0.55 m 角・`base_link` の向き）が占めた所を記録する**（TF `map→base_link` を約 5 Hz で読み、`/map` の解像度の格子に**map 座標で**量子化した集合に足す。`/map` の原点は地図が育つと動くので、格子の番号では持たない）。手前 1.5 m の不明の検査（`path_ahead_has_unknown`）は、**記録した所に入る不明のセルを不明に数えない**。障害物の判定（`path_ahead_clear`・機体の形の検査）は変えない。記録は `AUTO_MEASURE` を出たとき・地図の世代（`map_instance_id`）が変わったときに捨てる。大きさに上限を設けてよい（自律測定 1 回で数万セル程度） |
+| 塞がれた理由（`/measure/status.blocked_reason`） | `MeasureStatus.msg` に **`string blocked_reason`** を足す（`blocked=false` の間は空）。値: **`goal_obstacle`**（着く所に物。F-63）・**`corner_obstacle`**（走り出す向きに物。F-61）・**`path_unknown`**（手前 1.5 m に地図が無い）・**`path_blocked`**（手前 1.5 m・機体の形の検査・経路が引けない・Nav2 の打ち切りなど、ほかのすべて）。`venue_navigator` が `evt.blocked` の `arg_json` に `{"reason": ...}` を載せ、`state_manager` がそれを覚えて `measure_link` が `/measure/status` に出す。`arg_json` に理由が無い `evt.blocked`（試験場内など）は `path_blocked`。**`interface_version` は `"1"` のまま**（既存の欄の型・名前・意味は変えず、欄を足すだけ。§1 の「版」の行の上げる条件に当たらない。2026-12-02 ユーザーが任せた判断） |
+| 画面の理由キー | `goal_obstacle`・`path_unknown`・`path_blocked` の文言を `i18n/reasons.js` に足す（`corner_obstacle` は既存）。S-60 が `blocked_reason` を出すかは実装の範囲で揃えてよい（必須ではない） |
+| 確かめ方 | **ホストの pytest**: `ring_allows_direction` の表（前・後・横・境界 90°・空）、通った跡つきの `path_ahead_has_unknown`（跡の中の不明は数えない・跡の外は数える・原点が動いても同じ所を指す）、着く所の円の判定（致死 100 は数え 99 は数えない）。**`launch_testing`（本物のノードを生成 yaml 先渡しで起動）**: `measure_clearance` が 0.55 m の点で `inner_clear=true`・`clear=false`・方位を出し、0.5 m の点で `inner_clear=false`／`state_manager` が 0.65 m・後ろの物で `FORWARD` の並進と旋回を受け、`BACKWARD` を `corner_obstacle` で断り、0.5 m の物ではどれも断る／`venue_navigator` が走行中に目的地のそばへ致死セルが現れたら FollowPath を取り消して `evt.blocked`（`goal_obstacle`）、経路の始まりの向きに物があれば送らず `evt.blocked`（`corner_obstacle`）、通った跡の不明では止まらない／`/measure/status.blocked_reason` に理由が出る。**呼び出し側の数行（ガードの分岐・FollowPath を送る直前の判定）を壊す変異が落ちることを確かめる** |
 
 ## 7. 未決と依存
 
