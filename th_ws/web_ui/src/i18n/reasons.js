@@ -67,6 +67,12 @@ export const REJECT_REASONS = {
   adjust_in_progress: '旋回中・並進中は腕が起きているため解けません',
   // adjust_timeout は旋回・並進が時間内に終わらなかった結果の理由。
   adjust_timeout: '旋回・並進が時間内に終わりませんでした',
+  // 8-g P8（§6.9）: 塞がれた理由（/measure/status.blocked_reason）。
+  // goal_obstacle は着く所の円に物、path_unknown は手前 1.5 m に地図が無い、
+  // path_blocked はそれ以外の塞がれ。corner_obstacle は既存。
+  goal_obstacle: '行き先の周りに物があります',
+  path_unknown: '手前の地図がまだありません',
+  path_blocked: '経路が塞がれています',
 }
 
 export const UNKNOWN_REASON_LABEL = '拒否されました（理由不明）'
