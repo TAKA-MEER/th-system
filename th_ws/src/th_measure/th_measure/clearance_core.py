@@ -81,6 +81,97 @@ def circle_blocked_by_costmap(grid, center_x: float, center_y: float,
     return False
 
 
+# 8-g P8（DetailedDesign-measure.md §6.9）: 二段の円。内側の円の中に物が
+# あれば向きによらず断る。0.589〜0.689 m の間にある物の方位の一覧から、
+# 進む向き（ring_allows_direction）が後ろ半分かで決める。
+RING_BEARING_STEP_RAD = math.radians(5.0)
+
+
+def wrap_angle(angle_rad: float) -> float:
+    """角度を (-π, π] へ巻き戻す。"""
+    return (float(angle_rad) + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def ring_allows_direction(bearings, dir_rad: float) -> bool:
+    """二段の円の「間」にある物の方位が、進む向き dir_rad から離れているか。
+
+    一覧のすべての方位が `abs(wrap(b - dir)) > π/2`（進む向きの後ろ半分）
+    なら True。空なら True（妨げはない）。境界（ちょうど 90°）は妨げであり
+    False（`>` で判定する。DetailedDesign-measure.md §6.9）。
+    """
+    d = float(dir_rad)
+    for b in bearings or []:
+        if not abs(wrap_angle(float(b) - d)) > math.pi / 2.0:
+            return False
+    return True
+
+
+def effective_inner_radius_m(inner_radius_m: float, outer_radius_m: float) -> float:
+    """内側有効半径。内側 ≥ 外側の設定は内側＝外側として扱う（従来どおり）。"""
+    return min(float(inner_radius_m), float(outer_radius_m))
+
+
+def _quantize_bearing(bearing: float, step: float) -> float:
+    return wrap_angle(round(float(bearing) / step) * step)
+
+
+def ring_bearings_from_points(points_xy, inner_radius_m: float,
+                              outer_radius_m: float,
+                              step: float = RING_BEARING_STEP_RAD) -> list:
+    """内側と外側の間（ inner < r ≤ outer ）にある物の base_link 方位 [rad]。
+
+    5° 刻みにまとめて重複を除く（DetailedDesign-measure.md §6.9）。
+    """
+    out = set()
+    for x, y in points_xy or []:
+        x = float(x)
+        y = float(y)
+        r = math.hypot(x, y)
+        if inner_radius_m < r <= outer_radius_m:
+            out.add(_quantize_bearing(math.atan2(y, x), step))
+    return sorted(out)
+
+
+def ring_bearings_from_grid(grid, origin_x: float, origin_y: float,
+                            basis_x, basis_y, inner_radius_m: float,
+                            outer_radius_m: float,
+                            blocked_min: int = CORNER_LETHAL_MIN,
+                            step: float = RING_BEARING_STEP_RAD) -> list:
+    """コストマップの致死セルから「間」にある物の base_link 方位 [rad]。
+
+    grid: width/height/resolution/origin_x/origin_y/data を持つもの。
+    (origin_x, origin_y) は base_link 原点を grid の座標系へ変換したもの、
+    basis_x・basis_y は base_link の +x・+y を grid の座標系へ変換した
+    単位ベクトル（polygon_blocked_by_costmap と同じ形）。
+    """
+    res = float(grid.resolution)
+    if res <= 0:
+        return []
+    out = set()
+    ox, oy = float(grid.origin_x), float(grid.origin_y)
+    w, h = int(grid.width), int(grid.height)
+    ix0 = max(0, int(math.floor((origin_x - outer_radius_m - ox) / res)))
+    ix1 = min(w - 1, int(math.floor((origin_x + outer_radius_m - ox) / res)))
+    iy0 = max(0, int(math.floor((origin_y - outer_radius_m - oy) / res)))
+    iy1 = min(h - 1, int(math.floor((origin_y + outer_radius_m - oy) / res)))
+    data = grid.data
+    inner2 = inner_radius_m * inner_radius_m
+    outer2 = outer_radius_m * outer_radius_m
+    for iy in range(iy0, iy1 + 1):
+        cy = oy + (iy + 0.5) * res
+        for ix in range(ix0, ix1 + 1):
+            if int(data[iy * w + ix]) < blocked_min:
+                continue
+            cx = ox + (ix + 0.5) * res
+            dx, dy = cx - origin_x, cy - origin_y
+            bx = dx * basis_x[0] + dy * basis_x[1]
+            by = dx * basis_y[0] + dy * basis_y[1]
+            r2 = bx * bx + by * by
+            if inner2 < r2 <= outer2:
+                out.add(_quantize_bearing(math.atan2(by, bx), step))
+    return sorted(out)
+
+
 def decide_clear(tf_ok: bool, scan_age_ms: float | None,
                  max_age_ms: float, scan_blocked: bool,
                  costmap_blocked: bool) -> tuple[bool, str]:

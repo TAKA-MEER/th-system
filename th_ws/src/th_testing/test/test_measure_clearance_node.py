@@ -318,6 +318,58 @@ class TestMeasureClearanceNode(unittest.TestCase):
         self._publish_costmap()
         assert self._wait_reason('obstacle_costmap', False), self._latest()
 
+    def _wait_status(self, pred, timeout=10.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self._spin(0.1)
+            v = self._latest()
+            if v is not None and pred(v):
+                return True
+        return False
+
+    # ── 8-g P8: 二段の円 ──────────────────────────────────────
+    def test_k_ring_0p55_inner_clear_with_bearing(self):
+        """k. 中心から 0.55 m の点（内側 0.589 の外・外側 0.689 の内）→
+        inner_clear=true・clear=false・方位（前方 0 rad 付近）。"""
+        self.tf_live = True
+        self.scan_live = True
+        self.scan_range_m = 0.55
+        self.costmap_blocked = False
+        self._publish_tf()
+        self._publish_costmap()
+        ok = self._wait_status(
+            lambda v: v.get('clear') is False
+            and v.get('inner_clear') is True
+            and any(abs(b) < 0.1 for b in (v.get('ring_bearings_rad') or [])))
+        assert ok, self._latest()
+
+    def test_l_inner_0p5_blocked(self):
+        """l. 中心から 0.5 m の点（内側の円の中）→ inner_clear=false。"""
+        self.tf_live = True
+        self.scan_live = True
+        self.scan_range_m = 0.5
+        self.costmap_blocked = False
+        self._publish_tf()
+        self._publish_costmap()
+        ok = self._wait_status(
+            lambda v: v.get('clear') is False
+            and v.get('inner_clear') is False)
+        assert ok, self._latest()
+
+    def test_m_stale_inner_false(self):
+        """m. スキャンが古いときは inner_clear=false・方位は空。"""
+        self.tf_live = True
+        self.scan_live = False
+        self.costmap_blocked = False
+        self._publish_tf()
+        self._publish_costmap()
+        time.sleep(3.0)  # arm_clearance_scan_max_age_ms（500）の十分外
+        ok = self._wait_status(
+            lambda v: v.get('clear') is False
+            and v.get('inner_clear') is False
+            and (v.get('ring_bearings_rad') or []) == [])
+        assert ok, self._latest()
+
     def test_j_dynamic_radius_change(self):
         """j. corner_clear_radius_m を 0.5 にすると 0.6 m の点が clear になる。"""
         self.tf_live = True
