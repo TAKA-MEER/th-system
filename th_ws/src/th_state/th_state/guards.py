@@ -8,6 +8,7 @@ rclpy には依存しない（WP-STATE-01 の対象。state_core.py と同じ制
 state_core.py からの import はモード名・状態名の集合（文字列の転記）だけで、
 循環参照は無い（state_core は guards を import しない）。
 """
+import math
 from typing import Callable, Dict
 
 from th_state.state_core import (ESTOP_RESUME_RUN, GOTO_KIND_MAP, prev_resumes_to_pause,
@@ -413,17 +414,48 @@ def _measure_map_mismatch(mode, state, ctx) -> bool:
     return ctx.arg.get("map_instance_id") != ctx.measure_map_instance_id
 
 
+# 8-g P8（DetailedDesign-measure.md §6.9）: 二段の円の向きの判定。
+# th_measure/clearance_core.ring_allows_direction と同じ表で縛る
+# （test_ring_allows_direction_shared.py。境界は `>` 側が許す）。
+def _ring_allows_direction(bearings, dir_rad: float) -> bool:
+    d = float(dir_rad)
+    for b in bearings or []:
+        err = (float(b) - d + math.pi) % (2.0 * math.pi) - math.pi
+        if not abs(err) > math.pi / 2.0:
+            return False
+    return True
+
+
 def _measure_corner_blocked(mode, state, ctx) -> bool:
-    """8-g P5b（SM-3.1.2-121）: 角が描く円の中に障害物がある、または確認できていない
-    （理由キー corner_obstacle）。"""
-    return not ctx.measure_corner_clear
+    """8-g P5b（SM-3.1.2-121）・8-g P8（§6.9）: 角が描く円の中に障害物がある、
+    または確認できていない（理由キー corner_obstacle）。
+    8-g P8 から「内側の円だけ」で判定する（目的地と旋回）。向きは経路を引いたあと
+    venue_navigator が確かめる。1 秒届かなければ塞がり扱い（ctx の実効値）。"""
+    return not ctx.measure_corner_inner_clear
+
+
+def _measure_translate_corner_blocked(mode, state, ctx) -> bool:
+    """8-g P8（SM-3.1.2-127・-136）: 並進の角の確認（理由キー corner_obstacle）。
+    外側の円が空いていれば通す。内側だけ空いていて外側に物があるときは、
+    進む向き（FORWARD=0・BACKWARD=π）で ring_allows_direction が True のときだけ通す。"""
+    if ctx.measure_corner_clear:
+        return False
+    if not ctx.measure_corner_inner_clear:
+        return True
+    side = ctx.arg.get("side")
+    if side == "FORWARD":
+        return not _ring_allows_direction(ctx.measure_ring_bearings, 0.0)
+    if side == "BACKWARD":
+        return not _ring_allows_direction(ctx.measure_ring_bearings, math.pi)
+    return True
 
 
 def _measure_start_corner_blocked(mode, state, ctx) -> bool:
-    """8-g P5b（SM-3.1.2-130）: meas.start で NAV・ALIGN へ戻るときだけ、角の確認を
-    し直す（理由キー corner_obstacle）。止める前がそれ以外（WAIT 等）は見ない。"""
+    """8-g P5b（SM-3.1.2-130）・8-g P8（§6.9）: meas.start で NAV・ALIGN へ戻るときだけ、
+    角の確認をし直す（理由キー corner_obstacle）。止める前がそれ以外（WAIT 等）は見ない。
+    8-g P8 から内側の円だけ。ALIGN へ戻る発進は旋回なので内側だけが正しい。"""
     return (ctx.measure_prev_state in ("NAV", "BLOCKED", "ALIGN")
-            and not ctx.measure_corner_clear)
+            and not ctx.measure_corner_inner_clear)
 
 
 def _measure_prev_is_nav_or_blocked(mode, state, ctx) -> bool:
@@ -563,6 +595,7 @@ GUARDS: Dict[str, Callable] = {
     "measure_reentry_required": _measure_reentry_required,
     "measure_map_mismatch": _measure_map_mismatch,
     "measure_corner_blocked": _measure_corner_blocked,
+    "measure_translate_corner_blocked": _measure_translate_corner_blocked,
     "measure_path_blocked": _measure_path_blocked,
     "measure_start_corner_blocked": _measure_start_corner_blocked,
     "measure_prev_is_nav_or_blocked": _measure_prev_is_nav_or_blocked,
@@ -617,7 +650,7 @@ GUARDS: Dict[str, Callable] = {
     "presence_stops_mode": _presence_stops_mode,
 }
 
-assert len(GUARDS) == 74, len(GUARDS)
+assert len(GUARDS) == 75, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

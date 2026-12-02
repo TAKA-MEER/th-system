@@ -324,6 +324,10 @@ class StateManager(Node):
         # 未受信・1 秒以上届かないのは clear=false（確認できていない）。
         self._measure_corner_clear = False
         self._measure_corner_recv_ms = None
+        # 8-g P8（§6.9）: 二段の円の内側と「間」の方位のラッチ
+        # （/measure/corner_status の inner_clear と ring_bearings_rad）。
+        self._measure_corner_inner_clear = False
+        self._measure_ring_bearings = ()
         # 8-g P5b: いまの地図の instance_id（/map_session/status の instance_id）。
         # meas.goal の map 照合（map_mismatch）で読む。未受信は ""。
         self._measure_map_instance_id = ""
@@ -595,6 +599,8 @@ class StateManager(Node):
             measure_link_reason=link_reason,
             measure_reentry_required=self._measure_reentry_required,
             measure_corner_clear=self._measure_corner_check(),
+            measure_corner_inner_clear=self._measure_corner_inner_check(),
+            measure_ring_bearings=self._measure_ring_bearings_check(),
             measure_map_instance_id=self._measure_map_instance_id,
             measure_prev_state=self._measure_prev_state,
             measure_free_forward_m=self._measure_free_forward_m,
@@ -954,6 +960,23 @@ class StateManager(Node):
             return False
         return bool(self._measure_corner_clear)
 
+    def _measure_corner_inner_check(self):
+        """二段の円の内側の確認の実効値（1 秒届かなければ False）。"""
+        if self._measure_corner_recv_ms is None:
+            return False
+        if self._now_ms() - self._measure_corner_recv_ms >= _MEASURE_CORNER_STALE_MS:
+            return False
+        return bool(self._measure_corner_inner_clear)
+
+    def _measure_ring_bearings_check(self):
+        """「間」の方位の実効値（1 秒届かなければ空＝塞がり側ではないが、
+        内側の実効値が False なのでガード側では塞ぐ。§6.9）。"""
+        if self._measure_corner_recv_ms is None:
+            return ()
+        if self._now_ms() - self._measure_corner_recv_ms >= _MEASURE_CORNER_STALE_MS:
+            return ()
+        return tuple(self._measure_ring_bearings)
+
     def _measure_link_check(self):
         """measure_link の生存の実効値。(ok, reject_reason)。
 
@@ -1206,6 +1229,12 @@ class StateManager(Node):
         if not isinstance(obj, dict) or "clear" not in obj:
             return
         self._measure_corner_clear = bool(obj.get("clear"))
+        self._measure_corner_inner_clear = bool(obj.get("inner_clear"))
+        try:
+            self._measure_ring_bearings = tuple(
+                float(b) for b in (obj.get("ring_bearings_rad") or []))
+        except (TypeError, ValueError):
+            self._measure_ring_bearings = ()
         self._measure_corner_recv_ms = self._now_ms()
         # 8-g P3: 並進の「進む先」の空き（古い値を使い続けない。1 秒で途絶扱い）。
         try:

@@ -3219,14 +3219,25 @@
   spec_ref: SM-3.1.2-127
   reject: true
   reject_reason_key: localization_lost
+# 8-g P8（§6.9）: 旋回は内側の円だけ、並進は向きで判定する。
 - id: T-MEAS-21X
   layer: 10
   mode: AUTO_MEASURE
   state: WAIT
-  event:
-  - meas.turn
-  - meas.translate
+  event: meas.turn
   guard: measure_corner_blocked
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-127
+  reject: true
+  reject_reason_key: corner_obstacle
+- id: T-MEAS-21Y
+  layer: 10
+  mode: AUTO_MEASURE
+  state: WAIT
+  event: meas.translate
+  guard: measure_translate_corner_blocked
   to_mode: null
   to_state: null
   effects: []
@@ -3283,10 +3294,20 @@
   layer: 10
   mode: AT_PANEL
   state: WORKING
-  event:
-  - meas.turn
-  - meas.translate
+  event: meas.turn
   guard: measure_corner_blocked
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-136
+  reject: true
+  reject_reason_key: corner_obstacle
+- id: T-ATP-00Z
+  layer: 10
+  mode: AT_PANEL
+  state: WORKING
+  event: meas.translate
+  guard: measure_translate_corner_blocked
   to_mode: null
   to_state: null
   effects: []
