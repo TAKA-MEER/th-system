@@ -53,7 +53,7 @@ from th_onsite.venue_nav_core import (
     lethal_in_circle, path_start_bearing_rad,
     VENUE_NOT_LOADED_MESSAGE, find_home_goal, path_ahead_clear,
     path_ahead_clear_detail, path_ahead_has_unknown,
-    path_ahead_has_unknown_detail, path_footprint_collision,
+    is_map_hole, path_ahead_has_unknown_detail, path_footprint_collision,
     ring_allows_direction,
     select_pin_allowed,
     select_pin_reject_message, success_is_plausible,
@@ -609,11 +609,12 @@ class VenueNavigator(Node):
         # 追加の記録（2026-12-03。東の通路の往復の切り分け用）: 判定した標本が
         # 通った跡に入っていたか、量子化セルと /map の格子番号、走行中か。
         if trail_info is None:
-            trail_s = 'trail_hit=none trail_cell=none grid_cell=none'
+            trail_s = 'trail_hit=none trail_cell=none grid_cell=none hole=none'
         else:
             trail_s = (f"trail_hit={str(bool(trail_info['in_trail'])).lower()} "
                        f"trail_cell={trail_info['quantized']} "
-                       f"grid_cell={trail_info['grid_index']}")
+                       f"grid_cell={trail_info['grid_index']} "
+                       f"hole={str(bool(trail_info.get('hole'))).lower()}")
         self.get_logger().warn(
             f'blocked: kind={kind} reason={reason} '
             f'path_n={len(path_xy)} '
@@ -1871,7 +1872,12 @@ class VenueNavigator(Node):
                         _ix = int(math.floor((_hx - mg_info['origin'][0]) / _res)) if _res > 0 else 0
                         _iy = int(math.floor((_hy - mg_info['origin'][1]) / _res)) if _res > 0 else 0
                         _ti = {'in_trail': bool(self._trail and (_qx, _qy) in self._trail),
-                               'quantized': (_qx, _qy), 'grid_index': (_ix, _iy)}
+                               'quantized': (_qx, _qy), 'grid_index': (_ix, _iy),
+                               # 8-g P10: 判定したマスが地図の穴だったか。穴は
+                               # 数えないので、unknown_cells でここに来るものは
+                               # ふつう false（穴の取りこぼしの切り分け用）。
+                               'hole': _hv == -1 and is_map_hole(
+                                   _GridView(mg), _hx, _hy)}
                     self._stash_path_ahead('unknown_cells', unknown_hit, mg_info,
                                            running=running, trail_info=_ti)
                     return 'unknown_cells'

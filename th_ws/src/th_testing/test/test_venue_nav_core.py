@@ -557,6 +557,125 @@ class TestVenueBlocksAutonomy:
         assert '会場地図' in VENUE_NOT_LOADED_MESSAGE
         assert '開き直' in VENUE_NOT_LOADED_MESSAGE
 
+# ── 8-g P10（fk 申し送り 31。地図の穴）─────────────────────────────────
+from th_onsite.venue_nav_core import is_map_hole  # noqa: E402
+
+
+def _cell_grid(overrides):
+    """_Grid（原点 (-5, -5)・0.05 m)にセル (ix, iy) -> 値 の上書きを置く。"""
+    g = _Grid()
+    for (ix, iy), v in overrides.items():
+        g.data[iy * g.width + ix] = v
+    return g
+
+
+def _centre(ix, iy, res=0.05, o=-5.0):
+    return (o + (ix + 0.5) * res, o + (iy + 0.5) * res)
+
+
+class TestIsMapHole:
+    # セル (120, 100)＝(1.025, 0.025) を中心に判定する。
+    C = (120, 100)
+
+    def test_single_unknown_surrounded_by_free_is_hole(self):
+        g = _cell_grid({self.C: -1})
+        assert is_map_hole(g, *_centre(*self.C)) is True
+
+    def test_neighbour_unknown_is_not_hole(self):
+        # 2 マスの穴は数える（近傍に -1 が 1 つでも不明）。
+        g = _cell_grid({self.C: -1, (121, 100): -1})
+        assert is_map_hole(g, *_centre(*self.C)) is False
+        assert is_map_hole(g, *_centre(121, 100)) is False
+
+    def test_neighbour_lethal_is_not_hole(self):
+        g = _cell_grid({self.C: -1, (119, 101): 100})
+        assert is_map_hole(g, *_centre(*self.C)) is False
+
+    def test_neighbour_50_counts_49_does_not(self):
+        # 空きは 0 ≤ 値 < 50。50 は塞がり側で穴にしない。49 は空き。
+        g50 = _cell_grid({self.C: -1, (120, 99): 50})
+        assert is_map_hole(g50, *_centre(*self.C)) is False
+        g49 = _cell_grid({self.C: -1, (120, 99): 49})
+        assert is_map_hole(g49, *_centre(*self.C)) is True
+
+    def test_edge_cell_is_not_hole(self):
+        # 格子の端のマスは近傍が範囲外なので穴にしない。
+        g = _cell_grid({(0, 100): -1})
+        assert is_map_hole(g, *_centre(0, 100)) is False
+        g2 = _cell_grid({(120, 0): -1})
+        assert is_map_hole(g2, *_centre(120, 0)) is False
+
+    def test_out_of_grid_sample_is_not_hole(self):
+        g = _cell_grid({self.C: -1})
+        assert is_map_hole(g, 99.0, 0.0) is False
+
+    def test_free_cell_is_not_hole(self):
+        g = _cell_grid({})
+        assert is_map_hole(g, *_centre(*self.C)) is False
+
+    def test_occupied_cell_is_not_hole(self):
+        g = _cell_grid({self.C: 0, (121, 100): -1})
+        assert is_map_hole(g, *_centre(*self.C)) is False
+
+
+class TestPathAheadHole:
+    """経路の先の標本が地図の穴でも不明に数えない（8-g P10）。"""
+
+    def test_single_cell_hole_on_path_is_not_counted(self):
+        g = _cell_grid({(120, 100): -1})  # (1.025, 0.025)
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g) is False
+        has, hit = path_ahead_has_unknown_detail(_PATH, (0.0, 0.0), g)
+        assert (has, hit) == (False, None)
+
+    def test_two_cell_hole_on_path_is_counted(self):
+        g = _cell_grid({(120, 100): -1, (121, 100): -1})
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g) is True
+
+    def test_hole_with_obstacle_neighbour_is_counted(self):
+        g = _cell_grid({(120, 100): -1, (119, 99): 100})
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g) is True
+
+    def test_hole_with_50_neighbour_is_counted(self):
+        g = _cell_grid({(120, 100): -1, (120, 101): 50})
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g) is True
+
+    def test_hole_with_49_neighbour_is_not_counted(self):
+        g = _cell_grid({(120, 100): -1, (120, 101): 49})
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g) is False
+
+    def test_edge_hole_on_path_is_counted(self):
+        # 経路が格子の端のマスを通る: 近傍が範囲外なので穴にせず不明に数える。
+        g = _cell_grid({(0, 100): -1})
+        path = [(-4.975, 0.025), (-4.0, 0.025)]
+        assert path_ahead_has_unknown(path, (-4.975, 0.025), g) is True
+
+    def test_out_of_grid_sample_is_counted(self):
+        # 穴の後ろに範囲外の標本がある（手前 1.5 m の中に地図の外が出る）と
+        # 不明に数える。セル (192, 100)＝(4.625, 0.025) が穴、5.0 m で地図の外。
+        g = _cell_grid({(192, 100): -1})
+        path = [(4.5, 0.025), (6.0, 0.025)]
+        assert path_ahead_has_unknown(path, (4.5, 0.025), g) is True
+
+    def test_obstacle_judgement_unchanged_by_hole(self):
+        # 穴があっても障害物の判定（path_ahead_clear）は同じ。
+        g = _cell_grid({(120, 100): -1})
+        assert path_ahead_clear(_PATH, (0.0, 0.0), g) is True
+        g2 = _cell_grid({(120, 100): -1, (121, 100): 100})
+        assert path_ahead_clear(_PATH, (0.0, 0.0), g2) is False
+
+    def test_hole_and_trail_combination(self):
+        # 穴は跡が無くても数えない。跡の中の 2 マスの穴も数えない
+        # （跡の判定が先でも後でも結果は同じ）。跡の外の 2 マスの穴は数える。
+        g1 = _cell_grid({(120, 100): -1})
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g1) is False
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g1, trail=set()) is False
+        g2 = _cell_grid({(120, 100): -1, (121, 100): -1})
+        trail = trail_cells_for_footprint(1.025, 0.025, 0.0, 0.05)
+        assert (int(1.025 / 0.05), int(0.025 / 0.05)) in trail
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g2, trail=trail) is False
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g2) is True
+
+
 # ── 8-g P9（fk 申し送り 30。塞がりの判定の詳細）────────────────────────
 class TestPathAheadDetail:
     """最初に引っかかった標本の座標・値と、真偽関数の結果の一致を縛る。"""

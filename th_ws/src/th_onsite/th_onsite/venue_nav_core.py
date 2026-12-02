@@ -245,6 +245,48 @@ def path_ahead_clear(path_xy, robot_xy, grid,
     return clear
 
 
+# 地図の穴（Spec-measure.md §4.2。8-g P10。DetailedDesign-measure.md §6.9）:
+# 空きに囲まれた 1 マスの不明（-1）は、SLAM の地図に残る穴で、
+# 経路の上（とくに目的地）に乗るたびに path_unknown で止まっていた
+# （fk 申し送り 31）。まわりの 8 マスがすべて空きと分かっているものだけを
+# 地図のできている所として数える。障害物の判定は変えない。
+
+
+def is_map_hole(grid, x: float, y: float) -> bool:
+    """map 座標 (x, y) のセルが地図の穴か（純関数。8-g P10）。
+
+    grid: width/height/resolution/origin_x/origin_y/data を持つもの。
+    セルの値が -1 で、その 8 近傍がすべて格子の範囲内で 0 ≤ 値 < 50（空き）
+    のときだけ True。範囲外のセル（標本自体が範囲外）・8 近傍に範囲外・-1・
+    50 以上が 1 つでもあれば False（従来どおり不明に数える）。
+    標本自体が -1 でないセルは False。
+    """
+    res = float(grid.resolution)
+    if res <= 0:
+        return False
+    ix = int(math.floor((x - float(grid.origin_x)) / res))
+    iy = int(math.floor((y - float(grid.origin_y)) / res))
+    w, h = int(grid.width), int(grid.height)
+    if ix < 0 or iy < 0 or ix >= w or iy >= h:
+        return False
+    data = grid.data
+    if int(data[iy * w + ix]) != -1:
+        return False
+    for dy in (-1, 0, 1):
+        jy = iy + dy
+        if jy < 0 or jy >= h:
+            return False
+        for dx in (-1, 0, 1):
+            if dx == 0 and dy == 0:
+                continue
+            jx = ix + dx
+            if jx < 0 or jx >= w:
+                return False
+            if not 0 <= int(data[jy * w + jx]) < 50:
+                return False
+    return True
+
+
 def path_ahead_has_unknown(path_xy, robot_xy, grid,
                            ahead_m: float = PATH_AHEAD_CHECK_M,
                            trail=None) -> bool:
@@ -258,6 +300,7 @@ def path_ahead_has_unknown(path_xy, robot_xy, grid,
     trail_cells_for_footprint の戻り値）を渡すと、記録した所に入る不明の
     セルは不明に数えない（LiDAR が機体の真下を見ないため、止まっていた所が
     不明のまま残って通るたびに止まっていた）。障害物の判定は変えない。
+    8-g P10（§6.9）: 地図の穴（is_map_hole）も不明に数えない。
     """
     has_unknown, _hit = path_ahead_has_unknown_detail(
         path_xy, robot_xy, grid, ahead_m, trail=trail)
@@ -270,8 +313,8 @@ def path_ahead_has_unknown_detail(path_xy, robot_xy, grid,
     """path_ahead_has_unknown の詳細版（8-g P9。fk 申し送り 30）。
 
     (has_unknown, hit) を返す。hit は最初に引っかかった標本の (x, y, value)。
-    value は -1（範囲外は None＝ログでは out_of_map）。跡の中の不明は
-    数えない（path_ahead_has_unknown と同じ）。不明が無ければ hit は None。
+    value は -1（範囲外は None＝ログでは out_of_map）。跡の中の不明と
+    地図の穴は数えない（path_ahead_has_unknown と同じ）。不明が無ければ hit は None。
     """
     samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
     if not samples:
@@ -281,6 +324,8 @@ def path_ahead_has_unknown_detail(path_xy, robot_xy, grid,
         v = _cell_value(grid, x, y)
         if v is None or v < 0:
             if trail and (int(math.floor(x / res)), int(math.floor(y / res))) in trail:
+                continue
+            if v is not None and is_map_hole(grid, x, y):
                 continue
             return True, (x, y, v)
     return False, None
