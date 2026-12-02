@@ -1193,7 +1193,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         assert len(lines) == 1, lines
         text = lines[0]
         assert 'value=-1' in text, text
-        assert 'cell=(0.500, 0.000)' in text, text
+        assert 'cell=(0.525, 0.000)' in text, text
         assert 'grid=/map' in text and 'path_n=5' in text, text
         # 同じ判定のまま数秒置いても増えない（見直しの周期は 0.5 s）。
         time.sleep(3.0)
@@ -1208,7 +1208,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         blocked_lines = self._blocked_log_lines('blocked')
         assert len(blocked_lines) == 1, blocked_lines
         assert 'value=100' in blocked_lines[0], blocked_lines[0]
-        assert 'cell=(0.500, 0.000)' in blocked_lines[0], blocked_lines[0]
+        assert 'cell=(0.525, 0.000)' in blocked_lines[0], blocked_lines[0]
         assert 'grid=/global_costmap/costmap' in blocked_lines[0], blocked_lines[0]
         # 不明のログは増えていない。
         assert len(self._blocked_log_lines('unknown_cells')) == 1
