@@ -1042,3 +1042,25 @@ class TestAutoMeasureNavNode(unittest.TestCase):
             st = self._statuses[-1] if self._statuses else None
         assert st is None or not (st.blocked and st.blocked_reason == 'goal_obstacle'), \
             '内接（99）だけで goal_obstacle が出ている'
+
+    def test_r_blocked_without_reason_is_path_blocked(self):
+        """r. 8-g P8（§6.9）: 理由の無い evt.blocked は blocked_reason が
+        path_blocked になる（空にならない）。"""
+        self._ensure_auto_measure_wait()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        self.map_unknown_band = (0.5, 1.0)
+        self._publish_map()
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True
+        assert self._wait_blocked_reason('path_unknown') is True
+        # 理由の無い evt.blocked を出す。
+        msg = StateEvent()
+        msg.header.stamp = self._now_msg()
+        msg.event = 'evt.blocked'
+        msg.source_node = 'test'
+        msg.arg_json = '{}'
+        self.pub_event.publish(msg)
+        assert self._wait_blocked_reason('path_blocked', timeout=8.0) is True, \
+            [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
