@@ -894,19 +894,31 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         time.sleep(0.6)
         with self._lock:
             follows_before = self.follow_goals
+            states_before = len(self._states)
+        warns_before = self._rosout_count('走り出す向きの確認')
         res = self._call_measure('meas.goal', command_id=self._next_cid(),
                                  map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
         # 遷移表は内側だけで受ける（向きは venue_navigator が確かめる）。
         assert res.accepted is True, res.reject_reason
-        assert self._wait_mode_state('AUTO_MEASURE', 'NAV', timeout=10.0) is True
+        # NAV は一瞬（送出前の向きの確認で数 ms で BLOCKED）なので、最新値で
+        # 待つと取りこぼす。BLOCKED を待って、履歴に NAV があったかで確かめる。
         assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True, \
             '向きが塞がっているのに FollowPath を送っている？'
+        with self._lock:
+            seen_nav = any((s.mode, s.state) == ('AUTO_MEASURE', 'NAV')
+                           for s in self._states[states_before:])
+        assert seen_nav, 'NAV を経由せず BLOCKED に入っている'
         self._spin(1.0)
         with self._lock:
             assert self.follow_goals == follows_before, \
                 '向きが塞がっているのに FollowPath が送られた'
         assert self._wait_blocked_reason('corner_obstacle') is True, \
             [ (s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
+        # BLOCKED の間の見直し（0.5 秒ごと）で warn が繰り返し出ないこと。
+        time.sleep(3.0)
+        assert self._rosout_count('走り出す向きの確認') - warns_before == 1, \
+            [m.msg for m in self._rosout if '走り出す向きの確認' in getattr(m, 'msg', '')]
+        assert self._mode_state() == ('AUTO_MEASURE', 'BLOCKED'), self._mode_state()
 
     def test_m_goal_obstructed_mid_run(self):
         """m. 8-g P8（§6.9）: 着く所の確認。走行中に目的地の円に致死セルが
@@ -921,11 +933,16 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         assert self._wait_follow_goals(follows_before + 1, timeout=10.0) is True
         with self._lock:
             c0 = self.follow_cancel_count
+        warns_before = self._rosout_count('走行中に着く所の円の中に障害物')
         # 目的地の周りに致死セルを出す。
         self.goal_blocked = True
         self._publish_costmap()
         assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True, \
             '走行中に目的地の円に物が現れたのに止まらない'
+        # BLOCKED のまま置いても warn が繰り返し出ない（判定が変わったときだけ）。
+        time.sleep(3.0)
+        assert self._rosout_count('走行中に着く所の円の中に障害物') - warns_before == 1, \
+            [m.msg for m in self._rosout if '走行中に着く所の円の中に障害物' in getattr(m, 'msg', '')]
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             with self._lock:
@@ -1185,6 +1202,11 @@ class TestAutoMeasureNavNode(unittest.TestCase):
                 return True
             time.sleep(0.1)
         return bool(self._blocked_log_lines(kind))
+
+    def _rosout_count(self, substr):
+        with self._lock:
+            msgs = list(self._rosout)
+        return sum(1 for m in msgs if substr in getattr(m, 'msg', ''))
 
     def test_u_blocked_log_records_first_cell_once(self):
         """u. 8-g P9（fk 申し送り 30。§6.9「塞がりの記録」）: 手前に不明の
