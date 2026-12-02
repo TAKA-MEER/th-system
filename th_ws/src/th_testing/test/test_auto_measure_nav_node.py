@@ -1263,9 +1263,11 @@ class TestAutoMeasureNavNode(unittest.TestCase):
                                  map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
         assert res.accepted is True, res.reject_reason
         assert self._wait_follow_goals(1, timeout=10.0) is True
-        # 経路の上（手前 1.5 m の中）の 1 マスだけ -1 にする。セル (120, 100)
-        # は (1.025, 0.025)、まわりは空き（既定の清い地図）。
-        self.map_paint_cells = [(120, 100, -1)]
+        # 経路の上（手前 1.5 m の中）の 1 マスだけ -1 にする。経路は y=0 で、
+        # /map の resolution は float32 の 0.05（0.050000000745…）なので
+        # floor(5/res) = 99 行に当たる。セル (120, 99)＝(1.025, 0.025)、
+        # まわりは空き（既定の清い地図）。
+        self.map_paint_cells = [(120, 99, -1)]
         self._publish_map()
         # 穴を数えていれば、走行中の確認で BLOCKED になる。数えなければ NAV。
         time.sleep(3.0)
@@ -1286,7 +1288,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
                                  map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
         assert res.accepted is True, res.reject_reason
         assert self._wait_follow_goals(1, timeout=10.0) is True
-        self.map_paint_cells = [(120, 100, -1), (121, 100, -1)]
+        self.map_paint_cells = [(120, 99, -1), (121, 99, -1)]
         self._publish_map()
         assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True,             '2 マスの穴なのに BLOCKED に行かない'
         assert self._wait_blocked_reason('path_unknown') is True,             [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
