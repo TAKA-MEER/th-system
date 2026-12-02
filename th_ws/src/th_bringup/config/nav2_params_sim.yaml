@@ -105,6 +105,11 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
+      # 実機の nav2_params.yaml と揃える。既定 false だと全体は起動時と大きさが
+      # 変わったときしか配信されず、/global_costmap/costmap だけを見る venue_navigator が
+      # 数分後に「障害物マップが更新されない」と判断して BLOCKED のまま動けなくなる
+      # （2026-12-02。fk-system の申し送り 27）。
+      always_send_full_costmap: true
       robot_radius: 0.36
       resolution: 0.05
       track_unknown_space: true
