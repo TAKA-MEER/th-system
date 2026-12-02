@@ -9,13 +9,91 @@ sys.path.insert(0, os.path.join(
 
 from th_onsite.venue_nav_core import (  # noqa: E402
     GOTO_BLOCKED_MODES, VenueNavParams, align_cmd_wz, arrived, find_home_goal,
+    lethal_in_circle, path_ahead_has_unknown, path_start_bearing_rad, ring_allows_direction,
     VENUE_NOT_LOADED_MESSAGE, select_pin_allowed, select_pin_reject_message,
-    venue_blocks_autonomy,
+    trail_cells_for_footprint, venue_blocks_autonomy,
     should_unblock_for_arrival, yaw_error)
 
 
 def approx(a, b, eps=1e-6):
     assert abs(a - b) < eps, f'{a} != {b}'
+
+
+# ── 8-g P8（DetailedDesign-measure.md §6.9）──
+
+class TestRingAllowsDirection:
+    def test_table(self):
+        # th_state/guards と th_measure/clearance_core と同じ表で縛る
+        # （test_ring_allows_direction_shared.py）。
+        assert ring_allows_direction([], 0.0) is True
+        assert ring_allows_direction([0.0], 0.0) is False
+        assert ring_allows_direction([math.pi], 0.0) is True
+        assert ring_allows_direction([math.pi], math.pi) is False
+        assert ring_allows_direction([math.pi / 2.0], 0.0) is False
+        assert ring_allows_direction([-math.pi / 2.0], 0.0) is False
+        assert ring_allows_direction([math.pi / 2.0 + 0.1], 0.0) is True
+
+
+class _TGrid:
+    """(width/height/resolution/origin_x/origin_y/data) を持つ最小の grid。
+    origin は (0, 0)。セル (ix, iy) の中心は ((ix+0.5)*res, (iy+0.5)*res)。"""
+
+    def __init__(self, w=200, h=200, res=0.05):
+        self.width, self.height, self.resolution = w, h, res
+        self.origin_x, self.origin_y = 0.0, 0.0
+        self.data = [0] * (w * h)
+
+    def paint(self, x0, y0, x1, y1, val):
+        for iy in range(self.height):
+            cy = (iy + 0.5) * self.resolution
+            for ix in range(self.width):
+                cx = (ix + 0.5) * self.resolution
+                if x0 <= cx < x1 and y0 <= cy < y1:
+                    self.data[iy * self.width + ix] = val
+
+
+class TestTrailAndGoalCircle:
+    def test_trail_cells_are_map_anchored(self):
+        # 原点が動いても map 座標の同じ所を指す（格子番号では持たない）。
+        cells = trail_cells_for_footprint(1.0, 2.0, 0.0, 0.05)
+        assert (int(1.0 / 0.05), int(2.0 / 0.05)) in cells
+        # 中心セルを含む。格子番号（origin 基準）では持っていないことの
+        # 本質は、原点の有無が引数に無いこと（量子化は map 座標だけ）。
+        assert cells
+
+    def test_path_ahead_unknown_ignores_trail(self):
+        # 跡の中の不明は数えない。跡の外は数える。
+        g = _TGrid()
+        g.paint(0.25, -0.05, 10.0, 0.05, -1)  # map は未知（経路の帯だけ）
+        path = [(0.0, 0.0), (1.0, 0.0)]
+        assert path_ahead_has_unknown(path, (0.0, 0.0), g) is True
+        trail = trail_cells_for_footprint(0.5, 0.0, 0.0, 0.05)
+        # 0.5 m 前方だけを塗りつぶして残り 1.5 m の検査範囲が跡の外に
+        # 残っているので、まだ True。机が跡まみれの場合は下。
+        assert path_ahead_has_unknown(path, (0.0, 0.0), g, trail=trail) is True
+        full = set()
+        for k in range(0, 31):
+            full |= trail_cells_for_footprint(0.05 * k, 0.0, 0.0, 0.05)
+        assert path_ahead_has_unknown(path, (0.0, 0.0), g, trail=full) is False
+
+    def test_lethal_in_circle_counts_only_100(self):
+        g = _TGrid()
+        g.paint(0.6, -0.05, 0.7, 0.05, 100)
+        assert lethal_in_circle(g, 0.0, 0.0, 0.689) is True
+        g99 = _TGrid()
+        g99.paint(0.6, -0.05, 0.7, 0.05, 99)
+        assert lethal_in_circle(g99, 0.0, 0.0, 0.689) is False
+        far = _TGrid()
+        far.paint(0.75, -0.05, 0.85, 0.05, 100)
+        assert lethal_in_circle(far, 0.0, 0.0, 0.689) is False
+
+    def test_path_start_bearing(self):
+        path = [(0.0, 0.0), (2.0, 0.0)]
+        approx(path_start_bearing_rad(path, (0.0, 0.0), 0.0), 0.0)
+        # 機体が +90° 向いていると前方 0 rad は base_link で -90°。
+        approx(path_start_bearing_rad(path, (0.0, 0.0), math.pi / 2),
+               -math.pi / 2)
+        assert path_start_bearing_rad([], (0.0, 0.0), 0.0) is None
 
 
 class TestYawError:

@@ -39,6 +39,7 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
 import tf2_ros
 
 from geometry_msgs.msg import PoseStamped, Twist
+from std_msgs.msg import String
 from nav2_msgs.action import ComputePathToPose, FollowPath
 from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import OccupancyGrid, Path
@@ -49,10 +50,13 @@ from th_system_msgs.srv import GoToPanel
 
 from th_onsite.venue_nav_core import (
     COSTMAP_STALE_S, PATH_AHEAD_CHECK_M, VenueNavParams, align_cmd_wz, arrived,
+    lethal_in_circle, path_start_bearing_rad,
     VENUE_NOT_LOADED_MESSAGE, find_home_goal, path_ahead_clear,
-    path_ahead_has_unknown, path_footprint_collision, select_pin_allowed,
+    path_ahead_has_unknown, path_footprint_collision, ring_allows_direction,
+    select_pin_allowed,
     select_pin_reject_message, success_is_plausible,
-    should_unblock_for_arrival, venue_blocks_autonomy,
+    should_unblock_for_arrival, trail_cells_for_footprint,
+    venue_blocks_autonomy,
 )
 
 
@@ -167,6 +171,11 @@ class VenueNavigator(Node):
         # 既定 True。False は試験専用（経路の検査と無関係な既存の launch_testing が、
         # 障害物を経路の上に置いたまま走り出しを見るため）。実機では触らない。
         self.declare_parameter('path_footprint_check', True)
+        # 8-g P8（§6.9）: 着く所の確認（目的地からこの半径の円の中の致死セル）。
+        # registry の corner_clear_radius_m（生成 yaml が渡す。
+        self.declare_parameter('corner_clear_radius_m', 0.689)
+        self._corner_radius_m = float(
+            self.get_parameter('corner_clear_radius_m').value)
 
         self._params = VenueNavParams(
             align_tolerance_rad=float(self.get_parameter('align_tolerance_rad').value),
@@ -194,6 +203,7 @@ class VenueNavigator(Node):
             self.get_parameter('nav_stall_progress_window_s').value)
         self._footprint_check = bool(
             self.get_parameter('path_footprint_check').value)
+        # venue_navigator の他の挙動値と同じく起動時の生成 yaml が正。
         self._collision_retry_factor = max(
             1.0, float(self.get_parameter('collision_retry_factor').value))
         self._collision_retry_max_s = float(
@@ -209,6 +219,7 @@ class VenueNavigator(Node):
         self._measure_goal = None
         self._summon_goal = None   # /onsite/summon_goal の最新 (PoseStamped)
         self._venue_mode = ""      # /map_session/status(VENUE) の mode。未受信は ""
+        self._map_instance_id = ""  # 地図の世代（通った跡の捨て契機）
         self._robot_updated_at = None  # _robot を最後に TF から更新できた時刻（self._now()）
         self._robot = None         # (x, y, yaw) 最新（TF map->base_link。到着判定/ALIGN は map 系で行う）
         self._path = None          # compute_path_to_pose のキャッシュ (nav_msgs/Path)
@@ -269,6 +280,13 @@ class VenueNavigator(Node):
         # 8-g P5b: 自律測定の手前検査用の /map（OccupancyGrid）の最新と受信時刻。
         self._map_grid = None
         self._map_grid_rx_at = None
+        # 8-g P8（§6.9）: 二段の円の確認（/measure/corner_status の最新 JSON と
+        # 受信時刻）と通った跡（map 座標で量子化したセルの集合）。跡は
+        # AUTO_MEASURE を出たとき・地図の世代（instance_id）が変わったときに捨てる。
+        self._corner_status = None
+        self._corner_status_rx_at = None
+        self._trail = set()
+        self._trail_instance_id = ""
         self._clear_done_at = 0.0
         self._costmap_warned = False
         # Nav2 TF 停滞の検知用。打ち切り回数と最初の打ち切り時の機体位置
@@ -344,6 +362,11 @@ class VenueNavigator(Node):
         self.create_subscription(OccupancyGrid, '/map',
                                  self._on_map_grid, costmap_qos,
                                  callback_group=sub_cbg)
+        # 8-g P8: 二段の円の確認（走り出す向きの判定用。
+        # measure_clearance が 5 Hz で出す。1 秒届かなければ塞がり扱い）。
+        self.create_subscription(String, '/measure/corner_status',
+                                 self._on_corner_status, costmap_qos,
+                                 callback_group=sub_cbg)
 
         # ロボット姿勢は TF map->base_link で取る（経路・ピンは map 系。odom 系だと
         # map->odom ぶんずれる。pin_registrar._map_pose と同じ非ブロッキング取得）。
@@ -390,6 +413,11 @@ class VenueNavigator(Node):
         self.create_timer(self._params.blocked_recheck_period_s,
                           self._blocked_recheck,
                           callback_group=self._recheck_cbg)
+
+        # 8-g P8（§6.9）: 通った跡の記録（約 5 Hz。AUTO_MEASURE の間だけ）。
+        self._trail_cbg = MutuallyExclusiveCallbackGroup()
+        self.create_timer(0.2, self._record_trail,
+                          callback_group=self._trail_cbg)
 
         self.get_logger().info(
             'venue_navigator 起動 (mode を監視: PANEL_NAV/SUMMON/HOME_NAV)')
@@ -467,6 +495,11 @@ class VenueNavigator(Node):
             return
         entered = key
         self._prev_key = key
+        # 8-g P8（§6.9）: 通った跡は AUTO_MEASURE を出たときに捨てる
+        # （ESTOP／CARRY を挟んだ復帰では残す。目的地と同じ扱い）。
+        if self._mode not in ('AUTO_MEASURE', 'ESTOP', 'CARRY'):
+            self._trail = set()
+            self._trail_instance_id = ""
         # A-12②: POINT に入った（新規・復帰とも）／SUMMON を抜けたら、前に
         # 決めた行き先を捨てる。残すと POINT でジョグ → PAUSE → 「走行」のときに
         # 古いゴールへ走り出す（SM-3.1.2-069/143。2026-11-11 T-16）。
@@ -668,7 +701,13 @@ class VenueNavigator(Node):
             self._send_follow_path(self._path)
             return
         self.get_logger().warn('resume: 経路の先が空いていない／確認できない → 走り出さず BLOCKED')
-        self._go_blocked(json.dumps({'reason': 'resume_path_blocked'}))
+        # 8-g P8: 自律測定の塞がれた理由は §6.9 の 4 つ。
+        if self._mode == 'AUTO_MEASURE':
+            status = self._path_ahead_status()
+            reason = 'path_unknown' if status == 'unknown_cells' else 'path_blocked'
+        else:
+            reason = 'resume_path_blocked'
+        self._go_blocked(json.dumps({'reason': reason}))
 
     def _replan(self):
         self._blocked = False
@@ -684,6 +723,10 @@ class VenueNavigator(Node):
     def _on_map_session(self, msg: MapSessionStatus):
         if str(msg.slot) == 'VENUE':
             self._venue_mode = str(msg.mode)
+        # 8-g P8: 通った跡を捨てる契機（地図の世代）。空文字は初期値のまま
+        # （未受信で跡を捨てない）。
+        if msg.instance_id:
+            self._map_instance_id = str(msg.instance_id)
 
     def _venue_gate_applies(self) -> bool:
         """会場地図の有無の検査（SM-3.1.2-119）を適用するか。
@@ -1072,6 +1115,21 @@ class VenueNavigator(Node):
         if self._venue_gate('send_follow_path'):
             self._nav_chain_active = False
             return
+        # 8-g P8（§6.9）: AUTO_MEASURE で止まった状態から走り出すときの
+        # 2 つの確認（FollowPath を送る直前だけ。走行中は見ない）。
+        # 着く所の確認（走り出す前）と走り出す向きの確認。だめなら送らず
+        # BLOCKED（理由はそれぞれ goal_obstacle／corner_obstacle）。
+        if self._mode == 'AUTO_MEASURE':
+            if self._goal_obstructed():
+                self.get_logger().warn(
+                    '着く所の確認: 目的地の円の中に障害物 → 送らず BLOCKED')
+                self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
+                return
+            if not self._start_direction_allowed(path):
+                self.get_logger().warn(
+                    '走り出す向きの確認: 円の中の物が進む向きを塞ぐ → 送らず BLOCKED')
+                self._go_blocked(json.dumps({'reason': 'corner_obstacle'}))
+                return
         if not self._follow_client.server_is_ready():
             self.get_logger().warn('follow_path サーバ未 ready evt.blocked')
             self._go_blocked(json.dumps({'reason': 'no_follow_server'}))
@@ -1423,6 +1481,93 @@ class VenueNavigator(Node):
         self._map_grid = msg
         self._map_grid_rx_at = self._now()
 
+    def _on_corner_status(self, msg):
+        """8-g P8（§6.9）: /measure/corner_status の最新 JSON を覚える。"""
+        try:
+            obj = json.loads(msg.data)
+        except (ValueError, TypeError):
+            return
+        if not isinstance(obj, dict):
+            return
+        self._corner_status = obj
+        self._corner_status_rx_at = self._now()
+
+    def _record_trail(self):
+        """8-g P8（§6.9）: AUTO_MEASURE の間、機体の形が占めた所を約 5 Hz で
+        記録する（TF map→base_link を読み、/map の解像度の格子に map 座標で
+        量子化した集合に足す。原点が動いても同じ所を指すため格子番号では
+        持たない）。地図の世代が変わったときは捨てる。"""
+        if self._mode != 'AUTO_MEASURE':
+            return
+        if self._trail_instance_id != self._map_instance_id:
+            self._trail = set()
+            self._trail_instance_id = self._map_instance_id
+        mg = self._map_grid
+        if mg is None:
+            return
+        if not self._refresh_robot_pose() or self._robot is None:
+            return
+        res = float(mg.info.resolution)
+        if res <= 0:
+            return
+        x, y, yaw = self._robot
+        self._trail |= trail_cells_for_footprint(x, y, yaw, res)
+        # 上限（自律測定 1 回で数万セル程度。超えたら捨てる＝安全側に倒す
+        # （不明を数える側に戻るだけ。障害物の判定は変えない）。
+        if len(self._trail) > 100000:
+            self._trail = set()
+            self._trail_instance_id = self._map_instance_id
+
+    def _corner_status_fresh(self) -> bool:
+        """/measure/corner_status が 1 秒以内に届いているか。"""
+        return (self._corner_status is not None
+                and self._corner_status_rx_at is not None
+                and self._now() - self._corner_status_rx_at <= 1.0)
+
+    def _start_direction_allowed(self, path) -> bool:
+        """8-g P8（§6.9）: 走り出す向きの確認。最新の corner_status で
+        clear=true、または inner_clear=true かつ ring_allows_direction が
+        True なら送る。1 秒届かない・内側に物があるときも送らない。"""
+        if not self._corner_status_fresh():
+            return False
+        status = self._corner_status or {}
+        if bool(status.get('clear')):
+            return True
+        if not bool(status.get('inner_clear')):
+            return False
+        self._refresh_robot_pose()
+        if self._robot is None or path is None:
+            return False
+        path_xy = [(p.pose.position.x, p.pose.position.y)
+                   for p in path.poses]
+        bearing = path_start_bearing_rad(
+            path_xy, self._robot[:2], self._robot[2])
+        if bearing is None:
+            return False
+        try:
+            bearings = [float(b) for b in
+                        (status.get('ring_bearings_rad') or [])]
+        except (TypeError, ValueError):
+            return False
+        return ring_allows_direction(bearings, bearing)
+
+    def _goal_obstructed(self) -> bool:
+        """8-g P8（§6.9）: 着く所の確認。目的地から corner_clear_radius_m の
+        円の中に global costmap の致死（100）のセルがあれば True。
+        マップが無い・古い・座標系違いは『確認できない』として False
+        （手前の検査の走行中の扱いに揃える。走行中は止めない）。"""
+        goal = self._current_goal()
+        cm = self._costmap
+        if goal is None or cm is None or self._costmap_rx_at is None:
+            return False
+        if self._now() - self._costmap_rx_at > COSTMAP_STALE_S:
+            return False
+        if cm.header.frame_id != self._map_frame:
+            return False
+        return lethal_in_circle(
+            _GridView(cm), float(goal['x']), float(goal['y']),
+            self._corner_radius_m, blocked_min=100)
+
     def _warn_once(self, text: str):
         if not self._costmap_warned:
             self._costmap_warned = True
@@ -1494,11 +1639,14 @@ class VenueNavigator(Node):
                         f'（{self._map_frame!r} でない） → {wait}')
                     return 'unknown'
             elif path_ahead_has_unknown(path_xy, robot_xy, _GridView(mg),
-                                       PATH_AHEAD_CHECK_M):
+                                       PATH_AHEAD_CHECK_M,
+                                       trail=self._trail or None):
                 self.get_logger().info(
                     f'blocked: 経路の先 {PATH_AHEAD_CHECK_M} m の /map が不明 '
                     '→ 送らずに待つ（自律測定）')
-                return 'blocked'
+                # 8-g P8: 跡の中の不明は数えない（path_ahead_has_unknown 側）。
+                # ここに来た不明は跡の外＝塞がれた理由は path_unknown。
+                return 'unknown_cells'
         return 'clear'
 
     def _footprint_hit(self, path):
@@ -1550,8 +1698,17 @@ class VenueNavigator(Node):
                 or self._handle_seq in self._cancel_seqs):
             self._proactive_blocked_count = 0
             return
+        # 8-g P8（§6.9）: 着く所の確認は走行中も見る（手前 1.5 m の検査と
+        # 同じ約 0.5 秒周期。ALIGN では見ない。走り出す前の確認は
+        # _send_follow_path が行う）。
+        if self._mode == 'AUTO_MEASURE' and self._goal_obstructed():
+            self.get_logger().warn(
+                '走行中に着く所の円の中に障害物 → 走行を取り消して BLOCKED')
+            self._cancel_follow_path()
+            self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
+            return
         status = self._path_ahead_status(running=True)
-        if status != 'blocked':
+        if status not in ('blocked', 'unknown_cells'):
             self._proactive_blocked_count = 0
             return
         self._proactive_blocked_count += 1
@@ -1561,8 +1718,14 @@ class VenueNavigator(Node):
         self.get_logger().warn(
             f'走行中に経路の先 {PATH_AHEAD_CHECK_M} m が塞がれた → 走行を取り消して BLOCKED')
         # 自分の取り消しは _cancel_seqs で印を付け、結果で evt.blocked を二重に出さない。
+        # 8-g P8: 自律測定の塞がれた理由は §6.9 の 4 つ
+        # （goal_obstacle・corner_obstacle・path_unknown・path_blocked）。
+        if self._mode == 'AUTO_MEASURE':
+            reason = 'path_unknown' if status == 'unknown_cells' else 'path_blocked'
+        else:
+            reason = 'path_ahead_blocked'
         self._cancel_follow_path()
-        self._go_blocked(json.dumps({'reason': 'path_ahead_blocked'}))
+        self._go_blocked(json.dumps({'reason': reason}))
 
     def _resend_cached(self):
         """保持した経路の残りを FollowPath に送り直す（_recheck_compute の

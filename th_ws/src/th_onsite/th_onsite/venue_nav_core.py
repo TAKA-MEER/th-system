@@ -231,22 +231,142 @@ def path_ahead_clear(path_xy, robot_xy, grid,
 
 
 def path_ahead_has_unknown(path_xy, robot_xy, grid,
-                           ahead_m: float = PATH_AHEAD_CHECK_M) -> bool:
+                           ahead_m: float = PATH_AHEAD_CHECK_M,
+                           trail=None) -> bool:
     """経路の先 ahead_m [m] に未知のセル（-1）があるか（純関数。8-g P5b）。
 
     自律測定（AUTO_MEASURE）の手前 1.5 m の検査で使う: 「地図ができている」ことを
     確かめるため、未知なら通れない扱いで BLOCKED にする（Spec-measure.md §4.2）。
     範囲外は地図が無い＝未知として True。経路が空・機体位置不明・マップ無しは
     判定できないので False（呼び側が「確認できない」として塞ぐ）。
+    8-g P8（§6.9）: `trail`（機体が通った跡の量子化セルの集合。
+    trail_cells_for_footprint の戻り値）を渡すと、記録した所に入る不明の
+    セルは不明に数えない（LiDAR が機体の真下を見ないため、止まっていた所が
+    不明のまま残って通るたびに止まっていた）。障害物の判定は変えない。
     """
     samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
     if not samples:
         return False
+    res = float(grid.resolution)
     for x, y in samples:
         v = _cell_value(grid, x, y)
         if v is None or v < 0:
+            if trail and (int(math.floor(x / res)), int(math.floor(y / res))) in trail:
+                continue
             return True
     return False
+
+
+# ── 通った跡（Spec-measure.md §4.2。8-g P8。DetailedDesign-measure.md §6.9）──
+# 自律測定に入ってから機体の形（0.55 m 角・base_link の向き）が占めた所を
+# 記録する。/map の原点は地図が育つと動くので、格子の番号ではなく
+# map 座標で量子化した集合で持つ（原点が動いても同じ所を指す）。
+
+def trail_cells_for_footprint(x: float, y: float, yaw: float,
+                              resolution: float,
+                              half: float = 0.275) -> set:  # FOOTPRINT_HALF_M（後出）
+    """機体の形が占めた所の、解像度 resolution の格子（map 座標で量子化）。
+
+    量子化は原点に依らない `floor(coord / resolution)`（格子番号では持たない）。
+    セルの中心が機体の正方形の中にあるセルを全部足す。
+    """
+    res = float(resolution)
+    if res <= 0:
+        return set()
+    x = float(x)
+    y = float(y)
+    c, s = math.cos(float(yaw)), math.sin(float(yaw))
+    ext = half * (abs(c) + abs(s))
+    ix0 = int(math.floor((x - ext) / res))
+    ix1 = int(math.floor((x + ext) / res))
+    iy0 = int(math.floor((y - ext) / res))
+    iy1 = int(math.floor((y + ext) / res))
+    out = set()
+    for iy in range(iy0, iy1 + 1):
+        cy = (iy + 0.5) * res
+        for ix in range(ix0, ix1 + 1):
+            cx = (ix + 0.5) * res
+            dx, dy = cx - x, cy - y
+            if abs(dx * c + dy * s) <= half and abs(-dx * s + dy * c) <= half:
+                out.add((ix, iy))
+    return out
+
+
+def lethal_in_circle(grid, center_x: float, center_y: float,
+                     radius: float, blocked_min: int = 100) -> bool:
+    """円の中に致死（値 ≥ blocked_min）のセルがあるか（純関数。8-g P8）。
+
+    着く所の確認（§6.9）で、目的地の位置から半径分の中を見る。
+    内接（99）とそれ未満の膨らみは数えない（角の円と同じ決まり）。
+    """
+    res = float(grid.resolution)
+    if res <= 0:
+        return True
+    ox, oy = float(grid.origin_x), float(grid.origin_y)
+    w, h = int(grid.width), int(grid.height)
+    ix0 = max(0, int(math.floor((center_x - radius - ox) / res)))
+    ix1 = min(w - 1, int(math.floor((center_x + radius - ox) / res)))
+    iy0 = max(0, int(math.floor((center_y - radius - oy) / res)))
+    iy1 = min(h - 1, int(math.floor((center_y + radius - oy) / res)))
+    data = grid.data
+    r2 = radius * radius
+    for iy in range(iy0, iy1 + 1):
+        cy = oy + (iy + 0.5) * res
+        for ix in range(ix0, ix1 + 1):
+            if int(data[iy * w + ix]) < blocked_min:
+                continue
+            cx = ox + (ix + 0.5) * res
+            if (cx - center_x) ** 2 + (cy - center_y) ** 2 <= r2:
+                return True
+    return False
+
+
+def path_start_bearing_rad(path_xy, robot_xy, robot_yaw: float,
+                           ahead_m: float = 0.3):
+    """経路の始まりの向きを base_link での方位 [rad] で返す（純関数。8-g P8）。
+
+    機体に最も近い経路上の点から、経路に沿って約 ahead_m 先の点への方位を、
+    機体の向き `robot_yaw` で base_link へ直す。経路が短いときは終点。
+    経路が空・機体位置不明は None（呼び側は「確かめられない」で送らない）。
+    """
+    if robot_xy is None or not path_xy:
+        return None
+    pts = [(float(p[0]), float(p[1])) for p in path_xy]
+    rx, ry = float(robot_xy[0]), float(robot_xy[1])
+    start = min(range(len(pts)),
+                key=lambda i: (pts[i][0] - rx) ** 2 + (pts[i][1] - ry) ** 2)
+    travelled = 0.0
+    target = pts[-1]
+    for i in range(start, len(pts) - 1):
+        ax, ay = pts[i]
+        bx, by = pts[i + 1]
+        seg = math.hypot(bx - ax, by - ay)
+        if seg <= 0.0:
+            continue
+        if travelled + seg >= ahead_m:
+            t = 0.0 if seg <= 0.0 else (ahead_m - travelled) / seg
+            target = (ax + (bx - ax) * t, ay + (by - ay) * t)
+            break
+        travelled += seg
+    map_bearing = math.atan2(target[1] - ry, target[0] - rx)
+    return (map_bearing - float(robot_yaw) + math.pi) % (2.0 * math.pi) - math.pi
+
+
+# 8-g P8（DetailedDesign-measure.md §6.9）: 二段の円の向きの判定。
+# th_measure/clearance_core.ring_allows_direction と th_state/guards の
+# _ring_allows_direction と同じ表で縛る（test_ring_allows_direction_shared.py）。
+def ring_allows_direction(bearings, dir_rad: float) -> bool:
+    """二段の円の「間」にある物の方位が、進む向き dir_rad から離れているか。
+
+    一覧のすべての方位が `abs(wrap(b - dir)) > π/2`（進む向きの後ろ半分）
+    なら True。空なら True。境界（ちょうど 90°）は妨げであり False。
+    """
+    d = float(dir_rad)
+    for b in bearings or []:
+        err = (float(b) - d + math.pi) % (2.0 * math.pi) - math.pi
+        if not abs(err) > math.pi / 2.0:
+            return False
+    return True
 
 
 # ── 引いた経路を機体の形で検査する（Spec-onsite §6.1.1。2026-10-22）─────────
