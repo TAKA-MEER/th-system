@@ -27,6 +27,7 @@ def _mk_ctx(**overrides):
         line_visible=False, camera_present=False,
         check_item="", check_result="", calib_item="", calib_preview_sane=False,
         map_update_available=False, now_ms=0, arg={},
+        measure_corner_inner_clear=True,
     )
     base.update(overrides)
     return Context(**base)
@@ -123,13 +124,13 @@ def test_meas_start_rejected_corner_obstacle_when_resuming_drive(state_core_bund
     core, _, _, _ = state_core_bundle
     for prev in ("NAV", "BLOCKED", "ALIGN"):
         d = core.step("AUTO_MEASURE", "PAUSE", "meas.start",
-                      _mk_ctx(measure_prev_state=prev, measure_corner_clear=False))
+                      _mk_ctx(measure_prev_state=prev, measure_corner_inner_clear=False))
         assert d.accepted is False, prev
         assert d.reject_reason_key == "corner_obstacle", prev
         assert d.rule_id == "T-MEAS-01C", prev
         assert (d.to_mode, d.to_state) == ("AUTO_MEASURE", "PAUSE"), prev
     d = core.step("AUTO_MEASURE", "PAUSE", "meas.start",
-                  _mk_ctx(measure_prev_state="WAIT", measure_corner_clear=False))
+                  _mk_ctx(measure_prev_state="WAIT", measure_corner_inner_clear=False))
     assert d.accepted is True
     assert (d.to_mode, d.to_state) == ("AUTO_MEASURE", "WAIT")
 
@@ -302,7 +303,7 @@ def test_meas_goal_rejected_reentry_first(state_core_bundle):
     d = core.step("AUTO_MEASURE", "WAIT", "meas.goal",
                   _mk_ctx(arg={"map_instance_id": "wrong"},
                         measure_reentry_required=True,
-                        measure_map_instance_id="m1", measure_corner_clear=False))
+                        measure_map_instance_id="m1", measure_corner_inner_clear=False))
     assert d.accepted is False
     assert d.reject_reason_key == "localization_lost"
     assert d.rule_id == "T-MEAS-05"
@@ -314,7 +315,7 @@ def test_meas_goal_rejected_map_mismatch_before_corner(state_core_bundle):
     core, _, _, _ = state_core_bundle
     d = core.step("AUTO_MEASURE", "WAIT", "meas.goal",
                   _mk_ctx(arg={"map_instance_id": "wrong"},
-                        measure_map_instance_id="m1", measure_corner_clear=False))
+                        measure_map_instance_id="m1", measure_corner_inner_clear=False))
     assert d.accepted is False
     assert d.reject_reason_key == "map_mismatch"
     assert d.rule_id == "T-MEAS-06"
@@ -326,7 +327,7 @@ def test_meas_goal_rejected_corner_obstacle(state_core_bundle):
     core, _, _, _ = state_core_bundle
     d = core.step("AUTO_MEASURE", "WAIT", "meas.goal",
                   _mk_ctx(arg={"map_instance_id": "m1"},
-                        measure_map_instance_id="m1", measure_corner_clear=False))
+                        measure_map_instance_id="m1", measure_corner_inner_clear=False))
     assert d.accepted is False
     assert d.reject_reason_key == "corner_obstacle"
     assert d.rule_id == "T-MEAS-07"

@@ -44,10 +44,12 @@ from th_measure.clearance_core import (CORNER_LETHAL_MIN, SIDE_ROTATION_RAD,
                                        any_point_in_region,
                                        circle_blocked_by_costmap,
                                        combine_free, decide_clear,
-                                       decide_side, free_distance,
+                                       decide_side, effective_inner_radius_m,
+                                       free_distance,
                                        free_distance_from_grid,
                                        points_in_circle, polygon_blocked_by_costmap,
-                                       region_overlaps_blind, rotate_polygon,
+                                       region_overlaps_blind, ring_bearings_from_grid,
+                                       ring_bearings_from_points, rotate_polygon,
                                        validate_arm_request)
 
 _STATUS_PERIOD_S = 0.2  # 5 Hz（§6.2 P5b）
@@ -113,6 +115,11 @@ class MeasureClearance(Node):
         self.declare_parameter('corner_clear_radius_m', 0.689)
         self._corner_radius_m = float(
             self.get_parameter('corner_clear_radius_m').value)
+        # 8-g P8（§6.9）: 二段の円の内側。生成 yaml が渡し、走らせたまま変えられる
+        # （corner_clear_radius_m と同じ扱い。
+        self.declare_parameter('corner_inner_radius_m', 0.589)
+        self._corner_inner_radius_m = float(
+            self.get_parameter('corner_inner_radius_m').value)
         self.declare_parameter('arm_clearance_blind_near_m', 0.65)
         self._blind_near_m = float(
             self.get_parameter('arm_clearance_blind_near_m').value)
@@ -191,6 +198,8 @@ class MeasureClearance(Node):
                     for i in range(0, len(deg) - 1, 2))
             elif p.name == 'corner_clear_radius_m':
                 self._corner_radius_m = float(p.value)
+            elif p.name == 'corner_inner_radius_m':
+                self._corner_inner_radius_m = float(p.value)
             elif p.name == 'arm_clearance_blind_near_m':
                 self._blind_near_m = float(p.value)
         return SetParametersResult(successful=True)
@@ -246,6 +255,34 @@ class MeasureClearance(Node):
         return circle_blocked_by_costmap(
             _GridView(cm), cx, cy, self._corner_radius_m,
             blocked_min=CORNER_LETHAL_MIN)
+
+    def _costmap_ring(self, inner_r: float):
+        """8-g P8: 局所コストマップの (inner_blocked, ring_bearings)。
+        届いていなければ (False, [])（スキャンだけ。外側の確認と同じ）。
+        TF が取れなければ None（確認できない。呼び側で inner_clear=false に倒す）。
+        """
+        cm = self._costmap
+        if cm is None:
+            return False, []
+        frame = str(cm.header.frame_id or '')
+        try:
+            tf = self._tf_buffer.lookup_transform(
+                frame, 'base_link', rclpy.time.Time())
+        except (tf2_ros.ExtrapolationException, tf2_ros.LookupException,
+                tf2_ros.ConnectivityException):
+            return None
+        cx, cy, _ = _apply_tf(tf, 0.0, 0.0)
+        view = _GridView(cm)
+        inner_blocked = circle_blocked_by_costmap(
+            view, cx, cy, inner_r, blocked_min=CORNER_LETHAL_MIN)
+        basis = self._costmap_basis()
+        if basis is None or basis == 'tf_fail':
+            return inner_blocked, []
+        ox, oy, bx, by = basis
+        bearings = ring_bearings_from_grid(
+            view, ox, oy, bx, by, inner_r, self._corner_radius_m,
+            blocked_min=CORNER_LETHAL_MIN)
+        return inner_blocked, bearings
 
     # ------------------------------------------------------------
     # P4: 腕が振れる範囲の確認（/measure/check_arm_clearance）
@@ -341,6 +378,35 @@ class MeasureClearance(Node):
         clear, reason = decide_clear(
             tf_ok, scan_age_ms, float(self._max_age_ms),
             scan_blocked, costmap_blocked)
+        # 8-g P8（§6.9）: 二段の円。`clear` の意味は変えない。
+        # inner_clear は「内側の円に物が無い」。スキャンが古い・TF が
+        # 取れないときは false（確かめられないものを空きと扱わない）。
+        inner_r = effective_inner_radius_m(
+            self._corner_inner_radius_m, self._corner_radius_m)
+        scan_ok_inner = bool(tf_ok and scan_age_ms is not None
+                             and scan_age_ms <= float(self._max_age_ms))
+        scan_inner_blocked = (points_in_circle(points, inner_r)
+                              if points is not None else False)
+        ring_bearings = (ring_bearings_from_points(points, inner_r,
+                                                   self._corner_radius_m)
+                         if points is not None else [])
+        costmap_inner_blocked = False
+        if tf_ok:
+            ring = self._costmap_ring(inner_r)
+            if ring is None:
+                costmap_inner_blocked = None  # type: ignore[assignment]
+            else:
+                costmap_inner_blocked, cm_bearings = ring
+                for b in cm_bearings:
+                    if b not in ring_bearings:
+                        ring_bearings.append(b)
+        if (scan_ok_inner and costmap_inner_blocked is not None
+                and not scan_inner_blocked and not costmap_inner_blocked):
+            inner_clear = True
+        else:
+            inner_clear = False
+        if not scan_ok_inner:
+            ring_bearings = []
         # 8-g P3: 並進の「進む先」の空き距離（TF 無し・古いスキャン・死角は 0）。
         scan_ok = bool(tf_ok and scan_age_ms is not None
                        and scan_age_ms <= float(self._max_age_ms))
@@ -359,6 +425,8 @@ class MeasureClearance(Node):
         msg = String()
         msg.data = json.dumps({
             "clear": bool(clear), "reason": reason,
+            "inner_clear": bool(inner_clear),
+            "ring_bearings_rad": [float(b) for b in ring_bearings],
             "free_forward_m": float(combine_free(scan_free_f, map_free_f,
                                                  scan_ok, map_ok)),
             "free_backward_m": float(combine_free(scan_free_b, map_free_b,

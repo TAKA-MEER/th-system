@@ -21,6 +21,7 @@ def _mk_ctx(**overrides):
         line_visible=False, camera_present=False,
         check_item="", check_result="", calib_item="", calib_preview_sane=False,
         map_update_available=False, now_ms=0, arg={},
+        measure_corner_inner_clear=True,
     )
     base.update(overrides)
     return Context(**base)

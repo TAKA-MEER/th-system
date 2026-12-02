@@ -118,3 +118,11 @@ def test_status_fields_assemble_measure_status():
     assert d["pending_command_id"] == "c1" and d["pending_command"] == "meas.goal"
     assert d["v_limit_mps"] == 0.568 and d["w_limit_radps"] == 0.0
     assert d["blocked"] is False and d["reentry_required"] is False
+
+
+def test_blocked_reason_empty_when_not_blocked():
+    # 8-g P8（§6.9）: blocked=false なら空。理由があっても出さない。
+    d = StatusFields(blocked=False, blocked_reason="goal_obstacle").as_dict()
+    assert d["blocked"] is False and d["blocked_reason"] == ""
+    d2 = StatusFields(blocked=True, blocked_reason="goal_obstacle").as_dict()
+    assert d2["blocked"] is True and d2["blocked_reason"] == "goal_obstacle"

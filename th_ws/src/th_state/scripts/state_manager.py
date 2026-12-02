@@ -324,6 +324,10 @@ class StateManager(Node):
         # 未受信・1 秒以上届かないのは clear=false（確認できていない）。
         self._measure_corner_clear = False
         self._measure_corner_recv_ms = None
+        # 8-g P8（§6.9）: 二段の円の内側と「間」の方位のラッチ
+        # （/measure/corner_status の inner_clear と ring_bearings_rad）。
+        self._measure_corner_inner_clear = False
+        self._measure_ring_bearings = ()
         # 8-g P5b: いまの地図の instance_id（/map_session/status の instance_id）。
         # meas.goal の map 照合（map_mismatch）で読む。未受信は ""。
         self._measure_map_instance_id = ""
@@ -336,6 +340,10 @@ class StateManager(Node):
         self._measure_free_backward_m = 0.0
         # 8-g P3: ADJUST に入った時刻（締め切りタイマの起点）。ADJUST を出たら None。
         self._adjust_enter_ms = None
+        # 8-g P8（§6.9）: 塞がれた理由（evt.blocked の arg_json の reason の
+        # ラッチ。/measure/command_state 経由で /measure/status.blocked_reason
+        # に出す。理由が無い evt.blocked（試験場内など）は path_blocked）。
+        self._measure_blocked_reason = ""
         # WP-ONSITE-F2: /person/targets と /onsite/pins 由来。次の event 受信時に
         # _build_context() が読む（_route_ids / _route_loaded と同じ設計）。
         self._candidate_count = 0
@@ -595,6 +603,8 @@ class StateManager(Node):
             measure_link_reason=link_reason,
             measure_reentry_required=self._measure_reentry_required,
             measure_corner_clear=self._measure_corner_check(),
+            measure_corner_inner_clear=self._measure_corner_inner_check(),
+            measure_ring_bearings=self._measure_ring_bearings_check(),
             measure_map_instance_id=self._measure_map_instance_id,
             measure_prev_state=self._measure_prev_state,
             measure_free_forward_m=self._measure_free_forward_m,
@@ -954,6 +964,23 @@ class StateManager(Node):
             return False
         return bool(self._measure_corner_clear)
 
+    def _measure_corner_inner_check(self):
+        """二段の円の内側の確認の実効値（1 秒届かなければ False）。"""
+        if self._measure_corner_recv_ms is None:
+            return False
+        if self._now_ms() - self._measure_corner_recv_ms >= _MEASURE_CORNER_STALE_MS:
+            return False
+        return bool(self._measure_corner_inner_clear)
+
+    def _measure_ring_bearings_check(self):
+        """「間」の方位の実効値（1 秒届かなければ空＝塞がり側ではないが、
+        内側の実効値が False なのでガード側では塞ぐ。§6.9）。"""
+        if self._measure_corner_recv_ms is None:
+            return ()
+        if self._now_ms() - self._measure_corner_recv_ms >= _MEASURE_CORNER_STALE_MS:
+            return ()
+        return tuple(self._measure_ring_bearings)
+
     def _measure_link_check(self):
         """measure_link の生存の実効値。(ok, reject_reason)。
 
@@ -985,6 +1012,7 @@ class StateManager(Node):
             "pending_command_id": self._measure_ledger.pending_command_id,
             "pending_command": self._measure_ledger.pending_command,
             "reentry_required": self._measure_reentry_required,
+            "blocked_reason": self._measure_blocked_reason,
             "v_cap_mps": self._measure_v_cap_mps,
             "w_cap_radps": self._measure_w_cap_radps,
             "a_cap_mps2": self._measure_a_cap_mps2,
@@ -1097,6 +1125,17 @@ class StateManager(Node):
                 f"(source={msg.source_node}) が来た。名前空間の分離により無視する（§11-7）")
             return
         arg = self._parse_arg_json(msg.arg_json)
+        # 8-g P8（§6.9）: 塞がれた理由を覚える。理由が無い evt.blocked
+        # （試験場内など）は path_blocked。塞がれて止まっている間だけ
+        # /measure/status に出るので、unblocked で下ろし直す。
+        if msg.event == "evt.blocked":
+            _reason = str(arg.get("reason") or "")
+            self._measure_blocked_reason = (
+                _reason if _reason in (
+                    "goal_obstacle", "corner_obstacle", "path_unknown")
+                else "path_blocked")
+        elif msg.event == "evt.unblocked":
+            self._measure_blocked_reason = ""
         # 1b-11 SG-B13: リードデバイスの存在をラッチする（_process より先に。
         # 方式選択の前提ガードがこの受信から使える）。
         if msg.event == "evt.leash_present":
@@ -1206,6 +1245,12 @@ class StateManager(Node):
         if not isinstance(obj, dict) or "clear" not in obj:
             return
         self._measure_corner_clear = bool(obj.get("clear"))
+        self._measure_corner_inner_clear = bool(obj.get("inner_clear"))
+        try:
+            self._measure_ring_bearings = tuple(
+                float(b) for b in (obj.get("ring_bearings_rad") or []))
+        except (TypeError, ValueError):
+            self._measure_ring_bearings = ()
         self._measure_corner_recv_ms = self._now_ms()
         # 8-g P3: 並進の「進む先」の空き（古い値を使い続けない。1 秒で途絶扱い）。
         try:

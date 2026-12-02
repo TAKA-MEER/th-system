@@ -367,6 +367,11 @@ class Context:
     # 1 秒届かなければ False。state_manager が詰める。既定は False＝障害物あり扱い
     # （確認できていないものを「空いている」と扱わない）。
     measure_corner_clear: bool = False
+    # 8-g P8（DetailedDesign-measure.md §6.9）: 二段の円の内側の確認の実効値
+    # と「間」にある物の方位（/measure/corner_status の inner_clear と
+    # ring_bearings_rad のラッチ。1 秒届かなければ塞がり扱い）。
+    measure_corner_inner_clear: bool = False
+    measure_ring_bearings: Tuple[float, ...] = ()
     # 8-g P5b: いまの地図の instance_id（/map_session/status）。state_manager が
     # ラッチする。meas.goal の map 照合（map_mismatch）で読む。
     measure_map_instance_id: str = ""

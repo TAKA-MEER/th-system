@@ -1302,9 +1302,18 @@
   class: b
   status: given
   value: 0.689
-  consumers: [params_audit, measure_clearance]
+  consumers: [params_audit, measure_clearance, venue_navigator]
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.8"
-  note: "発進・旋回の前の確認（角が描く円。/measure/corner_status）の半径（2026-11-25 ユーザー決定・fk 申し送り 25）。機体の外接 0.389 m + 0.3 m。スキャンと局所コストマップの両方をこの半径で見る。コストマップは致死（値 100）だけを数える"
+  note: "発進・旋回の前の確認（角が描く円。/measure/corner_status）の半径（2026-11-25 ユーザー決定・fk 申し送り 25）。機体の外接 0.389 m + 0.3 m。スキャンと局所コストマップの両方をこの半径で見る。コストマップは致死（値 100）だけを数える。8-g P8（§6.9）から venue_navigator が着く所の確認（目的地から 0.689 m の円の致死セル）にも使う"
+
+- name: corner_inner_radius_m
+  unit: m
+  class: b
+  status: given
+  value: 0.589
+  consumers: [params_audit, measure_clearance]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.9"
+  note: "二段の円の内側（8-g P8。2026-12-02 ユーザー決定・fk 申し送り 28）。角が描く円 0.389 m + 余裕 0.2 m。内側の中に物があれば向きによらず断る。内側 >= 外側の設定は内側＝外側として扱う"
 
 - name: adjust_timeout_ms
   unit: ms

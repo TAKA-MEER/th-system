@@ -12,9 +12,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_measu
 from th_measure.clearance_core import (CORNER_LETHAL_MIN, CORNER_RADIUS_M,  # noqa: E402
                                        COSTMAP_BLOCKED_MIN,
                                        circle_blocked_by_costmap, decide_clear,
+                                       effective_inner_radius_m,
                                        free_distance_from_grid,
                                        polygon_blocked_by_costmap,
-                                       points_in_circle)
+                                       points_in_circle, ring_allows_direction,
+                                       ring_bearings_from_grid,
+                                       ring_bearings_from_points)
 
 
 class _Grid:
@@ -275,6 +278,71 @@ def test_arm_stale_is_all_unknown():
         "UNKNOWN", "scan_stale")
     # 境界ちょうど（500）は古くない。
     assert decide_side(True, 500.0, 500.0, False, False) == ("CLEAR", "")
+
+
+def test_ring_allows_direction_table():
+    # 8-g P8（§6.9）: `abs(wrap(b - dir)) > π/2`。境界 90° は妨げ（False）。
+    import math
+    assert ring_allows_direction([], 0.0) is True
+    # 前の物（b=0）は進む向き FORWARD を塞ぐ。
+    assert ring_allows_direction([0.0], 0.0) is False
+    # 後ろの物（b=π）は FORWARD を許すが BACKWARD を塞ぐ。
+    assert ring_allows_direction([math.pi], 0.0) is True
+    assert ring_allows_direction([math.pi], math.pi) is False
+    assert ring_allows_direction([0.0], math.pi) is True
+    # 横（ちょうど ±90°）は妨げ（境界＝False）。
+    assert ring_allows_direction([math.pi / 2.0], 0.0) is False
+    assert ring_allows_direction([-math.pi / 2.0], 0.0) is False
+    # 90° を超えて離れていれば許す。
+    assert ring_allows_direction([math.pi / 2.0 + 0.1], 0.0) is True
+    # 1 つでも妨げがあれば False。
+    assert ring_allows_direction([math.pi, 0.2], 0.0) is False
+    # 巻き戻し（-π と π は同じ向き）。
+    assert ring_allows_direction([-math.pi], 0.0) is True
+
+
+def test_ring_bearings_from_points_annulus_and_quantize():
+    # 内側（≤0.589）と外側（>0.689）は含めない。5° 刻みにまとめる。
+    import math
+    pts = [(0.5, 0.0), (0.65, 0.0), (0.8, 0.0), (0.0, 0.65)]
+    got = ring_bearings_from_points(pts, 0.589, 0.689)
+    assert len(got) == 2
+    assert any(abs(b - 0.0) < 1e-9 for b in got)
+    assert any(abs(b - math.pi / 2.0) < 1e-9 for b in got)
+    # 2 点が同じ 5° 刻みなら 1 つにまとめる。
+    dup = ring_bearings_from_points([(0.65, 0.0), (0.66, 0.01)], 0.589, 0.689)
+    assert len(dup) == 1
+    # 境界: r=0.689 は含める、r=0.589 は含めない（inner < r ≤ outer）。
+    assert ring_bearings_from_points([(0.689, 0.0)], 0.589, 0.689) != []
+    assert ring_bearings_from_points([(0.589, 0.0)], 0.589, 0.689) == []
+
+
+def test_effective_inner_radius_clamps_to_outer():
+    # 内側 ≥ 外側の設定は内側＝外側として扱う（従来どおり）。
+    assert effective_inner_radius_m(0.589, 0.689) == 0.589
+    assert effective_inner_radius_m(0.689, 0.689) == 0.689
+    assert effective_inner_radius_m(0.9, 0.689) == 0.689
+
+
+def test_ring_bearings_from_grid_lethal_only():
+    # 致死 100 のセルだけが方位になる。99 は数えない（外側の円と同じ）。
+    g = _Grid()
+    # base 中心を grid 座標の原点（0, 0）に置く。basis は恒等。
+    # 0.65 m 前方に致死セルを塗る（y は中心付近だけ。帯全体を塗ると
+    # 円の外側のセルまで入り方位が膨らむ）。
+    g.paint(0.6, 0.7, 100, y0=-0.05, y1=0.05)
+    got = ring_bearings_from_grid(g, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0),
+                                  0.589, 0.689)
+    assert got != []
+    g99 = _Grid()
+    g99.paint(0.6, 0.7, 99, y0=-0.05, y1=0.05)
+    assert ring_bearings_from_grid(g99, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0),
+                                   0.589, 0.689) == []
+    # 内側の致死セルは方位にならない。
+    gin = _Grid()
+    gin.paint(0.45, 0.55, 100, y0=-0.05, y1=0.05)
+    assert ring_bearings_from_grid(gin, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0),
+                                   0.589, 0.689) == []
 
 
 def test_arm_bad_argument_cases():

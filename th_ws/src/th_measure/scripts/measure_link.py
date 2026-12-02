@@ -94,6 +94,8 @@ class MeasureLink(Node):
         self._pending_command_id = ""
         self._pending_command = ""
         self._reentry_required = False
+        # 8-g P8（§6.9）: /measure/status.blocked_reason（/measure/command_state 由来）。
+        self._blocked_reason = ""
         self._v_cap_mps = 0.0
         self._w_cap_radps = 0.0
 
@@ -157,6 +159,7 @@ class MeasureLink(Node):
         self._pending_command_id = str(obj.get("pending_command_id") or "")
         self._pending_command = str(obj.get("pending_command") or "")
         self._reentry_required = bool(obj.get("reentry_required") or False)
+        self._blocked_reason = str(obj.get("blocked_reason") or "")
         try:
             self._v_cap_mps = float(obj.get("v_cap_mps") or 0.0)
         except (TypeError, ValueError):
@@ -218,6 +221,7 @@ class MeasureLink(Node):
             pending_command=self._pending_command,
             pause_reason=self._sys_pause_reason,
             blocked=(self._sys_state == "BLOCKED"),
+            blocked_reason=self._blocked_reason,
             reentry_required=self._reentry_required,
             speed_limit_name=self._sys_speed_limit,
             speed_table=self._speed_table,
@@ -242,6 +246,7 @@ class MeasureLink(Node):
         msg.pending_command = d["pending_command"]
         msg.pause_reason = d["pause_reason"]
         msg.blocked = d["blocked"]
+        msg.blocked_reason = d["blocked_reason"]
         msg.reentry_required = d["reentry_required"]
         msg.v_limit_mps = d["v_limit_mps"]
         msg.w_limit_radps = d["w_limit_radps"]

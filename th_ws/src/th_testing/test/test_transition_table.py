@@ -96,10 +96,12 @@ SPEC_FANOUT = {
     # 8-g P3: -127・-136（受理）= 拒否行（reentry/corner/path の 3 行）+
     # 受理行（turn・translate の 2 行）で 5・4 行。-128・-137（ADJUST の終わり）
     # = done・timeout・failed の 3 行。
-    "SM-3.1.2-127": 5,
+    # 8-g P8（§6.9）: 旋回と並進の角の拒否行を分けたので各 +1 行。
+    "SM-3.1.2-127": 6,
     # 8-g P5c: meas.set_limits の AT_PANEL 行を -136 に足した（turn・translate の
     # 受理 2 行 + 拒否 2 行 + set_limits 1 行 = 5 行）。
-    "SM-3.1.2-136": 5,
+    # 8-g P8（§6.9）: 旋回と並進の角の拒否行を分けたので +1 行。
+    "SM-3.1.2-136": 6,
     # -135（終了）= T-MEAS-03（meas.finish）+ T-MEAS-04（meas.set_limits。
     # 正本 §3.1.2 に専用の番号が無いので AUTO_MEASURE の行として -135 段落に載せる）。
     "SM-3.1.2-135": 2,
@@ -292,12 +294,18 @@ _STATIC_GUARD_OVERRIDES = {
     # 8-g P5b: 目的地の拒否 3 行と発進の戻り先 3 行（ctx の新フィールド）。
     "measure_map_mismatch": {"measure_map_instance_id": "m1",
                              "arg": {"map_instance_id": "m2"}},
-    "measure_corner_blocked": {"measure_corner_clear": False},
+    # 8-g P8（§6.9）: 目的地と旋回は内側の円だけで判定する。
+    "measure_corner_blocked": {"measure_corner_inner_clear": False},
+    # 8-g P8: 並進は向きで判定する（外側に物・内側は空でも進む向き側の物）。
+    "measure_translate_corner_blocked": {
+        "arg": {"side": "FORWARD"}, "measure_corner_clear": False,
+        "measure_corner_inner_clear": True,
+        "measure_ring_bearings": (0.0,)},
     # 8-g P3: 並進の進む先（距離が free_*_m を超える）。FORWARD で縛る。
     "measure_path_blocked": {"arg": {"side": "FORWARD", "distance_m": 0.5},
                            "measure_free_forward_m": 0.3},
     "measure_start_corner_blocked": {"measure_prev_state": "NAV",
-                                     "measure_corner_clear": False},
+                                     "measure_corner_inner_clear": False},
     "measure_prev_is_nav_or_blocked": {"measure_prev_state": "NAV"},
     "measure_prev_is_align": {"measure_prev_state": "ALIGN"},
     # 1b-1 SG-A12: presence_stops_mode は attributes 束縛の動的ガード
@@ -322,7 +330,8 @@ def _base_ctx_kwargs():
         map_update_available=False, now_ms=0, arg={},
         # 8-g P5b: 新しい Context フィールドの既定（角の確認は clear・地図は m1）。
         # 拒否行の個別の上書き（guard ごとの表で False / 別の id）が優先される。
-        measure_corner_clear=True, measure_map_instance_id="m1",
+        measure_corner_clear=True, measure_corner_inner_clear=True,
+        measure_map_instance_id="m1",
         measure_prev_state="",
         # 8-g P3: 並進の進む先は広く開いている前提（path_obstacle の拒否行は
         # ガード上書きで狭い値にする）。
@@ -400,6 +409,7 @@ def _scenario_for(row):
         if "map_instance_id" not in kwargs["arg"]:
             kwargs["arg"] = {**kwargs["arg"], "map_instance_id": "m1"}
         kwargs.setdefault("measure_corner_clear", True)
+        kwargs.setdefault("measure_corner_inner_clear", True)
     return mode, state, event, state_core.Context(**kwargs)
 
 

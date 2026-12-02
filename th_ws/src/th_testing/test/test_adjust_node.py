@@ -31,6 +31,9 @@ test_adjust_node.py
   i. measure_adjuster を起動しない構成で meas.turn → adjust_timeout_ms 後
      WORKING へ戻り CANCELLED（adjust_timeout）【別ファイル
      test_adjust_timeout_node.py】
+  j. 8-g P8 二段の円: 後ろ 0.65 m の物 → 旋回と FORWARD 並進は受ける、
+     BACKWARD は corner_obstacle。前 0.65 m の物 → 旋回と BACKWARD は受ける、
+     FORWARD は corner_obstacle。前 0.5 m の物 → どれも corner_obstacle
 
 注意（launch_testing の挙動）: ノードはファイル単位で共有されるため、
 メソッド同士の状態に頼らない（各メソッドが自分の前提を作る）。
@@ -273,6 +276,15 @@ class TestAdjustNode(unittest.TestCase):
             ranges[0] = 0.9
         elif getattr(self, "scan_mode", "clear") == "corner":
             ranges[int((0.5 + math.pi) / scan.angle_increment)] = 0.3
+        elif getattr(self, "scan_mode", "clear") == "ring_rear_065":
+            # 8-g P8: 後ろ 0.65 m（内側の円 0.589 の外・外側 0.689 の内）。
+            ranges[0] = 0.65  # bearing π
+        elif getattr(self, "scan_mode", "clear") == "ring_front_065":
+            # 8-g P8: 前 0.65 m。
+            ranges[N_BEAMS // 2] = 0.65  # bearing 0
+        elif getattr(self, "scan_mode", "clear") == "inner_05":
+            # 8-g P8: 前 0.5 m（内側の円の中）。
+            ranges[N_BEAMS // 2] = 0.5
         scan.ranges = ranges
         self.pub_scan.publish(scan)
         from nav_msgs.msg import OccupancyGrid
@@ -714,6 +726,72 @@ class TestAdjustNode(unittest.TestCase):
                    for m in self._behavior[nonzero[-1] + 1:]), \
             '途絶のあとに behavior 指令が再び出ている'
         # ハートビートは setUp で再開する（次試験への持ち越しを防ぐ）。
+
+
+    def test_j_two_tier_circle_directions(self):
+        """j. 8-g P8（§6.9）: 二段の円の向きの判定（本物の state_manager のガード）。
+        後ろ 0.65 m の物: 旋回と FORWARD を受ける。BACKWARD は corner_obstacle。
+        前 0.65 m の物: 旋回と BACKWARD を受ける。FORWARD は corner_obstacle。
+        前 0.5 m の物（内側の円の中）: どれも corner_obstacle。"""
+        self._ensure_auto_wait()
+        # ── 後ろ 0.65 m ──
+        self.scan_mode = 'ring_rear_065'
+        self._reset_pose()
+        self._spin(1.0)
+        cid = self._next_cid()
+        res = self._call_measure('meas.turn', command_id=cid, angle=0.3)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
+        assert self._wait_result(cid, 'DONE') is True
+        cid = self._next_cid()
+        res = self._call_measure('meas.translate', command_id=cid,
+                                 side='FORWARD', distance=0.1)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
+        assert self._wait_result(cid, 'DONE') is True
+        cid = self._next_cid()
+        res = self._call_measure('meas.translate', command_id=cid,
+                                 side='BACKWARD', distance=0.1)
+        assert res.accepted is False, res
+        assert res.reject_reason == 'corner_obstacle', res.reject_reason
+        assert (res.mode, res.state) == ('AUTO_MEASURE', 'WAIT')
+        # ── 前 0.65 m ──
+        self.scan_mode = 'ring_front_065'
+        self._reset_pose()
+        self._spin(1.0)
+        cid = self._next_cid()
+        res = self._call_measure('meas.turn', command_id=cid, angle=0.3)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
+        assert self._wait_result(cid, 'DONE') is True
+        cid = self._next_cid()
+        res = self._call_measure('meas.translate', command_id=cid,
+                                 side='BACKWARD', distance=0.1)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
+        assert self._wait_result(cid, 'DONE') is True
+        cid = self._next_cid()
+        res = self._call_measure('meas.translate', command_id=cid,
+                                 side='FORWARD', distance=0.1)
+        assert res.accepted is False, res
+        assert res.reject_reason == 'corner_obstacle', res.reject_reason
+        assert (res.mode, res.state) == ('AUTO_MEASURE', 'WAIT')
+        # ── 前 0.5 m（内側の円の中）: どちらも断る ──
+        self.scan_mode = 'inner_05'
+        self._reset_pose()
+        self._spin(1.0)
+        for command, kwargs in (('meas.turn', {'angle': 0.3}),
+                                ('meas.translate',
+                                 {'side': 'FORWARD', 'distance': 0.1}),
+                                ('meas.translate',
+                                 {'side': 'BACKWARD', 'distance': 0.1})):
+            cid = self._next_cid()
+            res = self._call_measure(command, command_id=cid, **kwargs)
+            assert res.accepted is False, (command, kwargs, res)
+            assert res.reject_reason == 'corner_obstacle', res.reject_reason
+            assert (res.mode, res.state) == ('AUTO_MEASURE', 'WAIT')
+        self.scan_mode = 'clear'
+        self._spin(0.5)
 
 
 if __name__ == '__main__':

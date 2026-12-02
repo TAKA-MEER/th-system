@@ -15,6 +15,7 @@ string  pending_command_id   # 進行中の指示（無ければ空）
 string  pending_command
 string  pause_reason         # SystemState.pause_reason と同じ
 bool    blocked              # 塞がれて止まっている（BLOCKED）
+string  blocked_reason       # 塞がれた理由（blocked=false なら空。§6.9。2026-12-02 追加）
 bool    reentry_required     # 自己位置を見失ったあと、自律測定を抜けて入り直すまで true（-142）
 float32 v_limit_mps          # いま効いている速度の上限（本システムと測定機能の指定の小さい方）
 float32 w_limit_radps
