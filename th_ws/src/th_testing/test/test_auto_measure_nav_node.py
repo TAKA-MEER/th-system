@@ -1198,6 +1198,11 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         assert 'value=-1' in text, text
         assert 'cell=(0.525, 0.000)' in text, text
         assert 'grid=/map' in text and 'path_n=5' in text, text
+        # 追加の記録: 標本は跡の外、量子化セルと格子番号、/map の stamp と
+        # 経過秒、走行中の検査（proactive）だったこと。
+        assert 'trail_hit=false' in text, text
+        assert 'trail_cell=(' in text and 'grid_cell=(' in text, text
+        assert 'stamp=' in text and 'running=true' in text, text
         # 同じ判定のまま数秒置いても増えない（見直しの周期は 0.5 s）。
         time.sleep(3.0)
         assert len(self._blocked_log_lines('unknown_cells')) == 1,             self._blocked_log_lines('unknown_cells')
@@ -1233,6 +1238,8 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         unknown_lines = self._blocked_log_lines('unknown')
         assert len(unknown_lines) == 1, unknown_lines
         assert 'grid=/map' in unknown_lines[0], unknown_lines[0]
+        assert 'stamp=' in unknown_lines[0], unknown_lines[0]
+        assert 'running=false' in unknown_lines[0], unknown_lines[0]
         # 後始末: 座標系を戻して中止し、WAIT に戻す。
         self.map_frame_order = 'map'
         self._publish_map()
