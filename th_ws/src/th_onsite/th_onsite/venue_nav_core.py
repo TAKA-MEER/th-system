@@ -214,6 +214,23 @@ def _samples_along_ahead(path_xy, robot_xy, grid, ahead_m: float):
     return out
 
 
+def path_ahead_clear_detail(path_xy, robot_xy, grid,
+                            ahead_m: float = PATH_AHEAD_CHECK_M):
+    """path_ahead_clear の詳細版（8-g P9。fk 申し送り 30）。
+
+    (clear, hit) を返す。hit は最初に引っかかった標本の (x, y, value)。
+    value はセルの値（占有の値）。範囲外は確認できないので通れない扱いで、
+    value は None（ログでは out_of_map と書く）。clear なら hit は None。
+    """
+    samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
+    if not samples:
+        return False, None
+    for x, y in samples:
+        if _cell_blocked(grid, x, y):
+            return False, (x, y, _cell_value(grid, x, y))
+    return True, None
+
+
 def path_ahead_clear(path_xy, robot_xy, grid,
                      ahead_m: float = PATH_AHEAD_CHECK_M) -> bool:
     """経路の先 ahead_m [m] が空いているか（純関数）。
@@ -224,10 +241,8 @@ def path_ahead_clear(path_xy, robot_xy, grid,
     未知（-1）は通れる扱い（試験場内の従来どおり）。
     経路が空・機体位置不明・マップ無しは確認できないので False。
     """
-    samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
-    if not samples:
-        return False
-    return all(not _cell_blocked(grid, x, y) for x, y in samples)
+    clear, _hit = path_ahead_clear_detail(path_xy, robot_xy, grid, ahead_m)
+    return clear
 
 
 def path_ahead_has_unknown(path_xy, robot_xy, grid,
@@ -244,17 +259,31 @@ def path_ahead_has_unknown(path_xy, robot_xy, grid,
     セルは不明に数えない（LiDAR が機体の真下を見ないため、止まっていた所が
     不明のまま残って通るたびに止まっていた）。障害物の判定は変えない。
     """
+    has_unknown, _hit = path_ahead_has_unknown_detail(
+        path_xy, robot_xy, grid, ahead_m, trail=trail)
+    return has_unknown
+
+
+def path_ahead_has_unknown_detail(path_xy, robot_xy, grid,
+                                  ahead_m: float = PATH_AHEAD_CHECK_M,
+                                  trail=None):
+    """path_ahead_has_unknown の詳細版（8-g P9。fk 申し送り 30）。
+
+    (has_unknown, hit) を返す。hit は最初に引っかかった標本の (x, y, value)。
+    value は -1（範囲外は None＝ログでは out_of_map）。跡の中の不明は
+    数えない（path_ahead_has_unknown と同じ）。不明が無ければ hit は None。
+    """
     samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
     if not samples:
-        return False
+        return False, None
     res = float(grid.resolution)
     for x, y in samples:
         v = _cell_value(grid, x, y)
         if v is None or v < 0:
             if trail and (int(math.floor(x / res)), int(math.floor(y / res))) in trail:
                 continue
-            return True
-    return False
+            return True, (x, y, v)
+    return False, None
 
 
 # ── 通った跡（Spec-measure.md §4.2。8-g P8。DetailedDesign-measure.md §6.9）──
