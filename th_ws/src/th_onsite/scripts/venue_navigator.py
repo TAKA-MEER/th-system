@@ -364,8 +364,13 @@ class VenueNavigator(Node):
                                  callback_group=sub_cbg)
         # 8-g P8: 二段の円の確認（走り出す向きの判定用。
         # measure_clearance が 5 Hz で出す。1 秒届かなければ塞がり扱い）。
+        # 発行側（measure_clearance）は RELIABLE・VOLATILE なので同じにする
+        # （state_manager の購読と同じ。TRANSIENT_LOCAL だと届かない）。
+        corner_qos = QoSProfile(depth=10,
+                                reliability=QoSReliabilityPolicy.RELIABLE,
+                                history=QoSHistoryPolicy.KEEP_LAST)
         self.create_subscription(String, '/measure/corner_status',
-                                 self._on_corner_status, costmap_qos,
+                                 self._on_corner_status, corner_qos,
                                  callback_group=sub_cbg)
 
         # ロボット姿勢は TF map->base_link で取る（経路・ピンは map 系。odom 系だと

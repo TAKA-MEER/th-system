@@ -307,10 +307,14 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         if not self.corner_live:
             return
         msg = String()
-        # 8-g P8: inner_clear と ring_bearings_rad も出す（既定は内側も空）。
+        # 8-g P8: inner_clear と ring_bearings_rad も出す（既定は clear と同じ値。
+        # 二段を確かめる試験（l）は corner_inner を明示で渡す）。
+        inner = getattr(self, 'corner_inner', None)
+        if inner is None:
+            inner = self.corner_clear
         msg.data = json.dumps({"clear": bool(self.corner_clear),
                                "reason": "clear" if self.corner_clear else "test",
-                               "inner_clear": bool(getattr(self, 'corner_inner', True)),
+                               "inner_clear": bool(inner),
                                "ring_bearings_rad": list(getattr(self, 'corner_ring', [])),
                                "free_forward_m": 9.0, "free_backward_m": 9.0})
         self.pub_corner.publish(msg)
@@ -503,7 +507,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.follow_succeed = False
         self.corner_live = True
         self.corner_clear = True
-        self.corner_inner = True
+        self.corner_inner = None
         self.corner_ring = []
         self.goal_blocked = False
         self.map_unknown_band = None

@@ -328,12 +328,17 @@ class TestMeasureClearanceNode(unittest.TestCase):
         return False
 
     # ── 8-g P8: 二段の円 ──────────────────────────────────────
-    def test_k_ring_0p55_inner_clear_with_bearing(self):
-        """k. 中心から 0.55 m の点（内側 0.589 の外・外側 0.689 の内）→
-        inner_clear=true・clear=false・方位（前方 0 rad 付近）。"""
+    def test_k_ring_0p65_inner_clear_with_bearing(self):
+        """k. 中心から 0.65 m の点（内側 0.589 の外・外側 0.689 の内）→
+        inner_clear=true・clear=false・方位（前方 0 rad 付近）。
+        ※ 設計 §6.9・ブリーフの「0.55 m」は誤記（0.55 < 0.589 は内側の円の
+        中）。spec F-61・§4.4 の内側 0.589 m を正とし、0.65 m で確かめる。"""
+        # 半径は test_j の動的変更で 0.5 になっている。戻してから確かめる。
+        self._set_param('corner_clear_radius_m', 0.689)
+        self._set_param('corner_inner_radius_m', 0.589)
         self.tf_live = True
         self.scan_live = True
-        self.scan_range_m = 0.55
+        self.scan_range_m = 0.65
         self.costmap_blocked = False
         self._publish_tf()
         self._publish_costmap()
