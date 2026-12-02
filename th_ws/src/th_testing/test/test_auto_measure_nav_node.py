@@ -223,6 +223,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         # 本番の自律測定では start_measure_map のあと venue_session_mode は
         # MAPPING（地図作成）。VENUE/LOCALIZING は出ない値を既定にしない。
         self.session_mode = 'MAPPING'
+        self.session_instance_id = 'm1'
         self.map_unknown_band = None
         self.follow_succeed = False
         self.follow_goals = 0
@@ -324,7 +325,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         msg.header.stamp = self._now_msg()
         msg.slot = 'VENUE'
         msg.mode = self.session_mode
-        msg.instance_id = 'm1'
+        msg.instance_id = self.session_instance_id
         msg.dirty = False
         self.pub_session.publish(msg)
 
@@ -513,6 +514,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.goal_blocked = False
         self.goal_block_value = 100
         self.map_unknown_band = None
+        self.session_instance_id = 'm1'
         self._publish_costmap()
         ms = self._mode_state()
         if ms is None or ms[0] == 'INIT':
@@ -1063,4 +1065,84 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         msg.arg_json = '{}'
         self.pub_event.publish(msg)
         assert self._wait_blocked_reason('path_blocked', timeout=8.0) is True, \
+            [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
+
+    def test_s_trail_discarded_on_instance_change(self):
+        """s. 8-g P8（§6.9）: 跡を作る → /map_session/status の instance_id を
+        変える（新しい地図）→ 跡があった所の手前 1.5 m が不明なら
+        path_unknown で BLOCKED（跡は捨てられている）。"""
+        self._ensure_auto_measure_wait()
+        band = (0.85, 1.15)
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        self.map_unknown_band = band
+        self._publish_map()
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True
+        assert self._wait_blocked_reason('path_unknown') is True
+        res = self._call_measure('meas.abort')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
+        self.robot_x = 1.0
+        self._publish_tf()
+        time.sleep(1.0)  # 跡の記録（約 5 Hz）が 1 m 付近に残る
+        self.robot_x = 0.0
+        self._publish_tf()
+        time.sleep(0.3)
+        # 新しい地図（instance_id 変更）。venue と state_manager のラッチが
+        # 切り替わるまで待つ。
+        self.session_instance_id = 'm2'
+        self._publish_session()
+        time.sleep(2.5)
+        self._publish_map()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m2', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True, \
+            '新しい地図でも古い跡が通っている（跡が捨てられていない）'
+        assert self._wait_blocked_reason('path_unknown') is True, \
+            [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
+
+    def test_t_trail_discarded_on_leaving_auto_measure(self):
+        """t. 8-g P8（§6.9）: 跡を作る → AUTO_MEASURE を出る（IDLE）→
+        入り直す → 跡があった所の手前 1.5 m が不明なら path_unknown で
+        BLOCKED（跡は捨てられている）。"""
+        self._ensure_auto_measure_wait()
+        band = (0.85, 1.15)
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        self.map_unknown_band = band
+        self._publish_map()
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True
+        assert self._wait_blocked_reason('path_unknown') is True
+        res = self._call_measure('meas.abort')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
+        self.robot_x = 1.0
+        self._publish_tf()
+        time.sleep(1.0)  # 跡の記録（約 5 Hz）が 1 m 付近に残る
+        self.robot_x = 0.0
+        self._publish_tf()
+        time.sleep(0.3)
+        # AUTO_MEASURE を出る。ここで跡が捨てられる。
+        res = self._call_trigger('ui.finish')
+        assert res.accepted is True, res.reject_reason_key
+        assert self._wait_mode_state('IDLE', 'NONE', timeout=8.0) is True
+        # 入り直す（link_ok を取り直して AUTO_MEASURE へ）。
+        self._hb_version = '1'
+        assert self._wait_status_link_ok(True) is True, 'link_ok にならない'
+        res = self._call_trigger('ui.goto', json.dumps({"kind": "AUTO_MEASURE"}))
+        assert res.accepted is True, res.reject_reason_key
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
+        time.sleep(1.5)
+        self._publish_map()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True, \
+            '入り直しても古い跡が通っている（跡が捨てられていない）'
+        assert self._wait_blocked_reason('path_unknown') is True, \
             [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
