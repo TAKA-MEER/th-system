@@ -231,7 +231,8 @@ def test_success_unknown_pose_is_trusted():
 # ── 塞がれた経路の先の確認（Spec-onsite §6.3）────────────────────────────
 from th_onsite.venue_nav_core import (  # noqa: E402
     COSTMAP_BLOCKED_MIN, PATH_AHEAD_CHECK_M, path_ahead_clear,
-    path_ahead_has_unknown,
+    path_ahead_clear_detail, path_ahead_has_unknown,
+    path_ahead_has_unknown_detail,
 )
 
 
@@ -555,3 +556,69 @@ class TestVenueBlocksAutonomy:
     def test_message_tells_what_to_do(self):
         assert '会場地図' in VENUE_NOT_LOADED_MESSAGE
         assert '開き直' in VENUE_NOT_LOADED_MESSAGE
+
+# ── 8-g P9（fk 申し送り 30。塞がりの判定の詳細）────────────────────────
+class TestPathAheadDetail:
+    """最初に引っかかった標本の座標・値と、真偽関数の結果の一致を縛る。"""
+
+    def test_clear_detail_free(self):
+        clear, hit = path_ahead_clear_detail(_PATH, (0.0, 0.0), _Grid())
+        assert clear is True and hit is None
+        assert path_ahead_clear(_PATH, (0.0, 0.0), _Grid()) is True
+
+    def test_clear_detail_first_occupied_sample(self):
+        g = _Grid()
+        g.paint(1.0, 1.25, 100)
+        clear, hit = path_ahead_clear_detail(_PATH, (0.0, 0.0), g)
+        assert clear is False
+        assert hit is not None
+        x, y, v = hit
+        assert 0.99 <= x <= 1.02 and abs(y) < 0.05 and v == 100, hit
+        assert path_ahead_clear(_PATH, (0.0, 0.0), g) is False
+
+    def test_clear_detail_out_of_map_value_is_none(self):
+        g2 = _Grid()
+        path = [(4.0, 0.0), (6.0, 0.0)]
+        clear, hit = path_ahead_clear_detail(path, (4.0, 0.0), g2)
+        assert clear is False
+        assert hit is not None and hit[2] is None and hit[0] >= 5.0, hit
+        assert path_ahead_clear(path, (0.0, 0.0), g2) is False
+
+    def test_unknown_detail_first_unknown_sample(self):
+        g = _Grid()
+        g.paint(0.5, 1.25, -1)
+        has, hit = path_ahead_has_unknown_detail(_PATH, (0.0, 0.0), g)
+        assert has is True
+        assert hit is not None
+        x, y, v = hit
+        assert 0.49 <= x <= 0.52 and v == -1, hit
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g) is True
+
+    def test_unknown_detail_out_of_map_value_is_none(self):
+        g = _Grid()
+        path = [(4.0, 0.0), (6.0, 0.0)]
+        has, hit = path_ahead_has_unknown_detail(path, (4.0, 0.0), g)
+        assert has is True
+        assert hit is not None and hit[2] is None and hit[0] >= 5.0, hit
+        assert path_ahead_has_unknown(path, (0.0, 0.0), g) is True
+
+    def test_unknown_detail_ignores_trail_first_hit(self):
+        g = _Grid()
+        g.paint(0.25, 1.25, -1)
+        trail = set()
+        for k in range(0, 11):
+            trail |= trail_cells_for_footprint(0.025 * k, 0.0, 0.0, 0.05)
+        has, hit = path_ahead_has_unknown_detail(_PATH, (0.0, 0.0), g, trail=trail)
+        assert has is True
+        assert hit is not None and hit[0] > 0.5, hit
+        assert path_ahead_has_unknown(_PATH, (0.0, 0.0), g, trail=trail) is True
+
+    def test_unknown_detail_no_unknown(self):
+        has, hit = path_ahead_has_unknown_detail(_PATH, (0.0, 0.0), _Grid())
+        assert has is False and hit is None
+
+    def test_detail_empty_path(self):
+        clear, hit = path_ahead_clear_detail([], (0.0, 0.0), _Grid())
+        has, hit2 = path_ahead_has_unknown_detail([], (0.0, 0.0), _Grid())
+        assert (clear, hit) == (False, None)
+        assert (has, hit2) == (False, None)

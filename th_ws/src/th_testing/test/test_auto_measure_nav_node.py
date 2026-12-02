@@ -60,6 +60,7 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
 
 from geometry_msgs.msg import PoseStamped, TransformStamped
+from rcl_interfaces.msg import Log
 from nav2_msgs.action import ComputePathToPose, FollowPath
 from nav_msgs.msg import OccupancyGrid, Path
 from std_msgs.msg import Bool, String
@@ -131,7 +132,7 @@ _LATCHED_QOS = QoSProfile(
     history=QoSHistoryPolicy.KEEP_LAST)
 
 
-def _clear_grid_frame(frame_id, unknown_band=None):
+def _clear_grid_frame(frame_id, unknown_band=None, band_value=-1):
     m = OccupancyGrid()
     m.header.frame_id = frame_id
     m.info.resolution = 0.05
@@ -150,7 +151,7 @@ def _clear_grid_frame(frame_id, unknown_band=None):
             for ix in range(200):
                 x = -5.0 + (ix + 0.5) * 0.05
                 if x0 <= x < x1:
-                    data[iy * 200 + ix] = -1
+                    data[iy * 200 + ix] = int(band_value)
     m.data = data
     return m
 
@@ -200,6 +201,9 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self._results = []
         self.node.create_subscription(
             MeasureResult, '/measure/result', self._results.append, 20)
+        # 8-g P9: 塞がりの記録ログ（/rosout）を集める。
+        self._rosout = []
+        self.node.create_subscription(Log, '/rosout', self._rosout.append, 100)
 
         self.pub_hb = self.node.create_publisher(
             MeasureHeartbeat, '/measure/heartbeat', 10)
@@ -225,6 +229,8 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.session_mode = 'MAPPING'
         self.session_instance_id = 'm1'
         self.map_unknown_band = None
+        self.map_frame_order = 'map'
+        self.costmap_obstacle_band = None
         self.follow_succeed = False
         self.follow_goals = 0
         self.follow_cancel_count = 0
@@ -339,14 +345,18 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.pub_tf.publish(TFMessage(transforms=[t]))
 
     def _publish_costmap(self):
-        if getattr(self, 'goal_blocked', False):
+        if getattr(self, 'costmap_obstacle_band', None) is not None:
+            self.pub_costmap.publish(_clear_grid_frame(
+                'map', self.costmap_obstacle_band, band_value=100))
+        elif getattr(self, 'goal_blocked', False):
             self.pub_costmap.publish(
                 _goal_blocked_grid(getattr(self, 'goal_block_value', 100)))
         else:
             self.pub_costmap.publish(_clear_grid_frame('map'))
 
     def _publish_map(self):
-        self.pub_map.publish(_clear_grid_frame('map', self.map_unknown_band))
+        self.pub_map.publish(_clear_grid_frame(
+            getattr(self, 'map_frame_order', 'map'), self.map_unknown_band))
 
     def _exec_compute(self, goal_handle):
         req = goal_handle.request
@@ -514,6 +524,8 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.goal_blocked = False
         self.goal_block_value = 100
         self.map_unknown_band = None
+        self.map_frame_order = 'map'
+        self.costmap_obstacle_band = None
         self.session_instance_id = 'm1'
         self._publish_costmap()
         ms = self._mode_state()
@@ -1146,3 +1158,91 @@ class TestAutoMeasureNavNode(unittest.TestCase):
             '入り直しても古い跡が通っている（跡が捨てられていない）'
         assert self._wait_blocked_reason('path_unknown') is True, \
             [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
+
+    # ── 8-g P9（§6.9「塞がりの記録」） ─────────────────────
+    def _blocked_log_lines(self, kind=None):
+        with self._lock:
+            msgs = list(self._rosout)
+        out = []
+        for m in msgs:
+            text = getattr(m, 'msg', '')
+            if 'blocked: kind=' in text and (kind is None or f'kind={kind} ' in text):
+                out.append(text)
+        return out
+
+    def _wait_blocked_log(self, kind, timeout=12.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self._blocked_log_lines(kind):
+                return True
+            time.sleep(0.1)
+        return bool(self._blocked_log_lines(kind))
+
+    def test_u_blocked_log_records_first_cell_once(self):
+        """u. 8-g P9（fk 申し送り 30。§6.9「塞がりの記録」）: 手前に不明の
+        マスがある経路で BLOCKED に入ると、/rosout にそのマスの座標と
+        -1 を含むログが 1 回だけ出る。見直しで同じ判定のまま数秒置いても
+        増えない。判定が変わると（不明→障害物）1 回増える。"""
+        self._ensure_auto_measure_wait()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        self.map_unknown_band = (0.5, 1.0)
+        self._publish_map()
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True
+        assert self._wait_blocked_log('unknown_cells') is True,             '塞がりの記録ログが出ていない: %s' % (self._blocked_log_lines(),)
+        lines = self._blocked_log_lines('unknown_cells')
+        assert len(lines) == 1, lines
+        text = lines[0]
+        assert 'value=-1' in text, text
+        assert 'cell=(0.525, 0.000)' in text, text
+        assert 'grid=/map' in text and 'path_n=5' in text, text
+        # 追加の記録: 標本は跡の外、量子化セルと格子番号、/map の stamp と
+        # 経過秒、走行中の検査（proactive）だったこと。
+        assert 'trail_hit=false' in text, text
+        assert 'trail_cell=(' in text and 'grid_cell=(' in text, text
+        assert 'stamp=' in text and 'running=true' in text, text
+        # 同じ判定のまま数秒置いても増えない（見直しの周期は 0.5 s）。
+        time.sleep(3.0)
+        assert len(self._blocked_log_lines('unknown_cells')) == 1,             self._blocked_log_lines('unknown_cells')
+        assert self._mode_state() == ('AUTO_MEASURE', 'BLOCKED'), self._mode_state()
+        # 判定が変わる: 不明の帯を消し、同じ帯に障害物（100）を出す。
+        self.map_unknown_band = None
+        self._publish_map()
+        self.costmap_obstacle_band = (0.5, 1.0)
+        self._publish_costmap()
+        assert self._wait_blocked_log('blocked') is True,             '判定が変わったのに記録が出ていない: %s' % (self._blocked_log_lines(),)
+        blocked_lines = self._blocked_log_lines('blocked')
+        assert len(blocked_lines) == 1, blocked_lines
+        assert 'value=100' in blocked_lines[0], blocked_lines[0]
+        assert 'cell=(0.525, 0.000)' in blocked_lines[0], blocked_lines[0]
+        assert 'grid=/global_costmap/costmap' in blocked_lines[0], blocked_lines[0]
+        # 不明のログは増えていない。
+        assert len(self._blocked_log_lines('unknown_cells')) == 1
+        time.sleep(2.5)
+        assert len(self._blocked_log_lines('blocked')) == 1,             self._blocked_log_lines('blocked')
+        # 種類の区別: /map の座標系が違うと kind=unknown（grid=/map）で
+        # 出る。'unknown_cells' として出したら取り違え（変異チェック）。
+        res = self._call_measure('meas.stop')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'PAUSE', timeout=8.0) is True
+        self.costmap_obstacle_band = None
+        self._publish_costmap()
+        self.map_frame_order = 'odom'
+        self._publish_map()
+        res = self._call_measure('meas.start')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True,             '経路の先を確認できないのに走り出している？'
+        assert self._wait_blocked_log('unknown', timeout=12.0) is True,             'kind=unknown の記録が出ていない: %s' % (self._blocked_log_lines(),)
+        unknown_lines = self._blocked_log_lines('unknown')
+        assert len(unknown_lines) == 1, unknown_lines
+        assert 'grid=/map' in unknown_lines[0], unknown_lines[0]
+        assert 'stamp=' in unknown_lines[0], unknown_lines[0]
+        assert 'running=false' in unknown_lines[0], unknown_lines[0]
+        # 後始末: 座標系を戻して中止し、WAIT に戻す。
+        self.map_frame_order = 'map'
+        self._publish_map()
+        res = self._call_measure('meas.abort')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
