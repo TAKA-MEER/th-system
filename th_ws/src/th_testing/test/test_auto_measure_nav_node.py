@@ -132,7 +132,8 @@ _LATCHED_QOS = QoSProfile(
     history=QoSHistoryPolicy.KEEP_LAST)
 
 
-def _clear_grid_frame(frame_id, unknown_band=None, band_value=-1):
+def _clear_grid_frame(frame_id, unknown_band=None, band_value=-1,
+                            paint_cells=None):
     m = OccupancyGrid()
     m.header.frame_id = frame_id
     m.info.resolution = 0.05
@@ -152,6 +153,9 @@ def _clear_grid_frame(frame_id, unknown_band=None, band_value=-1):
                 x = -5.0 + (ix + 0.5) * 0.05
                 if x0 <= x < x1:
                     data[iy * 200 + ix] = int(band_value)
+    # 8-g P10: 地図の穴用の単一セル塗り (ix, iy, 値)。/map の原点 (-5, -5)。
+    for ix, iy, val in (paint_cells or []):
+        data[iy * 200 + ix] = int(val)
     m.data = data
     return m
 
@@ -229,6 +233,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.session_mode = 'MAPPING'
         self.session_instance_id = 'm1'
         self.map_unknown_band = None
+        self.map_paint_cells = None
         self.map_frame_order = 'map'
         self.costmap_obstacle_band = None
         self.follow_succeed = False
@@ -280,6 +285,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.corner_clear = True
         self.session_mode = 'MAPPING'
         self.map_unknown_band = None
+        self.map_paint_cells = None
         try:
             self._executor.shutdown()
         except Exception:
@@ -356,7 +362,8 @@ class TestAutoMeasureNavNode(unittest.TestCase):
 
     def _publish_map(self):
         self.pub_map.publish(_clear_grid_frame(
-            getattr(self, 'map_frame_order', 'map'), self.map_unknown_band))
+            getattr(self, 'map_frame_order', 'map'), self.map_unknown_band,
+            paint_cells=getattr(self, 'map_paint_cells', None)))
 
     def _exec_compute(self, goal_handle):
         req = goal_handle.request
@@ -524,6 +531,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.goal_blocked = False
         self.goal_block_value = 100
         self.map_unknown_band = None
+        self.map_paint_cells = None
         self.map_frame_order = 'map'
         self.costmap_obstacle_band = None
         self.session_instance_id = 'm1'
@@ -1242,6 +1250,51 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         assert 'running=false' in unknown_lines[0], unknown_lines[0]
         # 後始末: 座標系を戻して中止し、WAIT に戻す。
         self.map_frame_order = 'map'
+        self._publish_map()
+        res = self._call_measure('meas.abort')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
+
+    def test_v_map_hole_not_blocked(self):
+        """v. 8-g P10（fk 申し送り 31。§6.9「地図の穴」）: 経路の上に空きに
+        囲まれた 1 マスの -1 があっても、走り出して BLOCKED にならない。"""
+        self._ensure_auto_measure_wait()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        # 経路の上（手前 1.5 m の中）の 1 マスだけ -1 にする。セル (120, 100)
+        # は (1.025, 0.025)、まわりは空き（既定の清い地図）。
+        self.map_paint_cells = [(120, 100, -1)]
+        self._publish_map()
+        # 穴を数えていれば、走行中の確認で BLOCKED になる。数えなければ NAV。
+        time.sleep(3.0)
+        assert self._mode_state() == ('AUTO_MEASURE', 'NAV'),             '地図の穴で BLOCKED になっている: %s' % (self._mode_state(),)
+        assert not self._blocked_log_lines('unknown_cells'),             self._blocked_log_lines('unknown_cells')
+        # 後始末。
+        self.map_paint_cells = None
+        self._publish_map()
+        res = self._call_measure('meas.abort')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
+
+    def test_w_two_cell_hole_blocked(self):
+        """w. 8-g P10（§6.9「地図の穴」）: 2 マスの穴（近傍に -1）は従来どおり
+        path_unknown で BLOCKED。塞がりの記録ログに hole=false が出る。"""
+        self._ensure_auto_measure_wait()
+        res = self._call_measure('meas.goal', command_id=self._next_cid(),
+                                 map_instance_id='m1', x=3.0, y=0.0, yaw=0.0)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_follow_goals(1, timeout=10.0) is True
+        self.map_paint_cells = [(120, 100, -1), (121, 100, -1)]
+        self._publish_map()
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True,             '2 マスの穴なのに BLOCKED に行かない'
+        assert self._wait_blocked_reason('path_unknown') is True,             [(s.blocked, getattr(s, 'blocked_reason', '?')) for s in self._statuses[-3:]]
+        assert self._wait_blocked_log('unknown_cells') is True,             '塞がりの記録ログが出ていない: %s' % (self._blocked_log_lines(),)
+        text = self._blocked_log_lines('unknown_cells')[0]
+        assert 'hole=false' in text, text
+        # 後始末。
+        self.map_paint_cells = None
         self._publish_map()
         res = self._call_measure('meas.abort')
         assert res.accepted is True, res.reject_reason
