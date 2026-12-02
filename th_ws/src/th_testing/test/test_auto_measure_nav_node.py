@@ -229,6 +229,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.session_mode = 'MAPPING'
         self.session_instance_id = 'm1'
         self.map_unknown_band = None
+        self.map_frame_order = 'map'
         self.costmap_obstacle_band = None
         self.follow_succeed = False
         self.follow_goals = 0
@@ -354,7 +355,8 @@ class TestAutoMeasureNavNode(unittest.TestCase):
             self.pub_costmap.publish(_clear_grid_frame('map'))
 
     def _publish_map(self):
-        self.pub_map.publish(_clear_grid_frame('map', self.map_unknown_band))
+        self.pub_map.publish(_clear_grid_frame(
+            getattr(self, 'map_frame_order', 'map'), self.map_unknown_band))
 
     def _exec_compute(self, goal_handle):
         req = goal_handle.request
@@ -522,6 +524,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         self.goal_blocked = False
         self.goal_block_value = 100
         self.map_unknown_band = None
+        self.map_frame_order = 'map'
         self.costmap_obstacle_band = None
         self.session_instance_id = 'm1'
         self._publish_costmap()
@@ -1163,7 +1166,7 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         out = []
         for m in msgs:
             text = getattr(m, 'msg', '')
-            if 'blocked: kind=' in text and (kind is None or f'kind={kind}' in text):
+            if 'blocked: kind=' in text and (kind is None or f'kind={kind} ' in text):
                 out.append(text)
         return out
 
@@ -1214,3 +1217,25 @@ class TestAutoMeasureNavNode(unittest.TestCase):
         assert len(self._blocked_log_lines('unknown_cells')) == 1
         time.sleep(2.5)
         assert len(self._blocked_log_lines('blocked')) == 1,             self._blocked_log_lines('blocked')
+        # 種類の区別: /map の座標系が違うと kind=unknown（grid=/map）で
+        # 出る。'unknown_cells' として出したら取り違え（変異チェック）。
+        res = self._call_measure('meas.stop')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'PAUSE', timeout=8.0) is True
+        self.costmap_obstacle_band = None
+        self._publish_costmap()
+        self.map_frame_order = 'odom'
+        self._publish_map()
+        res = self._call_measure('meas.start')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'BLOCKED', timeout=12.0) is True,             '経路の先を確認できないのに走り出している？'
+        assert self._wait_blocked_log('unknown', timeout=12.0) is True,             'kind=unknown の記録が出ていない: %s' % (self._blocked_log_lines(),)
+        unknown_lines = self._blocked_log_lines('unknown')
+        assert len(unknown_lines) == 1, unknown_lines
+        assert 'grid=/map' in unknown_lines[0], unknown_lines[0]
+        # 後始末: 座標系を戻して中止し、WAIT に戻す。
+        self.map_frame_order = 'map'
+        self._publish_map()
+        res = self._call_measure('meas.abort')
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_mode_state('AUTO_MEASURE', 'WAIT', timeout=8.0) is True
