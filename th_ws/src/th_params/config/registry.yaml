@@ -1315,6 +1315,24 @@
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.9"
   note: "二段の円の内側（8-g P8。2026-12-02 ユーザー決定・fk 申し送り 28）。角が描く円 0.389 m + 余裕 0.2 m。内側の中に物があれば向きによらず断る。内側 >= 外側の設定は内側＝外側として扱う"
 
+- name: no_return_free_enabled
+  unit: null
+  class: b
+  status: given
+  value: true
+  consumers: [params_audit, lidar_filter]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.9"
+  note: "自律測定の間だけ跳ね返りの無い光線を /scan_slam で空きとして書く（8-g P11。2026-12-03 決定・fk 申し送り 32）。false なら /scan_slam は /scan_filtered と同じになる（置き換えない）。/scan_slam の range_max はモードに関わらずいつも置き換え値より大きくする（slam_toolbox は最初のスキャンの range_max で最大距離を覚えるため）"
+
+- name: no_return_free_range_m
+  unit: m
+  class: b
+  status: given
+  value: 12.5
+  consumers: [params_audit, lidar_filter]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.9"
+  note: "跳ね返りの無い光線を置き換える値（/scan_slam。8-g P11）。slam_toolbox の max_laser_range（実機 12.0・sim 10.0）より長い値にすることで、端点を塞がりにせず空きだけを書かせる（本物の slam_toolbox を起動する試験で確認。12.5 は両方の max_laser_range より長い値）。sim と実機で max_laser_range が違うため、両方より長い絶対値で持つ（スキャンの range_max からの余裕では、range_max が max_laser_range より短い構成で下回る恐れがある）"
+
 - name: adjust_timeout_ms
   unit: ms
   class: b

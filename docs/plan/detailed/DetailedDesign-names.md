@@ -460,7 +460,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | トピック | 型 | 備考 |
 | --- | --- | --- |
 | `/scan` | `sensor_msgs/LaserScan` | RaspberryPi4 から。**`obstacle_limiter` はこちらを使う**（§理由は [DetailedDesign-safety.md](DetailedDesign-safety.md) §4.3） |
-| `/scan_filtered` | `sensor_msgs/LaserScan` | 死角マスク済み。SLAM・costmap・人物追跡用 |
+| `/scan_filtered` | `sensor_msgs/LaserScan` | 死角マスク済み。costmap・人物追跡用（SLAM は `/scan_slam`。8-g P11） |
+| `/scan_slam` | `sensor_msgs/LaserScan` | 地図作り専用（`slam_toolbox` の入力）。死角マスク済みで、**自律測定（AUTO_MEASURE）の間だけ**跳ね返りの無い光線（inf・NaN・`range_max` 超え。死角を除く）を `no_return_free_range_m` に置き換えたもの。発行者は `lidar_filter`（8-g P11。DetailedDesign-measure §6.9） |
 | `/person/targets` | `PersonTargets` | 候補一覧＋選択中を 1 本に |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
@@ -504,6 +505,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/cmd_vel_manual` ／ `/cmd_vel_behavior` ／ `/cmd_vel_nav` ／ `/cmd_vel_muxed` ／ `/cmd_vel` | **reliable, depth 1**（twist_mux の既定に合わせる） |
 | `/person/targets` | reliable, depth 1 |
 | `/scan` ／ `/scan_filtered` | **SensorDataQoS**（best_effort） |
+| `/scan_slam` | **reliable, depth 10**（`lidar_filter` の既定発行に合わせる。`/scan_filtered` と同じ） |
 | `/map` | transient_local, depth 1 |
 
 ---
@@ -597,6 +599,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`arm_clearance_blind_near_m`** | m | (b)。腕が振れる範囲の確認で、`laser_link` の中心からこれ以内の部分の死角は判定から除く（8-g P4。§6.5。2026-11-23 ユーザー決定）。`consumers: [params_audit, measure_clearance]` |
 | **`corner_clear_radius_m`** | m | (b)。発進・旋回の前の確認（角の円。`/measure/corner_status`）の半径。機体の中心から 0.689 m（外接 0.389 m ＋ 0.3 m。8-g P7。[measure](DetailedDesign-measure.md) §6.8。2026-11-25 ユーザー決定・fk 申し送り 25）。`consumers: [params_audit, measure_clearance]` |
 | **`corner_inner_radius_m`** | m | (b)。二段の円の内側（角の円の確認。`/measure/corner_status` の `inner_clear`）の半径。機体の中心から 0.589 m（角が描く円 0.389 m ＋ 0.2 m。8-g P8。[measure](DetailedDesign-measure.md) §6.9。2026-12-02 ユーザー決定・fk 申し送り 28）。`consumers: [params_audit, measure_clearance]` |
+| **`no_return_free_enabled`** | — | given bool。`/scan_slam` で跳ね返りの無い光線を空きとして書くか（8-g P11。§6.9）。`consumers: [params_audit, lidar_filter]` |
+| **`no_return_free_range_m`** | m | (b)。`/scan_slam` で跳ね返りの無い光線を置き換える値。`slam_toolbox` の `max_laser_range`（実機 12.0・sim 10.0）より長い値で、端点を塞がりにせず空きだけを書かせる（8-g P11。§6.9）。`consumers: [params_audit, lidar_filter]` |
 | **`adjust_timeout_ms`** | ms | (b)。`ADJUST` に入ってからこれで締め切る（8-g P3。§6.4。`state_manager` がタイマで `sys.adjust_timeout` を流す）。3000 以上 | 
 | **`adjust_translate_v_mps`** | m/s | (b)。`ADJUST` の前後並進の速さ（8-g P3。§6.4。新規 registry 値）。`consumers: [measure_adjuster]` | 
 | **`adjust_translate_tolerance_m`** | m | (b)。`ADJUST` の前後並進の許容差（8-g P3。§6.4。新規 registry 値）。`consumers: [measure_adjuster]` |
