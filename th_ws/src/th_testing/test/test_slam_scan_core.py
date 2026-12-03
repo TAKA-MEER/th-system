@@ -17,7 +17,7 @@ import math
 
 from th_perception.slam_scan_core import (apply_no_return_free,
                                           auto_measure_active,
-                                          is_no_return)
+                                          is_no_return, slam_range_max)
 
 FREE = 12.5
 ANGLE_MIN = -math.pi
@@ -95,3 +95,10 @@ def test_not_active_no_replace():
     assert auto_measure_active('AUTO_MEASURE', 100.0, 97.0) is True   # 3.0 秒前
     assert auto_measure_active('IDLE', 100.0, 99.9) is False
     assert auto_measure_active(None, 100.0, 99.9) is False
+
+
+def test_slam_range_max_above_free_value():
+    # 置き換え値より大きい range_max にする（slam_toolbox は >= を落とす）。
+    assert slam_range_max(12.0, 12.5) == 13.5
+    assert slam_range_max(20.0, 12.5) == 20.0
+    assert slam_range_max(12.0, 11.0) == 12.0

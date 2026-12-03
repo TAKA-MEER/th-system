@@ -28,7 +28,8 @@ import copy
 from th_system_msgs.msg import SystemState
 
 from th_perception.scan_geometry import sector_indices
-from th_perception.slam_scan_core import apply_no_return_free, auto_measure_active
+from th_perception.slam_scan_core import (apply_no_return_free,
+                                          auto_measure_active, slam_range_max)
 
 
 class LidarFilter(Node):
@@ -188,17 +189,23 @@ class LidarFilter(Node):
 
         self._pub.publish(filtered)
 
-        # /scan_slam: 生の /scan の跳ね返りの無い光線を置き換える
-        # （AUTO_MEASURE の間だけ。判定は slam_scan_core）。
+        # /scan_slam: /scan_filtered と同じ中身に、跳ね返りの無い光線だけを
+        # 置き換える（AUTO_MEASURE の間だけ。判定は slam_scan_core）。
+        # 置き換えの判定は生の /scan の値で行う（死角は /scan_filtered で
+        # 既に inf になっており、死角の添字は置き換えない）。
         active = self._free_enabled and auto_measure_active(
             self._state_mode, time.monotonic(), self._state_rx_monotonic)
         slam_msg = copy.copy(msg)
         slam_msg.ranges = apply_no_return_free(
-            list(msg.ranges),
+            list(filtered.ranges),
             angle_min=msg.angle_min, angle_increment=msg.angle_increment,
             range_min=msg.range_min, range_max=msg.range_max,
             blind_ranges=self._blind_ranges,
             active=active, free_range_m=self._free_range_m)
+        if active:
+            # 置き換え値 >= range_max の光線は slam_toolbox が落とすため、
+            # /scan_slam の range_max を置き換え値より大きくする。
+            slam_msg.range_max = slam_range_max(msg.range_max, self._free_range_m)
         self._pub_slam.publish(slam_msg)
 
 

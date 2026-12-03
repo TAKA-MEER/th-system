@@ -49,6 +49,15 @@ class _ScanView:
         self.ranges = ranges
 
 
+def slam_range_max(original_range_max: float, free_range_m: float) -> float:
+    """/scan_slam の range_max。slam_toolbox（Karto）は range >= scan.range_max
+    の光線を落とすため（本物の slam_toolbox を起動する調査で確認。range_max
+    と同じ値では空きを書かない）、置き換え値より大きくする。元の range_max
+    がそれより大きければそちらを保つ。
+    """
+    return max(original_range_max, free_range_m + 1.0)
+
+
 def blind_index_set(angle_min, angle_increment, n, blind_ranges) -> set:
     """死角区間（度ペアの列）が占める添字の集合。範囲外の区間は段落（マスクしない）。"""
     blind = set()
