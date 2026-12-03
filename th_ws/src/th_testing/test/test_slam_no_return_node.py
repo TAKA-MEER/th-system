@@ -157,7 +157,11 @@ class TestSlamNoReturnNode(unittest.TestCase):
             OccupancyGrid, '/map', self._on_map, _LATCHED)
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self.node)
-        self._t0 = time.monotonic()
+        self._boot0 = time.monotonic()
+        # TF はクラス全体で時計を共有する（メソッド間でロボットが跳ばない）。
+        if getattr(type(self), '_tf_t0', None) is None:
+            type(self)._tf_t0 = time.monotonic()
+        self._mode_fn = lambda: 'AUTO_MEASURE'
         self._scan_timer = self.node.create_timer(0.1, self._publish_scan)
         self._state_timer = self.node.create_timer(0.2, self._publish_state)
         self._tf_timer = self.node.create_timer(0.1, self._publish_tf)
@@ -177,7 +181,7 @@ class TestSlamNoReturnNode(unittest.TestCase):
 
     def _publish_state(self):
         msg = SystemState()
-        msg.mode = 'AUTO_MEASURE'
+        msg.mode = self._mode_fn()
         self.pub_state.publish(msg)
 
     def _publish_tf(self):
@@ -185,7 +189,7 @@ class TestSlamNoReturnNode(unittest.TestCase):
         ts.header.frame_id = 'odom'
         ts.child_frame_id = 'base_link'
         ts.header.stamp = self.node.get_clock().now().to_msg()
-        ts.transform.translation.x = 0.05 * (time.monotonic() - self._t0)
+        ts.transform.translation.x = 0.05 * (time.monotonic() - type(self)._tf_t0)
         ts.transform.rotation.w = 1.0
         self.pub_tf.publish(TFMessage(transforms=[ts]))
 
@@ -213,6 +217,43 @@ class TestSlamNoReturnNode(unittest.TestCase):
         if 0 <= cx < m.info.width and 0 <= cy < m.info.height:
             return int(m.data[cy * m.info.width + cx])
         return None
+
+    def test_a_idle_stays_unknown(self):
+        # IDLE のままでは跳ね返りの無い向きは不明のまま（置き換えが効かない）。
+        # まず壁の向き（90°・2 m）が空きになるまで待つ（地図が育っている証明）。
+        self._mode_fn = lambda: 'IDLE'
+        deadline = time.time() + 40.0
+        wall_free = False
+        while time.time() < deadline:
+            self._spin(0.3)
+            if self._map is not None and self._cell_from_robot(
+                    self._map, 2.0, math.pi / 2) == 0:
+                wall_free = True
+                break
+        assert wall_free, '壁の向き（90°・2 m）が空きにならない（地図が育っていない）'
+        assert self._cell_from_robot(self._map, 2.0, 0.0) == -1, (
+            'IDLE のまま跳ね返りの無い向きが空きになった（置き換えが効いている）')
+        assert self._cell_from_robot(self._map, 2.0, math.radians(55.0)) == -1, (
+            '死角の向きが空きになった')
+
+    def test_b_idle_first_then_auto_measure(self):
+        # 最初の 10 秒は IDLE、そのあと AUTO_MEASURE。slam が最初のスキャンで
+        # range_max を覚えても、12.5 の光線で空きが書かれること（range_max は
+        # モードに関わらず上げっぱなし）。
+        self._mode_fn = lambda: (
+            'IDLE' if time.monotonic() - self._boot0 < 10.0 else 'AUTO_MEASURE')
+        deadline = time.time() + 60.0
+        found = False
+        while time.time() < deadline:
+            self._spin(0.3)
+            if self._map is not None and self._cell_from_robot(self._map, 2.0, 0.0) == 0:
+                found = True
+                break
+        assert found, (
+            'IDLE のあと AUTO_MEASURE になっても跳ね返りの無い向き（0°・2 m）が'
+            '空きにならない（最初のスキャンで range_max が固まった疑い）')
+        assert self._cell_from_robot(self._map, 2.0, math.radians(55.0)) == -1, (
+            '死角の向きが空きになった（死角まで置き換えている）')
 
     def test_no_return_direction_becomes_free_without_occupied_endpoint(self):
         # /map の 0° 方向（ロボットから 2 m 先）が空きになるまで待つ。

@@ -202,10 +202,12 @@ class LidarFilter(Node):
             range_min=msg.range_min, range_max=msg.range_max,
             blind_ranges=self._blind_ranges,
             active=active, free_range_m=self._free_range_m)
-        if active:
-            # 置き換え値 >= range_max の光線は slam_toolbox が落とすため、
-            # /scan_slam の range_max を置き換え値より大きくする。
-            slam_msg.range_max = slam_range_max(msg.range_max, self._free_range_m)
+        # slam_toolbox は最初のスキャンの range_max で最大距離を覚える
+        # （laser_utils の makeLaser）。AUTO_MEASURE の前にスキャンを 1 枚でも
+        # 受けると 12.0 のまま固まり、12.5 の光線が全部落とされる。モードに
+        # 関わらずいつも上げっぱなしにし、効いていない間は range_max 超えの
+        # 有限値を inf に戻す（apply_no_return_free の active=False）。
+        slam_msg.range_max = slam_range_max(msg.range_max, self._free_range_m)
         self._pub_slam.publish(slam_msg)
 
 

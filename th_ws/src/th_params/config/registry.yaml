@@ -1322,7 +1322,7 @@
   value: true
   consumers: [params_audit, lidar_filter]
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.9"
-  note: "自律測定の間だけ跳ね返りの無い光線を /scan_slam で空きとして書く（8-g P11。2026-12-03 決定・fk 申し送り 32）。false なら /scan_slam は /scan_filtered と同じになる（置き換えない）"
+  note: "自律測定の間だけ跳ね返りの無い光線を /scan_slam で空きとして書く（8-g P11。2026-12-03 決定・fk 申し送り 32）。false なら /scan_slam は /scan_filtered と同じになる（置き換えない）。/scan_slam の range_max はモードに関わらずいつも置き換え値より大きくする（slam_toolbox は最初のスキャンの range_max で最大距離を覚えるため）"
 
 - name: no_return_free_range_m
   unit: m

@@ -17,6 +17,7 @@ import math
 
 from th_perception.slam_scan_core import (apply_no_return_free,
                                           auto_measure_active,
+                                          clamp_over_range_max,
                                           is_no_return, slam_range_max)
 
 FREE = 12.5
@@ -24,6 +25,10 @@ ANGLE_MIN = -math.pi
 INC = 2 * math.pi / 360.0
 RANGE_MIN = 0.2
 RANGE_MAX = 12.0
+
+
+def _is_pos_inf(v):
+    return math.isinf(v) and v > 0
 
 
 def _scan(ranges):
@@ -95,6 +100,35 @@ def test_not_active_no_replace():
     assert auto_measure_active('AUTO_MEASURE', 100.0, 97.0) is True   # 3.0 秒前
     assert auto_measure_active('IDLE', 100.0, 99.9) is False
     assert auto_measure_active(None, 100.0, 99.9) is False
+
+
+def test_inactive_clamps_over_range_max_finite_to_inf():
+    # 置き換えが効いていない間、range_max を超える有限値だけ inf にする
+    # （range_max を上げっぱなしでも slam に今までどおり落とさせる）。
+    out = _apply([3.0, 12.0, 12.5, 20.0, float('inf'), float('nan'), 0.0, 0.1],
+                 active=False)
+    assert _is_pos_inf(out[2])
+    assert _is_pos_inf(out[3])
+    assert out[0] == 3.0
+    assert out[1] == 12.0
+    assert _is_pos_inf(out[4])
+    assert math.isnan(out[5])
+    assert out[6] == 0.0
+    assert out[7] == 0.1
+
+
+def test_inactive_blind_stays_inf():
+    # 死角は効いていない間も inf のまま（有限の 20.0 でも inf 化で一致）。
+    out = _apply([20.0, 3.0], active=False, blind_ranges=[(0.01, 0.02)])
+    assert _is_pos_inf(out[0])
+    assert out[1] == 3.0
+
+
+def test_clamp_over_range_max_direct():
+    out = clamp_over_range_max([11.0, 12.0, 12.01], 12.0)
+    assert out[0] == 11.0
+    assert out[1] == 12.0
+    assert _is_pos_inf(out[2])
 
 
 def test_slam_range_max_above_free_value():

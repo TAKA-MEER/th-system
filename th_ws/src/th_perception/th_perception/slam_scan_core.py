@@ -76,11 +76,23 @@ def blind_index_set(angle_min, angle_increment, n, blind_ranges) -> set:
     return blind
 
 
+def clamp_over_range_max(ranges, range_max):
+    """有限で range_max を超える値を inf にする（他はそのまま）。
+
+    置き換えが効いていない間、/scan_slam の range_max は上げっぱなしにする
+    （slam_toolbox は最初のスキャンの range_max で最大距離を覚えるため）。
+    そのままでは slam が今まで落としていた光線が最大距離まで届いてしまうので、
+    元の range_max を超える有限値は inf に戻し、今までどおり落とさせる。
+
+    """
+    return [float('inf') if (math.isfinite(r) and r > range_max) else r for r in ranges]
+
+
 def apply_no_return_free(ranges, *, angle_min, angle_increment, range_min, range_max,
                          blind_ranges, active, free_range_m):
     """生スキャンの ranges をコピーし、跳ね返りの無い光線だけ置き換えた列を返す。
 
-    - active が False ならそのまま（コピー）。
+    - active が False なら range_max 超えの有限値だけ inf にする（他はそのまま）。
     - 死角の添字は置き換えない（inf のまま。/scan_filtered と同じ扱い）。
     - range_min 未満・0 は置き換えない（-inf を含む）。
     - 有限で range_max 以内の光線は変えない。
@@ -88,7 +100,7 @@ def apply_no_return_free(ranges, *, angle_min, angle_increment, range_min, range
     """
     out = list(ranges)
     if not active:
-        return out
+        return clamp_over_range_max(out, range_max)
     blind = blind_index_set(angle_min, angle_increment, len(out), blind_ranges)
     for i, r in enumerate(out):
         if r == 0.0:

@@ -178,6 +178,7 @@ class TestSlamScanNode(unittest.TestCase):
         assert msg.ranges[100] == 0.0, '0 の光線が変わった'
         assert abs(msg.ranges[110] - 0.1) < 1e-6, 'range_min 未満の光線が変わった'
         assert msg.ranges[150] == FREE_M, 'range_max 超えが置き換わらない'
+        assert msg.range_max == 13.5, '/scan_slam の range_max が上がっていない'
         assert math.isnan(msg.ranges[160]) is False and msg.ranges[160] == FREE_M, (
             'NaN が置き換わらない')
         # /scan_filtered は変わらない（置き換え前と同じ）。
@@ -198,7 +199,13 @@ class TestSlamScanNode(unittest.TestCase):
         msg = self._wait_slam(lambda m: True, timeout=5.0)
         assert msg is not None, '/scan_slam が出ない'
         assert msg.ranges[180] == float('inf'), 'IDLE でも置き換わった'
-        assert msg.ranges[150] == 20.0, 'IDLE でも range_max 超えが置き換わった'
+        # range_max はモードに関わらず上げっぱなし（slam は最初の 1 枚で覚える）
+        assert msg.range_max == 13.5, 'IDLE でも /scan_slam の range_max が上がっていない'
+        # 効いていない間は range_max 超えの有限値だけ inf に戻す
+        assert msg.ranges[150] == float('inf'), 'IDLE で range_max 超えが inf になっていない'
+        assert math.isnan(msg.ranges[160]), 'IDLE で NaN が変わった'
+        assert msg.ranges[90] == 3.0, 'IDLE で有限の光線が変わった'
+        assert msg.ranges[230] == float('inf'), 'IDLE で死角が変わった'
 
     def test_stale_state_does_not_replace(self):
         self._mode = 'AUTO_MEASURE'
