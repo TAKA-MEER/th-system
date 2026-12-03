@@ -15,7 +15,7 @@ slam_toolbox:
     odom_frame:      odom
     map_frame:       map
     base_frame:      base_link
-    scan_topic:      /scan_filtered   # 死角マスク済みスキャンを使用
+    scan_topic:      /scan_slam   # 地図作り専用（死角マスク済み＋自律測定の間だけ跳ね返りの無い向きを空きとして書く。8-g P11）
     use_map_saver:   true
     mode:            mapping          # mapping / localization
 
