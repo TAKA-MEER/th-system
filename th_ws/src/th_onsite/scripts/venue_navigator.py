@@ -53,7 +53,7 @@ from th_onsite.venue_nav_core import (
     lethal_in_circle, path_start_bearing_rad,
     VENUE_NOT_LOADED_MESSAGE, find_home_goal, path_ahead_clear,
     path_ahead_clear_detail, path_ahead_has_unknown,
-    path_ahead_has_unknown_detail, path_footprint_collision,
+    is_map_hole, path_ahead_has_unknown_detail, path_footprint_collision,
     ring_allows_direction,
     select_pin_allowed,
     select_pin_reject_message, success_is_plausible,
@@ -296,6 +296,9 @@ class VenueNavigator(Node):
         # ログの重複抑制の鍵（判定の種類とマスが変わったときだけ出し直す）。
         self._path_ahead_detail = None
         self._blocked_log_key = None
+        # 起動前確認（着く所／走り出す向き）の warn の重複抑制の鍵: 判定の
+        # 理由が変わったとき（初めてと、変わったとき）だけ出す。
+        self._check_warn_reason = None
         # Nav2 TF 停滞の検知用。打ち切り回数と最初の打ち切り時の機体位置
         # （錨。ここから動かなければ停滞）、controller の progress 失敗
         # （/rosout）の受信時刻の列と、episode ごとの発火ラッチ。
@@ -456,6 +459,7 @@ class VenueNavigator(Node):
         # 8-g P9: 新しい BLOCKED の episode では記録の重複抑制を下ろす。
         if not self._blocked:
             self._blocked_log_key = None
+            self._check_warn_reason = None
         if not self._blocked:
             self._cleared_this_episode = False
             self._clear_done_at = 0.0
@@ -609,11 +613,12 @@ class VenueNavigator(Node):
         # 追加の記録（2026-12-03。東の通路の往復の切り分け用）: 判定した標本が
         # 通った跡に入っていたか、量子化セルと /map の格子番号、走行中か。
         if trail_info is None:
-            trail_s = 'trail_hit=none trail_cell=none grid_cell=none'
+            trail_s = 'trail_hit=none trail_cell=none grid_cell=none hole=none'
         else:
             trail_s = (f"trail_hit={str(bool(trail_info['in_trail'])).lower()} "
                        f"trail_cell={trail_info['quantized']} "
-                       f"grid_cell={trail_info['grid_index']}")
+                       f"grid_cell={trail_info['grid_index']} "
+                       f"hole={str(bool(trail_info.get('hole'))).lower()}")
         self.get_logger().warn(
             f'blocked: kind={kind} reason={reason} '
             f'path_n={len(path_xy)} '
@@ -1293,9 +1298,12 @@ class VenueNavigator(Node):
         # （理由はそれぞれ goal_obstacle／corner_obstacle）。
         if self._mode == 'AUTO_MEASURE':
             if self._goal_obstructed():
-                self.get_logger().warn(
-                    '着く所の確認: 目的地の円の中に障害物 → 送らず BLOCKED')
                 self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
+                # 記録の鍵（_go_blocked のリセット）の後に数える。warn の前に
+                # _go_blocked を呼ぶと鍵が消えて 2 回出る。
+                self._warn_if_reason_changed(
+                    'goal_obstacle',
+                    '着く所の確認: 目的地の円の中に障害物 → 送らず BLOCKED')
                 return
             # 「走行中」の判定は FollowPath の goal handle が生きているかで
             # 行う。PAUSE／BLOCKED／到着／完了では _cancel_follow_path・
@@ -1307,9 +1315,10 @@ class VenueNavigator(Node):
             # （_follow_send_in_flight）も既に送り出し済みなので走行中扱い。
             if (not self._follow_goal_live()
                     and not self._start_direction_allowed(path)):
-                self.get_logger().warn(
-                    '走り出す向きの確認: 円の中の物が進む向きを塞ぐ → 送らず BLOCKED')
                 self._go_blocked(json.dumps({'reason': 'corner_obstacle'}))
+                self._warn_if_reason_changed(
+                    'corner_obstacle',
+                    '走り出す向きの確認: 円の中の物が進む向きを塞ぐ → 送らず BLOCKED')
                 return
         if not self._follow_client.server_is_ready():
             self.get_logger().warn('follow_path サーバ未 ready evt.blocked')
@@ -1770,6 +1779,18 @@ class VenueNavigator(Node):
             self._costmap_warned = True
             self.get_logger().warn(text)
 
+    def _warn_if_reason_changed(self, reason: str, text: str):
+        """起動前確認の warn を、理由が変わったときだけ出す。
+
+        BLOCKED の間は見直しのたびに 0.5 秒ごとに呼ばれるため、そのまま
+        ではログが埋まる（8-g P9 の塞がりの記録と同じ重複抑制）。
+        新しい BLOCKED の episode（_go_blocked）で鍵は下ろす。
+        """
+        if self._check_warn_reason == reason:
+            return
+        self._check_warn_reason = reason
+        self.get_logger().warn(text)
+
     def _path_ahead_status(self, running: bool = False) -> str:
         """保持した経路の先（機体から 1.5 m）が、いまの障害物マップで空いているかを
         'clear' / 'blocked' / 'unknown' で返す。
@@ -1871,7 +1892,12 @@ class VenueNavigator(Node):
                         _ix = int(math.floor((_hx - mg_info['origin'][0]) / _res)) if _res > 0 else 0
                         _iy = int(math.floor((_hy - mg_info['origin'][1]) / _res)) if _res > 0 else 0
                         _ti = {'in_trail': bool(self._trail and (_qx, _qy) in self._trail),
-                               'quantized': (_qx, _qy), 'grid_index': (_ix, _iy)}
+                               'quantized': (_qx, _qy), 'grid_index': (_ix, _iy),
+                               # 8-g P10: 判定したマスが地図の穴だったか。穴は
+                               # 数えないので、unknown_cells でここに来るものは
+                               # ふつう false（穴の取りこぼしの切り分け用）。
+                               'hole': _hv == -1 and is_map_hole(
+                                   _GridView(mg), _hx, _hy)}
                     self._stash_path_ahead('unknown_cells', unknown_hit, mg_info,
                                            running=running, trail_info=_ti)
                     return 'unknown_cells'
@@ -1931,10 +1957,11 @@ class VenueNavigator(Node):
         # 同じ約 0.5 秒周期。ALIGN では見ない。走り出す前の確認は
         # _send_follow_path が行う）。
         if self._mode == 'AUTO_MEASURE' and self._goal_obstructed():
-            self.get_logger().warn(
-                '走行中に着く所の円の中に障害物 → 走行を取り消して BLOCKED')
             self._cancel_follow_path()
             self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
+            self._warn_if_reason_changed(
+                'goal_obstacle_running',
+                '走行中に着く所の円の中に障害物 → 走行を取り消して BLOCKED')
             return
         status = self._path_ahead_status(running=True)
         if status not in ('blocked', 'unknown_cells'):
