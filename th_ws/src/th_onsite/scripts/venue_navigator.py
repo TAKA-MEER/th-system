@@ -1298,10 +1298,12 @@ class VenueNavigator(Node):
         # （理由はそれぞれ goal_obstacle／corner_obstacle）。
         if self._mode == 'AUTO_MEASURE':
             if self._goal_obstructed():
+                self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
+                # 記録の鍵（_go_blocked のリセット）の後に数える。warn の前に
+                # _go_blocked を呼ぶと鍵が消えて 2 回出る。
                 self._warn_if_reason_changed(
                     'goal_obstacle',
                     '着く所の確認: 目的地の円の中に障害物 → 送らず BLOCKED')
-                self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
                 return
             # 「走行中」の判定は FollowPath の goal handle が生きているかで
             # 行う。PAUSE／BLOCKED／到着／完了では _cancel_follow_path・
@@ -1313,10 +1315,10 @@ class VenueNavigator(Node):
             # （_follow_send_in_flight）も既に送り出し済みなので走行中扱い。
             if (not self._follow_goal_live()
                     and not self._start_direction_allowed(path)):
+                self._go_blocked(json.dumps({'reason': 'corner_obstacle'}))
                 self._warn_if_reason_changed(
                     'corner_obstacle',
                     '走り出す向きの確認: 円の中の物が進む向きを塞ぐ → 送らず BLOCKED')
-                self._go_blocked(json.dumps({'reason': 'corner_obstacle'}))
                 return
         if not self._follow_client.server_is_ready():
             self.get_logger().warn('follow_path サーバ未 ready evt.blocked')
@@ -1955,11 +1957,11 @@ class VenueNavigator(Node):
         # 同じ約 0.5 秒周期。ALIGN では見ない。走り出す前の確認は
         # _send_follow_path が行う）。
         if self._mode == 'AUTO_MEASURE' and self._goal_obstructed():
+            self._cancel_follow_path()
+            self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
             self._warn_if_reason_changed(
                 'goal_obstacle_running',
                 '走行中に着く所の円の中に障害物 → 走行を取り消して BLOCKED')
-            self._cancel_follow_path()
-            self._go_blocked(json.dumps({'reason': 'goal_obstacle'}))
             return
         status = self._path_ahead_status(running=True)
         if status not in ('blocked', 'unknown_cells'):
