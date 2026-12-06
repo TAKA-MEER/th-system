@@ -1,5 +1,6 @@
 {
   "AT_HOME": {
+    "adjust_speed_limit": "v_jog_panel",
     "auto_brake_default": "on_locked",
     "has_record": false,
     "initial_state": "IDLE_H",
