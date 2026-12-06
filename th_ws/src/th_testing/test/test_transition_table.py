@@ -39,7 +39,7 @@ _SPEC_ID_RE = re.compile(r"SM-3\.1\.[12]-\d+[a-z]?")
 # SM-3.1.1-14 = 12。2026-10-22 に C-11-blocked を廃して 11。
 SPEC_FANOUT = {
     "SM-3.1.1-03": 2, "SM-3.1.1-04": 2, "SM-3.1.1-05": 2,
-    "SM-3.1.1-10": 9, "SM-3.1.1-11": 16, "SM-3.1.1-14": 12, "SM-3.1.2-004": 2,
+    "SM-3.1.1-10": 9, "SM-3.1.1-11": 17, "SM-3.1.1-14": 13, "SM-3.1.2-004": 2,
     "SM-3.1.2-043": 2,     "SM-3.1.2-069": 3, "SM-3.1.2-094": 4,
     # 1b-7 SG-B11: SM-3.1.2-017 は T-TEACH-05（ui.run 拒否）と T-TEACH-05J
     # （ui.jog.hold 拒否。C-01 が SAVED を抜ける穴塞ぎ）の 2 行。
@@ -108,6 +108,9 @@ SPEC_FANOUT = {
     # 正本 §3.1.2 に専用の番号が無いので AUTO_MEASURE の行として -135 段落に載せる）。
     "SM-3.1.2-135": 2,
     "SM-3.1.2-128": 3,
+    # 2026-12-07（F-66）: -149（出口）= ui.working off + meas.done の 2 行。
+    # -150（移動の一時停止中から停止命令へ）= 受理 1 行 + 拒否 1 行の 2 行。
+    "SM-3.1.2-149": 2, "SM-3.1.2-150": 2,
     "SM-3.1.2-137": 3,
 }
 
@@ -230,6 +233,10 @@ _STATIC_GUARD_OVERRIDES = {
     "estop_prev_is_at_home": {"fault_active": False, "fault_severity": "",
                               "hw_estop": False, "prev_mode": "AT_HOME",
                               "prev_state": "IDLE_H"},
+    # 2026-12-07（F-66）: 押下前が AT_HOME/WORKING のときだけ真（-140 の復帰行）。
+    "estop_prev_is_at_home_working": {"fault_active": False, "fault_severity": "",
+                                      "hw_estop": False, "prev_mode": "AT_HOME",
+                                      "prev_state": "WORKING"},
     "estop_prev_is_opcheck": {"fault_active": False, "fault_severity": "",
                               "hw_estop": False, "prev_mode": "OPCHECK",
                               "prev_state": "RUNNING_CHECK"},
@@ -263,6 +270,9 @@ _STATIC_GUARD_OVERRIDES = {
                                        "prev_mode": "AT_PANEL", "prev_state": "WORKING"},
     "carry_prev_is_at_home": {"hw_estop": False, "fault_severity": "",
                               "prev_mode": "AT_HOME", "prev_state": "IDLE_H"},
+    # 2026-12-07（F-66）: 押下前が AT_HOME/WORKING のときだけ真（-140 の復帰行）。
+    "carry_prev_is_at_home_working": {"hw_estop": False, "fault_severity": "",
+                                      "prev_mode": "AT_HOME", "prev_state": "WORKING"},
     "carry_prev_is_opcheck": {"hw_estop": False, "fault_severity": "",
                               "prev_mode": "OPCHECK", "prev_state": "RUNNING_CHECK"},
     "carry_prev_is_calib": {"hw_estop": False, "fault_severity": "",
