@@ -129,7 +129,9 @@ def generate_test_description():
         package='th_safety', executable='safety_monitor', name='safety_monitor',
         parameters=[_generated_yaml('safety_monitor.yaml'), {
             'check_period_ms': 50, 'startup_grace_sec': 1,
-            'critical_fault_hold_ms': 0,
+            # hold=0 では HoldTimer が無条件 true を返す（update は held(0) >= hold(0)）ため、
+            # チェック開始直後から重大フォルトが立ちっぱなしになる。100ms にする。
+            'critical_fault_hold_ms': 100,
             'enabled_targets': ['state'],
         }],
         output='screen')
@@ -283,10 +285,13 @@ class TestWorkingAtHomeNode(unittest.TestCase):
     # ── 入力（実機と同じトピック・型）──────────────────────────
     def _publish(self):
         self._integrate()
-        cmd = Twist()
-        cmd.linear.x = CMD_LINEAR_X
-        self.pub_muxed.publish(cmd)
-        self.pub_manual.publish(cmd)
+        # test_c の ADJUST 相では出さない: twist_mux は manual(30) > behavior(20) のため
+        # 常時 0.8 を出すと measure_adjuster の旋回が mux を通らなくなる。
+        if getattr(self, '_drive_cmd', True):
+            cmd = Twist()
+            cmd.linear.x = CMD_LINEAR_X
+            self.pub_muxed.publish(cmd)
+            self.pub_manual.publish(cmd)
         scan = LaserScan()
         scan.header.stamp = self.node.get_clock().now().to_msg()
         scan.header.frame_id = 'laser_link'
@@ -351,10 +356,11 @@ class TestWorkingAtHomeNode(unittest.TestCase):
         type(self)._cid += 1
         return f"wah-{type(self)._cid}"
 
-    def _call_measure(self, command, command_id=None):
+    def _call_measure(self, command, command_id=None, angle=0.0):
         req = MeasureCommand.Request()
         req.command_id = self._next_cid() if command_id is None else command_id
         req.command = command
+        req.angle_rad = float(angle)
         fut = self.cli_measure.call_async(req)
         deadline = time.time() + 5.0
         while not fut.done() and time.time() < deadline:
@@ -540,23 +546,31 @@ class TestWorkingAtHomeNode(unittest.TestCase):
         self._ensure_working()
         cid = self._next_cid()
         self._cmd_vel.clear()
-        res = self._call_measure('meas.turn', command_id=cid)
-        assert res.accepted is True, res.reject_reason
-        assert self._wait_mode_state('AT_HOME', 'ADJUST') is True
-        deadline = time.time() + 15.0
-        while time.time() < deadline:
-            self._spin(0.2)
-            if (self._states and (self._states[-1].mode, self._states[-1].state)
-                    == ('AT_HOME', 'WORKING')):
-                break
-        st = self._latest_state()
-        assert (st.mode, st.state) == ('AT_HOME', 'WORKING'), (st.mode, st.state)
-        ang = [abs(m.angular.z) for m in self._cmd_vel if abs(m.angular.z) > 1e-9]
-        assert ang, '/cmd_vel の角速度が出ていない'
-        assert max(ang) <= W_MAX + 1e-9, max(ang)
-        self._spin(0.5)
-        done = [r for r in self._results if r.command_id == cid]
-        assert len(done) == 1 and done[0].result == 'DONE', done
+        # 旋回が終わるまで mux 競合を避ける（終わったら残りの試験に影響しないよう戻す）。
+        self._drive_cmd = False
+        try:
+            res = self._call_measure('meas.turn', command_id=cid, angle=1.57)
+            assert res.accepted is True, res.reject_reason
+            assert self._wait_mode_state('AT_HOME', 'ADJUST') is True
+            st_adj = self._latest_state()
+            # F-66: AT_HOME の ADJUST 上限は v_jog_panel（adjust_speed_limit）。
+            assert st_adj.speed_limit == 'v_jog_panel', st_adj.speed_limit
+            deadline = time.time() + 15.0
+            while time.time() < deadline:
+                self._spin(0.2)
+                if (self._states and (self._states[-1].mode, self._states[-1].state)
+                        == ('AT_HOME', 'WORKING')):
+                    break
+            st = self._latest_state()
+            assert (st.mode, st.state) == ('AT_HOME', 'WORKING'), (st.mode, st.state)
+            ang = [abs(m.angular.z) for m in self._cmd_vel if abs(m.angular.z) > 1e-9]
+            assert ang, '/cmd_vel の角速度が出ていない'
+            assert max(ang) <= W_MAX + 1e-9, max(ang)
+            self._spin(0.5)
+            done = [r for r in self._results if r.command_id == cid]
+            assert len(done) == 1 and done[0].result == 'DONE', done
+        finally:
+            self._drive_cmd = True
 
     def test_d_ui_estop_returns_to_at_home_working_and_idle_h_contrast(self):
         """d. AT_HOME/WORKING で UI 非常停止 → working が true のまま → 解除 →
