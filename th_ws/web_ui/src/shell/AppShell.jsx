@@ -214,7 +214,7 @@ function AppShellInner({ screenName, screenId, children }) {
   // （判定は isWorkingActive の 1 か所）。
   const [faultWorkingSeen, setFaultWorkingSeen] = useState(false)
   useEffect(() => {
-    const inWorking = mode === 'AT_PANEL' && isWorkingActive(state)
+    const inWorking = (mode === 'AT_PANEL' || mode === 'AT_HOME') && isWorkingActive(state)
     if (!inWorking) { setFaultWorkingSeen(false); return }
     if (!!fault?.active) setFaultWorkingSeen(true)
   }, [mode, state, fault?.active])

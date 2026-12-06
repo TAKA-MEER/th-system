@@ -65,6 +65,9 @@ export const REJECT_REASONS = {
   path_obstacle: '進む先に障害物があります',
   // adjust_in_progress は旋回中・並進中に停止命令を解けない拒否（SM-3.1.2-138）。
   adjust_in_progress: '旋回中・並進中は腕が起きているため解けません',
+  // 2026-12-07（F-66）: 「測定機能へ」の -150 の拒否（走っている間・自分で
+  // 動き出す状態と呼び寄せの位置指定・退避待ち）。画面は押せなくして同じ理由を出す。
+  measure_needs_stop: '止めてから押してください',
   // adjust_timeout は旋回・並進が時間内に終わらなかった結果の理由。
   adjust_timeout: '旋回・並進が時間内に終わりませんでした',
   // 8-g P8（§6.9）: 塞がれた理由（/measure/status.blocked_reason）。

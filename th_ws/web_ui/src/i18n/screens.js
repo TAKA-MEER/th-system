@@ -759,6 +759,10 @@ export const S21_UNSTOP_BODY = '測定機構の腕が格納位置にあること
 export const S21_UNSTOP_YES = '解く'
 export const S21_UNSTOP_NO = 'やめる'
 export const S21_MEASURE_AT_PANEL_ONLY = '配電盤の前でだけ押せます'
+// 2026-12-07（F-66）: 「測定機能へ」は機体が止まっているとき（盤前・待機場所・
+// ジョグ中・移動の一時停止中）に押せる。走っている間・自分で動き出す状態
+// と呼び寄せの位置指定・退避待ちでは押せない。
+export const S21_MEASURE_STOP_FIRST = '止めてから押してください'
 export const S21_UNSTOP_ADJUST = '測定機能が旋回中なので解けません'
 export const S21_ABORT_NONE = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
 export const S21_RECORD = '記録'

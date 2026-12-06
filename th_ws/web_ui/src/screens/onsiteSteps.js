@@ -118,6 +118,24 @@ export function onsiteReasons({
 export const NAV_MODES = ['SUMMON', 'PANEL_NAV', 'AT_PANEL', 'HOME_NAV']
 
 /**
+ * S-21 の「測定機能へ」（ui.working）が押せる状態か（2026-12-07 F-66。
+ * Spec-webui §3.11／Spec-onsite §7.2）。機体側の遷移（SM-3.1.2-148・-150）と
+ * 同じ集合で、画面が押せなくして理由を出すための表示だけの判定。
+ * AT_PANEL/IDLE_P、AT_HOME/IDLE_H・PAUSE、
+ * PANEL_NAV・SUMMON・HOME_NAV の PAUSE（移動の一時停止中）。
+ * 機体側が本当に拒否するかは transitions.yaml が正（UI は先に決めすぎない）。
+ * @param {string|null} mode /system/state の mode。
+ * @param {string|null} stateName /system/state の state。
+ * @returns {boolean} true なら押せる。
+ */
+export function measureOpenableFor(mode, stateName) {
+  if (mode === 'AT_PANEL') return stateName === 'IDLE_P'
+  if (mode === 'AT_HOME') return stateName === 'IDLE_H' || stateName === 'PAUSE'
+  if (GOTO_BLOCKED_MODES.includes(mode)) return stateName === 'PAUSE'
+  return false
+}
+
+/**
  * 右列 ①「どこへ・あとどれだけ」の残り距離（m）。経路（/plan）があれば機体に
  * 最も近い経路点から先の長さ、無ければ行き先ピンまでの直線距離。どちらも
  * 分からないときは null（画面は距離を出さない。値をでっち上げない）。
