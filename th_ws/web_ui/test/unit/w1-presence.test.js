@@ -38,7 +38,9 @@ test('AT_PANEL / WORKING でフォルトがあれば W-1 を出す', () => {
   assert.equal(isW1Active('AT_PANEL', 'WORKING', true), true)
   assert.equal(isW1Active('AT_PANEL', 'WORKING', false), false)
   assert.equal(isW1Active('AT_PANEL', 'IDLE_P', true), false)
-  assert.equal(isW1Active('AT_HOME', 'WORKING', true), false)
+  // 2026-12-07（F-66）: AT_HOME の停止命令でも W-1 を出す（AT_PANEL と同じ）。
+  assert.equal(isW1Active('AT_HOME', 'WORKING', true), true)
+  assert.equal(isW1Active('AT_HOME', 'IDLE_H', true), false)
 })
 
 test('PREP 以外のジョグ PAUSE と PREP の非 PAUSE は今までどおり出さない', () => {

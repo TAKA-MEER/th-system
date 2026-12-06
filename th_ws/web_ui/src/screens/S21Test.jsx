@@ -54,7 +54,7 @@ import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import attributes from '../generated/attributes.json'
 import {
-  NAV_MODES, nextPanelPin, onsiteReasons, abortAvailable,
+  NAV_MODES, measureOpenableFor, nextPanelPin, onsiteReasons, abortAvailable,
   pinNearestToPoint, remainingToDest, runBlockedByVenue,
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
@@ -74,7 +74,7 @@ import {
   S21_DEST_HOME, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
   S21_PIN_GO, S21_MEASURE, S21_UNSTOP,
   S21_UNSTOP_TITLE, S21_UNSTOP_BODY, S21_UNSTOP_YES, S21_UNSTOP_NO,
-  S21_MEASURE_AT_PANEL_ONLY, S21_UNSTOP_ADJUST,
+  S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
   S21_ABORT_NONE, S21_RECORD, S21_NO_TARGET,
   S21_BLOCKED_TITLE, S21_BLOCKED_BODY, S21_BLOCKED_REROUTE, S21_BLOCKED_ABORT,
   S21_WHERE_REMAIN, S21_WHERE_AT_PANEL, S21_WHERE_TO, S21_SUMMON_POS,
@@ -153,7 +153,10 @@ export default function S21Test({ onExit }) {
   // 状態名 WORKING/ADJUST でも停止命令の間として扱う（古い機体で
   // working の欄が無い場合に備える。a2 の試験が縛る）。
   const working = isWorkingActive(state) || stateName === 'WORKING' || stateName === 'ADJUST'
-  const adjusting = mode === 'AT_PANEL' && stateName === 'ADJUST'
+  const adjusting = (mode === 'AT_PANEL' || mode === 'AT_HOME') && stateName === 'ADJUST'
+  // 2026-12-07（F-66）: 「測定機能へ」が押せる状態（SM-3.1.2-148・-150）。
+  // AT_PANEL/IDLE_P、AT_HOME/IDLE_H・PAUSE、PANEL_NAV・SUMMON・HOME_NAV の PAUSE。
+  const measureOpenable = measureOpenableFor(mode, stateName)
   const showWizard = mode === 'SUMMON' && stateName === 'POINT'
   const showWait = mode === 'SUMMON' && stateName === 'WAIT_CLEAR'
   const moving = isNavMode && MOVING_STATES.includes(stateName)
@@ -326,7 +329,7 @@ export default function S21Test({ onExit }) {
   const cameraUrlReason = cameraUrlValid
     ? null
     : (typeof cameraUrl === 'string' && cameraUrl.trim() !== '' ? S21_CAMERA_BAD_URL : S21_CAMERA_NO_URL)
-  const cameraOpenable = mode === 'AT_PANEL' && !disabledAll && cameraUrlValid
+  const cameraOpenable = !disabledAll && cameraUrlValid
 
   function openCamera() {
     if (!cameraOpenable) return
@@ -338,7 +341,7 @@ export default function S21Test({ onExit }) {
   // 待ってから測定機能の画面へ移る（受理＝移る ではない）。
   const [workingPending, setWorkingPending] = useState(false)
   useEffect(() => {
-    if (workingPending && mode === 'AT_PANEL' && stateName === 'WORKING') {
+    if (workingPending && (mode === 'AT_PANEL' || mode === 'AT_HOME') && stateName === 'WORKING') {
       setWorkingPending(false)
       openMeasureUi(measurePort)
     }
@@ -840,8 +843,8 @@ export default function S21Test({ onExit }) {
             <ReasonButton
               className="measure"
               data-testid="s21-measure"
-              disabled={disabledAll || mode !== 'AT_PANEL'}
-              reason={mode !== 'AT_PANEL' ? S21_MEASURE_AT_PANEL_ONLY : null}
+              disabled={disabledAll || !measureOpenable}
+              reason={(!measureOpenable && !disabledAll) ? S21_MEASURE_STOP_FIRST : null}
               reasonTestId="s21-measure-reason"
               onClick={startMeasure}
             >
@@ -857,7 +860,7 @@ export default function S21Test({ onExit }) {
             className="camera"
             data-testid="s21-camera-open"
             disabled={!cameraOpenable}
-            reason={(mode === 'AT_PANEL' && !cameraOpenable) ? cameraUrlReason : (mode !== 'AT_PANEL' ? S21_MEASURE_AT_PANEL_ONLY : null)}
+            reason={!cameraOpenable && !disabledAll ? cameraUrlReason : null}
             reasonTestId="s21-camera-reason"
             onClick={openCamera}
           >

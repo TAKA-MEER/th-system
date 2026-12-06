@@ -55,6 +55,8 @@ export function resumeChoices(mode, attributes) {
 // P3-ui から ADJUST（盤前の旋回・前後の並進）も含む。行き先・呼び寄せ・
 // 手動の無効化、W-1 の判定・ラッチ、「測定機能の画面へ」の表示などは
 // すべてこの 1 か所を見る（S-21 と AppShell がこれを呼ぶ）。
+// 2026-12-07（F-66）から AT_HOME の停止命令も同じ（機体側の working が
+// AT_PANEL・AT_HOME の両方で立つ）。
 // /system/state.working がブーリアンで届けばそれを優先する（押下前の
 // AT_PANEL / WORKING 由来の ESTOP・CARRY の間も true になるため、その
 // 場合は状態名より機体の値が正）。届いていない古い機体向けに状態名で
@@ -69,7 +71,7 @@ export function isW1Active(mode, stateName, faultActive, pauseReason = '', jogAc
   return mode === 'ESTOP' || (stateName === 'PAUSE' && !!faultActive)
     || (stateName === 'PAUSE' && pauseReason === 'presence_lost')
     || (mode === 'PREP' && stateName === 'PAUSE' && !jogActive)
-    || (mode === 'AT_PANEL' && isWorkingActive({ state: stateName }) && !!faultActive)
+    || ((mode === 'AT_PANEL' || mode === 'AT_HOME') && isWorkingActive({ state: stateName }) && !!faultActive)
 }
 
 // stateToBlueButton(mode, stateName, attributes) -> 'stop' | 'run' | 'check' | null

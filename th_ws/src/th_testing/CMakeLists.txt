@@ -640,6 +640,12 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_working_stop_node
     test/test_working_stop_node.py
     TIMEOUT 600)
+  # 2026-12-07（F-66）: 本物の state_manager と measure_link・obstacle_limiter・
+  # safety_monitor・measure_clearance（＋measure_adjuster・twist_mux・lidar_filter）を
+  # 生成 yaml 先渡しで起動し、AT_HOME の停止命令（-148〜-150）を縛る。
+  ament_add_pytest_test(test_working_at_home_node
+    test/test_working_at_home_node.py
+    TIMEOUT 600)
   # 8-g P5b（DetailedDesign-measure.md §6.2）: 本物の state_manager と measure_link・
   # venue_navigator（Nav2 は代役）を生成 yaml 先渡しで起動し、目的地への走行
   # （goal→NAV→ALIGN→WAIT と ARRIVED 1 回・拒否の順・停止/発進・非常停止は PAUSE・
@@ -1171,6 +1177,9 @@ if(BUILD_TESTING)
     TIMEOUT 120)
   ament_add_pytest_test(test_working_stop_fsm
     test/test_working_stop_fsm.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_working_at_home_fsm
+    test/test_working_at_home_fsm.py
     TIMEOUT 120)
 endif()
 

@@ -425,6 +425,23 @@ builtin_interfaces/Time checked_at
 | 画面の理由キー | `goal_obstacle`・`path_unknown`・`path_blocked` の文言を `i18n/reasons.js` に足す（`corner_obstacle` は既存）。S-60 が `blocked_reason` を出すかは実装の範囲で揃えてよい（必須ではない） |
 | 確かめ方 | **ホストの pytest**: `ring_allows_direction` の表（前・後・横・境界 90°・空）、通った跡つきの `path_ahead_has_unknown`（跡の中の不明は数えない・跡の外は数える・原点が動いても同じ所を指す）、着く所の円の判定（致死 100 は数え 99 は数えない）。**`launch_testing`（本物のノードを生成 yaml 先渡しで起動）**: `measure_clearance` が 0.65 m の点で `inner_clear=true`・`clear=false`・方位を出し、0.5 m の点で `inner_clear=false`／`state_manager` が 0.65 m・後ろの物で `FORWARD` の並進と旋回を受け、`BACKWARD` を `corner_obstacle` で断り、0.5 m の物ではどれも断る／`venue_navigator` が走行中に目的地のそばへ致死セルが現れたら FollowPath を取り消して `evt.blocked`（`goal_obstacle`）、経路の始まりの向きに物があれば送らず `evt.blocked`（`corner_obstacle`）、通った跡の不明では止まらない／`/measure/status.blocked_reason` に理由が出る。**呼び出し側の数行（ガードの分岐・FollowPath を送る直前の判定）を壊す変異が落ちることを確かめる** |
 
+### 6.10 待機場所の停止命令と移動の一時停止中からの入口（2026-12-07 決定。F-66）
+
+正は [Spec-modes.md](../spec/Spec-modes.md) `SM-3.1.2-148`〜`-150`・`-136`〜`-141`・`SM-3.1.1-18` と [Spec-onsite.md](../spec/Spec-onsite.md) §7.2。停止命令の中身（ジョグ拒否・行き先拒否・回復フォルトで `WORKING` のまま・非常停止・手押しから `WORKING` へ復帰・旋回／前後の並進・腕の範囲の確認・W-4）は §6.3・§6.4・§6.5 の AT_PANEL の作りそのままを AT_HOME にも効かせる。`transitions.yaml` では AT_PANEL の行に `mode:` を `[AT_PANEL, AT_HOME]` の列挙に変えたものが多い（IDLE へ戻る行と入口は盤前と戻り先が違うため別行）。
+
+| 項目 | 決まり |
+| --- | --- |
+| 入口（-148） | `AT_HOME` の `IDLE_H`・`PAUSE` の `ui.working` → `WORKING`（T-ATH-01-working）。`PAUSE`（ジョグ中）から押したら effect `set_jog` off でジョグをやめてから入る |
+| 出口（-149） | `WORKING` の `meas.done`（T-ATH-02-done）と人の「停止を解く」`ui.working` off（T-ATH-02-working）→ `IDLE_H`。測定機能との通信が途絶えても `WORKING` のまま |
+| 移動の一時停止中から（-150） | `PANEL_NAV`・`SUMMON`・`HOME_NAV` の `PAUSE` の `ui.working` → `AT_HOME`/`WORKING`（T-NAV-01-working）。「中断」（-110〜-112 の `ui.abort`）と同じ片付け（effect `cancel_follow_path`・W-5 を閉じる）をしてから入り、ジョグ中だった場合は `set_jog` off。解けたら `IDLE_H`（移動の続きには戻らない）。走っている間・自分で動き出す状態（`NAV`・`ALIGN`・`BLOCKED`）と `SUMMON` の `POINT`・`WAIT_CLEAR` は拒否行（T-NAV-01-working-reject。理由キー `measure_needs_stop`。状態は変えない） |
+| 非常停止・手押し（-140） | 復帰行 `C-09c-at-home-working`・`C-11-at-home-working`（押下前が `AT_HOME`/`WORKING`・`ADJUST` なら `WORKING` へ。ふつうの `AT_HOME` は従来どおり `IDLE_H`）。ガード `estop_prev_is_at_home_working`・`carry_prev_is_at_home_working` を新設 |
+| 速度 | `AT_HOME` の `ADJUST` の上限は `attributes.yaml` の `adjust_speed_limit: v_jog_panel`（AT_PANEL と同じ）。`AT_HOME` のジョグは従来どおり `v_slow`。`zones.mode_speed_limit` が ADJUST で `adjust_speed_limit` を読む（無ければ `jog_speed_limit`） |
+| 安全側の表 | `safety_monitor_core.cpp` の `kModeStates` の `AT_HOME` に `WORKING`・`ADJUST` を足す（無いと入った瞬間 `STATE_INCONSISTENT`(CRITICAL) → ESTOP）。`state_core.MODE_STATES` も同じ |
+| 在席・台帳・状態 | 在席（測定機能の画面を「使用中」に数える）は画面ベースでモードに依存しないためそのまま。`state_manager` の「測定の続き」の判定（ADJUST の入り・出たときの台帳処理・片付け）に `AT_HOME` を足す。`/system/state.working`（`guards.published_working`）と `/measure/status.working` は AT_HOME の停止命令でも立つ。`measure_clearance` の腕の範囲の確認の受ける状態に `('AT_HOME','WORKING')` を足す。スピーカーは `AT_PANEL` の `ADJUST` と同じく鳴らない（自律測定の `ADJUST` だけ走行のメロディ） |
+| その他 | `measure_adjuster`・`measure_link` はモードに依存しないため変更なし。`AUTO_MEASURE` の挙動・`th_system_msgs` の型は変えない |
+
+**確かめ方**（`test_working_at_home_fsm.py`・`test_working_at_home_node.py`。`test_working_stop_node.py`・`test_adjust_node.py` の流儀）: ホストの純関数で -148・-149・-150 と拒否・-136〜-141 の AT_HOME への効きを縛る。`launch_testing` で本物の `state_manager`＋`measure_link`＋`obstacle_limiter`＋`safety_monitor`＋`measure_clearance`（＋`measure_adjuster`・`twist_mux`・`lidar_filter`）を生成 yaml 先渡しで起動し、a〜f（IDLE_H → WORKING で `STATE_INCONSISTENT` が出ない・ジョグ拒否と対照・旋回と角速度の上限・非常停止復帰・PAUSE から入口と NAV 拒否・腕の範囲の確認）を縛る。画面は `e2e/measure-f66-ui.spec.js` で押せる／押せないと「カメラ」が常時押せることを縛る。
+
 ## 7. 未決と依存
 
 | 項目 | 状態 |

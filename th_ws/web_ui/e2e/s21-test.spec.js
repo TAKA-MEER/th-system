@@ -488,12 +488,15 @@ test('「カメラ」は /params/get の開く先を別タブで開き、機体�
   expect(w, '「カメラ」が ui.working を送っている').toHaveLength(0)
 })
 
-test('「カメラ」は AT_PANEL 以外では押せない', async ({ page }) => {
+test('「カメラ」は AT_PANEL 以外（IDLE）でも押せる（2026-12-07 F-66）', async ({ page }) => {
   await stubWindowOpen(page)
   await goto21(page, IDLE, { paramsStubs: CAMERA_STUBS })
-  await page.locator('[data-testid="s21-camera-open"]').click({ force: true })
-  await expect(page.locator('[data-testid="s21-camera-reason"]')).toContainText('押せません')
-  await expect(await opened(page)).toHaveLength(0)
+  const btn = page.locator('[data-testid="s21-camera-open"]')
+  await expect(btn).toBeEnabled()
+  await btn.click()
+  const urls = await opened(page)
+  expect(urls).toHaveLength(1)
+  expect(urls[0]).toEqual({ url: 'http://192.168.5.129/', target: '_blank', features: 'noopener' })
 })
 
 test('「カメラ」の開く先が http(s) 以外なら押せなく理由を出す', async ({ page }) => {

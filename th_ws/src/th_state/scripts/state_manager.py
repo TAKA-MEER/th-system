@@ -40,7 +40,7 @@ from th_system_msgs.srv import MeasureCommand, SetFlag, UiTrigger
 
 from th_state import guards as guards_module
 from th_state.onsite_context import derive_person_ctx, derive_pin_kinds
-from th_state.state_core import (AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
+from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
                                    OPCHECK_MODE, PREP_MODE, Context, Decision, Effect,
                                    REPLAY_MODE, StateCore, TEACH_MODES, is_driving)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
@@ -722,9 +722,9 @@ class StateManager(Node):
         # - 入った時刻を覚える（締め切りタイマの起点）。
         # - 出たとき、進行中の turn／translate を CANCELLED で終える
         #   （理由は出た契機。evt.adjust_done は DONE）。
-        _was_adjust = (old_mode in (AUTO_MEASURE_MODE, AT_PANEL_MODE)
+        _was_adjust = (old_mode in (AUTO_MEASURE_MODE, AT_PANEL_MODE, AT_HOME_MODE)
                        and _old_state == "ADJUST")
-        _now_adjust = (self.mode in (AUTO_MEASURE_MODE, AT_PANEL_MODE)
+        _now_adjust = (self.mode in (AUTO_MEASURE_MODE, AT_PANEL_MODE, AT_HOME_MODE)
                        and self.state == "ADJUST")
         if _now_adjust and not _was_adjust:
             self._adjust_enter_ms = self._now_ms()
@@ -771,7 +771,8 @@ class StateManager(Node):
         # AT_PANEL/WORKING（停止命令の間）も「測定の続き」として台帳の片付けの
         # 対象にする。AUTO_MEASURE の挙動は変えない）。
         if (self.mode == AUTO_MEASURE_MODE
-                or (self.mode == AT_PANEL_MODE and self.state == "WORKING")):
+                or (self.mode in (AT_PANEL_MODE, AT_HOME_MODE)
+                    and self.state == "WORKING")):
             self._measure_in_session = True
         # 8-g P5a（§3.2・§6.2 結果の台帳）: 自律測定の続きから抜けたら、残っている
         # 指示を CANCELLED で終え、速度上限と入り直し要否を下ろす。
@@ -784,7 +785,8 @@ class StateManager(Node):
         # 遷移・AT_PANEL/WORKING の内部遷移）では片付けない。
         _in_continuation = (
             self.mode in (AUTO_MEASURE_MODE, ESTOP_MODE, CARRY_MODE)
-            or (self.mode == AT_PANEL_MODE and self.state in ("WORKING", "ADJUST")))
+            or (self.mode in (AT_PANEL_MODE, AT_HOME_MODE)
+                and self.state in ("WORKING", "ADJUST")))
         if self._measure_in_session and not _in_continuation:
             reason = ("finished" if event in ("meas.finish", "meas.done")
                       else "mode_exit")

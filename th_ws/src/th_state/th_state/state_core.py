@@ -39,9 +39,9 @@ MODE_STATES: Dict[str, Set[str]] = {
     "AT_PANEL": {"IDLE_P", "WORKING", "ADJUST", "PAUSE"},
     "SUMMON": {"POINT", "WAIT_CLEAR", "NAV", "BLOCKED", "PAUSE", "ALIGN"},
     "HOME_NAV": {"NAV", "BLOCKED", "PAUSE"},
-    # Spec-modes.md §2.3（2026-09-08 追加）。AT_PANEL と同型で、作業中ボタンが無いぶん
-    # WORKING を持たない（待機場所で撮影作業はしない）。
-    "AT_HOME": {"IDLE_H", "PAUSE"},
+    # Spec-modes.md §2.3（2026-09-08 追加）。AT_PANEL と同型。停止命令（WORKING・
+    # ADJUST）は 2026-12-07（F-66。SM-3.1.2-148〜-150）で足した。
+    "AT_HOME": {"IDLE_H", "WORKING", "ADJUST", "PAUSE"},
     "OPCHECK": {"LIST", "RUNNING_CHECK", "REPAIR"},
     "CALIB": {"LIST", "S1", "S2", "S3", "S4"},
     # 8-g P5a/P5b（2026-11-23。DetailedDesign-measure.md §6.2）。状態は入口ができる
@@ -71,6 +71,10 @@ AUTO_MEASURE_MODE: str = "AUTO_MEASURE"
 # state_manager.py が「測定の続き」（8-g P2 の停止命令を含む）の判定で使う
 # 参照点（同上。AT_PANEL/WORKING も台帳の片付けの対象になる）。
 AT_PANEL_MODE: str = "AT_PANEL"
+
+# 同上。AT_HOME の停止命令（2026-12-07 F-66。SM-3.1.2-148〜-150）も
+# 「測定の続き」として台帳の片付けの対象になる。
+AT_HOME_MODE: str = "AT_HOME"
 
 # state_manager.py が ESTOP と同じく「前モードの恒常性一時的遷移」として
 # 扱う CARRY の参照点（同上。8-g P5a。LOCALIZATION_LOST の reentry_required が
@@ -205,6 +209,7 @@ ESTOP_PREV_MODES: Dict[str, Set[str]] = {
     "estop_prev_is_at_panel": {"AT_PANEL"},
     "estop_prev_is_at_panel_working": {"AT_PANEL"},
     "estop_prev_is_at_home": {"AT_HOME"},
+    "estop_prev_is_at_home_working": {"AT_HOME"},
     "estop_prev_is_opcheck": {"OPCHECK"},
     "estop_prev_is_calib": {"CALIB"},
     "estop_prev_is_prep_return": {"PREP"},
@@ -218,6 +223,7 @@ ESTOP_PREV_MODES: Dict[str, Set[str]] = {
     "carry_prev_is_at_panel": {"AT_PANEL"},
     "carry_prev_is_at_panel_working": {"AT_PANEL"},
     "carry_prev_is_at_home": {"AT_HOME"},
+    "carry_prev_is_at_home_working": {"AT_HOME"},
     "carry_prev_is_opcheck": {"OPCHECK"},
     "carry_prev_is_calib": {"CALIB"},
     "carry_prev_is_prep_return": {"PREP"},

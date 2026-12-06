@@ -17,6 +17,7 @@
 //   出す（working が true のときだけ。AT_PANEL の IDLE_P 由来は出さない）。
 //   AT_PANEL / WORKING の W-1「確認」(ui.resume_ack) は WORKING に留まる
 //   ので対象外（trigger が ui.resume_ack のとき AT_PANEL では出さない）。
+//   2026-12-07（F-66）から AT_HOME の停止命令も同じ（working が立つ）。
 
 export const ARM_CONFIRM_TRIGGERS = ['ui.resume_no', 'ui.resume_ack', 'ui.finish']
 
@@ -32,7 +33,7 @@ export function needsArmConfirmForExit({ trigger, currentMode, prevMode, working
   if (currentMode === 'ESTOP' || currentMode === 'CARRY') {
     return prevMode === 'AUTO_MEASURE' || working === true
   }
-  if (currentMode === 'AT_PANEL' && trigger === 'ui.finish') {
+  if ((currentMode === 'AT_PANEL' || currentMode === 'AT_HOME') && trigger === 'ui.finish') {
     return working === true
   }
   return false
