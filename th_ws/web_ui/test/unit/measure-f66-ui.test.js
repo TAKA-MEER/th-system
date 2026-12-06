@@ -10,7 +10,7 @@ import { REJECT_REASONS, reasonLabel } from '../../src/i18n/reasons.js'
 
 test('measureOpenableFor: 機体が止まっているとき（-148・-150）だけ押せる', () => {
   for (const [m, s] of [
-    ['AT_PANEL', 'IDLE_P'],
+    ['AT_PANEL', 'IDLE_P'], ['AT_PANEL', 'PAUSE'],
     ['AT_HOME', 'IDLE_H'], ['AT_HOME', 'PAUSE'],
     ['PANEL_NAV', 'PAUSE'], ['SUMMON', 'PAUSE'], ['HOME_NAV', 'PAUSE'],
   ]) assert.equal(measureOpenableFor(m, s), true, `${m}/${s}`)
@@ -19,7 +19,7 @@ test('measureOpenableFor: 機体が止まっているとき（-148・-150）だ�
     ['SUMMON', 'NAV'], ['SUMMON', 'ALIGN'], ['SUMMON', 'BLOCKED'],
     ['SUMMON', 'POINT'], ['SUMMON', 'WAIT_CLEAR'],
     ['HOME_NAV', 'NAV'], ['HOME_NAV', 'BLOCKED'],
-    ['AT_PANEL', 'PAUSE'], ['AT_PANEL', 'WORKING'], ['AT_HOME', 'WORKING'],
+    ['AT_PANEL', 'WORKING'], ['AT_PANEL', 'ADJUST'], ['AT_HOME', 'ADJUST'], ['AT_HOME', 'WORKING'],
     ['IDLE', 'NONE'], ['ESTOP', 'NONE'], ['CARRY', 'NONE'],
   ]) assert.equal(measureOpenableFor(m, s), false, `${m}/${s}`)
 })

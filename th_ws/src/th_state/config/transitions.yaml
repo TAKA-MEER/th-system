@@ -2010,15 +2010,22 @@
   reject: true
   reject_reason_key: venue_not_loaded
   override_common: true
+# 2026-12-07（F-66）: ジョグ中（PAUSE）からも入れる。押したらジョグをやめる
+# （set_jog off。WORKING ではジョグを拒否するので jog_active を残さない）。
 - id: T-ATP-01
   layer: 10
   mode: AT_PANEL
-  state: IDLE_P
+  state:
+  - IDLE_P
+  - PAUSE
   event: ui.working
   guard: null
   to_mode: '='
   to_state: WORKING
-  effects: []
+  effects:
+  - name: set_jog
+    args:
+      'on': false
   spec_ref: SM-3.1.2-062
 - id: T-ATP-02
   layer: 10

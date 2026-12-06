@@ -59,7 +59,7 @@ async function stubWindowOpen(page) {
 for (const [mode, state] of [
   ['AT_HOME', 'IDLE_H'], ['AT_HOME', 'PAUSE'],
   ['PANEL_NAV', 'PAUSE'], ['SUMMON', 'PAUSE'], ['HOME_NAV', 'PAUSE'],
-  ['AT_PANEL', 'IDLE_P'],
+  ['AT_PANEL', 'IDLE_P'], ['AT_PANEL', 'PAUSE'],
 ]) {
   test(`a: ${mode}/${state} では「測定機能へ」が押せる`, async ({ page }) => {
     await goto21(page, { mode, state, working: false })
@@ -71,7 +71,6 @@ for (const [mode, state] of [
   ['PANEL_NAV', 'NAV'], ['PANEL_NAV', 'ALIGN'], ['PANEL_NAV', 'BLOCKED'],
   ['SUMMON', 'NAV'], ['SUMMON', 'BLOCKED'], ['HOME_NAV', 'NAV'],
   ['SUMMON', 'POINT'], ['SUMMON', 'WAIT_CLEAR'],
-  ['AT_PANEL', 'PAUSE'],
 ]) {
   test(`a: ${mode}/${state} では「測定機能へ」が押せない`, async ({ page }) => {
     await goto21(page, { mode, state, working: false })
