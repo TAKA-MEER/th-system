@@ -14,7 +14,8 @@ docs/plan/spec/Spec-measure.md §4.4・§5.2。
     clear=false（理由つき）。
   - サービス `/measure/check_arm_clearance`（P4。`CheckArmClearance`）を持つ。
     `/system/state` を購読して `AUTO_MEASURE`/`WAIT` と
-    `AT_PANEL`/`WORKING` だけで受け（ほかは `state_not_accepting`。未受信も）、
+    `AT_PANEL`/`WORKING`・`AT_HOME`/`WORKING`（2026-12-07 F-66）だけで受け
+    （ほかは `state_not_accepting`。未受信も）、
     `region` を向きごとに回して腕が振れる範囲に物が無いかを確かめる。
     **状態は変えない**ので `state_manager` を通さない。
   - 受け手は `th_state` の `state_manager`（1 秒届かなければ clear=false とみなす）。
@@ -55,9 +56,11 @@ from th_measure.clearance_core import (CORNER_LETHAL_MIN, SIDE_ROTATION_RAD,
 _STATUS_PERIOD_S = 0.2  # 5 Hz（§6.2 P5b）
 
 # 腕の範囲の確認（P4。§6.5）で受ける状態。ADJUST を含むほかは拒否する。
+# 2026-12-07（F-66）: AT_HOME の停止命令（WORKING）も受ける。
 _ACCEPT_STATES = frozenset({
     ('AUTO_MEASURE', 'WAIT'),
     ('AT_PANEL', 'WORKING'),
+    ('AT_HOME', 'WORKING'),
 })
 
 

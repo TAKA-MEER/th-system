@@ -160,6 +160,13 @@ def _estop_prev_is_at_home(mode, state, ctx) -> bool:
     return _estop_base_ok(ctx) and ctx.prev_mode == "AT_HOME"
 
 
+def _estop_prev_is_at_home_working(mode, state, ctx) -> bool:
+    """2026-12-07（F-66。SM-3.1.2-140）: 押下前が AT_HOME/WORKING（停止命令の間）なら
+    WORKING へ戻す（C-09c-at-home-working が C-09c-at-home より前に拾う）。"""
+    return (_estop_base_ok(ctx) and ctx.prev_mode == "AT_HOME"
+            and ctx.prev_state in ("WORKING", "ADJUST"))
+
+
 def _estop_prev_is_opcheck(mode, state, ctx) -> bool:
     return _estop_base_ok(ctx) and ctx.prev_mode == "OPCHECK"
 
@@ -236,6 +243,13 @@ def _carry_prev_is_at_panel_working(mode, state, ctx) -> bool:
 
 def _carry_prev_is_at_home(mode, state, ctx) -> bool:
     return _carry_base_ok(ctx) and ctx.prev_mode == "AT_HOME"
+
+
+def _carry_prev_is_at_home_working(mode, state, ctx) -> bool:
+    """2026-12-07（F-66。SM-3.1.2-140）: 押下前が AT_HOME/WORKING（停止命令の間）なら
+    WORKING へ戻す（C-11-at-home-working が C-11-at-home より前に拾う）。"""
+    return (_carry_base_ok(ctx) and ctx.prev_mode == "AT_HOME"
+            and ctx.prev_state in ("WORKING", "ADJUST"))
 
 
 def _carry_prev_is_opcheck(mode, state, ctx) -> bool:
@@ -318,11 +332,12 @@ def is_working(mode, state) -> bool:
     """「作業中」の正本（1b-9 SG-A9）。**機体側の状態そのもの**で決める: `AT_PANEL` ×
     `WORKING`（Spec-modes.md SM-3.1.2-062／063。`ui.working` が立て下ろしする）。
     8-g P3（SM-3.1.2-136〜-140）では `ADJUST`（測定機能の旋回・並進の間）も作業中として扱う。
+    2026-12-07（F-66）から `AT_HOME` の停止命令（SM-3.1.2-148〜-150）も同じ。
     別のフラグを持たないので、立て忘れ・下ろし忘れ・画面と機体のずれが起きない。
-    `AT_PANEL` を出れば（ESTOP を挟んだ復帰も含め）自動的に偽になる。
+    盤前・待機場所を出れば（ESTOP を挟んだ復帰も含め）自動的に偽になる。
     # WAIVER(demo): W-12 — 「作業中」は暫定の押しボタン。正式 IF（到着通知／昇降完了／
     # 撮影完了／中断通知。O-a6）に置き換えるまで、この判定を仮のまま使う。"""
-    return mode == "AT_PANEL" and state in ("WORKING", "ADJUST")
+    return mode in ("AT_PANEL", "AT_HOME") and state in ("WORKING", "ADJUST")
 
 
 def _working(mode, state, ctx) -> bool:
@@ -338,7 +353,7 @@ def published_working(mode, state, prev_mode, prev_state) -> bool:
     この関数で決める。`/measure/status.working` はこれの写し）。"""
     if is_working(mode, state):
         return True
-    return (mode in ("ESTOP", "CARRY") and prev_mode == "AT_PANEL"
+    return (mode in ("ESTOP", "CARRY") and prev_mode in ("AT_PANEL", "AT_HOME")
             and prev_state in ("WORKING", "ADJUST"))
 
 
@@ -604,6 +619,7 @@ GUARDS: Dict[str, Callable] = {
     "estop_prev_is_at_panel": _estop_prev_is_at_panel,
     "estop_prev_is_at_panel_working": _estop_prev_is_at_panel_working,
     "estop_prev_is_at_home": _estop_prev_is_at_home,
+    "estop_prev_is_at_home_working": _estop_prev_is_at_home_working,
     "estop_prev_is_opcheck": _estop_prev_is_opcheck,
     "estop_prev_is_calib": _estop_prev_is_calib,
     "estop_prev_is_prep_return": _estop_prev_is_prep_return,
@@ -616,6 +632,7 @@ GUARDS: Dict[str, Callable] = {
     "carry_prev_is_at_panel": _carry_prev_is_at_panel,
     "carry_prev_is_at_panel_working": _carry_prev_is_at_panel_working,
     "carry_prev_is_at_home": _carry_prev_is_at_home,
+    "carry_prev_is_at_home_working": _carry_prev_is_at_home_working,
     "carry_prev_is_opcheck": _carry_prev_is_opcheck,
     "carry_prev_is_calib": _carry_prev_is_calib,
     "carry_prev_is_prep_return": _carry_prev_is_prep_return,
@@ -628,7 +645,7 @@ GUARDS: Dict[str, Callable] = {
     "presence_stops_mode": _presence_stops_mode,
 }
 
-assert len(GUARDS) == 71, len(GUARDS)
+assert len(GUARDS) == 73, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

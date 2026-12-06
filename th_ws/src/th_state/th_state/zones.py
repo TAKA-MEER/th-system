@@ -182,9 +182,12 @@ def mode_speed_limit(mode_attrs: Mapping[str, object], jog_active: bool, state: 
     # 8-g P3（SM-3.1.2-127・-136・§6.4）: 状態 ADJUST（測定機能の旋回・並進の間）は
     # 両モードとも v_jog_panel。既存のジョグ分岐（speed_limit == "stop" と jog_active）
     # は流用しない（停止命令ではジョグを拒否するので jog_active は立たず、自律測定の
-    # speed_limit は v_slow のため）。
+    # speed_limit は v_slow のため）。2026-12-07（F-66）で AT_HOME の ADJUST も同じ。
+    # ただし AT_HOME のジョグは従来どおり v_slow のため、ADJUST の上限は行の
+    # `adjust_speed_limit` を読む（無ければ jog_speed_limit へ倒す）。
     if state == "ADJUST":
-        return mode_attrs.get("jog_speed_limit", DEFAULT_JOG_SPEED_LIMIT)
+        return mode_attrs.get("adjust_speed_limit",
+                              mode_attrs.get("jog_speed_limit", DEFAULT_JOG_SPEED_LIMIT))
     if limit == "stop" and jog_active and mode_attrs.get("jog") != "denied":
         return mode_attrs.get("jog_speed_limit", DEFAULT_JOG_SPEED_LIMIT)
     return limit

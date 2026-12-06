@@ -170,6 +170,8 @@ AT_HOME:
   # Spec-modes.md §2.3 / §6（2026-09-08 追加）。AT_PANEL と同型の属性。
   # speed_limit は停止だが、jog_active の間だけ jog_speed_limit（※※※。zones.mode_speed_limit）。
   # 2026-10-13: AT_PANEL の v_jog_panel でなく v_slow（試験準備 PREP と同じ）。
+  # 2026-12-07（F-66）: 停止命令（WORKING・ADJUST）を足した。ADJUST（測定機能の
+  # 旋回・前後の並進）の上限は AT_PANEL と同じ v_jog_panel（adjust_speed_limit）。
   initial_state: IDLE_H
   run_state: null
   resume: ack_only
@@ -177,6 +179,7 @@ AT_HOME:
   needs_tracker: unused
   speed_limit: stop
   jog_speed_limit: v_slow
+  adjust_speed_limit: v_jog_panel
   auto_brake_default: on_locked
   jog: allowed
   has_record: false
