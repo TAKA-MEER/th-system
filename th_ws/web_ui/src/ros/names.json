@@ -33,6 +33,8 @@
     "/map_session/status",
     "/measure/check_arm_clearance",
     "/measure/command",
+    "/measure/command_state",
+    "/measure/corner_status",
     "/measure/heartbeat",
     "/measure/result",
     "/measure/status",
@@ -103,6 +105,7 @@
   ],
   "modes": [
     "AT_PANEL",
+    "AUTO_MEASURE",
     "CALIB",
     "CARRY",
     "ESTOP",
@@ -254,6 +257,7 @@
     "match_tol_m",
     "max_yaw_rate_rps",
     "measure_link_timeout_ms",
+    "measure_ui_port",
     "min_confidence",
     "motor_deadband_mps",
     "motor_follow_min_ratio",
@@ -366,7 +370,8 @@
     "S-30",
     "S-31",
     "S-40",
-    "S-50"
+    "S-50",
+    "S-60"
   ],
   "services": [
     "/calib/apply",
@@ -427,6 +432,8 @@
     "/map_live",
     "/map_session/freeze_anchor",
     "/map_session/status",
+    "/measure/command_state",
+    "/measure/corner_status",
     "/measure/heartbeat",
     "/measure/result",
     "/measure/status",
@@ -483,6 +490,8 @@
     "evt.link_ok",
     "evt.localize_done",
     "evt.localize_low",
+    "evt.measure_link_lost",
+    "evt.measure_link_ok",
     "evt.nav_tf_stall",
     "evt.plane_done",
     "evt.record_broken",

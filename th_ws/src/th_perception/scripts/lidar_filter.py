@@ -19,12 +19,17 @@ import time
 
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
+                       QoSReliabilityPolicy, qos_profile_sensor_data)
 from rcl_interfaces.msg import ParameterDescriptor, SetParametersResult
 from sensor_msgs.msg import LaserScan
 import copy
 
+from th_system_msgs.msg import SystemState
+
 from th_perception.scan_geometry import sector_indices
+from th_perception.slam_scan_core import (apply_no_return_free,
+                                          auto_measure_active, slam_range_max)
 
 
 class LidarFilter(Node):
@@ -59,6 +64,14 @@ class LidarFilter(Node):
             ParameterDescriptor(dynamic_typing=True))
         self.declare_parameter('input_topic',  '/scan')
         self.declare_parameter('output_topic', '/scan_filtered')
+        # 地図作り専用スキャン /scan_slam（8-g P11。DetailedDesign-measure.md
+        # §6.9「跳ね返りの無い向き」）。値は registry 由来（生成 yaml が渡す。
+        # 無い環境では既定＝registry の値と同じ）。
+        self.declare_parameter('slam_output_topic', '/scan_slam')
+        self.declare_parameter('no_return_free_enabled', True)
+        self.declare_parameter('no_return_free_range_m', 12.5)
+        self._free_enabled = bool(self.get_parameter('no_return_free_enabled').value)
+        self._free_range_m = float(self.get_parameter('no_return_free_range_m').value)
 
         self._blind_ranges = self._build_blind_ranges(
             self.get_parameter('blind_angle_ranges').value)
@@ -71,9 +84,21 @@ class LidarFilter(Node):
 
         in_topic  = self.get_parameter('input_topic').value
         out_topic = self.get_parameter('output_topic').value
+        slam_topic = self.get_parameter('slam_output_topic').value
 
         self._in_topic = in_topic
         self._pub = self.create_publisher(LaserScan, out_topic, 10)
+        # /scan_slam は /scan_filtered と同じ QoS（depth 10 の既定）。
+        self._pub_slam = self.create_publisher(LaserScan, slam_topic, 10)
+        # /system/state は state_manager の既定 QoS（TRANSIENT_LOCAL）で購読する
+        # （measure_clearance と同じ。購読開始前の値も受け取る）。
+        self._state_mode = None
+        self._state_rx_monotonic = None
+        state_qos = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+            history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(SystemState, '/system/state', self._on_state, state_qos)
         # /scan は sensor QoS (BEST_EFFORT) で購読する。既定の RELIABLE だと
         # lidar_source:=network（ラズパイ→ロボPC の WiFi）で信頼配送のハンドシェイクが
         # 成立せず、ros2 topic info では match していても実サンプルが届かず
@@ -127,7 +152,15 @@ class LidarFilter(Node):
         for p in params:
             if p.name == 'blind_angle_ranges':
                 self._blind_ranges = self._build_blind_ranges(p.value)
+            elif p.name == 'no_return_free_enabled':
+                self._free_enabled = bool(p.value)
+            elif p.name == 'no_return_free_range_m':
+                self._free_range_m = float(p.value)
         return SetParametersResult(successful=True)
+
+    def _on_state(self, msg: SystemState):
+        self._state_mode = msg.mode
+        self._state_rx_monotonic = time.monotonic()
 
     def _cb(self, msg: LaserScan):
         self._got_scan = True
@@ -155,6 +188,27 @@ class LidarFilter(Node):
                     filtered.ranges[i] = float('inf')
 
         self._pub.publish(filtered)
+
+        # /scan_slam: /scan_filtered と同じ中身に、跳ね返りの無い光線だけを
+        # 置き換える（AUTO_MEASURE の間だけ。判定は slam_scan_core）。
+        # 置き換えの判定は生の /scan の値で行う（死角は /scan_filtered で
+        # 既に inf になっており、死角の添字は置き換えない）。
+        active = self._free_enabled and auto_measure_active(
+            self._state_mode, time.monotonic(), self._state_rx_monotonic)
+        slam_msg = copy.copy(msg)
+        slam_msg.ranges = apply_no_return_free(
+            list(filtered.ranges),
+            angle_min=msg.angle_min, angle_increment=msg.angle_increment,
+            range_min=msg.range_min, range_max=msg.range_max,
+            blind_ranges=self._blind_ranges,
+            active=active, free_range_m=self._free_range_m)
+        # slam_toolbox は最初のスキャンの range_max で最大距離を覚える
+        # （laser_utils の makeLaser）。AUTO_MEASURE の前にスキャンを 1 枚でも
+        # 受けると 12.0 のまま固まり、12.5 の光線が全部落とされる。モードに
+        # 関わらずいつも上げっぱなしにし、効いていない間は range_max 超えの
+        # 有限値を inf に戻す（apply_no_return_free の active=False）。
+        slam_msg.range_max = slam_range_max(msg.range_max, self._free_range_m)
+        self._pub_slam.publish(slam_msg)
 
 
 def main(args=None):

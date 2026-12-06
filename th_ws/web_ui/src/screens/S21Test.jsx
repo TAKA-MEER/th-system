@@ -38,6 +38,9 @@ import { usePlannedPath } from '../ros/usePlannedPath.js'
 import { useRoutePose } from '../ros/useRoutePose.js'
 import { useJogPanel } from '../shell/jogPanel.js'
 import { venueOpenAllowed } from '../modes/stopOnlyGuard.js'
+import { isWorkingActive } from '../shell/limits.js'
+import { needsArmConfirmForExit } from '../modes/armConfirm.js'
+import { useMeasureUiPort, openMeasureUi } from '../ros/useMeasureUiPort.js'
 import { useConfirmWindow } from '../shell/confirmWindow.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
@@ -56,7 +59,7 @@ import {
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
-import { OP_LABELS } from '../i18n/states.js'
+import { OP_LABELS, stateLabel } from '../i18n/states.js'
 import './S21Test.css'
 import { useHeaderChip } from '../shell/headerChip.js'
 import {
@@ -137,12 +140,17 @@ export default function S21Test({ onExit }) {
   const { twoPoint, selectPin, openVenueMap } = useOnsiteService()
   const jogPanel = useJogPanel()
   const confirmWindow = useConfirmWindow()
+  const measurePort = useMeasureUiPort(ros)
+  const [measureErr, setMeasureErr] = useState(null)
 
   const disabledAll = stale || state?.mode == null
   const mode = state?.mode ?? null
   const stateName = state?.state ?? null
   const isNavMode = NAV_MODES.includes(mode)
-  const working = stateName === 'WORKING'
+  // 8-g P3-ui: 「停止命令の間」は WORKING と ADJUST（旋回・並進中）。
+  // 判定は isWorkingActive の 1 か所（/system/state.working を優先）。
+  const working = isWorkingActive(state)
+  const adjusting = mode === 'AT_PANEL' && stateName === 'ADJUST'
   const showWizard = mode === 'SUMMON' && stateName === 'POINT'
   const showWait = mode === 'SUMMON' && stateName === 'WAIT_CLEAR'
   const moving = isNavMode && MOVING_STATES.includes(stateName)
@@ -200,6 +208,13 @@ export default function S21Test({ onExit }) {
 
   // ── 操作 ─────────────────────────────────────────────
   function handleFinish() {
+    if (needsArmConfirmForExit({
+      trigger: 'ui.finish', currentMode: mode, prevMode: state?.prev_mode ?? null, working,
+    })) {
+      setArmPending({ action: 'finish' })
+      confirmWindow.open()
+      return
+    }
     sendTrigger('ui.finish')
     onExit?.()
   }
@@ -315,13 +330,53 @@ export default function S21Test({ onExit }) {
     window.open(cameraUrl, '_blank', 'noopener')
   }
 
-  // 「測定機能へ」→ 本システムの停止命令（WORKING）。測定機能の画面は別系統の
-  // 画面で開く（このボタンは機体への停止命令だけを送る。T-ATP-01）。
-  function startMeasure() {
-    fire('ui.working')
+  // 8-g P2-ui: 「測定機能へ」（AT_PANEL/IDLE_P）・WORKING の表示・「停止を解く」。
+  // 「測定機能へ」を送って受理されたあと、/system/state が WORKING になるまで
+  // 待ってから測定機能の画面へ移る（受理＝移る ではない）。
+  const [workingPending, setWorkingPending] = useState(false)
+  useEffect(() => {
+    if (workingPending && mode === 'AT_PANEL' && stateName === 'WORKING') {
+      setWorkingPending(false)
+      openMeasureUi(measurePort)
+    }
+  }, [workingPending, mode, stateName, measurePort])
+  async function startMeasure() {
+    if (disabledAll) return
+    setMeasureErr(null)
+    let res
+    try {
+      res = await sendTrigger('ui.working', { on: true })
+    } catch {
+      setMeasureErr(UNKNOWN_REASON_LABEL)
+      return
+    }
+    if (!res?.accepted) {
+      setMeasureErr(reasonLabel(res?.reject_reason_key) ?? UNKNOWN_REASON_LABEL)
+      return
+    }
+    setWorkingPending(true)
+  }
+
+  // 腕の格納の確認（W-4）の保留: { action: 'finish' | 'unlock' } | null
+  const [armPending, setArmPending] = useState(null)
+  function confirmArm() {
+    const action = armPending?.action
+    setArmPending(null)
+    confirmWindow.close()
+    if (action === 'unlock') {
+      sendTrigger('ui.working', { on: false })
+    } else {
+      sendTrigger('ui.finish')
+      onExit?.()
+    }
+  }
+  function cancelArm() {
+    setArmPending(null)
+    confirmWindow.close()
   }
 
   // 「停止を解く」→ W-4 の確認のあと停止命令を解く（T-ATP-02 → IDLE_P）。
+  // この W-4 は腕の格納の確認そのもの（S21_UNSTOP_TITLE/BODY）。
   function openUnstop() {
     setUnstopOpen(true)
     confirmWindow.open()
@@ -332,7 +387,7 @@ export default function S21Test({ onExit }) {
   }
   function confirmUnstop() {
     closeUnstop()
-    fire('ui.working')
+    sendTrigger('ui.working', { on: false })
   }
 
   // W-5（経路が塞がれた）は本文の中央に出す（§4・D53）。共通の窓の部品で、
@@ -749,8 +804,12 @@ export default function S21Test({ onExit }) {
         </HelpTip>
       </div>
       <h3>{S21_HEAD_PANEL}</h3>
+      {measureErr && (
+        <div className="note mt" role="alert" data-testid="s21-measure-err">{measureErr}</div>
+      )}
       <div className="row">
         {working ? (
+          <>
           <HelpTip helpKey="unstop">
             <ReasonButton
               className="stop-unstop"
@@ -763,6 +822,16 @@ export default function S21Test({ onExit }) {
               <span>{S21_UNSTOP}</span>
             </ReasonButton>
           </HelpTip>
+          <button
+            type="button"
+            className="btn"
+            data-testid="s21-open-measure"
+            disabled={disabledAll}
+            onClick={() => openMeasureUi(measurePort)}
+          >
+            {S21_OPEN_MEASURE}
+          </button>
+          </>
         ) : (
           <HelpTip helpKey="measure">
             <ReasonButton
@@ -800,6 +869,19 @@ export default function S21Test({ onExit }) {
       <RunLayout id="s21" opbar={opbar} main={main} where={where} toggle={toggle} ops={ops} jog={jog} />
       {/* A-15: 開発モードで項目 auto_brake を選んでいるときだけ出る。 */}
       <AutoBrakeDevCard prefix="s21" />
+      {armPending && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
+        <>
+          <header>{S60_ARM_TOGGLE_TITLE}</header>
+          <div className="bodyw">
+            <p data-testid="s21-arm-question">{S60_ARM_QUESTION}</p>
+          </div>
+          <footer>
+            <button type="button" className="btn" data-testid="s21-arm-cancel" onClick={cancelArm}>{S60_ARM_CANCEL}</button>
+            <button type="button" className="btn primary" data-testid="s21-arm-ok" onClick={confirmArm}>{S60_ARM_OK}</button>
+          </footer>
+        </>,
+        confirmWindow.mountNode,
+      )}
       {unstopOpen && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
         <>
           <header>{S21_UNSTOP_TITLE}</header>

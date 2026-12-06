@@ -30,10 +30,10 @@ if not isinstance(data, dict) or not data:
 # なった場合は None になるので、そこも落とさず [] 扱いにする)
 data = {mode: (entries or []) for mode, entries in data.items()}
 
-# 17 モードあることを検査する（2026-11-27 に LINE・LEASH を廃止。D7）。減っていたら書式が変わったとみなして落とす
+# 18 モードあることを検査する（2026-11-27 に LINE・LEASH を廃止。D7。2026-11-23 に 8-g P5a の AUTO_MEASURE を追加）。減っていたら書式が変わったとみなして落とす
 # (attributes.yaml と同じモード数。gen_attributes.py の検査に合わせる)。
-if len(data) != 17:
-    sys.exit(f"モード数が 17 でない ({len(data)} 件)。mode_entry.yaml の書式を確認すること")
+if len(data) != 18:
+    sys.exit(f"モード数が 18 でない ({len(data)} 件)。mode_entry.yaml の書式を確認すること")
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(

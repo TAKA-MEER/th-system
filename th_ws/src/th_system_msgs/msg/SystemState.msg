@@ -36,3 +36,9 @@ bool leash_present          # 廃止（2026-11-27 D7。LINE/LEASH 廃止に伴�
                             # 列順・互換のためフィールドだけ残す。常に false。
                             # 未受信＝未接続扱い（false）。S-01 の LEASH ボタン表示用。
                             # 末尾に追加（既存フィールドの順序は変えない）
+# 測定機能の速度・加速度の上限（8-g P5c・DetailedDesign-measure.md §6.6）。
+# 0 は指定なし（本システムの上限のまま）。末尾に追加（既存フィールドの順序は変えない）
+float32 measure_v_cap_mps
+float32 measure_w_cap_radps
+float32 measure_a_cap_mps2
+float32 measure_alpha_cap_radps2

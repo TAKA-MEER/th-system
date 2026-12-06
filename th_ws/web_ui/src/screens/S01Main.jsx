@@ -25,6 +25,7 @@ import { createPortal } from 'react-dom'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useAutoCheckStatus } from '../ros/useAutoCheckStatus.js'
+import { useMeasureStatus } from '../ros/useMeasureStatus.js'
 import { useLinkStatus } from '../ros/useLinkStatus.js'
 import { linkDownKeys } from '../ros/linkStatusState.js'
 import { autoCheckWarns } from '../ros/autoCheckState.js'
@@ -37,7 +38,7 @@ import WindowShell from '../shell/WindowShell.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
-import { menuItems, TOP_TILES, GROUP_TILES, needsFinishEscape } from './mainMenuItems.js'
+import { menuItems, TOP_TILES, GROUP_TILES, needsFinishEscape, AUTO_MEASURE_MODE } from './mainMenuItems.js'
 import attributes from '../generated/attributes.json'
 import modeEntry from '../generated/mode_entry.json'
 import { modeLabel } from '../i18n/modes.js'
@@ -143,6 +144,8 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const { state, stale, ros } = useSystemState()
   const routes = useRouteCatalog(ros)
   const { auto } = useAutoCheckStatus(ros)
+  const { measure } = useMeasureStatus(ros)
+  const [measureReasonKey, setMeasureReasonKey] = useState(null)
   const { link } = useLinkStatus(ros)
   // S-00 の機器別の行と同じ値（Spec-webui.md §3.2「S-00 と同じ内容を要約表示」）。
   const linkDown = linkDownKeys(link)
@@ -196,6 +199,22 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     confirmWindow.open()
   }
 
+  // 8-g P5a-ui: W-4 の「許可する」： 1 回だけ ui.goto を送り、拒否されたら理由を出す。
+  // 入口は ui.enter_mode ではなく ui.goto{kind:AUTO_MEASURE}（C-15-auto-measure）。
+  async function confirmMeasure() {
+    closeWindow()
+    try {
+      const res = await sendTrigger('ui.goto', { kind: AUTO_MEASURE_MODE })
+      if (!res?.accepted) {
+        setMeasureReasonKey(res?.reject_reason_key ?? null)
+        return
+      }
+      if (onEnter) onEnter(AUTO_MEASURE_MODE)
+    } catch {
+      setMeasureReasonKey(null)
+    }
+  }
+
   async function enterMode(targetMode) {
     try {
       const res = await sendTrigger('ui.enter_mode', { mode: targetMode })
@@ -230,6 +249,13 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     } else if (tile.kind === 'settings') {
       if (onOpenSettings) onOpenSettings()
     } else if (tile.kind === 'auto') {
+      // 8-g P5a-ui: 「自律測定」の入口。通信できなければ W-4 を出さず理由を出す
+      // （/measure/status の link_ok。未受信は通信できない扱い）。
+      setMeasureReasonKey(null)
+      if (!measure || measure.link_ok !== true) {
+        setMeasureReasonKey('measure_link_lost')
+        return
+      }
       setActiveWindow({ kind: 'auto' })
       confirmWindow.open()
     } else if (tile.kind === 'mode') {
@@ -354,7 +380,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     // 「設定」は FSM を動かさないので disabledAll に縛らない（昔から）。
     const disabled = tile.kind === 'settings' ? false : (disabledAll || (item ? !item.enabled : false))
     const testId = isMode ? `s01-mode-${tile.mode}`
-      : tile.kind === 'auto' ? 's01-open-auto'
+      : tile.kind === 'auto' ? 's01-mode-AUTO_MEASURE'
       : tile.kind === 'settings' ? 's01-open-settings'
       : `s01-group-${tile.key}`
     const helpKey = isMode ? MODE_HELP[tile.mode] : TILE_HELP[tile.key]
@@ -526,11 +552,17 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
         confirmWindow.mountNode,
       )}
 
+      {measureReasonKey && (
+        <div className="note" role="alert" data-testid="s01-measure-reason">
+          {reasonLabel(measureReasonKey) ?? UNKNOWN_REASON_LABEL}
+        </div>
+      )}
+
       {activeWindow?.kind === 'auto' && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
         <WindowShell className="confirm" testId="s01-auto-window" title={S01_AUTO_TITLE}
           footer={<>
-            <button type="button" className="btn" onClick={closeWindow} data-testid="s01-auto-no">{S01_AUTO_NO}</button>
-            <button type="button" className="btn primary" onClick={() => { closeWindow(); enterMode('AUTO_MEASURE') }} data-testid="s01-auto-yes">{S01_AUTO_YES}</button>
+            <button type="button" className="btn" onClick={closeWindow} data-testid="s01-permit-no">{S01_AUTO_NO}</button>
+            <button type="button" className="btn primary" onClick={confirmMeasure} data-testid="s01-permit-yes">{S01_AUTO_YES}</button>
           </>}>
         </WindowShell>,
         confirmWindow.mountNode,

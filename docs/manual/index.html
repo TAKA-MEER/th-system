@@ -218,6 +218,7 @@
     <li data-n="1"><b>対処と確かめた時刻</b>だめな機器だけ、図の下に対処が 1 行（例「LiDAR の電源とケーブルを確かめる」）。つながらない機器への線は灰の点線になる。</li>
     <li data-n="2"><b>メインメニューへ</b>押せない見た目。押すと「LiDAR がつながるまで進めません」と理由が出る。</li>
     <li data-n="3"><b>札「確認中」</b>再起動しているときは「再起動中　2 回目」。</li>
+
   </ol>
   <div class="cols">
     <div><figure class="shot" data-shot="s00-camera"><figcaption>カメラだけつながらないとき</figcaption></figure><ol class="legend one" data-shot="s00-camera">
@@ -726,8 +727,20 @@
     <li data-n="1"><b>札「測定中」</b>他の行き先とジョグを拒否する。拒否したら理由が出る。</li>
     <li data-n="2"><b>停止を解く</b>停止命令の間だけ出る。ふだんは測定機能の「測定を終えた」で自動で解ける。測定機能が落ちたときの人の出口。押すと腕の格納を確かめる窓（「やめる」／「解く」）が出る。</li>
   </ol>
-  <div class="box mock"><b>実機との違い</b><b>「測定機能へ」は、実機ではまだ測定機能（fk-system）の画面を開きません</b>（開く先が未定。停止命令にだけ入ります）。測定機能の画面は別系統で開きます。モックアップは「停止を解く」を窓に出しますが、実機は「測定機能へ」の場所に出します。測定機能の旋回中（札「旋回中」）は解けません。</div>
-  <div class="ref push">詳しくは：使い方.md §3-4b「試験（当日）」手順 7</div>
+
+  <div class="cols r4060">
+    <div><figure class="shot" data-shot="s21-work-blocked"><figcaption>測定中に行き先を押したとき</figcaption></figure></div>
+    <div>
+      <ul class="dots">
+        <li><b>測定中は、行き先（待機場所・別の配電盤・呼び寄せ）も手動操作も選べません。</b>画面のボタンだけでなく、機体側も受け付けません。</li>
+        <li>測定機能で測定を終えると解けます。そのあと次の行き先を選びます。</li>
+        <li><b>旋回中・前後の並進中は「測定機能の指示で動作中」となり、「停止を解く」は押せません。</b>腕が起きているためです。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box mock"><b>実機との違い</b>図解はモックアップを撮っています。実機では測定中でも「測定機能の画面へ」で戻れます（図では省略）。</div>
+  <div class="ref push">詳しくは：使い方.md §3-4b「試験場内デモ」の当日の手順 4</div>
+
 </section>
 
 <section class="sheet" id="c5">
@@ -1000,17 +1013,17 @@
 </section>
 
 <section class="sheet" id="ca">
-  <div class="run"><span><b>付録　実機では未実装の画面</b></span><span>使い方（図解）</span></div>
-  <div class="chapter-title">付録　実機では未実装の画面</div>
-  <h2>自律測定 <span class="chip ">S-60</span><span class="chip na">実機では未実装</span></h2>
-  <p class="lead">ここに載せる画面は仕様（<code>docs/plan/spec/</code>）にだけあり、実機ではまだ使えません。<b>ライン誘導・電子リードは廃止</b>したので載せません。</p>
-  <p class="lead">測定機能（fk-system）の指示で、機体が自分で走って盤の前で向きと位置を変えるモードです。メインメニューの <span class="ui">自律測定</span> から入ります。</p>
+  <div class="run"><span><b>付録　自律測定の画面</b></span><span>使い方（図解）</span></div>
+  <div class="chapter-title">付録　自律測定の画面</div>
+  <h2>自律測定 <span class="chip ">S-60</span></h2>
+  <p class="lead">測定機能（fk-system）の指示で、機体が自分で走って盤の前で向きと位置を変えるモードです（2026-11-01 に仕様へ追加。2026-12-06 に実機へ実装）。メインメニューの <span class="ui">自律測定</span> から入ります。盤前の旋回・前後の並進の間は、札が「旋回中」になります。</p>
   <div class="cols r6040">
     <div><figure class="shot" data-shot="s01-auto-permit"><figcaption>入るときの許可</figcaption></figure></div>
     <div><ol class="legend one" data-shot="s01-auto-permit">
     <li data-n="1"><b>許可しない</b>メインメニューのまま。</li>
     <li data-n="2"><b>許可する</b>明示操作。押したときだけ自律測定に入る。</li>
   </ol></div>
+
   </div>
   <figure class="shot" data-shot="s60-wait" data-alt="自律測定の画面" style="width:80%"></figure>
   <ol class="legend" data-shot="s60-wait">
@@ -1021,7 +1034,7 @@
     <li data-n="5"><b>④ 手動</b>触れたら一時停止し、測定機能の「走行」を待つ。</li>
   </ol>
   <p>測定機能の指示で旋回している間は、札が「旋回中」になり、画面の縁が緑の枠で点滅します。測り終えても自動では抜けません。</p>
-  <div class="box mock"><b>実機では未実装</b>自律測定は、実機ではまだ使えません（機体側に自律測定のモードがありません）。</div>
+  <div class="box mock"><b>実機で使えます</b>自律測定は実機で使えます（2026-12-06 に 8-g で実装）。測定機能（fk-system）が接続していないときは、メインメニューの「自律測定」で理由が出て入れません。</div>
   <div class="ref push">詳しくは：仕様：docs/plan/spec/Spec-measure.md・Spec-webui.md §3.16</div>
 </section>
 

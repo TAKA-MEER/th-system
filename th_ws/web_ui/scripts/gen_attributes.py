@@ -22,9 +22,9 @@ data = yaml.safe_load(SRC.read_text(encoding="utf-8"))
 if not isinstance(data, dict) or not data:
     sys.exit(f"attributes.yaml から 0 件しか読めなかった: {SRC}")
 
-# 17 モードあることを検査する（2026-11-27 に LINE・LEASH を廃止。D7）。減っていたら書式が変わったとみなして落とす。
-if len(data) != 17:
-    sys.exit(f"モード数が 17 でない ({len(data)} 件)。attributes.yaml の書式を確認すること")
+# 18 モードあることを検査する（2026-11-27 に LINE・LEASH を廃止。D7。2026-11-23 に 8-g P5a の AUTO_MEASURE を追加）。減っていたら書式が変わったとみなして落とす。
+if len(data) != 18:
+    sys.exit(f"モード数が 18 でない ({len(data)} 件)。attributes.yaml の書式を確認すること")
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(

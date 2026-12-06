@@ -173,24 +173,27 @@ def _cell_blocked(grid, x: float, y: float) -> bool:
     return int(grid.data[iy * grid.width + ix]) >= COSTMAP_BLOCKED_MIN
 
 
-def path_ahead_clear(path_xy, robot_xy, grid,
-                     ahead_m: float = PATH_AHEAD_CHECK_M) -> bool:
-    """経路の先 ahead_m [m] が空いているか（純関数）。
+def _cell_value(grid, x: float, y: float):
+    """map 座標 (x, y) のセルの値。範囲外は None（確認できない）。"""
+    res = float(grid.resolution)
+    ix = int(math.floor((x - float(grid.origin_x)) / res))
+    iy = int(math.floor((y - float(grid.origin_y)) / res))
+    if ix < 0 or iy < 0 or ix >= grid.width or iy >= grid.height:
+        return None
+    return int(grid.data[iy * grid.width + ix])
 
-    path_xy: 経路の (x, y) の列（map 系）。robot_xy: 機体位置 (x, y)。
-    機体に最も近い経路上の点から経路に沿って ahead_m まで、点の間も
-    解像度の半分刻みで補間して、通れないセルが 1 つでもあれば False。
-    経路が空・機体位置不明・マップ無しは確認できないので False。
-    """
+
+def _samples_along_ahead(path_xy, robot_xy, grid, ahead_m: float):
+    """機体に最も近い経路上の点から経路に沿って ahead_m までの補間点の列。
+    経路が空・機体位置不明・マップ無しは空の列。"""
     if grid is None or robot_xy is None or not path_xy:
-        return False
+        return []
     pts = [(float(p[0]), float(p[1])) for p in path_xy]
     rx, ry = float(robot_xy[0]), float(robot_xy[1])
     start = min(range(len(pts)),
                 key=lambda i: (pts[i][0] - rx) ** 2 + (pts[i][1] - ry) ** 2)
     step = max(float(grid.resolution) * 0.5, 1e-3)
-    if _cell_blocked(grid, *pts[start]):
-        return False
+    out = [pts[start]]
     travelled = 0.0
     for i in range(start, len(pts) - 1):
         ax, ay = pts[i]
@@ -204,11 +207,239 @@ def path_ahead_clear(path_xy, robot_xy, grid,
         for k in range(1, n + 1):
             d = end * k / n
             t = d / seg
-            if _cell_blocked(grid, ax + (bx - ax) * t, ay + (by - ay) * t):
-                return False
+            out.append((ax + (bx - ax) * t, ay + (by - ay) * t))
         travelled += end
         if travelled >= ahead_m - 1e-9:
             break
+    return out
+
+
+def path_ahead_clear_detail(path_xy, robot_xy, grid,
+                            ahead_m: float = PATH_AHEAD_CHECK_M):
+    """path_ahead_clear の詳細版（8-g P9。fk 申し送り 30）。
+
+    (clear, hit) を返す。hit は最初に引っかかった標本の (x, y, value)。
+    value はセルの値（占有の値）。範囲外は確認できないので通れない扱いで、
+    value は None（ログでは out_of_map と書く）。clear なら hit は None。
+    """
+    samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
+    if not samples:
+        return False, None
+    for x, y in samples:
+        if _cell_blocked(grid, x, y):
+            return False, (x, y, _cell_value(grid, x, y))
+    return True, None
+
+
+def path_ahead_clear(path_xy, robot_xy, grid,
+                     ahead_m: float = PATH_AHEAD_CHECK_M) -> bool:
+    """経路の先 ahead_m [m] が空いているか（純関数）。
+
+    path_xy: 経路の (x, y) の列（map 系）。robot_xy: 機体位置 (x, y)。
+    機体に最も近い経路上の点から経路に沿って ahead_m まで、点の間も
+    解像度の半分刻みで補間して、通れないセルが 1 つでもあれば False。
+    未知（-1）は通れる扱い（試験場内の従来どおり）。
+    経路が空・機体位置不明・マップ無しは確認できないので False。
+    """
+    clear, _hit = path_ahead_clear_detail(path_xy, robot_xy, grid, ahead_m)
+    return clear
+
+
+# 地図の穴（Spec-measure.md §4.2。8-g P10。DetailedDesign-measure.md §6.9）:
+# 空きに囲まれた 1 マスの不明（-1）は、SLAM の地図に残る穴で、
+# 経路の上（とくに目的地）に乗るたびに path_unknown で止まっていた
+# （fk 申し送り 31）。まわりの 8 マスがすべて空きと分かっているものだけを
+# 地図のできている所として数える。障害物の判定は変えない。
+
+
+def is_map_hole(grid, x: float, y: float) -> bool:
+    """map 座標 (x, y) のセルが地図の穴か（純関数。8-g P10）。
+
+    grid: width/height/resolution/origin_x/origin_y/data を持つもの。
+    セルの値が -1 で、その 8 近傍がすべて格子の範囲内で 0 ≤ 値 < 50（空き）
+    のときだけ True。範囲外のセル（標本自体が範囲外）・8 近傍に範囲外・-1・
+    50 以上が 1 つでもあれば False（従来どおり不明に数える）。
+    標本自体が -1 でないセルは False。
+    """
+    res = float(grid.resolution)
+    if res <= 0:
+        return False
+    ix = int(math.floor((x - float(grid.origin_x)) / res))
+    iy = int(math.floor((y - float(grid.origin_y)) / res))
+    w, h = int(grid.width), int(grid.height)
+    if ix < 0 or iy < 0 or ix >= w or iy >= h:
+        return False
+    data = grid.data
+    if int(data[iy * w + ix]) != -1:
+        return False
+    for dy in (-1, 0, 1):
+        jy = iy + dy
+        if jy < 0 or jy >= h:
+            return False
+        for dx in (-1, 0, 1):
+            if dx == 0 and dy == 0:
+                continue
+            jx = ix + dx
+            if jx < 0 or jx >= w:
+                return False
+            if not 0 <= int(data[jy * w + jx]) < 50:
+                return False
+    return True
+
+
+def path_ahead_has_unknown(path_xy, robot_xy, grid,
+                           ahead_m: float = PATH_AHEAD_CHECK_M,
+                           trail=None) -> bool:
+    """経路の先 ahead_m [m] に未知のセル（-1）があるか（純関数。8-g P5b）。
+
+    自律測定（AUTO_MEASURE）の手前 1.5 m の検査で使う: 「地図ができている」ことを
+    確かめるため、未知なら通れない扱いで BLOCKED にする（Spec-measure.md §4.2）。
+    範囲外は地図が無い＝未知として True。経路が空・機体位置不明・マップ無しは
+    判定できないので False（呼び側が「確認できない」として塞ぐ）。
+    8-g P8（§6.9）: `trail`（機体が通った跡の量子化セルの集合。
+    trail_cells_for_footprint の戻り値）を渡すと、記録した所に入る不明の
+    セルは不明に数えない（LiDAR が機体の真下を見ないため、止まっていた所が
+    不明のまま残って通るたびに止まっていた）。障害物の判定は変えない。
+    8-g P10（§6.9）: 地図の穴（is_map_hole）も不明に数えない。
+    """
+    has_unknown, _hit = path_ahead_has_unknown_detail(
+        path_xy, robot_xy, grid, ahead_m, trail=trail)
+    return has_unknown
+
+
+def path_ahead_has_unknown_detail(path_xy, robot_xy, grid,
+                                  ahead_m: float = PATH_AHEAD_CHECK_M,
+                                  trail=None):
+    """path_ahead_has_unknown の詳細版（8-g P9。fk 申し送り 30）。
+
+    (has_unknown, hit) を返す。hit は最初に引っかかった標本の (x, y, value)。
+    value は -1（範囲外は None＝ログでは out_of_map）。跡の中の不明と
+    地図の穴は数えない（path_ahead_has_unknown と同じ）。不明が無ければ hit は None。
+    """
+    samples = _samples_along_ahead(path_xy, robot_xy, grid, ahead_m)
+    if not samples:
+        return False, None
+    res = float(grid.resolution)
+    for x, y in samples:
+        v = _cell_value(grid, x, y)
+        if v is None or v < 0:
+            if trail and (int(math.floor(x / res)), int(math.floor(y / res))) in trail:
+                continue
+            if v is not None and is_map_hole(grid, x, y):
+                continue
+            return True, (x, y, v)
+    return False, None
+
+
+# ── 通った跡（Spec-measure.md §4.2。8-g P8。DetailedDesign-measure.md §6.9）──
+# 自律測定に入ってから機体の形（0.55 m 角・base_link の向き）が占めた所を
+# 記録する。/map の原点は地図が育つと動くので、格子の番号ではなく
+# map 座標で量子化した集合で持つ（原点が動いても同じ所を指す）。
+
+def trail_cells_for_footprint(x: float, y: float, yaw: float,
+                              resolution: float,
+                              half: float = 0.275) -> set:  # FOOTPRINT_HALF_M（後出）
+    """機体の形が占めた所の、解像度 resolution の格子（map 座標で量子化）。
+
+    量子化は原点に依らない `floor(coord / resolution)`（格子番号では持たない）。
+    セルの中心が機体の正方形の中にあるセルを全部足す。
+    """
+    res = float(resolution)
+    if res <= 0:
+        return set()
+    x = float(x)
+    y = float(y)
+    c, s = math.cos(float(yaw)), math.sin(float(yaw))
+    ext = half * (abs(c) + abs(s))
+    ix0 = int(math.floor((x - ext) / res))
+    ix1 = int(math.floor((x + ext) / res))
+    iy0 = int(math.floor((y - ext) / res))
+    iy1 = int(math.floor((y + ext) / res))
+    out = set()
+    for iy in range(iy0, iy1 + 1):
+        cy = (iy + 0.5) * res
+        for ix in range(ix0, ix1 + 1):
+            cx = (ix + 0.5) * res
+            dx, dy = cx - x, cy - y
+            if abs(dx * c + dy * s) <= half and abs(-dx * s + dy * c) <= half:
+                out.add((ix, iy))
+    return out
+
+
+def lethal_in_circle(grid, center_x: float, center_y: float,
+                     radius: float, blocked_min: int = 100) -> bool:
+    """円の中に致死（値 ≥ blocked_min）のセルがあるか（純関数。8-g P8）。
+
+    着く所の確認（§6.9）で、目的地の位置から半径分の中を見る。
+    内接（99）とそれ未満の膨らみは数えない（角の円と同じ決まり）。
+    """
+    res = float(grid.resolution)
+    if res <= 0:
+        return True
+    ox, oy = float(grid.origin_x), float(grid.origin_y)
+    w, h = int(grid.width), int(grid.height)
+    ix0 = max(0, int(math.floor((center_x - radius - ox) / res)))
+    ix1 = min(w - 1, int(math.floor((center_x + radius - ox) / res)))
+    iy0 = max(0, int(math.floor((center_y - radius - oy) / res)))
+    iy1 = min(h - 1, int(math.floor((center_y + radius - oy) / res)))
+    data = grid.data
+    r2 = radius * radius
+    for iy in range(iy0, iy1 + 1):
+        cy = oy + (iy + 0.5) * res
+        for ix in range(ix0, ix1 + 1):
+            if int(data[iy * w + ix]) < blocked_min:
+                continue
+            cx = ox + (ix + 0.5) * res
+            if (cx - center_x) ** 2 + (cy - center_y) ** 2 <= r2:
+                return True
+    return False
+
+
+def path_start_bearing_rad(path_xy, robot_xy, robot_yaw: float,
+                           ahead_m: float = 0.3):
+    """経路の始まりの向きを base_link での方位 [rad] で返す（純関数。8-g P8）。
+
+    機体に最も近い経路上の点から、経路に沿って約 ahead_m 先の点への方位を、
+    機体の向き `robot_yaw` で base_link へ直す。経路が短いときは終点。
+    経路が空・機体位置不明は None（呼び側は「確かめられない」で送らない）。
+    """
+    if robot_xy is None or not path_xy:
+        return None
+    pts = [(float(p[0]), float(p[1])) for p in path_xy]
+    rx, ry = float(robot_xy[0]), float(robot_xy[1])
+    start = min(range(len(pts)),
+                key=lambda i: (pts[i][0] - rx) ** 2 + (pts[i][1] - ry) ** 2)
+    travelled = 0.0
+    target = pts[-1]
+    for i in range(start, len(pts) - 1):
+        ax, ay = pts[i]
+        bx, by = pts[i + 1]
+        seg = math.hypot(bx - ax, by - ay)
+        if seg <= 0.0:
+            continue
+        if travelled + seg >= ahead_m:
+            t = 0.0 if seg <= 0.0 else (ahead_m - travelled) / seg
+            target = (ax + (bx - ax) * t, ay + (by - ay) * t)
+            break
+        travelled += seg
+    map_bearing = math.atan2(target[1] - ry, target[0] - rx)
+    return (map_bearing - float(robot_yaw) + math.pi) % (2.0 * math.pi) - math.pi
+
+
+# 8-g P8（DetailedDesign-measure.md §6.9）: 二段の円の向きの判定。
+# th_measure/clearance_core.ring_allows_direction と th_state/guards の
+# _ring_allows_direction と同じ表で縛る（test_ring_allows_direction_shared.py）。
+def ring_allows_direction(bearings, dir_rad: float) -> bool:
+    """二段の円の「間」にある物の方位が、進む向き dir_rad から離れているか。
+
+    一覧のすべての方位が `abs(wrap(b - dir)) > π/2`（進む向きの後ろ半分）
+    なら True。空なら True。境界（ちょうど 90°）は妨げであり False。
+    """
+    d = float(dir_rad)
+    for b in bearings or []:
+        err = (float(b) - d + math.pi) % (2.0 * math.pi) - math.pi
+        if not abs(err) > math.pi / 2.0:
+            return False
     return True
 
 
