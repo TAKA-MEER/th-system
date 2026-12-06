@@ -205,6 +205,8 @@ W-1／W-2 の IDLE 抜け道にも同じ腕の確認を挟む（`SM-3.1.1-18`）
 （`meas.done` なら `finished`、ほかは `mode_exit`）。正本は
 `DetailedDesign-measure.md` §6.3。画面側（P2-ui）は別担当。
 
+**待機場所の停止命令 `AT_HOME`／`WORKING`・`ADJUST`（2026-12-07 F-66）**: 「測定機能へ」は機体が止まっているとき（盤前・待機場所・ジョグ中・移動の一時停止中）なら盤前以外でも押せる。`AT_HOME` にも `WORKING`・`ADJUST` を持たせ、上記 AT_PANEL の規則（ジョグ拒否・行き先拒否・回復フォルトで `WORKING` のまま・途絶で `WORKING` のまま・旋回／前後の並進・`meas.done`／「停止を解く」→ `IDLE_H`）をそのまま効かせている。AT_PANEL の行は mostly `mode: [AT_PANEL, AT_HOME]` の列挙で共通化した。移動の一時停止中（`PANEL_NAV`・`SUMMON`・`HOME_NAV` の `PAUSE`）は「中断」と同じ片付け（`cancel_follow_path` ほか）で `AT_HOME`／`WORKING` へ移り、解けたら `IDLE_H`（移動の続きには戻らない）。非常停止・手押しの復帰行（`C-09c-at-home-working`・`C-11-at-home-working`）も盤前と同じく押下前が停止命令なら `WORKING` へ戻す。`AT_HOME` の `ADJUST` の速度上限は `attributes.yaml` の `adjust_speed_limit: v_jog_panel`（ジョグは従来どおり `v_slow`。`zones.mode_speed_limit` が読む）。`safety_monitor` の状態の一覧（`kModeStates`）にも `WORKING`・`ADJUST` を足してある（無いと入った瞬間 `STATE_INCONSISTENT` → ESTOP）。正本は `DetailedDesign-measure.md` §6.10。
+
 **シミュレーション（Gazebo）で自律測定を通す（8-g P6）**: `gazebo.launch.py`（`sim:=true`）
 でも `venue_navigator` を起動する（`bringup.launch.py` の `onsite_enabled` の下と同じ
 生成 yaml。Nav2 の `FollowPath`／`ComputePathToPose`・`/map`・`/map_session/status`
