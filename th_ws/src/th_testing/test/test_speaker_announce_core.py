@@ -25,7 +25,7 @@ TH_STATE_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'th_state')
 
 
 def _attrs():
-    with open(os.path.join(TH_STATE_DIR, 'config', 'attributes.yaml')) as f:
+    with open(os.path.join(TH_STATE_DIR, 'config', 'attributes.yaml'), encoding='utf-8') as f:
         return yaml.safe_load(f)
 
 
@@ -69,7 +69,9 @@ def test_spec_table_drive_cases():
     for combo in [('PANEL_NAV', 'NAV'), ('HOME_NAV', 'NAV'), ('SUMMON', 'NAV'),
                   ('PREP', 'RETURN'), ('REPLAY', 'RUN'),
                   ('CALIB', 'S2'), ('CALIB', 'S4'),
-                  ('FOLLOW', 'RUN'), ('TEACH_FOLLOW', 'REC')]:
+                  ('FOLLOW', 'RUN'), ('TEACH_FOLLOW', 'REC'),
+                  ('AUTO_MEASURE', 'NAV'), ('AUTO_MEASURE', 'ALIGN'),
+                  ('AUTO_MEASURE', 'ADJUST')]:
         assert decide_cue(*combo, False) == CUE_DRIVE, combo
 
 
