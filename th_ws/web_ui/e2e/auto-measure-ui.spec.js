@@ -48,7 +48,7 @@ test('b: 許可する で ui.goto{kind:AUTO_MEASURE} をちょうど1回送る�
     { link_ok: true, mode: 'IDLE', state: 'NONE' })
 
   await page.locator('[data-testid="s01-mode-AUTO_MEASURE"]').click()
-  await expect(page.locator('.win.confirm.show')).toContainText('自律動作を許可しますか')
+  await expect(page.locator('[data-testid="s01-auto-window"]')).toContainText('自律動作を許可しますか')
 
   // 許可しない → 何も送らない
   await page.locator('[data-testid="s01-permit-no"]').click()
@@ -58,7 +58,7 @@ test('b: 許可する で ui.goto{kind:AUTO_MEASURE} をちょうど1回送る�
 
   // もう一度押して許可する
   await page.locator('[data-testid="s01-mode-AUTO_MEASURE"]').click()
-  await expect(page.locator('.win.confirm.show')).toContainText('自律動作を許可しますか')
+  await expect(page.locator('[data-testid="s01-auto-window"]')).toContainText('自律動作を許可しますか')
   await page.locator('[data-testid="s01-permit-yes"]').click()
 
   const gotos = autoGotos(await triggers(page))
@@ -127,85 +127,66 @@ test('e: 「測定機能の画面へ」は /params/get の measure_ui_port へ�
   expect(req.url()).toBe(`http://localhost:18091/`)
 })
 
-// ── (f) ESTOP（prev_mode AUTO_MEASURE）の W-1 は腕の確認を挟む ──
-test('f: ESTOP prev_mode AUTO_MEASURE の W-1「メインメニューへ」は W-4 を挟む。やめるは送らず、抜けるは ui.resume_no 1 回', async ({ page }) => {
+// ── (f) ESTOP（prev_mode AUTO_MEASURE）の W-1「確認」は押下前へ戻る ──
+// 改版の W-1 は「確認」1 つで押下前のモードへ戻る（ui.resume_yes。IDLE へ抜けない
+// ので SM-3.1.1-18 の W-4 は出ない）。AUTO_MEASURE も MANUAL も同じ。
+test('f: ESTOP prev_mode AUTO_MEASURE の W-1「確認」は ui.resume_yes を送り W-4 を出さない', async ({ page }) => {
   await gotoScreenWithMeasure(page, 'S01',
     { mode: 'ESTOP', prev_mode: 'AUTO_MEASURE', estop_ui: false, estop_hw: false, estop_from_ui: true },
     { link_ok: true, mode: 'ESTOP', state: 'NONE' })
 
   const win = page.locator('.win.fault.show')
   await expect(win).toBeVisible()
-  const menu = page.getByRole('button', { name: 'メインメニューへ' })
-  await expect(menu).toBeVisible()
+  const ok = page.locator('[data-testid="w1-confirm"]')
+  await expect(ok).toBeVisible()
 
-  await menu.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await expect(page.locator('[data-testid="w4-arm-question"]')).toContainText('格納位置')
-
-  // やめる → 何も送らない
-  await page.locator('[data-testid="w4-arm-cancel"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')).toHaveLength(0)
-
-  // もう一度押してメインメニューへ
-  await menu.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-ok"]').click()
-
-  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')
+  await ok.click()
+  await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
+  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.resume_yes')
   expect(sent).toHaveLength(1)
 })
 
-test('f: prev_mode が MANUAL なら W-4 を出さずすぐ送る', async ({ page }) => {
+test('f: prev_mode が MANUAL でも同じく ui.resume_yes で W-4 を出さない', async ({ page }) => {
   await gotoScreenWithMeasure(page, 'S01',
     { mode: 'ESTOP', prev_mode: 'MANUAL', estop_ui: false, estop_hw: false, estop_from_ui: true },
     { link_ok: true, mode: 'ESTOP', state: 'NONE' })
 
-  await page.getByRole('button', { name: 'メインメニューへ' }).click()
+  await page.locator('[data-testid="w1-confirm"]').click()
 
   await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
-  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')
+  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.resume_yes')
   expect(sent).toHaveLength(1)
 })
 
-// ── (g) CARRY（prev_mode AUTO_MEASURE）の W-2 も腕の確認を挟む ──
-test('g: CARRY prev_mode AUTO_MEASURE の W-2 は W-4 を挟む。やめるは送らず、抜けるは ui.finish 1 回', async ({ page }) => {
-  await stubTrigger(page, { 'ui.finish': { accepted: true } })
+// ── (g) CARRY の W-2「確認」は押下前へ戻る ──
+// 改版の W-2 は「確認」1 つで ui.carry_resume を送る（IDLE へ抜けないので W-4 は出ない）。
+test('g: CARRY prev_mode AUTO_MEASURE の W-2「確認」は ui.carry_resume を送り W-4 を出さない', async ({ page }) => {
   await gotoScreenWithMeasure(page, 'S01',
     { mode: 'CARRY', prev_mode: 'AUTO_MEASURE', estop_hw: false, estop_ui: false },
     { link_ok: true, mode: 'CARRY', state: 'NONE' })
 
   const carry = page.locator('.win.carry')
   await expect(carry).toBeVisible()
+  const ok = carry.locator('[data-testid="w2-confirm"]')
+  await expect(ok).toBeVisible()
+  await ok.click()
 
-  // W-2 の「メインメニューへ」相当は ui.finish を送るボタン（再開しない）。
-  const dismiss = carry.locator('[data-testid="w2-c"]')
-  await expect(dismiss).toBeVisible()
-  await dismiss.click()
-
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-cancel"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.finish')).toHaveLength(0)
-
-  await dismiss.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-ok"]').click()
-
-  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.finish')
+  await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
+  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.carry_resume')
   expect(sent).toHaveLength(1)
 })
 
-test('g: CARRY prev_mode MANUAL なら W-4 を出さずすぐ送る', async ({ page }) => {
-  await stubTrigger(page, { 'ui.finish': { accepted: true } })
+test('g: CARRY prev_mode MANUAL でも同じく ui.carry_resume で W-4 を出さない', async ({ page }) => {
   await gotoScreenWithMeasure(page, 'S01',
     { mode: 'CARRY', prev_mode: 'MANUAL', estop_hw: false, estop_ui: false },
     { link_ok: true, mode: 'CARRY', state: 'NONE' })
 
-  const dismiss = page.locator('.win.carry').locator('[data-testid="w2-c"]')
-  await expect(dismiss).toBeVisible()
-  await dismiss.click()
+  const ok = page.locator('.win.carry').locator('[data-testid="w2-confirm"]')
+  await expect(ok).toBeVisible()
+  await ok.click()
 
   await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
-  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.finish')
+  const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.carry_resume')
   expect(sent).toHaveLength(1)
 })
 

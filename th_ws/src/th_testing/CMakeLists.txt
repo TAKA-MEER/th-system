@@ -1108,6 +1108,70 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_single_controller_guard_node
     test/test_single_controller_guard_node.py
     TIMEOUT 180)
+
+  # 8-g マージ（2026-12-06）: feat 側は未登録だった純粋 Python 試験群と、
+  # main 側から残っていた 7 機種を、test_cmake_test_registration の集合比較で
+  # 落ちていたため一括登録する。
+  ament_add_pytest_test(test_adjust_core
+    test/test_adjust_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_adjust_fsm
+    test/test_adjust_fsm.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_auto_measure_fsm
+    test/test_auto_measure_fsm.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_fault_history_core
+    test/test_fault_history_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_gazebo_measure_launch
+    test/test_gazebo_measure_launch.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_measure_clearance_core
+    test/test_measure_clearance_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_measure_interfaces
+    test/test_measure_interfaces.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_measure_ledger
+    test/test_measure_ledger.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_measure_link_core
+    test/test_measure_link_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_ring_allows_direction_shared
+    test/test_ring_allows_direction_shared.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_rpi_rplidar_run
+    test/test_rpi_rplidar_run.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_rpi_speaker_logic
+    test/test_rpi_speaker_logic.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_rpi_speaker_shutdown
+    test/test_rpi_speaker_shutdown.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_single_controller_guard
+    test/test_single_controller_guard.py
+    TIMEOUT 300)
+  ament_add_pytest_test(test_slam_no_return_node
+    test/test_slam_no_return_node.py
+    TIMEOUT 300)
+  ament_add_pytest_test(test_slam_scan_core
+    test/test_slam_scan_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_slam_scan_node
+    test/test_slam_scan_node.py
+    TIMEOUT 300)
+  ament_add_pytest_test(test_speaker_announce_core
+    test/test_speaker_announce_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_wifi_check_core
+    test/test_wifi_check_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_working_stop_fsm
+    test/test_working_stop_fsm.py
+    TIMEOUT 120)
 endif()
 
 ament_package()

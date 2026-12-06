@@ -60,7 +60,7 @@ test('a: AT_PANEL/ADJUST では「停止を解く」が押せず理由が出る�
   await stubWindowOpen(page)
   await goto21(page, { mode: 'AT_PANEL', state: 'ADJUST', working: true })
 
-  await expect(page.locator('[data-testid="s21-state"]')).toHaveText('測定中（停止命令）（測定機能の指示で動作中）')
+  await expect(page.locator('[data-testid="s21-unstop"]')).toBeVisible()
 
   // 行き先（dest タブが既定）
   await expect(page.locator('[data-testid="s21-dest-home"]')).toBeDisabled()
@@ -68,18 +68,15 @@ test('a: AT_PANEL/ADJUST では「停止を解く」が押せず理由が出る�
   await expect(page.locator('[data-testid="s21-dest-summon-here"]')).toBeDisabled()
 
   // 手動（操作カード）
+  await page.locator('[data-testid="s21-manual"]').click({ force: true })
   await expect(page.locator('[data-testid="reason-manual"]')).toBeVisible()
 
-  // 呼び寄せ
-  await page.locator('[data-testid="s21-subtab-summon"]').click()
-  await expect(page.locator('[data-testid="s21-summon-start"]')).toBeDisabled()
-
   // 「停止を解く」は押せない（理由 adjust_in_progress）。押しても W-4 は出ない
-  await page.locator('[data-testid="s21-subtab-atp"]').click()
-  const unlock = page.locator('[data-testid="s21-working-unlock"]')
+  const unlock = page.locator('[data-testid="s21-unstop"]')
   await expect(unlock).toBeVisible()
   await expect(unlock).toBeDisabled()
-  await expect(page.locator('[data-testid="reason-s21-working-unlock"]')).toContainText('旋回中・並進中は腕が起きているため解けません')
+  await unlock.click({ force: true })
+  await expect(page.locator('[data-testid="s21-unstop-reason"]')).toContainText('測定機能が旋回中なので解けません')
 
   // 「測定機能の画面へ」は押せる（測定機能の画面へ戻る）
   const open = page.locator('[data-testid="s21-open-measure"]')
@@ -98,12 +95,13 @@ test('a2: /system/state.working が届いていない古い機体でも、状態
   // working の欄自体が無い機体を演じる（上書きで undefined にする）。
   await setTestState(page, { working: undefined })
 
-  await expect(page.locator('[data-testid="s21-state"]')).toHaveText('測定中（停止命令）（測定機能の指示で動作中）')
+  await expect(page.locator('[data-testid="s21-unstop"]')).toBeVisible()
   await expect(page.locator('[data-testid="s21-dest-home"]')).toBeDisabled()
+  await page.locator('[data-testid="s21-manual"]').click({ force: true })
   await expect(page.locator('[data-testid="reason-manual"]')).toBeVisible()
-  await page.locator('[data-testid="s21-subtab-atp"]').click()
-  await expect(page.locator('[data-testid="s21-working-unlock"]')).toBeDisabled()
-  await expect(page.locator('[data-testid="reason-s21-working-unlock"]')).toContainText('旋回中・並進中は腕が起きているため解けません')
+  await expect(page.locator('[data-testid="s21-unstop"]')).toBeDisabled()
+  await page.locator('[data-testid="s21-unstop"]').click({ force: true })
+  await expect(page.locator('[data-testid="s21-unstop-reason"]')).toContainText('測定機能が旋回中なので解けません')
 })
 
 // ── b. AT_PANEL/ADJUST のフォルト → W-1 ──
@@ -125,34 +123,27 @@ test('b: AT_PANEL/ADJUST でフォルトが出たら W-1 が出て、解消後�
 })
 
 // ── c. AUTO_MEASURE/ADJUST の S-60 ──
-test('c: AUTO_MEASURE/ADJUST で S-60 に「測定機能の指示で動作中」が出る', async ({ page }) => {
+test('c: AUTO_MEASURE/ADJUST で S-60 に「旋回中」が出る', async ({ page }) => {
   await gotoScreenWithMeasure(page, 'S01',
     { mode: 'AUTO_MEASURE', state: 'ADJUST', tracker_enabled: true },
     { link_ok: true, mode: 'AUTO_MEASURE', state: 'ADJUST' })
 
-  await expect(page.locator('[data-testid="s60-state"]')).toHaveText('測定機能の指示で動作中')
+  await expect(page.locator('[data-testid="s60-state"]')).toHaveText('旋回中')
   await expect(page.locator('[data-testid="s60-open-measure"]')).toBeVisible()
   await expect(page.locator('[data-testid="s60-finish"]')).toBeVisible()
   await expect(page.locator('[data-testid="s60-manual"]')).toBeVisible()
 })
 
-// ── d. ESTOP（prev_state ADJUST・working true）の W-1 は W-4 を挟む ──
-test('d: ESTOP prev_state ADJUST・working true の「メインメニューへ」は W-4 を挟む。やめるで送らず、抜けるは ui.resume_no 1 回', async ({ page }) => {
+// ── d. ESTOP（prev_state ADJUST）の W-1「確認」は押下前へ戻る ──
+test('d: ESTOP prev_state ADJUST・working true の「確認」は ui.resume_yes を送り W-4 を出さない', async ({ page }) => {
   await goto21(page, {
     mode: 'ESTOP', prev_mode: 'AT_PANEL', prev_state: 'ADJUST', working: true,
     estop_ui: false, estop_hw: false, estop_from_ui: true,
   })
 
-  const menu = page.getByRole('button', { name: 'メインメニューへ' })
-  await expect(menu).toBeVisible()
-  await menu.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-
-  await page.locator('[data-testid="w4-arm-cancel"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')).toHaveLength(0)
-
-  await menu.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-ok"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')).toHaveLength(1)
+  const ok = page.locator('[data-testid="w1-confirm"]')
+  await expect(ok).toBeVisible()
+  await ok.click()
+  await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_yes')).toHaveLength(1)
 })

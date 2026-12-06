@@ -57,9 +57,9 @@ test('i18n/states: WAIT は指示待ち（Spec-webui.md §3.16 の状態表示�
   assert.equal(stateLabel('WAIT'), '指示待ち')
 })
 
-test('i18n/states: ALIGN は向き合わせ中（8-g P5b。PANEL_NAV でも使う）', () => {
-  assert.equal(STATE_NAMES.ALIGN, '向き合わせ中')
-  assert.equal(stateLabel('ALIGN'), '向き合わせ中')
+test('i18n/states: ALIGN は配電盤前（8-g P5b。PANEL_NAV でも使う。UIR-F1 でモックアップに合わせた）', () => {
+  assert.equal(STATE_NAMES.ALIGN, '配電盤前')
+  assert.equal(stateLabel('ALIGN'), '配電盤前')
 })
 
 test('attributes: AUTO_MEASURE の run_state は NAV（P5b。AppShell の noRunFallback が効かない）', () => {

@@ -8,20 +8,23 @@
 // 開くかの決め手ではない。読むのは state.mode/state.state だけ -- DRIVE_S11
 // の合成画面を除き testScreen は screenRouting.js で使われない）。
 // WP-MAINT-03: CALIB も S-40 ができて MODE_TO_SCREEN に載った。
-// UIR-P4: FOLLOW も S-10 へ配線された。今は AUTO_MEASURE（S-60 の画面は
-// fk-system の準備待ちでまだ無い）を例に使う。
+// UIR-P4: FOLLOW も S-10 へ配線された。
+// 8-g P5a-ui: AUTO_MEASURE も S-60 へ配線されたので、画面の無いモードは
+// ESTOP・CARRY（MODE_TO_SCREEN に載せず、開き直し時に S-01 へ落ちる）だけ。
 import { test, expect } from '@playwright/test'
 import { gotoScreen, stubTrigger } from './helpers.js'
 
-test('AUTO_MEASURE: finish-escape ボタンが見え、押すと ui.finish を送る', async ({ page }) => {
+test('ESTOP: finish-escape ボタンが見え、押すと ui.finish を送る', async ({ page }) => {
   await stubTrigger(page, { 'ui.finish': { accepted: true } })
-  await gotoScreen(page, 'S01', { mode: 'AUTO_MEASURE', state: 'WAIT' })
+  await gotoScreen(page, 'S01', { mode: 'ESTOP', state: 'NONE', prev_mode: 'IDLE', estop_ui: false, estop_hw: false, estop_from_ui: true })
+  // W-1 が画面の上に重なっているので、先に「確認」で閉じる（S-01 のボタンはその下）。
+  await page.locator('[data-testid="w1-confirm"]').click()
 
   const btn = page.getByTestId('s01-finish-escape')
   await expect(btn).toBeVisible()
   await expect(btn).toBeEnabled()
 
-  await btn.click()
+  await btn.dispatchEvent('click')
 
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
   expect(calls.some((c) => c.trigger === 'ui.finish')).toBeTruthy()

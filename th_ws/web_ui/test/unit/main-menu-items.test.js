@@ -39,9 +39,9 @@ test('fail-safe: unknown mode (null) behaves exactly like INIT', () => {
   assert.deepEqual(menuItems({ mode: null }, modeEntry, attributes), menuItems({ mode: 'INIT' }, modeEntry, attributes))
 })
 
-test('mode IDLE with tracker enabled: every menu mode is enabled (mode_entry.yaml allows all 9 from IDLE)', () => {
+test('mode IDLE with tracker enabled: every menu mode is enabled (mode_entry.yaml allows all 10 from IDLE)', () => {
   const items = byMode(menuItems({ mode: 'IDLE', tracker_enabled: true }, modeEntry, attributes))
-  assert.equal(MENU_MODES.length, 9)
+  assert.equal(MENU_MODES.length, 10)
   for (const m of MENU_MODES) {
     assert.equal(items[m].enabled, true, `${m} should be enabled from IDLE`)
     assert.equal(items[m].reasonKey, null)

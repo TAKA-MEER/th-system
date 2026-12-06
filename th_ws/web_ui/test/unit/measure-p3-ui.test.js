@@ -23,9 +23,9 @@ test('isWorkingActive: /system/state.working があればそれを優先する',
   assert.equal(isWorkingActive({ state: 'ADJUST', working: true }), true)
 })
 
-test('i18n/states: ADJUST は「測定機能の指示で動作中」', () => {
-  assert.equal(STATE_NAMES.ADJUST, '測定機能の指示で動作中')
-  assert.equal(stateLabel('ADJUST'), '測定機能の指示で動作中')
+test('i18n/states: ADJUST は「旋回中」', () => {
+  assert.equal(STATE_NAMES.ADJUST, '旋回中')
+  assert.equal(stateLabel('ADJUST'), '旋回中')
 })
 
 test('i18n/reasons: path_obstacle / adjust_in_progress / adjust_timeout の文言', () => {

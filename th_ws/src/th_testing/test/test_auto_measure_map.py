@@ -46,7 +46,7 @@ def slam(monkeypatch):
     # 単に _set_localization を置き換える。
     monkeypatch.setattr(
         node, '_set_localization',
-        lambda enabled: svc['calls'].append(enabled) or None)
+        lambda enabled, timeout_s=None: svc['calls'].append(enabled) or None)
     monkeypatch.setattr(node, '_sync_estimator_restarting', lambda: None)
     node._svc_calls = svc['calls']
     yield node

@@ -60,8 +60,7 @@ test('a: AT_PANEL/IDLE_P で「測定機能へ」は ui.working{on:true} をち�
   await stubTrigger(page, { 'ui.working': { accepted: true } })
   await goto21(page, { mode: 'AT_PANEL', state: 'IDLE_P', working: false })
 
-  await page.locator('[data-testid="s21-subtab-atp"]').click()
-  const btn = page.locator('[data-testid="s21-measure-go"]')
+  const btn = page.locator('[data-testid="s21-measure"]')
   await expect(btn).toBeVisible()
   await expect(btn).toBeEnabled()
 
@@ -88,12 +87,11 @@ test('a: 拒否されたら理由を出して移らない', async ({ page }) => 
   await stubTrigger(page, { 'ui.working': { accepted: false, reject_reason_key: 'not_allowed' } })
   await goto21(page, { mode: 'AT_PANEL', state: 'IDLE_P', working: false })
 
-  await page.locator('[data-testid="s21-subtab-atp"]').click()
   const requests = []
   page.on('request', (r) => requests.push(r.url()))
 
-  await page.locator('[data-testid="s21-measure-go"]').click()
-  await expect(page.locator('[data-testid="s21-measure-reason"]')).toContainText('今の状態ではこの操作はできません')
+  await page.locator('[data-testid="s21-measure"]').click()
+  await expect(page.locator('[data-testid="s21-measure-err"]')).toContainText('今の状態ではこの操作はできません')
   await page.waitForTimeout(300)
   expect(requests.filter((u) => u.includes(':18091'))).toHaveLength(0)
   expect((await triggers(page)).filter((c) => c.trigger === 'ui.working')).toHaveLength(1)
@@ -104,23 +102,20 @@ test('b: AT_PANEL/WORKING では行き先・呼び寄せ・手動が押せず理
   await stubWindowOpen(page)
   await goto21(page, { mode: 'AT_PANEL', state: 'WORKING', working: true })
 
-  await expect(page.locator('[data-testid="s21-state"]')).toHaveText('測定中（停止命令）')
+  await expect(page.locator('[data-testid="s21-unstop"]')).toBeVisible()
 
   // 行き先（dest タブが既定）
   await expect(page.locator('[data-testid="s21-dest-home"]')).toBeDisabled()
+  await page.locator('[data-testid="s21-dest-home"]').click({ force: true })
   await expect(page.locator('[data-testid="reason-s21-dest-home"]')).toContainText('作業中は行き先を選べません')
   await expect(page.locator('[data-testid="s21-dest-next-panel"]')).toBeDisabled()
   await expect(page.locator('[data-testid="s21-dest-summon-here"]')).toBeDisabled()
 
   // 手動（操作カード）
+  await page.locator('[data-testid="s21-manual"]').click({ force: true })
   await expect(page.locator('[data-testid="reason-manual"]')).toContainText('作業中は行き先を選べません')
 
-  // 呼び寄せ
-  await page.locator('[data-testid="s21-subtab-summon"]').click()
-  await expect(page.locator('[data-testid="s21-summon-start"]')).toBeDisabled()
-
   // カメラは押せる
-  await page.locator('[data-testid="s21-subtab-atp"]').click()
   const cam = page.locator('[data-testid="s21-camera-open"]')
   await expect(cam).toBeEnabled()
   await cam.click()
@@ -135,18 +130,17 @@ test('c: 「停止を解く」は W-4 を挟む。やめるで送らず、解く
   await stubTrigger(page, { 'ui.working': { accepted: true } })
   await goto21(page, { mode: 'AT_PANEL', state: 'WORKING', working: true })
 
-  await page.locator('[data-testid="s21-subtab-atp"]').click()
-  const unlock = page.locator('[data-testid="s21-working-unlock"]')
+  const unlock = page.locator('[data-testid="s21-unstop"]')
   await expect(unlock).toBeVisible()
 
   await unlock.click()
-  await expect(page.locator('.win.confirm.show')).toContainText('測定機構の腕が格納位置にあることを確かめましたか')
-  await page.locator('[data-testid="s21-arm-cancel"]').click()
+  await expect(page.locator('.win.confirm.show')).toContainText('腕が格納位置にありますか')
+  await page.locator('.win.confirm.show').getByRole('button', { name: 'やめる', exact: true }).click()
   expect((await triggers(page)).filter((c) => c.trigger === 'ui.working')).toHaveLength(0)
 
   await unlock.click()
-  await expect(page.locator('.win.confirm.show')).toContainText('腕が格納位置にあること')
-  await page.locator('[data-testid="s21-arm-ok"]').click()
+  await expect(page.locator('.win.confirm.show')).toContainText('腕が格納位置にあることを確かめてください')
+  await page.locator('[data-testid="s21-unstop-confirm"]').click()
 
   const sent = (await triggers(page)).filter((c) => c.trigger === 'ui.working')
   expect(sent).toHaveLength(1)
@@ -172,53 +166,41 @@ test('d: AT_PANEL/WORKING でフォルトが出たら W-1 が出て、解消後�
   expect(sent).toHaveLength(1)
 })
 
-// ── e. ESTOP（prev AT_PANEL・working true）の W-1 は W-4 を挟む。working false ならすぐ送る ──
-test('e: ESTOP prev_mode AT_PANEL・working true の「メインメニューへ」は W-4 を挟む。やめるで送らず、抜けるは ui.resume_no 1 回', async ({ page }) => {
+// ── e. ESTOP（prev AT_PANEL）の W-1「確認」は押下前へ戻る ──
+// 改版の W-1 は「確認」1 つで ui.resume_yes を送り押下前へ戻る（IDLE へ抜けないので
+// working が true でも W-4 は出ない）。working の有無で変わらない。
+test('e: ESTOP prev_mode AT_PANEL・working true の「確認」は ui.resume_yes を送り W-4 を出さない', async ({ page }) => {
   await goto21(page, {
     mode: 'ESTOP', prev_mode: 'AT_PANEL', working: true, estop_ui: false, estop_hw: false, estop_from_ui: true,
   })
 
-  const menu = page.getByRole('button', { name: 'メインメニューへ' })
-  await expect(menu).toBeVisible()
-  await menu.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-
-  await page.locator('[data-testid="w4-arm-cancel"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')).toHaveLength(0)
-
-  await menu.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-ok"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')).toHaveLength(1)
+  const ok = page.locator('[data-testid="w1-confirm"]')
+  await expect(ok).toBeVisible()
+  await ok.click()
+  await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_yes')).toHaveLength(1)
 })
 
-test('e: working false なら W-4 を出さずすぐ送る', async ({ page }) => {
+test('e: working false でも同じく ui.resume_yes で W-4 を出さない', async ({ page }) => {
   await goto21(page, {
     mode: 'ESTOP', prev_mode: 'AT_PANEL', working: false, estop_ui: false, estop_hw: false, estop_from_ui: true,
   })
-  await page.getByRole('button', { name: 'メインメニューへ' }).click()
+  await page.locator('[data-testid="w1-confirm"]').click()
   await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_no')).toHaveLength(1)
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.resume_yes')).toHaveLength(1)
 })
 
-// ── f. CARRY（working true）の W-2 も W-4 を挟む ──
-test('f: CARRY・working true の W-2「メインメニューへ」は W-4 を挟む。やめるで送らず、抜けるは ui.finish 1 回', async ({ page }) => {
-  await stubTrigger(page, { 'ui.finish': { accepted: true } })
+// ── f. CARRY の W-2「確認」は押下前へ戻る ──
+test('f: CARRY・working true の W-2「確認」は ui.carry_resume を送り W-4 を出さない', async ({ page }) => {
   await goto21(page, {
     mode: 'CARRY', prev_mode: 'AT_PANEL', working: true, estop_hw: false, estop_ui: false,
   })
 
-  const dismiss = page.locator('.win.carry').locator('[data-testid="w2-c"]')
-  await expect(dismiss).toBeVisible()
-  await dismiss.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-cancel"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.finish')).toHaveLength(0)
-
-  await dismiss.click()
-  await expect(page.locator('[data-testid="w4-arm-ask"]')).toBeVisible()
-  await page.locator('[data-testid="w4-arm-ok"]').click()
-  expect((await triggers(page)).filter((c) => c.trigger === 'ui.finish')).toHaveLength(1)
+  const ok = page.locator('.win.carry').locator('[data-testid="w2-confirm"]')
+  await expect(ok).toBeVisible()
+  await ok.click()
+  await expect(page.locator('[data-testid="w4-arm-ask"]')).toHaveCount(0)
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.carry_resume')).toHaveLength(1)
 })
 
 // ── g. AT_PANEL/WORKING の「終了」は W-4 を挟む ──

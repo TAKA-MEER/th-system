@@ -1042,7 +1042,11 @@ def test_reset_localization_uses_restart_timeout():
     """H7: 教示の地図リセット（_handle_map_reset）の mapping モード明示も
     再起動直後の初回なので RESTART_CALL_TIMEOUT_SEC(20s) を使うこと。"""
     src, _ = _slam_module_constants()
-    seg = src.split("def _handle_map_reset")[1].split("# ── 地図の破棄")[0]
+    # 8-g マージ（2026-12-06）: feat 側が _handle_map_reset を
+    # _start_fresh_measure_mapping へ薄く委譲する形に変えたため、20 秒待ちの
+    # _set_localization 呼び出しはそちらに移った。H7（初回 20 秒）の意図は
+    # _start_fresh_measure_mapping 内で保たれているので、移った先で縛る。
+    seg = src.split("def _start_fresh_measure_mapping")[1].split("def _handle_map_reset")[0]
     assert "_set_localization(False, RESTART_CALL_TIMEOUT_SEC)" in seg, (
         '_handle_map_reset が 20 秒の待ちで set_localization を呼ばない')
 

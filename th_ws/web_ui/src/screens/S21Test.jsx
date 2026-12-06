@@ -81,6 +81,7 @@ import {
   S21_WIZ_STEP1, S21_WIZ_STEP2,
   S21_WAIT_TITLE, S21_WAIT_DIST, S21_WAIT_CLEARING, S21_WAIT_CANCEL,
   S21_CAMERA, S21_CAMERA_NO_URL, S21_CAMERA_BAD_URL,
+  S21_OPEN_MEASURE, S60_ARM_TOGGLE_TITLE, S60_ARM_QUESTION, S60_ARM_CANCEL, S60_ARM_OK,
   TRACKER_OFF, TRACKER_STOP_DENIED,
 } from '../i18n/screens.js'
 
@@ -149,7 +150,9 @@ export default function S21Test({ onExit }) {
   const isNavMode = NAV_MODES.includes(mode)
   // 8-g P3-ui: 「停止命令の間」は WORKING と ADJUST（旋回・並進中）。
   // 判定は isWorkingActive の 1 か所（/system/state.working を優先）。
-  const working = isWorkingActive(state)
+  // 状態名 WORKING/ADJUST でも停止命令の間として扱う（古い機体で
+  // working の欄が無い場合に備える。a2 の試験が縛る）。
+  const working = isWorkingActive(state) || stateName === 'WORKING' || stateName === 'ADJUST'
   const adjusting = mode === 'AT_PANEL' && stateName === 'ADJUST'
   const showWizard = mode === 'SUMMON' && stateName === 'POINT'
   const showWait = mode === 'SUMMON' && stateName === 'WAIT_CLEAR'
@@ -846,6 +849,9 @@ export default function S21Test({ onExit }) {
             </ReasonButton>
           </HelpTip>
         )}
+        {/* 「カメラ」は右端に固定（測定中は「停止を解く」と「測定機能の画面へ」が
+            左に増えても、右列の並びとカメラの位置が動かないように。レイアウト安定性）。 */}
+        <div style={{ marginLeft: 'auto' }}>
         <HelpTip helpKey="camera">
           <ReasonButton
             className="camera"
@@ -858,6 +864,7 @@ export default function S21Test({ onExit }) {
               <span>{S21_CAMERA}</span>
           </ReasonButton>
         </HelpTip>
+        </div>
       </div>
     </>
   )
