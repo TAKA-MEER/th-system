@@ -222,3 +222,17 @@ def test_working_flag_at_home():
     assert guards.published_working("ESTOP", "NONE", "AT_HOME", "WORKING") is True
     assert guards.published_working("CARRY", "NONE", "AT_HOME", "ADJUST") is True
     assert guards.published_working("ESTOP", "NONE", "AT_HOME", "IDLE_H") is False
+
+
+@pytest.mark.rule("T-ATP-01")
+def test_062_at_panel_pause_to_working_stops_jog(state_core_bundle):
+    """-062（2026-12-07 F-66 の揃え）: AT_PANEL/PAUSE（ジョグ中）の ui.working →
+    WORKING かつ set_jog off。IDLE_P からも従来どおり WORKING。"""
+    core, _, _, _ = state_core_bundle
+    d = core.step("AT_PANEL", "PAUSE", "ui.working", _mk_ctx())
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == ("AT_PANEL", "WORKING")
+    assert d.rule_id == "T-ATP-01"
+    assert any(e.name == "set_jog" and e.args.get("on") is False for e in d.effects)
+    d = core.step("AT_PANEL", "IDLE_P", "ui.working", _mk_ctx())
+    assert (d.accepted, d.to_state) == (True, "WORKING")
