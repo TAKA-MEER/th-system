@@ -1178,6 +1178,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_working_stop_fsm
     test/test_working_stop_fsm.py
     TIMEOUT 120)
+  ament_add_pytest_test(test_working_at_home_fsm
+    test/test_working_at_home_fsm.py
+    TIMEOUT 120)
 endif()
 
 ament_package()
