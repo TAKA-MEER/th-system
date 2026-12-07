@@ -83,7 +83,8 @@
 - タブレットは試験員が携行しているため、「試験員に気付かせる」目的に対して音源位置が最も正しい
 - 安全通知の主要部（フォルト・E-Stop・モード強制遷移・復旧）に必要なトピックは WebUI が既に
   購読済み（`/robot/mode`・`/safety/fault`・`/safety/estop`・`/person/status`）であり、
-  新規 ROS2 ノードを要しない。ただし追従ロジック由来の待機（C3・C4・C7・C8）は §2.9 の
+  新規 ROS2 ノードを要しない（書いた当時。いまの操作者の画面は `/system/state` を読み、
+  `/robot/mode` を読んでいるのは観客画面の `ros/useRosbridge.js` だけ）。ただし追従ロジック由来の待機（C3・C4・C7・C8）は §2.9 の
   状態 publish が前提となる
 - ロボット側に置く場合に必要となる音声デバイスのパススルー（`/dev/snd`・WSLg・`PULSE_SERVER`）、
   ラズパイへの音声パッケージ導入、SoftAP 越し DDS リンクへの依存がすべて不要になる
@@ -268,33 +269,28 @@ IDLE からの遷移のみを想定していたが、MANUAL → FOLLOWING_MAPLES
 `/person_tracker/select_target` の呼び出しは成功・失敗ともに WebUI 上で完結しており、
 試験員が正しく切り替わったかを確認する手段が音声側になかった。
 
-### 2.8 現状（2026-09-02 時点）— **操作者タブレットでは一度も鳴っていない**
+### 2.8 現状（2026-12-07 時点）— **操作者タブレットでは一度も鳴っていない**
 
-§2.2 で「音声はすべてタブレット WebUI で再生する」と決めているが、**現行の WebUI
-シェルからは再生パイプラインに到達できない。**
+§2.2 で「音声はすべてタブレット WebUI で再生する」と決めているが、**操作者の画面（`shell/AppShell.jsx`）は
+発話を出していない。**
 
-WebUI のエントリは `src/main.jsx` で、そこから描かれるのは `AppShell`（操作者 UI）と
-`AudienceView`（`?view=audience` の観客画面）の 2 つ。音声の再生側
-（`hooks/useVoice.js` → `voice/voiceQueue.js` → `voice/audioPlayer.js`）を import して
-いるのは **旧シェル `src/App.jsx` だけで、`App.jsx` はどこからも import されていない**
-（`main.jsx` からの到達可能性を機械的に確認済み。到達不能なのは
-`App.jsx` / `MapView.jsx` / `SettingsPanel.jsx` / `VoiceDevPanel.jsx` /
-`WheelSpeedView.jsx` / `hooks/useVoice.js` / `voice/voiceQueue.js` /
-`voice/audioPlayer.js` / `shell/OperationBar.jsx` / `i18n/guides.js` の 10 ファイル・
-計 2039 行）。
-
-状態 → アナウンス ID の対応付け `hooks/useVoiceTriggers.js` 自体は生きているが、
-呼んでいるのは `AudienceView` だけで、渡しているシンクは `captionSink`＝**字幕のみ**
-（§1 の「観客画面で音を出さない」決定どおり）。したがって
-**事前生成した約 50 個の WAV は production では一度も再生されない。**
+- 再生側（`voice/voiceQueue.js` → `voice/audioPlayer.js`）は残っている。S-50 の音声 ON/OFF
+  （`parts/voiceMaster.js`。[Spec-webui.md](plan/spec/Spec-webui.md) §3.15）は `voiceQueue` のマスタを
+  切り替えるが、**操作者の画面には `voiceQueue.announce` / `setCondition` を呼ぶところが無い**ので、
+  ON にしても鳴らない。
+- 状態を再生側へつなぐ `hooks/useVoice.js` はどこからも import されていない。これを使っていた旧シェル
+  （`App.jsx`・`VoiceDevPanel.jsx` など）は 2026-09-04 の WebUI の整理（`98d7e3a4`）で削除した。
+- 状態 → アナウンス ID の対応付け `hooks/useVoiceTriggers.js` を呼んでいるのは `AudienceView` だけで、
+  渡しているシンクは `captionSink`＝**字幕のみ**（§1 の「観客画面で音を出さない」決定どおり）。
+  したがって**事前生成した約 50 個の WAV は production では一度も再生されない。**
 
 繋ぎ直しは `AppShell` で `useVoice()` を呼ぶだけでは済まない。`useVoiceTriggers` の
-発火条件は**旧 9 モード体系（`robotMode.js` の `MODE`）を前提**にしており、
-新 FSM（`th_state` の mode × state）へ引き直す必要がある（EXCEPTION-LEDGER.md の注記と同じ話）。
+発火条件は**旧 9 モード体系（`robotMode.js` の `MODE`）と `/robot/mode` を前提**にしており、
+新 FSM（`th_state` の mode × state）へ引き直す必要がある（§3 の「トリガの写像の引き直し」）。
 
 **方針（2026-09-02・ユーザー判断）**: 音声はあったほうがよいが**急がない**。
-特例デモ（教示・再生）の完了を優先し、到達不能な 10 ファイルは**消さずに残す**
-（引き直しの土台として要る）。
+特例デモ（教示・再生）の完了を優先し、音声の部品（`hooks/useVoice.js`・`hooks/useVoiceTriggers.js`・
+`voice/`）は引き直しの土台として**消さずに残す**。
 
 ### 2.9 実装上の前提と制約
 
