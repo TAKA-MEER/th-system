@@ -28,18 +28,20 @@
 
 **「いつか直す TODO」ではない。**各行が特定の段階の blocking precondition である。
 
+> **2026-12-07 時点で全 10 件が解除・消滅している**（各行の【】）。行と列は当時の記録として残す。
+
 | # | 現象 | 根拠 | 影響 | 解除条件（検証手段） | 解除する段階 |
 | --- | --- | --- | --- | --- | --- |
-| **DEBT-1** | `ESTOP_BENCH_TEST_BYPASS` が有効で物理 E-Stop が効かない | `esp32/src/config.h:130` / `main.cpp:119-121` | **安全チェーン層 1 が不在。**`Spec-safety.md` §10 に反する | **始業点検 項目 1（ESTOP）が OK になること。**バイパス有効では構造的に通らない | 段階 2（出口）／段階 3（入口） |
+| ~~DEBT-1~~ | ~~`ESTOP_BENCH_TEST_BYPASS` が有効で物理 E-Stop が効かない~~ → **【解除・2026-10-10】** `a36d42c2`（2026-08-31）でバイパスを無効化し、実機の始業点検で項目 1 が OK になった（[試験項目アーカイブ 2026-10-23](../../試験項目アーカイブ/2026-10-23_安全の実機確認と場内動作の残り.md) の T-8）。第 4 回の安全試験のファーム `26a00b4` でも `/safety/firmware_flags` = 0 | `esp32/src/config.h:130` / `main.cpp:119-121` | **安全チェーン層 1 が不在。**`Spec-safety.md` §10 に反する | **始業点検 項目 1（ESTOP）が OK になること。**バイパス有効では構造的に通らない | 解除済 |
 | ~~DEBT-2~~ | ~~`blind_angle_ranges` が幅ゼロ~~ → **【解除・2026-09-09】** 走行体のみの構成では死角なしと確認し空配列で確定していた（`status: measured` / `value: []`）が、上部構造（四隅の支柱）搭載後に `scripts/measure_blind_sectors.py` で実測。周囲 500mm 以内の実体を除去した状態で `/scan` を 300 スキャン集計し、支柱 4 本を laser 中心から約 0.33m の 4 セクタ（前左 +45.9..+61.5 / 前右 -59.5..-38.9 / 後左 +130.3..+143.5 / 後右 -132.8..-117.5）として検出。`registry.yaml` の `blind_angle_ranges` に平坦配列で格納（`lidar_filter` / `obstacle_limiter` の両方が消費）。4 セクタはいずれも `obstacle_limiter` の前方コーン(±28.6°)・後方コーン(±34.4°)の外なので L5 の `v_reverse` キャップは前後移動には発火しない。**次回 launch で生成物に反映され死角マスクが有効になる。** WP-CALIB-01 §10 ④ の `/scan` vs `/scan_filtered` 検証は実機再起動後に実施すること。**追記（2026-09-09）**: 初回実測値（+45.9..+54.9 等）はグレージング角のビームが `measure_blind_sectors.py` の 90% persist 判定で切り詰められ、地図に支柱の点群が漏れて写る不具合が実機で見つかった。`/scan` と `/scan_filtered` をセクタ境界の内外で突き合わせて再実測し、上表の値に拡張して解消（詳細は `registry.yaml` の `blind_angle_ranges` note） | 実測済み（`registry.yaml` / `scripts/measure_blind_sectors.py`） | 段階 2（解除済み） |
-| **DEBT-3** | `lidar_timeout_ms` / `esp32_timeout_ms` = 2000 ms | `th_safety/config/safety_monitor.yaml:16-19` | `v_max` = 0.7 m/s で**タイムアウトまでに 1.4 m 走る** | A1 が満たされること（タイムアウトを導出値にし、破れるなら `v_max` を下げる） | 段階 2 |
-| **DEBT-4** | `/cmd_vel` 途絶時も `esp32_bridge` がキープアライブで最後の非ゼロ指令を送り続ける | `esp32_bridge.py:237-238` | **上流が死んでも誰も止めない。**後段リミッタの前提が崩れる | 故障注入 §10-12（`cmd_vel_stale_ms` 以内にゼロ） | **段階 2 の最初** |
-| **DEBT-5** | 自己位置喪失が `/safety/fault` に上がらない | `slam_control.py:210-250` | `map→odom` が凍結しても走り続ける | 故障注入 §10-13 | 段階 5 |
+| ~~DEBT-3~~ | ~~`lidar_timeout_ms` / `esp32_timeout_ms` = 2000 ms~~ → **【解除・遅くとも 2026-09-01】** registry の導出値（`status: derived`）になった。生成物 `generated/safety_monitor.yaml` は `lidar_timeout_ms: 308`・`esp32_timeout_ms: 322`（生成物を初めてコミットした `b6900a0c`＝2026-09-01 から 2026-12-07 まで同じ値） | `th_safety/config/safety_monitor.yaml:16-19` | `v_max` = 0.7 m/s で**タイムアウトまでに 1.4 m 走る** | A1 が満たされること（タイムアウトを導出値にし、破れるなら `v_max` を下げる） | 解除済 |
+| ~~DEBT-4~~ | ~~`/cmd_vel` 途絶時も `esp32_bridge` がキープアライブで最後の非ゼロ指令を送り続ける~~ → **【解除・2026-08-25】** `3b37fe7c`（`WP-SAFE-02`）で、`cmd_vel_stale_ms` 途絶したらキープアライブの参照値を 0 にする。故障注入の `case_12_cmd_vel_stale.py` が縛る | `esp32_bridge.py:237-238` | **上流が死んでも誰も止めない。**後段リミッタの前提が崩れる | 故障注入 §10-12（`cmd_vel_stale_ms` 以内にゼロ） | 解除済 |
+| ~~DEBT-5~~ | ~~自己位置喪失が `/safety/fault` に上がらない~~ → **【解除・2026-09-20】** `25420016`（`WP-SAFE-05`）で `safety_monitor` が `LOCALIZATION_LOST` を出す。故障注入の `case_13_localization_loss.py` が縛り、実機でも確かめた（[安全性の検証結果.md](../../安全性の検証結果.md) の 10-22・10-23） | `slam_control.py:210-250` | `map→odom` が凍結しても走り続ける | 故障注入 §10-13 | 解除済 |
 | ~~DEBT-6~~ | ~~`wifi_credentials.h` が実 SSID・実パスワードを含んでコミットされている~~ → **【消滅・2026-09-05】** ESP32 の無線化をやめたため `wifi_credentials.h` / `.example` ごと削除した（`1430dcd`）。WiFi 認証情報はファームウェアに存在しない | ~~`esp32/src/wifi_credentials.h`~~（削除済み） | — | — | 解除済 |
 | ~~DEBT-7~~ | ~~`ws_link.h` のフレーム表が古い~~ → **【消滅・2026-09-05】** `ws_link.h/cpp` を削除し `serial_link.h/cpp` に置き換えた（`1430dcd`）。新ヘッダのフレーム表は実装と一致している | ~~`esp32/src/ws_link.h`~~（削除済み。現行は `esp32/src/serial_link.h`） | — | — | 解除済 |
 | ~~DEBT-8~~ | ~~`ws_test_server.py:86` が `unpack_wheel_feedback` の 3 要素返却に追従していない~~ → **【消滅・2026-09-05】** `ws_test_server.py` を削除し、シリアル用の `esp32/tools/serial_test.py` に置き換えた（`1430dcd`） | ~~`esp32/tools/ws_test_server.py`~~（削除済み） | — | — | 解除済 |
-| DEBT-9 | `main.cpp:196-202` の `[DBG]` printf が「原因切り分け後に削除」のまま残存 | 同左 | シリアル帯域の浪費 | 削除または開発モードのログ選択へ | 段階 3 |
-| **DEBT-10** | **`th_safety/CMakeLists.txt` にテスト登録が 1 件も無い** | `th_safety/CMakeLists.txt`（`if(BUILD_TESTING)` ブロックに `ament_add_gtest` / `ament_add_pytest_test` が 0 件） | **`colcon test --packages-select th_safety` が現在この瞬間でも exit 0 で合格する。**安全の中核パッケージの完了条件が**すべて無条件合格**になる | `WP-SAFE-00` §7 の `ament_add_gtest` を登録し、**`colcon test-result --verbose` が「1 件以上実行された」と出る**こと | **段階 0（`WP-SAFE-00`）** |
+| ~~DEBT-9~~ | ~~`main.cpp:196-202` の `[DBG]` printf が「原因切り分け後に削除」のまま残存~~ → **【解除・2026-08-24】** `1ba10b4f`（`WP-ESP32-01`）で削除 | 同左 | シリアル帯域の浪費 | 削除または開発モードのログ選択へ | 解除済 |
+| ~~DEBT-10~~ | ~~`th_safety/CMakeLists.txt` にテスト登録が 1 件も無い~~ → **【解除・2026-08-25】** `c0b57cab` から登録がある（2026-12-07 時点で 9 件） | `th_safety/CMakeLists.txt`（`if(BUILD_TESTING)` ブロックに `ament_add_gtest` / `ament_add_pytest_test` が 0 件） | **`colcon test --packages-select th_safety` が現在この瞬間でも exit 0 で合格する。**安全の中核パッケージの完了条件が**すべて無条件合格**になる | `WP-SAFE-00` §7 の `ament_add_gtest` を登録し、**`colcon test-result --verbose` が「1 件以上実行された」と出る**こと | 解除済 |
 
 ---
 

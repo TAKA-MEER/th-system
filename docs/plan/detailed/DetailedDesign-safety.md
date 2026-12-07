@@ -8,6 +8,9 @@
 
 ## 0. 先に読む — 安全負債（着手前提条件）
 
+> **2026-12-07 時点で下の 5 件はすべて解除済み**（[DetailedDesign-open.md](DetailedDesign-open.md) §2 の台帳に日付と根拠）。
+> 以下は書いた当時（2026-08）の記録。
+
 **現物が仕様どおりでない箇所が 5 件ある。**いずれも「いつか直す TODO」ではなく、
 **特定の段階の着手前提条件（blocking precondition）**として扱う。
 台帳は [DetailedDesign-open.md](DetailedDesign-open.md) §2。
@@ -478,6 +481,8 @@ blind_angle_ranges の全ペアが幅ゼロ  →  obstacle_limiter は AUTO の�
 > **2026-08-16 反映済み**: `Spec-safety.md` §3.5 の重大フォルト列挙に `LOCALIZATION_LOST` を追加した
 > （[DetailedDesign-open.md](DetailedDesign-open.md) §3 A-5）。**検出の実装は段階 5（`WP-SAFE-05`）**なので、
 > `DEBT-5` は解除されていない。
+>
+> **2026-09-20 解除**: `WP-SAFE-05`（`25420016`）で `safety_monitor` が `LOCALIZATION_LOST` を出すようになった（台帳 §2）。
 
 ### 5.4 人物ロストは 3 段になる
 
@@ -944,6 +949,9 @@ colcon test --packages-select th_testing --event-handlers console_direct+ \
 `task.md` の「1. ネットワークの改善」と同じ作業なので**同時に片づける**。
 
 ### 11.4 併せて片づける（安全ではないが同じ場所を触る）
+
+> **4 件とも片づいた**: 上の 3 件は 2026-09-05 に ESP32 の無線をやめてファイルごと消えた（`1430dcd`。台帳の DEBT-6〜8）。
+> `[DBG]` の printf は 2026-08-24 に削除した（`1ba10b4f`。DEBT-9）。
 
 | 事実 | 対処 |
 | --- | --- |

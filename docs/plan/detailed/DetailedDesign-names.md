@@ -499,7 +499,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 
 ## 7. パラメータ
 
-**数値は `th_params/registry.yaml` にしか書かない**（`DD-6` ／ [DetailedDesign-params.md](DetailedDesign-params.md)）。
+**数値は `th_params/config/registry.yaml` にしか書かない**（`DD-6` ／ [DetailedDesign-params.md](DetailedDesign-params.md)）。
 ここでは**名前と分類だけ**を固定する。
 
 ### 7.1 速度
