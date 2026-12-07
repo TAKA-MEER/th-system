@@ -241,16 +241,12 @@ ros2 launch th_bringup gazebo.launch.py \
 ros2 launch th_bringup gazebo.launch.py scenario:=narrow_room
 
 # キーボードテレオペ（別ターミナル）
-ros2 launch th_bringup teleop.launch.py           # /cmd_vel_nav 経由（通常。twist_mux → obstacle_limiter を通る）
+ros2 launch th_bringup teleop.launch.py           # /cmd_vel_nav 経由（twist_mux → obstacle_limiter を通る。state_manager が IDLE だと並進は 0）
 ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（予備の手段。安全チェーンを丸ごと迂回し、
   # UI 非常停止も障害物の停止も効かない。「速度指令の流れ」の既知の例外）
-
-# 旧設計の追従（旧 FSM mode_manager の FOLLOWING）を試す（起動 10 秒後）
-ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
-  "{requested_mode: 2, requester: 'cli'}"
 ```
 
-`gazebo.launch.py` は現行の `state_manager`・`venue_navigator`・`measure_*`・rosbridge も起動するので、WebUI や測定機能の sim から操作できる（`docs/simulation.md`）。
+`gazebo.launch.py` は現行の `state_manager`・`venue_navigator`・`measure_*`・rosbridge も起動するので、WebUI や測定機能の sim から操作できる（`docs/simulation.md`）。**旧 FSM（`/mode_manager/set_mode`）を CLI で追従に切り替えても機体は走らない**（`state_manager` が `IDLE` のままで速度上限が `stop`。地図なし追従は出力先の `/cmd_vel_retreat` が twist_mux に届かない）。`docs/simulation.md` の追従のシナリオは旧設計の記録。
 
 ## アーキテクチャ
 
@@ -276,7 +272,7 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
 
 **既知の例外は 2 つで、どちらも通常手順では使わない**（地図作成は WebUI の手動操作で行う）: `teleop.launch.py direct:=true`（予備の手段として残したもの。N-18）と、`slam.launch.py`（2026-07 のままの地図作成専用の launch。コンテナの別名 `slam` で起動する。twist_mux の出力を `/cmd_vel` に直結し、`obstacle_limiter` を起動しない。詳細設計では廃止＝`DetailedDesign-reuse.md`）。
 
-`follow_planner.py` / `follow_planner_mapless.py` / `person_predictor.py` は旧設計の挙動ノードで、いまだに廃止済みの `/cmd_vel_retreat` へ publish している（新設計の `/cmd_vel_behavior` ではない）。twist_mux はもうこのトピックを購読していないため、**これらのノードの退避・捜索旋回コマンドは現在誰にも届かず無音のまま捨てられる**（追従自体は Nav2 経由の `/cmd_vel_nav` で動くため気づきにくい）。3ノードとも新設計での廃止対象（`docs/plan/detailed/DetailedDesign-names.md` §1.1・§6.1）なので、書き直すのではなく WP-TRANSIT-01 等での削除を待つこと。
+`follow_planner.py` / `follow_planner_mapless.py` / `person_predictor.py` は旧設計の挙動ノードで、いまだに廃止済みの `/cmd_vel_retreat` へ publish している（新設計の `/cmd_vel_behavior` ではない）。twist_mux はもうこのトピックを購読していないため、**これらのノードの退避・捜索旋回コマンドは現在誰にも届かず無音のまま捨てられる**（追従自体は Nav2 経由の `/cmd_vel_nav` に出るため気づきにくい。ただし旧 FSM を CLI で切り替えても `state_manager` は `IDLE` のままで速度上限が `stop` なので、`obstacle_limiter` がそれも並進 0 に絞る）。3ノードとも新設計での廃止対象（`docs/plan/detailed/DetailedDesign-names.md` §1.1・§6.1）なので、書き直すのではなく WP-TRANSIT-01 等での削除を待つこと。
 
 ### ロジックの二層構造（純コア＋ノード）
 
