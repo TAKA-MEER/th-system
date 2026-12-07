@@ -7,7 +7,7 @@
 ### PC に USB 直結する場合 (推奨・最速)
 
 ```bash
-cd esp32
+cd th_ws/esp32
 pio run                    # ビルドのみ
 pio run --target upload    # ビルド + 書き込み (COM ポート自動検出。明示は --upload-port COM4)
 pio device monitor         # シリアルモニタ (115200 baud)
@@ -20,7 +20,7 @@ PC でビルドした `firmware.bin` を scp し、ラズパイ上の esptool �
 
 ```bash
 # PC 側
-cd esp32 && pio run
+cd th_ws/esp32 && pio run
 scp .pio/build/esp32dev/firmware.bin mirs2602@192.168.5.1:~/th_firmware.bin
 
 # ラズパイ側 (baud は 115200 — 460800 は失敗する)
@@ -51,9 +51,9 @@ PYTHONPATH=~/esptool_env/site-packages python3 -m esptool \
 ## ラズパイ接続 (シリアル)
 
 **2026-09-05 以降、ESP32 は WiFi を一切使わない。** USB-UART でラズパイに直結し、
-ラズパイ上の `pi_serial_relay`（`th_ws/scripts/pi_serial_relay.py`）が PC の
-`esp32_bridge` へ WebSocket クライアントとして接続する（旧`wifi_credentials.h`は
-廃止・削除済み）。
+ラズパイ上の `pi_serial_relay`（`th_ws/scripts/pi_serial_relay.py`）が WebSocket サーバー（:8766）として
+待ち受け、PC の `esp32_bridge` が接続しに行く（2026-11-19 から。それまでは中継が PC へ接続しに行っていた。
+旧`wifi_credentials.h`は廃止・削除済み）。同時に制御できるのは先に接続した 1 台だけで、他の PC は 409 で断られる。
 
 構成の詳細・切り分け手順・導入手順は [network.md](network.md)「ラズパイ:
 pi_serial_relay の導入」参照。要点だけ書くと:
@@ -85,10 +85,11 @@ pi_serial_relay の導入」参照。要点だけ書くと:
 `config.h` の主要パラメータ:
 
 ```txt
-PID_KFF = 280 [PWM/(m/s)]   フィードフォワード。モーターは速度比例の基準 PWM が必要で、
+PID_KFF = 250 [PWM/(m/s)]   フィードフォワード。モーターは速度比例の基準 PWM が必要で、
                             PID 単独だと積分が積み上がるまで大幅な出力不足になる
                             (実測: FF なしだと指令 0.1 m/s に対し 4 秒で 0.07 m/s 止まり)。
 PID_KP/KI/KD (左右別)       FF が基準を出し、PID は誤差補正を担う
+                            (2026-10-26 に 280 → 250。昇降機を載せた機体の実測に合わせた。理由は config.h のコメント)
 TARGET_RAMP_ACCEL_MPS2      目標速度のランプ (起動時振動の防止)
 WATCHDOG_MS = 600           wheel_cmd 途絶 → モーター停止
 ```
@@ -122,7 +123,7 @@ python3 th_ws/esp32/tools/serial_test.py /dev/ttyUSB0 --send-test-cmd
   そのまま画面に流す(バイナリフレームに混じったASCIIノイズとして表示されるだけで無害)
 - **通信確認**: `[受信] WHEEL_FEEDBACK ...` / `ESTOP_HW ...` がデコードされて表示される。
   `--send-test-cmd` で PC→ESP32 方向(`WHEEL_CMD`)も確認可(速度0を送るだけなので安全)
-- **注意**: E-Stop スイッチ未配線だと GPIO34 がフローティングになり `ESTOP_HW` が
+- **注意**: E-Stop スイッチ未配線だと GPIO32 がフローティングになり `ESTOP_HW` が
   不安定になりうる(通信テスト自体には影響なし)。安定させたい場合のみ一時的に
   `config.h` の `ESTOP_BENCH_TEST_BYPASS` を定義し、試験後は必ず戻す
 - ラズパイ経由(`pi_serial_relay` + `esp32_bridge`)の最終疎通確認は
@@ -132,7 +133,7 @@ python3 th_ws/esp32/tools/serial_test.py /dev/ttyUSB0 --send-test-cmd
 
 ```txt
 物理スイッチ (モーター電断端子)
-    ├── GPIO 34 (ESP32)
+    ├── GPIO 32 (ESP32。config.h の ESTOP_GPIO。2026-07-08 に新しいシールド基板で 34 から移した)
     └── GND
 ```
 
