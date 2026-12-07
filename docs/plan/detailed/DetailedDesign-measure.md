@@ -301,7 +301,7 @@ builtin_interfaces/Time checked_at
 | 項目 | 決まり |
 | --- | --- |
 | S-01「自律測定」 | 「測定」の群に置く。押すと W-4「自律動作を許可しますか」（「許可しない」／「許可する」）。「許可する」で `ui.goto`（`kind: AUTO_MEASURE`）。**通信できないときは押せるが W-4 を出さずに理由を出す**。判定は `/measure/status` の `link_ok`（未受信は通信できない扱い）。状態機械が拒否したときも理由キー（`measure_link_lost`／`measure_version_mismatch`）を出す |
-| S-60 | `AUTO_MEASURE` の間の画面。ゾーン `IN`（`/ui/active_screen` の `screen_id` は `S-60`）。置くのは「測定機能の画面へ」「自律測定を終了」「手動」と状態の表示（`WAIT`／`PAUSE`）だけ |
+| S-60 | `AUTO_MEASURE` の間の画面。ゾーン `IN`（`/ui/active_screen` の `screen_id` は `S-60`）。置くのは「測定機能の画面へ」「自律測定を終了」「手動」と状態の表示（`WAIT`／`PAUSE`）だけ（**2026-11-27 の spec の書き直しで、地図・① どこで測っているか・② 停止│走行（D91）・左上の「自律測定を終了」が足された。画面はまだこの形のまま**。正は [Spec-webui.md](../spec/Spec-webui.md) §3.16） |
 | 「測定機能の画面へ」 | **同じタブで** `http://<画面を開いているホスト>:<measure_ui_port>/` へ移る（測定機能の画面の「終了」は本システムの画面へ戻る。fk `DetailedDesign-names.md` §6）。`measure_ui_port` は registry（given、8091、`consumers: [web_ui]`）。S-50 では変えない |
 | 「自律測定を終了」 | 毎回 W-4「測定機構の腕が格納位置にあることを確かめましたか」（「やめる」／「メインメニューへ」）。「メインメニューへ」で `ui.finish` |
 | 「手動」 | 既存の手動操作パネル（W-6）。触れると共通行で `PAUSE`。**画面に「走行」は置かない**（戻すのは測定機能の画面の「走行」＝`meas.start`） |
@@ -326,7 +326,7 @@ builtin_interfaces/Time checked_at
 
 | 項目 | 決まり |
 | --- | --- |
-| 「測定機能へ」 | S-21 の `AT_PANEL`/`IDLE_P` のときだけ押せる（「カメラ」の隣）。押すと `ui.working` `{"on": true}`。**受理されて `/system/state` が `WORKING` になってから**、同じタブで `http://<ホスト>:<measure_ui_port>/` へ移る（S-60 の「測定機能の画面へ」と同じ部品・同じ registry 値） |
+| 「測定機能へ」 | S-21 の `AT_PANEL`/`IDLE_P` のときだけ押せる（「カメラ」の隣）（**2026-12-07 F-66 で改めた**: 機体が止まっているとき＝盤前・待機場所・ジョグ中・移動の一時停止中に押せる。§6.10・[Spec-webui.md](../spec/Spec-webui.md) §3.11）。押すと `ui.working` `{"on": true}`。**受理されて `/system/state` が `WORKING` になってから**、同じタブで `http://<ホスト>:<measure_ui_port>/` へ移る（S-60 の「測定機能の画面へ」と同じ部品・同じ registry 値） |
 | `WORKING` の S-21 | 状態「測定中（停止命令）」。「測定機能の画面へ」（戻るため）と「停止を解く」を出す。行き先・呼び寄せ・ジョグ（W-6）は押せなくし理由（`working_in_progress`）を出す。「カメラ」は押せる |
 | 「停止を解く」 | 押すと W-4「測定機構の腕が格納位置にあることを確かめましたか」（「やめる」／「解く」）。「解く」で `ui.working` `{"on": false}`、「やめる」は何も送らない。（P3 で `ADJUST` の間は押せなくする） |
 | W-1（回復フォルト） | `AT_PANEL`/`WORKING` でフォルトが出ている間も W-1 を出す（今は `PAUSE`・`ESTOP` だけ）。ボタンは「確認」（`ui.resume_ack`）。状態は `WORKING` のまま |
@@ -353,7 +353,7 @@ builtin_interfaces/Time checked_at
 
 | 項目 | 決まり |
 | --- | --- |
-| 状態の文言 | `ADJUST` を「測定機能の指示で動作中」（S-21・S-60・ヘッダー）。S-21 は停止命令の表示のまま |
+| 状態の文言 | `ADJUST` を「測定機能の指示で動作中」（S-21・S-60・ヘッダー）（**2026-11-27 の spec で札は「旋回中」に改めた。画面もいまは「旋回中」と出す**。[Spec-webui.md](../spec/Spec-webui.md) §3.16）。S-21 は停止命令の表示のまま |
 | 「停止を解く」 | `AT_PANEL`/`ADJUST` では押せなくし、理由 `adjust_in_progress`（「旋回中・並進中は腕が起きているため解けません」）を出す |
 | 理由キー | `path_obstacle`（進む先に障害物）・`adjust_in_progress`・`adjust_timeout` の文言を `i18n/reasons.js` に足す（測定機能の画面も同じ表を取り込む） |
 | 腕の確認・W-1 | P2-ui の判定（`working`）がそのまま効くこと（`ADJUST` でも `working` は `true`）。`AT_PANEL`/`ADJUST` のフォルトでも W-1 を出す |
