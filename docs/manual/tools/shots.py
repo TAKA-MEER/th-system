@@ -155,6 +155,9 @@ SHOTS = [
     S("s21-waitclear", "st('day','waitclear')", [(1, "#dev .flow.reg .b::中止", "tr")]),
     S("s21-panel", "st('day','panel')", [(1, "#dev .rcol .b::測定機能へ", "l"), (2, "#dev .rcol .b::カメラ", "l"), (3, "#dev .rcol .next", "l")]),
     S("s21-working", "st('day','working')", [(1, "#dev .hdr .mst", "bl"), (2, "#dev .rcol .b::停止を解く", "l")]),
+    # 測定中に行き先を押したとき（index.html が参照。2026-11-28 の作り直しで定義が落ちていた）。注釈は無し
+    S("s21-work-blocked", "st('day','working'); [...document.querySelectorAll('#dev button.dis')].find(b=>b.textContent.includes('待機場所')).dispatchEvent(new MouseEvent('click',{bubbles:true}))",
+      [], clip="#dev .rcol || #dev .why-pop", pad=6),
 
     # ---------------- 5 保守・設定 ----------------
     S("s30-list", "st('check','list')", [

@@ -1660,6 +1660,11 @@ window.SHOTS = {
   ],
   "w": 1280
  },
+ "s21-work-blocked": {
+  "h": 506,
+  "marks": [],
+  "w": 491
+ },
  "s21-working": {
   "h": 720,
   "marks": [
