@@ -28,7 +28,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `docs/plan/EXCEPTION-LEDGER.md` | デモ特例で省略・バイパスしたままの事項。コードの `WAIVER(demo):` タグと対。**未クローズが何かはこれが唯一の正** |
 | `docs/archive/` | 陳腐化した資料の置き場（旧 `VISION.md`・旧 `docs/operation.md`・spec の原典など）。**正ではない。**書き足さない。一覧は `docs/archive/README.md` |
 
-`docs/plan/` のうち `spec/` と `detailed/` **以外**は未確定の検討メモで、spec を上書きしない。書き方のルール（本体は結論と表だけにして一目で読める分量を保ち、根拠・詳細は `<テーマ>-<側面>.md` に分ける）は `docs/plan/README.md` に定義してある。plan 配下を編集する前に必ず読むこと。
+`docs/plan/` のうち上の表に載せたもの（`spec/`・`detailed/`・`ImplementationPlan.md`・`EXCEPTION-LEDGER.md`）**以外**は未確定の検討メモで、spec を上書きしない。書き方のルール（本体は結論と表だけにして一目で読める分量を保ち、根拠・詳細は `<テーマ>-<側面>.md` に分ける）は `docs/plan/README.md` に定義してある。plan 配下を編集する前に必ず読むこと。
 
 ## 関連システムからの申し送り
 
@@ -79,7 +79,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
   （`LIDAR_LOST` を出さない）/ `scan_stop`（`/scan` 途絶でも MANUAL と始業点検のモーター確認を止めない。障害物は見えない。速度上限は通常と同じ、
   それ以外の AUTO は止めたまま）/ `opcheck`（起動時の自動点検の警告を出さない）/ `auto_brake`（自律系・場内でも
   自動ブレーキを OFF に切り替えられる。選んだだけでは OFF にならない）/ `battery`（ゲート未実装で記録のみ）。
-- 画面から使うなら S-50 の開発モードタブ、または URL に `?dev=1`。**S-00（疎通確認）で
+- 画面から使うなら S-50（設定）の「開発モード」区分、または URL に `?dev=1`。**S-00（疎通確認）で
   止まったら「開発モードの設定」から入れる**（`link` を外して IDLE へ進む）。
   **状態の正本は機体側**（`connectivity_checker`）で、画面はそれを表示している。
 - **開発モードで「無視できない制限」は定めない**（ユーザー決定 2026-09-23）。ただし項目の無い
@@ -119,7 +119,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
   - **`unset DISPLAY` と `GAZEBO_MODEL_DATABASE_URI=`**: compose が `DISPLAY=:0` を入れるため、gzserver が X 接続に失敗した直後に `rcl node's context is invalid` で落ち、`fault_injection_*` が `sim_stack: 90.0秒以内に準備完了条件…` で error になる。
   - **git-bash から `wsl -d Ubuntu -- bash -lc '...'` に渡すコマンドでは、シェル変数（`$w` など）が空に展開されることがある。**`rm -rf ~/verify/$w` が `~/verify/` ごと消した（2026-10-07）。変数を使う処理はスクリプトファイルに書き、`/mnt/c/...` から WSL へコピーして実行する。
   - **`wsl` コマンドが終わるとディストリビューションごと止まり、`docker compose run -d` のコンテナも消える。**デタッチではなく、フォアグラウンドの `wsl ... docker compose run --rm -T` を Bash の `run_in_background` で回す。
-  - Windows ホストの pytest では、bash スクリプトを呼ぶ `test_start_setup_scripts.py` と、SIGKILL を使う `test_prelaunch_guard.py` が 18 件落ちる（Linux では通る。環境の差であって回帰ではない）。
+  - Windows ホストの pytest では、Windows に無い機能を使う試験が 44 件落ちる（環境の差であって回帰ではない。2026-12-07）: bash スクリプトを呼ぶ `test_start_setup_scripts.py`（26）、`signal.SIGKILL` の `test_prelaunch_guard.py`（1）、`os.geteuid` の `test_wifi_check_core.py`（8）、シンボリックリンクを作る `test_rpi_rplidar_run.py`（8。error）、g++ を呼ぶ `test_esp32_pid_ramp_windup.py`（1）。**`PYTHONIOENCODING=utf-8` を付けて回さない**（子プロセスの UTF-8 の stderr を cp932 で読めずに `None` になり、`test_params_launch.py`・`test_w01p5_localize_registry.py` が嘘の失敗をする）。
   - 上記の設定で回した `main`（`f71aa5d`）では、落ちたのが基準の 4 本（`fault_injection_02/04/08/10`）だけになった（06・11 も一度落ちたが、単独で回すと 2 回とも通った）。WSL の load average は使っていなくても 45 前後と表示されるので、負荷の判断には使わない。
 - **`pip3 install platformio` をホストの `python3 -m pytest` と同じ環境に入れると、依存の `anyio` が pytest プラグインとして自動登録され、`ModuleNotFoundError: No module named '_pytest.scope'` でテストが全滅する**（この環境の `pytest` は 6.2.5 で `anyio` の新しめのプラグインAPIと非互換）。`python3 -m pytest -p no:anyio ...` で回避できる。ESP32 ファームを `pio run` でビルドしたい場合に踏む（2026-09-05）。
 - **ラズパイ (`mirs2602@192.168.5.1`) には `pip3` が無く、`ip route` に default gateway も無いためインターネットに出られない。** Python ライブラリが要る場合は、開発機で `pip3 download --platform manylinux2014_aarch64 --python-version 310 --implementation cp --only-binary=:all: <pkg>` して wheel を展開し、`PYTHONPATH` で読ませる（`docs/network.md`「ラズパイ: pi_serial_relay の導入」に実例）。`sudo` もパスワードが必要で非対話 SSH からは実行できない（systemd unit のインストール等は対話セッションでやる必要がある）。
@@ -136,8 +136,8 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - **検証スクリプトに `set -u` を書かない。** `source /opt/ros/humble/setup.bash` が `AMENT_TRACE_SETUP_FILES: unbound variable` で即死する。`docker compose run -d`（デタッチ）で踏むと**出力が一切残らないまま `--rm` でコンテナごと消える**ので、原因が分からない。同じスクリプトを非デタッチで走らせるとメッセージが出る。
 - **数分かかる Docker 検証は `docker compose run -d`（デタッチ）で回し、結果を `/root/th_data/`（＝`th_ws/data/`）へ書かせる。** `colcon build` ＋ launch は 5 分前後かかり、バックグラウンドのシェルタスクが途中で打ち切られると `--rm` でコンテナごと出力が消える（実際に 3 回取り逃した）。デタッチしてバインドマウント経由で結果を受け取れば、タスクが止まっても残る。待つときは Monitor の until ループを使う。コンテナ側の最後に `chown -R 1000:1000 /root/th_data` を入れておくと、生成物が root 所有で残るのを防げる。
 - `test_simulation_scenarios.py` は **Gazebo を起動しない**（`generate_test_description()` が立てるのは `mode_manager` / `safety_monitor` / `person_predictor` / `follow_planner` の 4 ノードだけ）。**既定でスキップする**（`TH_SKIP_SIM=1`）。検証しているのは新設計で廃止済みの as-built 挙動（近接退避・捜索旋回）で、段階 3 の `WP-TRANSIT-01` で `follow_planner` ごと削除される見込み。復活させる前に必ずファイル冒頭の docstring を読むこと（A2 / A3 のアサーションが無力である事実を含む）。
-  - **テストの大半は Docker 不要でホストの `python3` から直接走る。**`th_ws/src/th_testing/test/` のうち ROS2 環境（`rclpy` / ビルド済み `th_system_msgs`）が要るのは次の 119 ファイルだけで、他は素の pytest で緑赤を判定できる（2026-10-03 時点で 1261 passed / 1 skipped。2026-12-06 マージ時に再集計）。**ROS が要る試験を足したらこの一覧にも足すこと**（2026-09-23〜25 に 7 件が載らないまま増え、各担当が除外漏れを踏んだ）。`colcon build` は数分かかるので、まずホストで回して最後に Docker で 1 回通すのが速い。
-除外する 127 ファイル: `test_connectivity_checker_node.py` / `test_fault_detection.py` / `test_fault_aggregate_node.py`（1b-4 フォルト集約。safety_monitor＋state_manager の `launch_testing`） / `test_mode_transitions.py` / `test_params_audit_node.py` / `test_params_overrides_node.py`（SG-B8。overrides→生成→起動の本番経路。`launch_testing`） / `test_safety_monitor.py` / `test_state_manager_node.py` / `test_estop_init_link_resume_node.py`（1b-2。state_manager＋connectivity_checker の `launch_testing`） / `test_estop_init_link_reemit_node.py`（1b-2 追補。link_ok 再送の境界。同じく `launch_testing`） / `test_twist_mux_priority.py` / `test_simulation_scenarios.py` / `test_msg_definitions.py` / `test_esp32_bridge_node.py` / `test_jog_gate_node.py` / `test_localization_lost.py`（WP-SAFE-05） / `test_runaway_freshness_node.py`（W-06 の②） / `test_replay_cross_track_node.py`（W-02 S-14 ずれ表示。`launch_testing`） / `test_planned_restart_node.py`（O-e3） / `test_prep_return_home_map_node.py`（A-11③。PREP の「待機場所へ」は地図が無いと拒否。state_manager の `launch_testing`） / `test_venue_save_result_node.py`（A-11②。PREP の保存は成功の通知でだけ SAVED。state_manager＋slam_control の `launch_testing`） / `test_slam_control_restart_apply.py`（A-11①。1 回の再起動で再適用は 1 回。インプロセス・rclpy 要） / `test_slam_control_restart.py`（O-e3。rclpy 要・launch なし。後ろ 6 つのうち本ファイルを除く 5 つは `launch_testing`） / `test_localization_mode_gate_node.py`（WP-SAFE-05） / `test_dr_spaam_lifecycle_controller_node.py` / `test_dr_spaam_lifecycle_transition_ids.py`（core直書きIDとlifecycle_msgs実値の照合。rclpy 要・launch なし） / `test_person_tracker_bridge_node.py` / `test_wait_clear_gate_node.py`（以上 8-c） / `test_esp32_scale.py`（9-a） / `test_opcheck_runner_node.py`（10-a） / `test_opcheck_auto_node.py`（起動時の自動点検） / `test_dev_mode_safety_node.py`（開発モード） / `test_venue_nav_pause_blocked_node.py`（onsite §9 #3・#4） / `test_calib_runner_node.py`・ / `test_calib_wiring_node.py`・ / `test_calib_blind_node.py`・ / `test_blind_startup_limit_node.py`（9-b・校正 BLIND。いずれも `launch_testing`） / `test_localize_core.py`（W-01 P1。**ROS ではなく numpy／scipy が要る**。ホストの python3 には numpy が無く、コンテナにはある。`ament_add_pytest_test` で登録済み。`importorskip` で黙って飛ばさず、numpy が無ければ import で落とす） / `test_person_tracker_lost_gate_node.py`（人物追跡途絶のゲート・猶予・記録だけモード。safety §5.5） / `test_replay_localize_node.py`（W-01 P2。`launch_testing`・numpy 要） / `test_replay_from_index_node.py`（W-01 P4。`launch_testing`・numpy 要） / `test_replay_localize_registry_node.py`（W-01 P5。registry→生成 yaml→ノードの到達。`launch_testing`・numpy 要） / `test_explore_hold_node.py`（W-01 P5。探索中の保留。`launch_testing`） / `test_teach_estop_resume_node.py`（1b-7 SG-B1。state_manager＋route_recorder の `launch_testing`） / `test_teach_record_broken_node.py`（1b-7 SG-B18。route_recorder 単体の `launch_testing`） / `test_route_delete_node.py`（D114。経路の削除 `/route/delete`。route_recorder 単体の `launch_testing`） / `test_stop_only_guards_node.py`・ / `test_stop_only_freshness_node.py`（1b-5・停止中ガード。いずれも `launch_testing`） / `test_working_guard_node.py`（1b-9 SG-A9。作業中の行き先拒否。state_manager の `launch_testing`） / `test_athome_jog_speed_node.py`（AT_HOME のジョグ上限は v_slow・AT_PANEL は v_jog_panel。state_manager＋obstacle_limiter の `launch_testing`） / `test_auto_brake_state_node.py`（1b-15 SG-B10。state_manager の自動ブレーキ。`launch_testing`） / `test_auto_brake_defaults_node.py`（SG-C14。S-50 で保存した自動ブレーキの既定が state_manager に効く。`launch_testing`） / `test_auto_brake_limiter_node.py`（1b-15 SG-B10。obstacle_limiter の ON/OFF・接近警告。`launch_testing`） / `test_teach_start_yaw_node.py`（1b-7 S-13。route_recorder） / `test_1b6_restart_shutdown_node.py`・ / `test_1b6_restart_unset_max_node.py`（1b-6。制御系の再起動・運用の終了） / `test_venue_dirty_node.py`（1b-6。試験場内地図の未保存） / `test_venue_nav_arrival_tol_node.py`・ / `test_pin_reregister_node.py`（1b-11 試験場内） / `test_pin_order_node.py`（R-5。配電盤の順番変更。pin_registrar の `launch_testing`） / `test_venue_nav_align_min_w_node.py`（A-5。向き合わせの旋回の速さの下限。`launch_testing`） / `test_transit_entry_guards_node.py`・ / `test_transit_route_unusable_node.py`（1b-11 走行方式・S-14。以上 8 本はいずれも `launch_testing`） / `test_teach_map_reset_node.py`（教示の入口の地図リセット。route_recorder の `launch_testing`） / `test_venue_nav_spurious_success_node.py`（Nav2 の成功の誤報。Nav2 の代役つき `launch_testing`） / `test_venue_nav_tf_stall_node.py`（Nav2 TF 停滞の検知・記録だけ。中断だけ返す FollowPath＋`/rosout` の進捗失敗の代役つき `launch_testing`） / `test_mux_liveness_node.py`（1b-9 `MUX_DEAD` の生存確認。本物の twist_mux を起動） / `test_auto_brake_dev_state_node.py`・ / `test_auto_brake_dev_limiter_node.py`（開発モードの `auto_brake`。以上 3 本は `launch_testing`） / `test_runaway_carry_node.py`（手押し＝物理非常停止中は DRIVE_RUNAWAY を判定しない。本物の safety_monitor の `launch_testing`） / `test_nav2_progress_checker_node.py`（Nav2 の進捗判定は旋回も進捗に数える。本物の controller_server を実機の `nav2_params.yaml` で単体起動。`launch_testing`） / `test_venue_loaded_node.py`（会場地図の読み込み済みを機体が持つ。本物の SlamControl をインプロセスで生成して `/map_session/status` を購読） / `test_venue_nav_blocked_hold_node.py`・ / `test_venue_nav_blocked_hold_stale_node.py`（Spec-onsite §6.3。塞がれた経路は先が空くまで走り直さない。共通部品は / `_blocked_hold_harness.py`。いずれも `launch_testing`） / `test_venue_nav_collision_backoff_node.py`（Spec-onsite §6.3。衝突で連続して打ち切られたら走り直しの間隔を延ばし TF 停滞に数えない。同じ共通部品の `launch_testing`） / `test_venue_nav_proactive_block_node.py`（Spec-onsite §6.3。走行中に経路の先が塞がれたら打ち切りを待たず止まって BLOCKED で待つ。同じ共通部品の `launch_testing`） / `test_venue_nav_resume_check_node.py`（同 §6.3。再開のときも走り出す前に経路の先を確認。同じ共通部品の `launch_testing`） / `test_venue_nav_goto_while_nav_node.py`（SM-3.1.2-118。移動中・一時停止中は行き先を選べない。select_pin 拒否と保留ゴール不変。同じ共通部品の `launch_testing`） / `test_venue_nav_venue_unloaded_node.py`（SM-3.1.2-119。会場地図を持たない間は「走行」と行き先を拒否し FollowPath／ComputePath を呼ばない。`/map_session/status` の代役つき。同じ共通部品の `launch_testing`） / `test_venue_nav_footprint_check_node.py`（Spec-onsite §6.1.1。引いた経路を機体の形 0.55 m 角で検査し、通れない狭い隙間なら走らず BLOCKED。同じ共通部品の `launch_testing`） / `test_init_estop_held_guide_node.py`（T-6。起動時に物理非常停止が押されたまま。state_manager＋connectivity_checker＋safety_monitor の `launch_testing`） / `test_venue_nav_start_pose_node.py`（経路計算に機体位置を start として渡す。venue_navigator＋state_manager＋pin_registrar と Nav2 の代役の `launch_testing`） / `test_active_faults_node.py`・ / `test_fault_recorder_node.py`（フォルト履歴 §3.5.5。safety_monitor の `/safety/active_faults` と本物の `fault_recorder` の `launch_testing`。純コア / `test_fault_history_core.py` はホストで走る） / `test_speaker_announcer_node.py`（Spec-safety §11。機体スピーカーの報知判定。本物の `speaker_announcer` の `launch_testing`。純コア / `test_speaker_announce_core.py`・再生ロジック / `test_rpi_speaker_logic.py` はホストで走る） / `test_map_freezer_node.py`（Spec-onsite §4.0.2。地図更新 OFF の間 `/map` を凍結。本物の `map_freezer` の `launch_testing`。純コア / `test_map_freezer_core.py` はホストで走る） / `test_map_freeze_anchor_node.py`（同。`slam_control` が `map_freezer` へ契機を出す。インプロセス・rclpy 要） / `test_venue_map_patch_node.py`（同。地図更新 ON の「保存」の保存先は会場地図か経路地図か。インプロセス・rclpy 要） / `test_map_update_denied_node.py`（地図更新 ON を set_flag で拒否。state_manager の `launch_testing`） / `test_limiter_scurve_node.py`（obstacle_limiter の加加速度パラメータと update 経路。`launch_testing`。**受信開始の時刻で最初の値が揺れ、負荷が無くても 3 回に 1 回ほど落ちる**（2026-11-10）） / `test_state_startup_deadline_node.py`（safety_monitor の `/system/state` 起動猶予。`launch_testing`） / `test_recoverable_fault_entry_guard_node.py`（SM-3.1.1-19。回復フォルトが残る間のモード・行き先の拒否。state_manager の `launch_testing`） / `test_venue_nav_summon_retry_node.py`（A-12。呼び寄せの POINT のやり直しと古い行き先の破棄。`launch_testing`） / `test_params_audit_launched_node.py`（A-14。bringup の記述から抜き出した `params_audit` を実起動し `/params/get` の応答を見る。`launch_testing`） / `test_params_audit_broken_files_node.py`（A-14 追補。壊れた calib・overrides でも `params_audit` が起動を続け、壊れた overrides を上書きしない。`launch_testing`） / `test_auto_brake_panel_node.py`（A-15。W-6 を開いている間の心拍 `/ui/manual_panel` で場内の自動ブレーキ OFF を保ち、途絶・閉じる・モード変化で ON に戻す。state_manager の `launch_testing`） / `test_auto_brake_prep_node.py`（R-3。場外の手動の既定 ON・PREP は心拍なしに OFF にでき状態変化・在席途絶で ON に戻る。state_manager の `launch_testing` / `test_slam_control_grid_retry_node.py`（A-21。占有格子の書き出しのやり直しと警告。インプロセス・rclpy 要） / `test_route_map_save_warning_node.py`（A-21。画像を残せなかったことを `RouteStatus.map_save_failed` に載せる。route_recorder。インプロセス・rclpy 要） / `test_esp32_bridge_blocked_node.py`（Spec-safety §6.4。409 拒否で `/esp32/bridge_blocked` を出す。本物の `esp32_bridge` の `launch_testing`） / `test_pi_serial_relay_socket.py`（**ROS ではなく websockets が要る**。中継の実サーバーを実ソケットで確かめる。pyserial は試験内の偽モジュールに差し替える（PTY の fd で実動作）。ホストの素の python3 には websockets が無いので Docker で回す。test_localize_core と同じ扱いで、websockets が無ければ import で落とす） / `test_controller_conflict_node.py`（Spec-safety §6.4。別の PC の制御系と同居の検知。本物の safety_monitor の `launch_testing`） / `test_single_controller_guard_node.py`（同 §6.4。起動時の拒否の実グラフ試験。rclpy 要） / `test_teach_finish_node.py`（D112。教示の「終了」の保存確認待ち FINISH。state_manager＋route_recorder の `launch_testing`） / `test_prep_register_cancel_node.py`（SM-3.1.2-147。PREP の登録の途中の「やめる」はピンを立てずに MAPPING へ。state_manager＋pin_registrar の `launch_testing`）） / `test_home_declarer_node.py`（onsite §9 #10） / `test_measure_link_node.py`（8-g P1。meas.* の入口・link_lost/version_mismatch/state_not_accepting/bad_argument と /measure/status の transient_local。本物の measure_link＋state_manager を生成 yaml 先渡しで起動。`launch_testing`） / `test_auto_measure_node.py`（8-g P5a。AUTO_MEASURE の入口・meas.* 遷移・台帳の順・途絶の扱い。本物の measure_link＋state_manager を生成 yaml 先渡しで起動。`launch_testing`） / `test_auto_measure_map.py`（8-g P5a。effect start_measure_map で slam_toolbox をまっさらな地図作成にする。インプロセス・rclpy 要） / `test_auto_measure_nav_node.py`（8-g P5b。meas.goal→NAV→ALIGN→WAIT と ARRIVED 1 回・拒否の順・停止/発進・非常停止は PAUSE・途絶・中止・/map 不明は BLOCKED・set_limits は受けない。本物の measure_link＋state_manager＋venue_navigator（Nav2 は代役）を生成 yaml 先渡しで起動。`launch_testing`） / `test_measure_clearance_node.py`（8-g P5b。本物の measure_clearance を生成 yaml 先渡しで起動し /measure/corner_status の 5 つの理由を縛る。`launch_testing` / `test_adjust_node.py`（8-g P3。本物の state_manager・measure_link・measure_clearance・measure_adjuster・twist_mux・obstacle_limiter を生成 yaml 先渡しで起動し ADJUST の旋回・並進（閉ループ）・path/corner 拒否・非常停止/停止の台帳を縛る。`launch_testing` / `test_adjust_timeout_node.py`（8-g P3。measure_adjuster を起動しない構成で締め切り adjust_timeout を縛る。`launch_testing` / `test_working_stop_node.py`（8-g P2。お立会試験の停止命令（AT_PANEL/WORKING の meas.done・ジョグ拒否・回復フォルト・非常停止・手押し・途絶・停止を解く）。本物の state_manager＋measure_link＋obstacle_limiter を生成 yaml 先渡しで起動。`launch_testing`）） / `test_working_at_home_node.py`（F-66。AT_HOME の停止命令（-148〜-150）。本物の state_manager＋measure_link＋obstacle_limiter＋safety_monitor＋measure_clearance＋measure_adjuster を生成 yaml 先渡しで起動。`launch_testing`） / `test_arm_clearance_node.py`（8-g P4。腕が振れる範囲の確認（`/measure/check_arm_clearance`）の向きの判定・受け手の状態・古いスキャン・死角・`bad_argument`。本物の state_manager＋measure_link＋measure_clearance を生成 yaml 先渡しで起動。`launch_testing`）） / `test_sim_link_ok_node.py`（8-g P6。sim=true で /safety/estop_hw 未受信でも evt.link_ok が出る。押下中は sim でも出さない。本物の `connectivity_checker` の `launch_testing`） / `test_no_sim_link_ok_node.py`（8-g P6 の裏側。sim=false では従来どおり estop_hw 受信を求める。同じく `launch_testing`） / `test_ring_allows_direction_shared.py`（8-g P8。二段の円の向き判定 `ring_allows_direction` が 3 場（stage_machine・venue_navigator・measure_clearance）で同じ表であることを縛る。インプロセス・rclpy 要） / `test_slam_scan_node.py`（8-g P11。`/scan_slam` の跳ね返りの無い向きの置き換え・死角・`/scan_filtered` 不変・鮮度。本物の `lidar_filter` を生成 yaml 先渡しで起動。`launch_testing`） / `test_slam_no_return_node.py`（8-g P11。本物の `slam_toolbox` と `lidar_filter` で跳ね返りの無い向きが空きになり端点に塞がりが出ないこと・死角は不明のまま。生成 yaml 先渡しで起動。`launch_testing`） / `test_measure_limits_node.py`（8-g P5c。`meas.set_limits` の速度・加速度の上限（/cmd_vel への効き・非常停止で鈍らせない・続きの片付け・拒否）。本物の state_manager＋measure_link＋twist_mux＋obstacle_limiter を生成 yaml 先渡しで起動。`launch_testing`）
+- **テストの大半は Docker 不要でホストの `python3` から直接走る。**`th_ws/src/th_testing/test/` の 232 ファイルのうち ROS2 環境（`rclpy` / ビルド済み `th_system_msgs`。2 本は numpy・websockets）が要るのは次の 121 ファイルだけで、残りの 111 ファイルは素の pytest で緑赤を判定できる（2026-12-07 に Windows ホストで 2510 passed。落ちたのは上記の環境の差の 44 件と、`main` 側の不整合の 5 件＝`test_transition_table.py` の `test_spec_rows_covered`・`test_w13_registry_driven.py` の 3 件・`test_drivetrain_ceiling.py` の `test_firmware_constants_unchanged`）。**ROS が要る試験を足したらこの一覧にも足すこと**（2026-09-23〜25 に 7 件が載らないまま増え、各担当が除外漏れを踏んだ）。`colcon build` は数分かかるので、まずホストで回して最後に Docker で 1 回通すのが速い。
+  除外する 121 ファイル（**バッククォートで囲んだ `test_*.py` だけが除外の対象**。この行から `--ignore` を組み立てるので、ホストで走る純コアは括弧の中に囲まずに書く。`_blocked_hold_harness.py` は試験ではなく共通部品）: `test_connectivity_checker_node.py` / `test_fault_detection.py` / `test_fault_aggregate_node.py`（1b-4 フォルト集約。safety_monitor＋state_manager の `launch_testing`） / `test_mode_transitions.py` / `test_params_audit_node.py` / `test_params_overrides_node.py`（SG-B8。overrides→生成→起動の本番経路。`launch_testing`） / `test_safety_monitor.py` / `test_state_manager_node.py` / `test_estop_init_link_resume_node.py`（1b-2。state_manager＋connectivity_checker の `launch_testing`） / `test_estop_init_link_reemit_node.py`（1b-2 追補。link_ok 再送の境界。同じく `launch_testing`） / `test_twist_mux_priority.py` / `test_simulation_scenarios.py` / `test_msg_definitions.py` / `test_esp32_bridge_node.py` / `test_jog_gate_node.py` / `test_localization_lost.py`（WP-SAFE-05） / `test_runaway_freshness_node.py`（W-06 の②） / `test_replay_cross_track_node.py`（W-02 S-14 ずれ表示。`launch_testing`） / `test_planned_restart_node.py`（O-e3） / `test_prep_return_home_map_node.py`（A-11③。PREP の「待機場所へ」は地図が無いと拒否。state_manager の `launch_testing`） / `test_venue_save_result_node.py`（A-11②。PREP の保存は成功の通知でだけ SAVED。state_manager＋slam_control の `launch_testing`） / `test_slam_control_restart_apply.py`（A-11①。1 回の再起動で再適用は 1 回。インプロセス・rclpy 要） / `test_slam_control_restart.py`（O-e3。rclpy 要・launch なし） / `test_localization_mode_gate_node.py`（WP-SAFE-05） / `test_dr_spaam_lifecycle_controller_node.py` / `test_dr_spaam_lifecycle_transition_ids.py`（core直書きIDとlifecycle_msgs実値の照合。rclpy 要・launch なし） / `test_person_tracker_bridge_node.py` / `test_wait_clear_gate_node.py`（以上 8-c） / `test_esp32_scale.py`（9-a） / `test_opcheck_runner_node.py`（10-a） / `test_opcheck_auto_node.py`（起動時の自動点検） / `test_dev_mode_safety_node.py`（開発モード） / `test_venue_nav_pause_blocked_node.py`（onsite §9 #3・#4） / `test_calib_runner_node.py`・`test_calib_wiring_node.py`・`test_calib_blind_node.py`・`test_blind_startup_limit_node.py`（9-b・校正 BLIND。いずれも `launch_testing`） / `test_localize_core.py`（W-01 P1。**ROS ではなく numpy／scipy が要る**。ホストの python3 には numpy が無く、コンテナにはある。`ament_add_pytest_test` で登録済み。`importorskip` で黙って飛ばさず、numpy が無ければ import で落とす） / `test_person_tracker_lost_gate_node.py`（人物追跡途絶のゲート・猶予・記録だけモード。safety §5.5） / `test_replay_localize_node.py`（W-01 P2。`launch_testing`・numpy 要） / `test_replay_from_index_node.py`（W-01 P4。`launch_testing`・numpy 要） / `test_replay_localize_registry_node.py`（W-01 P5。registry→生成 yaml→ノードの到達。`launch_testing`・numpy 要） / `test_explore_hold_node.py`（W-01 P5。探索中の保留。`launch_testing`） / `test_teach_estop_resume_node.py`（1b-7 SG-B1。state_manager＋route_recorder の `launch_testing`） / `test_teach_record_broken_node.py`（1b-7 SG-B18。route_recorder 単体の `launch_testing`） / `test_route_delete_node.py`（D114。経路の削除 `/route/delete`。route_recorder 単体の `launch_testing`） / `test_stop_only_guards_node.py`・`test_stop_only_freshness_node.py`（1b-5・停止中ガード。いずれも `launch_testing`） / `test_working_guard_node.py`（1b-9 SG-A9。作業中の行き先拒否。state_manager の `launch_testing`） / `test_athome_jog_speed_node.py`（AT_HOME のジョグ上限は v_slow・AT_PANEL は v_jog_panel。state_manager＋obstacle_limiter の `launch_testing`） / `test_auto_brake_state_node.py`（1b-15 SG-B10。state_manager の自動ブレーキ。`launch_testing`） / `test_auto_brake_defaults_node.py`（SG-C14。S-50 で保存した自動ブレーキの既定が state_manager に効く。`launch_testing`） / `test_auto_brake_limiter_node.py`（1b-15 SG-B10。obstacle_limiter の ON/OFF・接近警告。`launch_testing`） / `test_teach_start_yaw_node.py`（1b-7 S-13。route_recorder） / `test_1b6_restart_shutdown_node.py`・`test_1b6_restart_unset_max_node.py`（1b-6。制御系の再起動・運用の終了） / `test_venue_dirty_node.py`（1b-6。試験場内地図の未保存） / `test_venue_nav_arrival_tol_node.py`・`test_pin_reregister_node.py`（1b-11 試験場内） / `test_pin_order_node.py`（R-5。配電盤の順番変更。pin_registrar の `launch_testing`） / `test_venue_nav_align_min_w_node.py`（A-5。向き合わせの旋回の速さの下限。`launch_testing`） / `test_transit_entry_guards_node.py`・`test_transit_route_unusable_node.py`（1b-11 走行方式・S-14。`launch_testing`） / `test_teach_map_reset_node.py`（教示の入口の地図リセット。route_recorder の `launch_testing`） / `test_venue_nav_spurious_success_node.py`（Nav2 の成功の誤報。Nav2 の代役つき `launch_testing`） / `test_venue_nav_tf_stall_node.py`（Nav2 TF 停滞の検知・記録だけ。中断だけ返す FollowPath＋`/rosout` の進捗失敗の代役つき `launch_testing`） / `test_mux_liveness_node.py`（1b-9 `MUX_DEAD` の生存確認。本物の twist_mux を起動） / `test_auto_brake_dev_state_node.py`・`test_auto_brake_dev_limiter_node.py`（開発モードの `auto_brake`。以上 3 本は `launch_testing`） / `test_runaway_carry_node.py`（手押し＝物理非常停止中は DRIVE_RUNAWAY を判定しない。本物の safety_monitor の `launch_testing`） / `test_nav2_progress_checker_node.py`（Nav2 の進捗判定は旋回も進捗に数える。本物の controller_server を実機の `nav2_params.yaml` で単体起動。`launch_testing`） / `test_venue_loaded_node.py`（会場地図の読み込み済みを機体が持つ。本物の SlamControl をインプロセスで生成して `/map_session/status` を購読） / `test_venue_nav_blocked_hold_node.py`・`test_venue_nav_blocked_hold_stale_node.py`（Spec-onsite §6.3。塞がれた経路は先が空くまで走り直さない。共通部品は `_blocked_hold_harness.py`。いずれも `launch_testing`） / `test_venue_nav_collision_backoff_node.py`（Spec-onsite §6.3。衝突で連続して打ち切られたら走り直しの間隔を延ばし TF 停滞に数えない。同じ共通部品の `launch_testing`） / `test_venue_nav_proactive_block_node.py`（Spec-onsite §6.3。走行中に経路の先が塞がれたら打ち切りを待たず止まって BLOCKED で待つ。同じ共通部品の `launch_testing`） / `test_venue_nav_resume_check_node.py`（同 §6.3。再開のときも走り出す前に経路の先を確認。同じ共通部品の `launch_testing`） / `test_venue_nav_goto_while_nav_node.py`（SM-3.1.2-118。移動中・一時停止中は行き先を選べない。select_pin 拒否と保留ゴール不変。同じ共通部品の `launch_testing`） / `test_venue_nav_venue_unloaded_node.py`（SM-3.1.2-119。会場地図を持たない間は「走行」と行き先を拒否し FollowPath／ComputePath を呼ばない。`/map_session/status` の代役つき。同じ共通部品の `launch_testing`） / `test_venue_nav_footprint_check_node.py`（Spec-onsite §6.1.1。引いた経路を機体の形 0.55 m 角で検査し、通れない狭い隙間なら走らず BLOCKED。同じ共通部品の `launch_testing`） / `test_init_estop_held_guide_node.py`（T-6。起動時に物理非常停止が押されたまま。state_manager＋connectivity_checker＋safety_monitor の `launch_testing`） / `test_venue_nav_start_pose_node.py`（経路計算に機体位置を start として渡す。venue_navigator＋state_manager＋pin_registrar と Nav2 の代役の `launch_testing`） / `test_active_faults_node.py`・`test_fault_recorder_node.py`（フォルト履歴 §3.5.5。safety_monitor の `/safety/active_faults` と本物の `fault_recorder` の `launch_testing`。純コア test_fault_history_core.py はホストで走る） / `test_speaker_announcer_node.py`（Spec-safety §11。機体スピーカーの報知判定。本物の `speaker_announcer` の `launch_testing`。純コア test_speaker_announce_core.py・再生ロジック test_rpi_speaker_logic.py はホストで走る） / `test_map_freezer_node.py`（Spec-onsite §4.0.2。地図更新 OFF の間 `/map` を凍結。本物の `map_freezer` の `launch_testing`。純コア test_map_freezer_core.py はホストで走る） / `test_map_freeze_anchor_node.py`（同。`slam_control` が `map_freezer` へ契機を出す。インプロセス・rclpy 要） / `test_venue_map_patch_node.py`（同。地図更新 ON の「保存」の保存先は会場地図か経路地図か。インプロセス・rclpy 要） / `test_map_update_denied_node.py`（地図更新 ON を set_flag で拒否。state_manager の `launch_testing`） / `test_limiter_scurve_node.py`（obstacle_limiter の加加速度パラメータと update 経路。`launch_testing`。**受信開始の時刻で最初の値が揺れ、負荷が無くても 3 回に 1 回ほど落ちる**（2026-11-10）） / `test_state_startup_deadline_node.py`（safety_monitor の `/system/state` 起動猶予。`launch_testing`） / `test_recoverable_fault_entry_guard_node.py`（SM-3.1.1-19。回復フォルトが残る間のモード・行き先の拒否。state_manager の `launch_testing`） / `test_venue_nav_summon_retry_node.py`（A-12。呼び寄せの POINT のやり直しと古い行き先の破棄。`launch_testing`） / `test_params_audit_launched_node.py`（A-14。bringup の記述から抜き出した `params_audit` を実起動し `/params/get` の応答を見る。`launch_testing`） / `test_params_audit_broken_files_node.py`（A-14 追補。壊れた calib・overrides でも `params_audit` が起動を続け、壊れた overrides を上書きしない。`launch_testing`） / `test_auto_brake_panel_node.py`（A-15。W-6 を開いている間の心拍 `/ui/manual_panel` で場内の自動ブレーキ OFF を保ち、途絶・閉じる・モード変化で ON に戻す。state_manager の `launch_testing`） / `test_auto_brake_prep_node.py`（R-3。場外の手動の既定 ON・PREP は心拍なしに OFF にでき状態変化・在席途絶で ON に戻る。state_manager の `launch_testing`） / `test_slam_control_grid_retry_node.py`（A-21。占有格子の書き出しのやり直しと警告。インプロセス・rclpy 要） / `test_route_map_save_warning_node.py`（A-21。画像を残せなかったことを `RouteStatus.map_save_failed` に載せる。route_recorder。インプロセス・rclpy 要） / `test_esp32_bridge_blocked_node.py`（Spec-safety §6.4。409 拒否で `/esp32/bridge_blocked` を出す。本物の `esp32_bridge` の `launch_testing`） / `test_pi_serial_relay_socket.py`（**ROS ではなく websockets が要る**。中継の実サーバーを実ソケットで確かめる。pyserial は試験内の偽モジュールに差し替える（PTY の fd で実動作）。ホストの素の python3 には websockets が無いので Docker で回す。test_localize_core と同じ扱いで、websockets が無ければ import で落とす） / `test_controller_conflict_node.py`（Spec-safety §6.4。別の PC の制御系と同居の検知。本物の safety_monitor の `launch_testing`） / `test_single_controller_guard_node.py`（同 §6.4。起動時の拒否の実グラフ試験。rclpy 要） / `test_teach_finish_node.py`（D112。教示の「終了」の保存確認待ち FINISH。state_manager＋route_recorder の `launch_testing`） / `test_prep_register_cancel_node.py`（SM-3.1.2-147。PREP の登録の途中の「やめる」はピンを立てずに MAPPING へ。state_manager＋pin_registrar の `launch_testing`） / `test_measure_link_node.py`（8-g P1。meas.* の入口・link_lost/version_mismatch/state_not_accepting/bad_argument と /measure/status の transient_local。本物の measure_link＋state_manager を生成 yaml 先渡しで起動。`launch_testing`） / `test_auto_measure_node.py`（8-g P5a。AUTO_MEASURE の入口・meas.* 遷移・台帳の順・途絶の扱い。本物の measure_link＋state_manager を生成 yaml 先渡しで起動。`launch_testing`） / `test_auto_measure_map.py`（8-g P5a。effect start_measure_map で slam_toolbox をまっさらな地図作成にする。インプロセス・rclpy 要） / `test_auto_measure_nav_node.py`（8-g P5b。meas.goal→NAV→ALIGN→WAIT と ARRIVED 1 回・拒否の順・停止/発進・非常停止は PAUSE・途絶・中止・/map 不明は BLOCKED・set_limits は受けない。本物の measure_link＋state_manager＋venue_navigator（Nav2 は代役）を生成 yaml 先渡しで起動。`launch_testing`） / `test_measure_clearance_node.py`（8-g P5b。本物の measure_clearance を生成 yaml 先渡しで起動し /measure/corner_status の 5 つの理由を縛る。`launch_testing`） / `test_adjust_node.py`（8-g P3。本物の state_manager・measure_link・measure_clearance・measure_adjuster・twist_mux・obstacle_limiter を生成 yaml 先渡しで起動し ADJUST の旋回・並進（閉ループ）・path/corner 拒否・非常停止/停止の台帳を縛る。`launch_testing`） / `test_adjust_timeout_node.py`（8-g P3。measure_adjuster を起動しない構成で締め切り adjust_timeout を縛る。`launch_testing`） / `test_working_stop_node.py`（8-g P2。お立会試験の停止命令（AT_PANEL/WORKING の meas.done・ジョグ拒否・回復フォルト・非常停止・手押し・途絶・停止を解く）。本物の state_manager＋measure_link＋obstacle_limiter を生成 yaml 先渡しで起動。`launch_testing`） / `test_working_at_home_node.py`（F-66。AT_HOME の停止命令（-148〜-150）。本物の state_manager＋measure_link＋obstacle_limiter＋safety_monitor＋measure_clearance＋measure_adjuster を生成 yaml 先渡しで起動。`launch_testing`） / `test_arm_clearance_node.py`（8-g P4。腕が振れる範囲の確認（`/measure/check_arm_clearance`）の向きの判定・受け手の状態・古いスキャン・死角・`bad_argument`。本物の state_manager＋measure_link＋measure_clearance を生成 yaml 先渡しで起動。`launch_testing`） / `test_sim_link_ok_node.py`（8-g P6。sim=true で /safety/estop_hw 未受信でも evt.link_ok が出る。押下中は sim でも出さない。本物の `connectivity_checker` の `launch_testing`） / `test_no_sim_link_ok_node.py`（8-g P6 の裏側。sim=false では従来どおり estop_hw 受信を求める。同じく `launch_testing`） / `test_ring_allows_direction_shared.py`（8-g P8。二段の円の向き判定 `ring_allows_direction` が 3 場（stage_machine・venue_navigator・measure_clearance）で同じ表であることを縛る。インプロセス・rclpy 要） / `test_slam_scan_node.py`（8-g P11。`/scan_slam` の跳ね返りの無い向きの置き換え・死角・`/scan_filtered` 不変・鮮度。本物の `lidar_filter` を生成 yaml 先渡しで起動。`launch_testing`） / `test_slam_no_return_node.py`（8-g P11。本物の `slam_toolbox` と `lidar_filter` で跳ね返りの無い向きが空きになり端点に塞がりが出ないこと・死角は不明のまま。生成 yaml 先渡しで起動。`launch_testing`） / `test_measure_limits_node.py`（8-g P5c。`meas.set_limits` の速度・加速度の上限（/cmd_vel への効き・非常停止で鈍らせない・続きの片付け・拒否）。本物の state_manager＋measure_link＋twist_mux＋obstacle_limiter を生成 yaml 先渡しで起動。`launch_testing`）
 - **`colcon test-result --verbose` は失敗したものしか列挙しない。**「新しい試験が走ったか」を `grep <試験名> test_result.txt` で確かめようとすると、**通っていても 0 件になって「走っていない」と誤判定する**（2026-09-20 に実際に誤判定しかけた）。**確かめるならテスト総数の増分を見る**（`Summary: N tests`）。
 - **opencode は「完了」を報告してもコミットしていないことがある**（2026-09-20 に発生。成果物は全部あるのに`git log` が空）。**完了報告を受けたら、まず `git log main..HEAD` と `git status` を見る。**
 - **opencode に送る文に `!` を入れない。**`!` を打った時点で入力欄がシェルモードに切り替わり、依頼文がそのまま PowerShell のコマンドとして実行される（`!=` も同じ。2026-10-07 に 3 回空振りした）。「でない」と言葉で書く。**`opencode --continue` は worktree ごとではなく全体で最後のセッションを開く**ので、止めたエージェントを戻すときは `opencode session list` で ID を見て `opencode --session <ID>` にする（別のエージェントのセッションを 2 画面で開きかけた）。
@@ -156,8 +156,8 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - **`main` を git worktree に出して基準を取るときは `docs/` の食い違いに注意。**`docker-compose.yml` の `../docs:/docs:ro` は**compose ファイルの位置基準**なので、`src` だけ worktree に差し替えると `src`=main / `docs`=作業ブランチ になり、`test_params_registry`（names.md と registry.yaml の照合）が嘘の失敗を出す。
 - **`launch_testing` を使うテスト（`generate_test_description()` を持つファイル）は、本体が `unittest.TestCase` なので pytest のフィクスチャを一切受け取れない。** `conftest.py` が提供する値（`fault_params` 等）が要るときは、同じ解決ロジックをモジュールレベルで呼ぶこと。CMake 側は `add_launch_test` ではなく `ament_add_pytest_test` でそのまま登録できる（`esp32_bridge_node` / `fault_injection_12` が実例）。pytest の表示は `collected 1 item` になるが、junit には `TestCase` のメソッド数だけ結果が出る。
 - `th_ws/esp32/.vscode/extensions.json` は **`.gitignore` に載っているのに tracked** という状態で、内容もモードも index と一致しているのに `git status` に `M` が出続けることがある（index の stat キャッシュが NTFS 時代の古いサイズを持っているため）。`git diff` が空なのに `M` が消えないときはこれ。`git add -f <path>` で解消でき、内容が同じなので差分はステージされない。
-- **実機で `bringup.launch.py` を起動するときは `lidar_source:=network` を必ず付ける。**既定は `local`（PC に USB 直結の LiDAR を前提に `sllidar_node` を起動する）で、実機の LiDAR はラズパイにあるため付けないと PC 側の `sllidar_node` が `code: 80008004` で落ちる。**`/scan` は DDS でラズパイから届くので `link_ok` は出てしまい、気づきにくい**（2026-09-21 に踏んだ）。`docs/使い方.md` §2。
-- **`th_robot` コンテナの `install/` は古いままのことがある**（2026-09-21 時点で 9/3 のまま。新しい `.msg` が入っていないと起動できない）。実機で起動する前に、`docker exec th_robot` で `colcon build --symlink-install` を通す（待機中のコンテナなら可。約 1〜3 分）。
+- **実機で `bringup.launch.py` を直接起動するときは `lidar_source:=network` を必ず付ける**（`start.sh` は付けて起動する）。launch の既定は `local`（PC に USB 直結の LiDAR を前提に `sllidar_node` を起動する）で、実機の LiDAR はラズパイにあるため付けないと PC 側の `sllidar_node` が `code: 80008004` で落ちる。**`/scan` は DDS でラズパイから届くので `link_ok` は出てしまい、気づきにくい**（2026-09-21 に踏んだ）。`docs/使い方.md` §2。
+- **`th_robot` コンテナの `install/` は古いままのことがある**（2026-09-21 時点で 9/3 のまま。新しい `.msg` が入っていないと起動できない）。実機で起動する前に、`docker exec th_robot` で `colcon build --symlink-install` を通す（待機中のコンテナなら可。約 1〜3 分）。`./start.sh --build` でも通せる（WebUI の本番ビルドも行う）。
 - **実機の計測は購読だけのスクリプトで行い、計測中に別の `docker exec` で ROS コマンドを叩かない。**`ros2 topic echo` や `ros2 node list --no-daemon` の負荷で、計測対象の受信ギャップが実際に悪化した（2026-09-21。同じ 10 分で操作ありは最大 480 ms、操作なしの 15 分は最大 361 ms）。実機の bringup を止めるときは `kill -INT <ros2 launch の PID>`（Ctrl-C 相当）で子ノードごと止まる。
 - **ノードを `kill -9` で落とすことを繰り返すと、コンテナ内の DDS discovery が壊れる。** 症状は「ノードは起動しログも出ているのに、他プロセスからサービス/トピックが一切見つからない」。`ls /dev/shm | wc -l` で `fastrtps_*` の残骸が溜まっているか確認する（ROS プロセスが 0 なのに大量にあれば該当）。`/dev/shm` の掃除だけでは直らないことがあり、その場合はコンテナ再起動が必要。デバッグ用ノードは `kill -TERM` で落とすこと。
 - **`/scan_filtered` が実機で完全に無音になる複合バグ（2026-09-01 修正）。** 症状: 点群表示も slam_toolbox の地図生成も動かない。`ros2 topic hz /scan` は 10Hz 出るのに `lidar_filter` の `_cb` が一度も発火しない。原因は 2 つ:
@@ -167,9 +167,9 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 
   | 機器 | IP | 役割 |
   |---|---|---|
-  | ラズパイ `br0` | `192.168.5.1` | `wlan0`＝SSID `th-rpi-ap`（2.4GHz ch1。UnitV2 カメラ・昇降機 ESP32 用）／`wlx3897a478b19d`＝SSID `th-rpi-5g`（5GHz ch48・40MHz。PC 専用）。`/scan` 配信元・`pi_serial_relay`（駆動用 ESP32 はシリアル直結で無線を使わない） |
+  | ラズパイ `br0` | `192.168.5.1` | `wlan0`＝SSID `th-rpi-ap`（2.4GHz ch1。UnitV2 カメラ・昇降機 ESP32 用）／`wlx3897a478b19d`＝SSID `th-rpi-5g`（5GHz ch48・40MHz。PC 専用）。`/scan` 配信元・`pi_serial_relay`（駆動用 ESP32 はシリアル直結で無線を使わない。中継は WebSocket サーバー `:8766` で、PC の `esp32_bridge` が接続しに行く。先着 1 台で、他は 409。2026-11-19〜） |
   | ラズパイ `eth0` | `10.42.0.2` | 有線の退路（`th-wired`）。**AP の設定を触る前に必ずつなぐ**（PC 側は USB-LAN の 10.42.0.1） |
-  | PC の AIC8800 `wlx6c1ff789d5d4` | `192.168.5.50` 固定 | **屋内のロボット専用**。`th-rpi-5g-aic`（`never-default`・powersave 無効・優先度 20・`autoconnect-retries 0`）。挿せば自動接続。`pi_serial_relay` が決め打ちで接続しに来るので DHCP にしない。**5GHz では内蔵より遅延が小さい**（5 分ロス 0%・平均 1.2ms、2026-10-21）が、**2.4GHz では使えない**（2026-09-02 にロス 18%・最大 970ms、10-21 も平均 38ms） |
+  | PC の AIC8800 `wlx6c1ff789d5d4` | `192.168.5.50` 固定 | **屋内のロボット専用**。`th-rpi-5g-aic`（`never-default`・powersave 無効・優先度 20・`autoconnect-retries 0`）。挿せば自動接続。ラズパイの時刻源（`NTP=192.168.5.50`）なので DHCP にしない。**5GHz では内蔵より遅延が小さい**（5 分ロス 0%・平均 1.2ms、2026-10-21）が、**2.4GHz では使えない**（2026-09-02 にロス 18%・最大 970ms、10-21 も平均 38ms） |
   | PC 内蔵 Intel `wlo1` | DHCP／`192.168.5.50` | 屋内はインターネット用（保存済みの Wi-Fi に自動接続）。屋外モードでは `th-rpi-ap-wlo1`（2.4GHz）でロボット回線。予備の `th-rpi-5g-wlo1` は autoconnect no。**ロボット AP に 2 枚同時につながない**（IP が重なる）。`nmcli device connect wlo1` は autoconnect no のロボット用を選び直すので使わない |
 
   - **UnitV2 と昇降機 ESP32 は 2.4GHz 専用**なので内蔵無線は 2.4GHz のまま。PC を 5GHz に分けたのは、AP が 1 つだと UnitV2 の映像が同じチャネルを 2 回通って帯域が半分になるため。PC↔ラズパイは約 28 → 上り 95／下り 59 Mbps、2.4GHz 側（hostapd）は上り 35／下り 44 Mbps（2026-10-21・机上）。
@@ -180,7 +180,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
   - ラズパイの時刻源は PC の chrony（`NTP=192.168.5.50`）。PC が AP に繋がるまで `time-sync.target` 待ちで `rplidar.service` が起動しない。
   - PC が 2.4GHz 無線を 2 枚同時に使う状態は機内共存干渉を招くので避ける。PC の中で 5GHz が 2 枚（ロボット ch48・インターネット ch36）だと、インターネットに負荷をかけたとき下りが 59 → 34 Mbps に落ちる。
   - 切り分けの定石: `ping` の「ロス」は RTT が数秒に伸びると過大に出る。**TCP スループット（`dd | ssh 'cat >/dev/null'`）で測る。**USB ドングルのドライバの自己申告値（`Link Quality` 等）は信用しない。
-- **`pkill -TERM -f "ros2 launch ..."` は launch 親しか殺さず、子ノードは生き残る。** 「止めたはずなのにポートが埋まっている」「修正したのに古い挙動のまま」はこれ。実際に古い `esp32_bridge` が残って新 bringup の 8766 / rosbridge の 9090 を奪い、検証を 1 周無駄にした。`ps -eo pid,args` で ROS 関連を拾って **PID 指定で TERM** すること（`kill -9` は DDS discovery を壊すので使わない）。
+- **`pkill -TERM -f "ros2 launch ..."` は launch 親しか殺さず、子ノードは生き残る。** 「止めたはずなのにポートが埋まっている」「修正したのに古い挙動のまま」はこれ。実際に古い `esp32_bridge` が残って新 bringup の 8766（当時は PC 側で待ち受けていた）/ rosbridge の 9090 を奪い、検証を 1 周無駄にした。`ps -eo pid,args` で ROS 関連を拾って **PID 指定で TERM** すること（`kill -9` は DDS discovery を壊すので使わない）。
 - **このリポジトリは `core.fileMode = false`。`chmod +x` しても git の index に反映されない。** 新しく実行するスクリプト（`install(PROGRAMS ...)` に載せるもの）を追加したら `git update-index --chmod=+x <path>` を明示的に叩くこと。忘れると **git 上は 100644 のまま**で、`colcon build` は成功しテストも通るのに、実機の launch だけが `executable '<name>' not found on the libexec directory` で落ちる。`--symlink-install` では install 先がソースへのシンボリックリンクになるため、CMake の `install(PROGRAMS)` が付けるはずの実行権限が効かず、ソース側の権限がそのまま runtime に出るのが理由。**エラー文言が「見つからない」なので権限だと気づけない**（2026-09-03 に `map_downsampler.py` で実際に踏んだ）。`test_installed_scripts_executable.py` が再発を止める。
 - **`pkill -f <パターン>` は docker 外（ホスト）でも自分のシェルを殺す。** `pkill -f vite` で exit 144 になり、後続の `rm` が実行されなかった。ホストでも PID 指定で止めること。
 - **rclpy(Humble) で `declare_parameter(name, [], descriptor)` は既定値 `[]` を `BYTE_ARRAY` と推論し、`descriptor.type` を無視する。** そのため非空の `DOUBLE_ARRAY` を params ファイルや `ros2 param set` で渡すと `InvalidParameterTypeException: expecting type 'BYTE_ARRAY'`（または `Wrong parameter type, expected 'Type.BYTE_ARRAY'`）で弾かれ、**ノードが起動失敗する**。C++ 側は `std::vector<double>{}` で型が確定するので踏まない。対処は `ParameterDescriptor(dynamic_typing=True)`（`type=` は付けない）。これで「空既定のまま override 無し」「非空 override で起動」「空→非空のライブ `set_parameters`」の 3 ケースすべて通る。2026-09-09 に `lidar_filter` の `blind_angle_ranges` を死角校正で非空にしたとき実機で起動失敗して発覚（`f5c347e` 以降）。空配列 override 自体を生成 yaml へ書かない対処（`params_generation.sanitize_node_params()`）は別問題（`rcl_yaml_param_parser` が空配列 override を扱えない）なので従来どおり残す。
@@ -215,21 +215,16 @@ source install/setup.bash
 # 特定パッケージのみ
 colcon build --symlink-install --packages-select th_safety th_mode_manager
 
-# 純粋単体テスト（ROS2 不要・最速）
-python3 -m pytest src/th_testing/test/test_follow_planner_logic.py -v
+# 純粋単体テスト（ROS2 不要・最速。ホストでも走る。ROS が要るファイルは「環境の癖」の一覧）
+python3 -m pytest src/th_testing/test/test_state_core.py -v
+python3 -m pytest src/th_testing/test/test_transition_table.py -v -k "<試験名の一部>"
 
-# 特定テストクラスのみ
-python3 -m pytest src/th_testing/test/test_follow_planner_logic.py -v -k "TestRetreatHysteresis"
-
-# ROS2 統合テスト
+# ROS2 統合テスト（全体ビルドから同じシェルで。--packages-up-to では足りない）
 colcon test --packages-select th_testing --event-handlers console_direct+
 colcon test-result --verbose
-
-# 一括実行スクリプト
-bash scripts/run_tests.sh           # 単体テストのみ
-bash scripts/run_tests.sh --all     # 単体 + 統合
-bash scripts/run_tests.sh --all --sim  # + シナリオテスト
 ```
+
+`scripts/run_tests.sh` は古い（2026-06 のまま。ビルドするパッケージが足りず、単体試験は `test_follow_planner_logic.py` しか回さない）ので使わない。手順の詳細は `docs/testing.md`。
 
 ## シミュレーション起動
 
@@ -247,16 +242,15 @@ ros2 launch th_bringup gazebo.launch.py scenario:=narrow_room
 
 # キーボードテレオペ（別ターミナル）
 ros2 launch th_bringup teleop.launch.py           # /cmd_vel_nav 経由（通常。twist_mux → obstacle_limiter を通る）
-ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（SLAM 用。
-  # twist_mux も obstacle_limiter も経由しない既存の例外。WP-SAFE-03 の
-  # 「/cmd_vel を publish してよいのは obstacle_limiter だけ」という不変ルールに
-  # 反する唯一の既知の穴。teleop.launch.py 自体は今回のパケットの範囲外なので
-  # 未対応のまま（WP-SAFE-03 完了報告に記載）
+ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（予備の手段。安全チェーンを丸ごと迂回し、
+  # UI 非常停止も障害物の停止も効かない。「速度指令の流れ」の既知の例外）
 
-# FOLLOWING モードに切替（起動 10 秒後）
+# 旧設計の追従（旧 FSM mode_manager の FOLLOWING）を試す（起動 10 秒後）
 ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
   "{requested_mode: 2, requester: 'cli'}"
 ```
+
+`gazebo.launch.py` は現行の `state_manager`・`venue_navigator`・`measure_*`・rosbridge も起動するので、WebUI や測定機能の sim から操作できる（`docs/simulation.md`）。
 
 ## アーキテクチャ
 
@@ -267,7 +261,7 @@ WP-SAFE-03（2026-08-27）で最終段に `obstacle_limiter` が入った。twis
 `obstacle_limiter` だけになった。
 
 ```
-挙動系ノード（th_transit/th_onsite/th_route/th_maintenance）
+挙動系ノード（replay_runner・venue_navigator・opcheck/calib_runner・measure_adjuster）
                        ─→ /cmd_vel_behavior (priority 20) ─┐
 Nav2 controller_server ─→ /cmd_vel_nav      (priority 10) ─┤ twist_mux ─→ /cmd_vel_muxed ─┐
                                                              │                              │
@@ -280,27 +274,26 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
 
 **不変ルール**: `/cmd_vel` に直接 publish するノードを追加してはいけない。`obstacle_limiter` だけが `/cmd_vel` の publisher。すべての速度指令は twist_mux → `/cmd_vel_muxed` → `obstacle_limiter` 経由。Nav2 経由の移動は `/cmd_vel_nav`（priority 10）、それ以外の挙動系（点検・校正の走行を含む）は `/cmd_vel_behavior`（priority 20）を使う。
 
+**既知の例外は 2 つで、どちらも通常手順では使わない**（地図作成は WebUI の手動操作で行う）: `teleop.launch.py direct:=true`（予備の手段として残したもの。N-18）と、`slam.launch.py`（2026-07 のままの地図作成専用の launch。コンテナの別名 `slam` で起動する。twist_mux の出力を `/cmd_vel` に直結し、`obstacle_limiter` を起動しない。詳細設計では廃止＝`DetailedDesign-reuse.md`）。
+
 `follow_planner.py` / `follow_planner_mapless.py` / `person_predictor.py` は旧設計の挙動ノードで、いまだに廃止済みの `/cmd_vel_retreat` へ publish している（新設計の `/cmd_vel_behavior` ではない）。twist_mux はもうこのトピックを購読していないため、**これらのノードの退避・捜索旋回コマンドは現在誰にも届かず無音のまま捨てられる**（追従自体は Nav2 経由の `/cmd_vel_nav` で動くため気づきにくい）。3ノードとも新設計での廃止対象（`docs/plan/detailed/DetailedDesign-names.md` §1.1・§6.1）なので、書き直すのではなく WP-TRANSIT-01 等での削除を待つこと。
 
-### 追従ロジックの二層構造
+### ロジックの二層構造（純コア＋ノード）
 
-追従ロジックは意図的に二層に分けられている:
+判断のロジックは **ROS2 を import しない純コア**（`*_core.py` など。例: `th_state` の `state_core.py`、`th_planning` の `route_replay_core.py`、`th_onsite` の `venue_nav_core.py`）に置き、ROS2 ノード（`scripts/<name>.py`）はそれを呼んで配線するだけにする。純コアはホストの `pytest` で直接試験できる。
 
-- `th_planning/th_planning/follow_planner_core.py` — **ROS2 非依存の純粋 Python**。`FollowPlannerCore.update()` がコアアルゴリズム。このファイルは ROS2 を import しないことで `pytest` で直接テスト可能。
-- `th_planning/scripts/follow_planner.py` — ROS2 ノード。`follow_planner_core.py` を import して `/person/status` → Nav2 ゴール / `/cmd_vel_retreat` に接続するだけ（`/cmd_vel_retreat` は WP-SAFE-03 以降 twist_mux が購読しておらず無音で捨てられる。上の「速度指令の流れ」の注記参照）。
-
-新しい追従ロジックを追加する際は必ず `follow_planner_core.py` に純粋関数として実装し、`test_follow_planner_logic.py` にテストを追加してから `follow_planner.py` から呼ぶ。
+新しいロジックは純コアに実装して `th_testing/test/` に試験を足してからノードから呼ぶ。ただし**ノード側の呼び出しの数行は純コアの試験では縛れない**ので、`launch_testing` で本物のノードを起動して確かめる（「実装作業の進め方」）。旧設計の追従（`follow_planner_core.py` と `follow_planner.py`）も同じ形だが、廃止対象なので書き足さない。
 
 ### 安全チェーンの設計
 
-`safety_monitor`（C++）が `/safety/estop` と `/safety/fault_lock` を送り、`mode_manager` の処理を待たずに止める（フォルト検知 → 停止は 100ms 以内）。**twist_mux のロックは 0 を出さず、下位の入力を捨てて黙るだけ**（`/cmd_vel_muxed` が無音になる）。実際に 0 を送って止めるのは、ロックを直接見る `obstacle_limiter` と `esp32_bridge`（`DetailedDesign-safety.md` §1.1）。
+`safety_monitor`（C++）が `/safety/estop` と `/safety/fault_lock` を送り、状態機械（`state_manager`）の処理を待たずに止める（フォルト検知 → 停止は 100ms 以内）。**twist_mux のロックは 0 を出さず、下位の入力を捨てて黙るだけ**（`/cmd_vel_muxed` が無音になる）。実際に 0 を送って止めるのは、ロックを直接見る `obstacle_limiter` と `esp32_bridge`（`DetailedDesign-safety.md` §1.1）。
 
 ESP32 には独立したウォッチドッグ（600ms、`config.h` の `WATCHDOG_MS`）があり、ROS2 がクラッシュしても停止できる。esp32_bridge は `/cmd_vel` を20Hzキープアライブで再送しており、WiFi ジッタによる誤発動を避けるため2026-08-05に300ms→600msへ緩和した（詳細: `docs/architecture.md`「ESP32側の二重フェイルセーフ」）。
 
 ### オドメトリと TF
 
 ```
-ESP32 (WHEEL_FEEDBACK: 左右速度 + dt) ─→ esp32_bridge ─→ /odom (publish_tf は false)
+ESP32 (WHEEL_FEEDBACK: 左右速度 + dt) ─→ pi_serial_relay ─→ esp32_bridge ─→ /odom (publish_tf は false)
                                                             ↓
 ESP32 (IMU_DATA: BNO055) ─→ /esp32/imu_data ─→ ekf_filter_node ─→ odom→base_link TF
 ```
@@ -308,36 +301,22 @@ ESP32 (IMU_DATA: BNO055) ─→ /esp32/imu_data ─→ ekf_filter_node ─→ od
 **不変ルール**: `odom → base_link` の TF を発行するのは `ekf_filter_node` だけ。`esp32_bridge` の `publish_tf` を true に戻してはいけない（TF ツリーが二重親になる）。
 
 - EKF が融合する IMU 入力は**ジャイロの `vyaw` のみ**。BNO055 は NDOF モードで絶対方位（地磁気参照）を返すため、屋内の磁気擾乱でヨーが飛ぶ。`world_frame: odom` に絶対方位を入れてはいけない。
-- オドメトリの積分区間は ESP32 が `WHEEL_FEEDBACK` に載せてくる `dt`。到着時刻から推測してはいけない（WiFi 遅延がそのまま yaw ドリフトになる）。旧形式の 9 byte フレームも受理する。
+- オドメトリの積分区間は ESP32 が `WHEEL_FEEDBACK` に載せてくる `dt`。到着時刻から推測してはいけない（ラズパイ↔PC の Wi-Fi の遅延がそのまま yaw ドリフトになる）。旧形式の 9 byte フレームも受理する。
 
 ### モード FSM
 
-`mode_manager.cpp` の `isTransitionAllowed()` で遷移を制御:
+**現行の状態機械は `th_state` の `state_manager`**（`/system/state` の `SystemState`。18 モードと各モードの状態）。遷移表は `th_state/config/transitions.yaml`、正本は `docs/plan/spec/Spec-modes.md` §3.1（`test_transition_table.py` が突き合わせる）。モードの画面の表示名は `Spec-webui.md` §8.1。
 
-```
-INIT → IDLE のみ
-IDLE → FOLLOWING, FOLLOWING_MAPLESS, SUMMONING, MANUAL
-FOLLOWING → MANUAL, MOVING_TO_PANEL, IDLE
-FOLLOWING_MAPLESS → MANUAL, IDLE
-SUMMONING → MANUAL, IDLE
-MOVING_TO_PANEL → AT_PANEL, MANUAL, IDLE
-AT_PANEL → FOLLOWING, MANUAL, IDLE
-MANUAL → FOLLOWING, FOLLOWING_MAPLESS, IDLE
-any → ESTOP
-ESTOP → IDLE のみ
-```
-
-フォルト発生時は動作系モード（FOLLOWING / FOLLOWING_MAPLESS / SUMMONING / MOVING_TO_PANEL / AT_PANEL / MANUAL）から IDLE へ強制遷移。IDLE 中のフォルトはモード変化なし。
-
-ただし `PERSON_TRACKER_LOST` だけは例外で、試験員データを使うモード（FOLLOWING / FOLLOWING_MAPLESS / SUMMONING）からのみ強制遷移する。MANUAL ジョグや配電盤移動は人物データを使わないため継続できる（Spec-safety.md §3.5）。
+旧 FSM の `mode_manager`（`/robot/mode` の `RobotMode`。9 モード。遷移は `mode_manager.cpp` の `isTransitionAllowed()`）も**まだ起動していて併存している**。`config_manager`・`slam_control`・校正スクリプト・旧設計の挙動ノードが `/robot/mode` を読んでいるので、止めたり消したりしない。
 
 ### カスタムメッセージ型（th_system_msgs）
 
-- `RobotMode.msg` — mode フィールド (uint8) と定数 INIT=0, IDLE=1, FOLLOWING=2, MOVING_TO_PANEL=3, AT_PANEL=4, MANUAL=5, ESTOP=6, FOLLOWING_MAPLESS=7, SUMMONING=8
+- `SystemState.msg` — 現行 FSM の状態（`/system/state`）。`mode`・`state` は文字列。ゾーン・非常停止・自動ブレーキ・速度上限・未保存の種別なども載る（各フィールドの意味は .msg のコメントが正）
+- `RobotMode.msg` — 旧 FSM の mode (uint8)。定数 INIT=0, IDLE=1, FOLLOWING=2, MOVING_TO_PANEL=3, AT_PANEL=4, MANUAL=5, ESTOP=6, FOLLOWING_MAPLESS=7, SUMMONING=8
 - `PersonStatus.msg` — `position`（ロボット base_link 基準の相対座標 m）, `confidence`, `is_lost`, `lost_reason`
-- `FaultStatus.msg` — `active`, `fault_type` ("LIDAR_LOST" / "ESP32_DISCONNECTED" / "PERSON_TRACKER_LOST")
+- `FaultStatus.msg` — `active`, `fault_type`（`LIDAR_LOST` / `ESP32_DISCONNECTED` / `LIMITER_DEAD` / `DRIVE_RUNAWAY` など。一覧は .msg のコメント）, `severity`（`RECOVERABLE` / `CRITICAL`）
 - `WheelFeedback.msg` — ESP32 から届く左右ホイール実速度(`/esp32/wheel_feedback`)。指令値側にも同型を再利用し `/esp32/wheel_cmd_speed`(esp32_bridge が `/cmd_vel` から計算)として発行、WebUI の速度表示カードで指令vs実測を比較する
-- 状態 publish 3種（`FollowStatus` = `/follow/status`、`SearchStatus` = `/person/search_status`、`SummonStatus` = `/summon_navigator/status`）— 追従・捜索・呼び寄せの内部状態。音声アナウンスと WebUI 表示のトリガ源。**state / reason / phase の文字列定義は各 .msg のコメントが正**なので、写像を書くときは必ずそちらを見る
+- 状態 publish 3種（`FollowStatus` = `/follow/status`、`SearchStatus` = `/person/search_status`、`SummonStatus` = `/summon_navigator/status`）— 旧設計の追従・捜索・呼び寄せの内部状態。音声アナウンスと WebUI 表示のトリガ源。**state / reason / phase の文字列定義は各 .msg のコメントが正**なので、写像を書くときは必ずそちらを見る
 
 ### シミュレーション固有のノード
 
@@ -345,21 +324,24 @@ ESTOP → IDLE のみ
 
 - `gazebo_person_relay.py` — Gazebo の Actor/モデル位置を `/person/status` に変換。`GetEntityState` サービス → `/gazebo/model_states` → `/gazebo/link_states` の順にフォールバック。TF は使わずロボット相対座標を直接計算（`robot_name` パラメータで参照）。
 - `person_mover.py` — cylinder モデルをシナリオ制御（patrol/approach/static パターン）
+- `obstacle_mover.py` — ランダムに動く障害物（`obstacle:=true`。回避の確認用）
 
 ### パラメータファイルの場所
 
-| 対象 | ファイル |
+**値の出どころは `th_params/config/registry.yaml`。**起動時に `params_generation.py` が registry に S-50 で保存した上書き（`th_ws/data/params/overrides.yaml`）と校正の結果を重ねて `th_ws/data/generated/<ノード名>.yaml` を書き、bringup はそれを下の静的な yaml の**後段に重ねる**（同じキーは生成物が勝つ）。値を変えるなら registry を直す。
+
+| 対象 | 静的なファイル（土台） |
 |------|---------|
-| 追従ロジック全般 | `th_bringup/config/planning_params.yaml` |
+| 旧設計の追従・盤移動・呼び寄せ | `th_bringup/config/planning_params.yaml` |
 | オドメトリ融合（EKF） | `th_bringup/config/ekf_params.yaml`（IMU有効・既定） / `ekf_params_no_imu.yaml` |
 | 人物トラッカー | `leg_detection_bringup/param/leg_tracker_param.yaml` |
 | 安全タイムアウト（実機） | `th_safety/config/safety_monitor.yaml` |
 | 安全タイムアウト（シミュ） | `th_bringup/config/safety_monitor_sim.yaml` |
-| twist_mux 優先度 | `th_safety/config/twist_mux.yaml` |
-| Nav2（実機） | `th_bringup/config/nav2_params.yaml` |
+| twist_mux 優先度 | **生成物だけ**（`params_generation.py` の `TWIST_MUX_STRUCTURE`。静的な `th_safety/config/twist_mux.yaml` は読まない） |
+| Nav2（実機） | `th_bringup/config/nav2_params.yaml`（複写元。実際に読むのは生成物 `generated/nav2/nav2_params.yaml`） |
 | Nav2（シミュ） | `th_bringup/config/nav2_params_sim.yaml` |
-| LiDAR 死角 | `th_bringup/config/perception_params.yaml` |
-| 配電盤座標 | `th_bringup/config/panels.yaml` |
-| ESP32 ブリッジ | `th_esp32_bridge/config/params.yaml` |
+| LiDAR 死角 | registry の `blind_angle_ranges`（校正の結果で上書き）。`perception_params.yaml` には持たない |
+| 配電盤 | 試験準備（PREP）で登録したピンが `th_ws/data/venue/pins.yaml`。`th_bringup/config/panels.yaml` は旧 `panel_navigator` 用 |
+| ESP32 ブリッジ | `th_esp32_bridge/config/params.yaml` ＋ `th_bringup/config/calib.yaml`（校正後にあれば） |
 
 Python スクリプトは `--symlink-install` によりシンボリックリンクで即時反映される。C++ パッケージを変更した場合は `colcon build` が必要。
