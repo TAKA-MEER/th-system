@@ -11,12 +11,15 @@
 > ESP32↔PC 間の無線 WebSocket を廃止し、**ESP32 はラズパイへ USB-UART で直結**、
 > ラズパイ上の `pi_serial_relay` が代わりに WiFi 経由で PC の `esp32_bridge` と
 > 接続する構成に変更した（[Spec.md](plan/spec/Spec.md) §6.1「ESP32 は無線を使わない」）。
+> これまでの WiFi 対策の積み重ね（本ファイルの以下の記述）にもかかわらず ESP32 の切断は
+> ほぼランダムに発生しており、過去の「改善した」という判断は検証run間のブレを誤認していた
+> 可能性が高いと判断した。
+>
 > **2026-11-19 に接続の向きをさらに逆にした。**ラズパイの `pi_serial_relay` が
 > **WebSocket サーバーとして待ち受け**、PC の `esp32_bridge` がクライアントとして
 > 接続しにいく（[Spec-safety.md](plan/spec/Spec-safety.md) §6.4）。これでどの PC からでも
-> 制御できるが、同時に制御するのは**先に接続した 1 台だけ**（他は 409 で断られる）。これまでの WiFi 対策の積み重ね（本ファイルの以下の
-> 記述）にもかかわらず ESP32 の切断はほぼランダムに発生しており、過去の
-> 「改善した」という判断は検証run間のブレを誤認していた可能性が高いと判断した。
+> 制御できるが、同時に制御するのは**先に接続した 1 台だけ**（他は 409 で断られる）。
+>
 > **以下の「PC↔ラズパイ」に関する記述は今も有効**（`/scan` に加えてこの区間で
 > ESP32 のデータも運ぶようになった）。**「ESP32↔PC」に関する記述（WS 直結・
 > `wifi_credentials.h` 等）は歴史的経緯として残すが、もう実体が無い。**
@@ -103,7 +106,7 @@ RPLIDAR S1 → ラズパイの `rplidar_ros` → `/scan` (`ROS_DOMAIN_ID=10`)。
 ```bash
 nmcli -f NAME,DEVICE,STATE connection show --active   # どちらが上がっているか
 ip -br addr | grep 192.168.5.50                       # 192.168.5.50 を持つのが 1 枚だけか
-ip route | head -3                                    # default がインターネット用ドングル側か
+ip route | head -3                                    # default が内蔵 wlo1（インターネット）側か
 nmcli -t -f DEVICE,CONNECTION dev | grep -E '^wl'     # 屋内: AIC8800 が th-rpi-5g-aic
 ```
 
@@ -125,7 +128,7 @@ nmcli -t -f DEVICE,CONNECTION dev | grep -E '^wl'     # 屋内: AIC8800 が th-r
 
 | 事項 | 内容 |
 | --- | --- |
-| WS 接続 | `esp32_bridge`（PC）が `pi_serial_relay`（ラズパイのサーバー :8766）へ接続しに行くクライアント。ESP32 自身は WS を持たない。切断時は `esp32_bridge` 側が再接続ループする（`th_ws/scripts/pi_serial_relay.py`） |
+| WS 接続 | `esp32_bridge`（PC）が `pi_serial_relay`（ラズパイのサーバー :8766）へ接続しに行くクライアント。ESP32 自身は WS を持たない。切断時は `esp32_bridge` 側が 1 秒間隔で再接続し続ける（`th_esp32_bridge/scripts/esp32_bridge.py`。中継は `th_ws/scripts/pi_serial_relay.py`） |
 | シリアル区間の完全性 | ESP32↔ラズパイ間は `serial_framer.py`（sync+len+CRC8 のエンベロープ）で境界と破損検知を行う。ブート時 ASCII バナー等が混ざっても resync して後続フレームを拾う |
 | 多重接続 | **先着 1 台。**中継は制御中の接続がある間、新しい接続を 409 で断る（制御中の PC のアドレスを `X-Controlling-PC` 見出しと本文に入れる）。制御 PC から無通信が 1.5 秒を超えたら手放す（半開き TCP でも空く）。断られた PC は `/esp32/bridge_blocked` で「別の PC が制御中」と表示される（Spec-safety §6.4） |
 | PC↔ラズパイの実測 | 3 分ソークでロス **0%**、`/scan_filtered` **10.07Hz・最大ギャップ 0.12s・標準偏差 0.006s**（2026-09-02。ESP32 のデータもこの経路に相乗りする） |
