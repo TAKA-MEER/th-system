@@ -5,127 +5,96 @@
 
 ## テスト構成一覧
 
-**`th_ws/src/th_testing/test/` に 55 ファイル。うち 43 ファイル・783 件は ROS2 なしで
-ホストの `python3 -m pytest` から直接走る**（2026-09-06 時点。`783 passed / 1 skipped`）。
+**`th_ws/src/th_testing/test/` に 232 ファイル（2026-12-07 時点）。うち 121 ファイルは ROS2 環境が要り、
+残りの 111 ファイルは ROS2 なしでホストの `python3 -m pytest` から直接走る。**
 `colcon build` は数分かかるので、**まずホストで回して最後に Docker で 1 回通す**のが速い。
 
-| 区分 | ファイル数 | 件数 | 実行方法 |
-| --- | --- | --- | --- |
-| ROS2 不要（純粋コア・設定整合・静的検査） | 43 | 783 | ホストで `python3 -m pytest`（下記） |
-| ROS2 必須（`rclpy` / ビルド済み `th_system_msgs`） | 11 | — | コンテナで `colcon test`（下記） |
-| その他（`fault_injection/` のケース等） | 1 | — | `colcon test` 経由 |
-
-**ROS2 が必要な 11 ファイル**（これ以外はホストで走る）:
-
-```txt
-test_connectivity_checker_node.py  test_fault_detection.py     test_mode_transitions.py
-test_params_audit_node.py          test_safety_monitor.py      test_state_manager_node.py
-test_twist_mux_priority.py         test_simulation_scenarios.py test_msg_definitions.py
-test_esp32_bridge_node.py          test_jog_gate_node.py
-```
-
-件数の多い主なファイル:
-
-| ファイル | 件数 | 対象 |
+| 区分 | 数 | 実行方法 |
 | --- | --- | --- |
-| `test_transition_table.py` | 137 | 現行 FSM（`th_state`）の遷移表 |
-| `test_mapless_follow_logic.py` | 53 | 地図なし追従コア（旧設計） |
-| `test_follow_planner_logic.py` | 45 | 人物追従コア（旧設計） |
-| `test_scenario_configs.py` / `test_esp32_ws_protocol.py` | 36 / 36 | シナリオ整合 / ESP32 フレーム定義 |
-| `test_serial_framer.py` | 30 | シリアル区間のエンベロープ（sync+len+CRC8） |
-| `test_slam_control_logic.py` / `test_zones.py` | 29 / 28 | 地図セッション / 速度ゾーン |
-| `test_route_record_files.py` / `test_route_replay_core.py` | 28 / 25 | 教示の保存 / 再生の pure-pursuit |
-| `test_params_*.py`（6 ファイル） | 87 | `registry.yaml` からの生成・導出・監査 |
+| ROS2 不要（純コア・設定整合・静的検査） | 111 ファイル | ホストで `python3 -m pytest`（下記） |
+| ROS2 必須（`launch_testing`・`rclpy`・ビルド済み `th_system_msgs`。2 本は numpy・websockets） | 121 ファイル | コンテナで `colcon test`（下記） |
+| 故障注入（`fault_injection/` の 13 項目＋対照） | 14 本 | `colcon test` 経由。sim を起動する（下記） |
+| C++ の純コア（`th_safety/test/` の gtest） | 9 本 | `colcon test --packages-select th_safety` |
+| WebUI（`th_ws/web_ui`） | — | `npm run test:unit`（node）／ Playwright の e2e（下記） |
 
-> **`test_simulation_scenarios.py` は Gazebo を起動せず、既定でスキップされる**
-> （`TH_SKIP_SIM=1`）。検証しているのは新設計で廃止済みの挙動（近接退避・捜索旋回）で、
-> `WP-TRANSIT-01` で `follow_planner` ごと削除される見込み。復活させる前に必ず
-> ファイル冒頭の docstring を読むこと。
+**ROS2 が要るファイルの一覧の正は [CLAUDE.md](../CLAUDE.md)「環境の癖・注意点」の「除外する 121 ファイル」**。
+ROS が要る試験を足したら、そこにも足す（下のホストのコマンドはその行から `--ignore` を組み立てる）。
 
 ---
 
 ## ROS2 なしのテスト実行（ホスト・最速）
 
 `*_core.py` 系のコアロジックは ROS2 に依存しない純粋な Python として実装してあるため、
-ROS2 環境がなくてもテストできます（`follow_planner_core.py` / `route_replay_core.py` /
-`serial_framer.py` / `state` 系など）。
+ROS2 環境がなくてもテストできます（`state_core.py` / `route_replay_core.py` /
+`venue_nav_core.py` / `serial_framer.py` など）。
 
 ```bash
-# リポジトリルートから、ROS2 が要る 11 ファイルを除いて一括実行
-python3 -m pytest th_ws/src/th_testing/test/ -q \
-  --ignore=th_ws/src/th_testing/test/test_connectivity_checker_node.py \
-  --ignore=th_ws/src/th_testing/test/test_fault_detection.py \
-  --ignore=th_ws/src/th_testing/test/test_mode_transitions.py \
-  --ignore=th_ws/src/th_testing/test/test_params_audit_node.py \
-  --ignore=th_ws/src/th_testing/test/test_safety_monitor.py \
-  --ignore=th_ws/src/th_testing/test/test_state_manager_node.py \
-  --ignore=th_ws/src/th_testing/test/test_twist_mux_priority.py \
-  --ignore=th_ws/src/th_testing/test/test_simulation_scenarios.py \
-  --ignore=th_ws/src/th_testing/test/test_msg_definitions.py \
-  --ignore=th_ws/src/th_testing/test/test_esp32_bridge_node.py \
-  --ignore=th_ws/src/th_testing/test/test_jog_gate_node.py
-# → 783 passed, 1 skipped
+# リポジトリルートから。ROS2 が要る 121 ファイル（CLAUDE.md の一覧）を除いて一括実行
+# （Windows の Git Bash では python3 を python に読み替える）
+python3 -m pytest th_ws/src/th_testing/test -q -p no:anyio $(
+  grep '^ *除外する' CLAUDE.md | grep -oE '`test_[A-Za-z0-9_]+\.py`' | tr -d '`' |
+  sed 's#^#--ignore=th_ws/src/th_testing/test/#')
 
-# 個別ファイル / 特定クラスだけ
+# 個別ファイル / 一部の試験だけ
 cd th_ws
-python3 -m pytest src/th_testing/test/test_route_replay_core.py -v
-python3 -m pytest src/th_testing/test/test_follow_planner_logic.py -v -k "TestNextFollowState"
+python3 -m pytest src/th_testing/test/test_state_core.py -v
+python3 -m pytest src/th_testing/test/test_transition_table.py -v -k "<試験名の一部>"
 python3 -m pytest src/th_testing/test/test_scenario_configs.py -v   # シナリオプリセット整合性
 ```
 
+**2026-12-07 に Windows ホストで回した結果は 2510 passed。**落ちたのは次の 2 種類で、比べるときは件数ではなく落ちたファイルの集合を見る:
+
+| 種類 | ファイル（件数） |
+| --- | --- |
+| Windows に無い機能を使う（環境の差。回帰ではない） | `test_start_setup_scripts.py`（26。bash）・`test_prelaunch_guard.py`（1。`signal.SIGKILL`）・`test_wifi_check_core.py`（8。`os.geteuid`）・`test_rpi_rplidar_run.py`（8。シンボリックリンク。error）・`test_esp32_pid_ramp_windup.py`（1。g++） |
+| `main` 側の不整合（環境に関係なく落ちる） | `test_transition_table.py` の `test_spec_rows_covered`（Spec-modes の行 SM-3.1.1-18・SM-3.1.2-132/140/141/142/145/146 が `transitions.yaml` に無い）・`test_w13_registry_driven.py`（3。`venue_navigator` の `nav_stall_abort_count` が `registry.yaml` に無い）・`test_drivetrain_ceiling.py` の `test_firmware_constants_unchanged`（ファームの `PID_KFF` が 280 → 250 に変わり、速度の天井の計算し直しが要る） |
+
+> **全ファイルを `--continue-on-collection-errors` で回して済ませない。**ROS2 が要るファイルの大半が
+> 取り込みの error になるうえ、import では落ちずに実行時に失敗するもの（`test_msg_definitions.py`・
+> `test_pi_serial_relay_socket.py`。Windows には PTY も無い）が失敗に混ざり、回帰と見分けられなくなる。
+
 > **`pip3 install platformio`（ESP32 ファームのビルド用）を同じ Python 環境に入れると、
-> 依存の `anyio` が pytest プラグインとして自動登録され、この環境の pytest 6.2.5 と
+> 依存の `anyio` が pytest プラグインとして自動登録され、pytest 6.2.5（2026-09 時点の開発機）と
 > 非互換で全滅する**（`ModuleNotFoundError: No module named '_pytest.scope'`）。
-> `python3 -m pytest -p no:anyio ...` で回避できる（2026-09-05）。
+> 上のコマンドの `-p no:anyio` はその回避（2026-09-05）。
 
-> Gazebo シナリオ (`scenario:=narrow_room` 等) 自体は手動・目視で検証する
-> （手順と合格基準は [simulation.md](simulation.md) のシナリオ表を参照）。
-> `test_simulation_scenarios.py` の Gazebo 不要ハーネスは従来どおり。
+> **Windows ホストでは `PYTHONIOENCODING=utf-8` を付けて回さない。**子プロセスが UTF-8 で書いた stderr を
+> 親が cp932 で読めずに `None` になり、`test_params_launch.py`・`test_w01p5_localize_registry.py` の
+> 2 件が嘘の失敗をする（2026-12-07）。
 
-`test_follow_planner_logic.py` のテスト対象クラスと確認内容:
+> Gazebo のシナリオ（`scenario:=narrow_room` 等）は自動試験ではなく、手で動かして目で確かめる
+> （手順と合格基準は [simulation.md](simulation.md) の「シナリオプリセット」の表）。
+> `test_scenario_configs.py` が見るのはプリセットの設定の整合だけ。
 
-```txt
-TestFrameConversion         ── base_link相対⇔絶対座標(odom系)変換の往復・回転整合性
-TestTrail                   ── 軌跡点の最小移動距離フィルタ・lookback距離での遡り
-TestNextFollowState         ── TRACKING/PREPARE/EVADING の境界値・ハンチング防止
-TestFindNearestOpenDirection ── 全方向自由/一方向のみ自由/最小自由空間未達での不採用
-TestComputeEvadeGoal        ── 退避方向・距離からの退避ゴール点計算
-TestOrientToEvadeRoute      ── 許容誤差内での停止・誤差角に比例した旋回
-TestPurePursuitControl      ── 停止半径内での停止・距離に応じた速度クランプ
-TestFollowPlannerCore       ── 状態遷移・trail追従ゴール・PREPARE/EVADING出力・reset/clear_trail
-```
-
-`test_mapless_follow_logic.py` のテスト対象クラスと確認内容:
-
-```txt
-TestNextMaplessState  ── stop_distance/resume_distance の境界・ハンチング防止
-TestIsPathBlocked     ── 進路上障害物の有無・角度範囲外/inf/nanの無視
-TestMaplessFollowCore ── 追従駆動・接近時停止と再開・障害物停止・no_pose/no_scanフェイルセーフ
-```
+旧設計の追従（廃止対象）の純コアの試験 `test_follow_planner_logic.py`・`test_mapless_follow_logic.py` も
+この中で走る。廃止対象なので書き足さない。
 
 ---
 
 ## ROS2 統合テストのビルドと実行
 
 ```bash
-# ROS2 環境をソース（Docker 内では不要）
-source /opt/ros/humble/setup.bash
-
-# ビルド（テスト対象パッケージを含めて）
-cd th_ws
-colcon build --symlink-install \
-  --packages-select \
-    th_system_msgs th_safety th_mode_manager th_state \
-    th_planning th_perception th_config_manager th_params th_testing
-
+# コンテナの中で（/root/th_ws）。ビルドからテストまで同じシェルで通す
+cd /root/th_ws
+colcon build --symlink-install      # 全体。--packages-up-to th_testing では th_state・th_safety 等が入らない
 source install/setup.bash
 
 # 全統合テストを実行
 colcon test --packages-select th_testing \
   --event-handlers console_direct+
 
-# 結果確認
+# 結果確認（失敗したものしか並ばない。新しい試験が走ったかは Summary の総数の増分で見る）
 colcon test-result --verbose
+```
+
+ホストから 1 回で回すなら（実機の bringup や他の sim と混線しないよう `ROS_DOMAIN_ID` を変える。割り当ては CLAUDE.md「環境の癖」）:
+
+```bash
+cd th_ws
+docker compose run --rm -e ROS_DOMAIN_ID=79 th_robot bash -lc '
+  cd /root/th_ws && colcon build --symlink-install && source install/setup.bash &&
+  colcon test --packages-select th_testing --event-handlers console_direct+ ;
+  colcon test-result --verbose'
 ```
 
 > **`docker compose run --rm th_robot` は毎回新しいコンテナを作り、`build/` と
@@ -137,61 +106,55 @@ colcon test-result --verbose
 
 ### 個別テストの単独実行
 
+コンテナの中で `source install/setup.bash` の後に:
+
 ```bash
-# mode_manager 遷移テストのみ
-python3 -m pytest src/th_testing/test/test_mode_transitions.py \
-  -v --timeout=120
-
-# safety_monitor フォルト検知テストのみ
-python3 -m pytest src/th_testing/test/test_safety_monitor.py \
-  -v --timeout=90
-
-# twist_mux 優先度テストのみ
-python3 -m pytest src/th_testing/test/test_twist_mux_priority.py \
-  -v --timeout=60
-
-# フォルト→モード遷移の順序テストのみ
-python3 -m pytest src/th_testing/test/test_fault_detection.py \
-  -v --timeout=90
+python3 -m pytest src/th_testing/test/test_state_manager_node.py -v    # state_manager ノード（launch_testing）
+python3 -m pytest src/th_testing/test/test_safety_monitor.py -v        # safety_monitor のフォルト検知
+python3 -m pytest src/th_testing/test/test_twist_mux_priority.py -v    # twist_mux の優先度とロック
 ```
+
+### 故障注入（Spec-safety §9）
+
+```bash
+colcon test --packages-select th_testing --ctest-args -R fault_injection \
+  --event-handlers console_direct+
+```
+
+sim を起動して 1 項目ずつ故障を入れる。**`fault_injection_04` / `08` / `10` は実機専用で意図的に赤、
+`02` は `v_reverse` が実機計測待ち（`TBD_MEASURE`）で赤**（2026-10-05 時点の基準。負荷が高いと `11` と `control` も揺れる）。
+Windows（WSL2）で回すときの設定と、落ちたときの切り分けは CLAUDE.md「環境の癖」。
 
 ---
 
-## シナリオテストの実行
+## 旧設計のシナリオ試験（`test_simulation_scenarios.py`）
 
-シナリオテストは `person_tracker_stub` を使って Gazebo なしで実行できます。
-`TH_SKIP_SIM` 環境変数で制御します（デフォルト=スキップ）。
-
-```bash
-# シナリオテストを有効化して実行
-TH_SKIP_SIM=0 python3 -m pytest \
-  src/th_testing/test/test_simulation_scenarios.py -v --timeout=120
-```
-
-確認されるシナリオ:
-
-- **Scenario A-1**: 試験員が近接距離以内に接近 → `/cmd_vel_retreat` に退避指令が発行される
-- **Scenario A-2**: 壁際（costmap でブロック）での接近 → その場停止
-- **Scenario A-3**: 試験員が離れると退避解除 → 通常追従に戻りハンチングしない
-- **Scenario C**: ロスト後の予測外挿 → `max_predict_sec` 後に `/person/search_mode=true`
-- **Scenario D**: MANUAL 中は退避が作動しない（試験員が近くにいても後退しない）
-
-> **注意**: 退避方向は試験員の位置とは無関係に `find_nearest_open_direction()` による「地図上の最空きスペース方向」で決まる。costmap を配信しない stub 環境では試験員自身が障害物として地図に現れないため、Scenario A-1 の「試験員を避けて後退した」という確認は Gazebo + 実際の costmap がある環境でのみ意味を持つ。詳細は `test_simulation_scenarios.py` 内のコメントを参照。
+**既定でスキップされ（`TH_SKIP_SIM=1`）、`TH_SKIP_SIM=0` で回しても検証にならない。**Gazebo は起動せず、
+旧 FSM の `mode_manager`・`safety_monitor`・`person_predictor`・`follow_planner` の 4 ノードだけを立てる。
+costmap を流さないので `follow_planner` が自己位置を得られず、A-1（接近で退避）は赤になる。
+A-2・A-3 は何も確かめないまま通る（見かけ緑）。検証の対象（近接退避・捜索旋回）は新設計で廃止済みで、
+`WP-TRANSIT-01` でファイルごと消える見込み。詳しくはファイル冒頭の docstring。
 
 ---
 
-## 一括テスト実行スクリプト
+## WebUI のテスト
 
 ```bash
-# 単体テストのみ（デフォルト・高速）
-bash scripts/run_tests.sh
-
-# 単体 + ROS2 統合テスト
-bash scripts/run_tests.sh --all
-
-# 統合テスト + シナリオテスト
-bash scripts/run_tests.sh --all --sim
+cd th_ws/web_ui
+npm run test:unit                         # 単体（node --test。test/unit/*.test.js）
+CI=1 PW_PORT=4401 npx playwright test     # e2e（e2e/*.spec.js）。本番ビルドを作って配信してから回す
 ```
+
+**e2e は必ず `CI=1` と `PW_PORT` を付ける**（付けないと既定の 4173 番で動いている他のサーバを使い回す。
+並行で回すときは `PW_PORT` を人ごとに変える）。書き方は [th_ws/web_ui/README.md](../th_ws/web_ui/README.md)。
+
+---
+
+## 一括テスト実行スクリプトは使わない
+
+`th_ws/scripts/run_tests.sh` は 2026-06 のままで古い。ビルドするのが 9 パッケージだけ（`th_state`・`th_params`・
+`th_onsite`・`th_maintenance`・`th_measure` などが入らない）で、単体試験は `test_follow_planner_logic.py` しか回さない。
+上の手順で回す。
 
 ---
 
@@ -205,14 +168,16 @@ bash scripts/run_tests.sh --all --sim
   → src/th_testing/test/test_<name>_core.py にテストを追加
   → src/th_testing/CMakeLists.txt の if(BUILD_TESTING) に ament_add_pytest_test で登録
   → ROS2 ノード(scripts/<name>.py)はコアロジックを呼び出して配線するだけにする
+  → ノード側の呼び出しの数行は、launch_testing で本物のノードを起動して確かめる
+     （ROS が要るので CLAUDE.md の一覧に足す）
 ```
 
-実例: `route_replay_core.py`（再生の pure-pursuit）／`serial_framer.py`（シリアル
-エンベロープ）／`follow_planner_core.py`（人物追従・旧設計）／`state` 系。
+実例: `state_core.py`（状態機械）／`route_replay_core.py`（再生の pure-pursuit）／`venue_nav_core.py`
+（試験場内の移動）／`serial_framer.py`（シリアルエンベロープ）。
 この構造により、ROS2 環境なしでホストから高速にテストできます。
 
 > **CMakeLists.txt への登録を忘れると `test_cmake_test_registration.py` が落ちます**
-> （テストファイルを足したのに `colcon test` で走らない事故を防ぐためのガード）。
+> （テストファイルを足したのに `colcon test` で走らない事故を防ぐためのガード。C++ の gtest も対象）。
 
 > **`launch_testing` を使うテスト（`generate_test_description()` を持つファイル）は、
 > 本体が `unittest.TestCase` なので pytest のフィクスチャを一切受け取れません。**
@@ -220,6 +185,5 @@ bash scripts/run_tests.sh --all --sim
 > 呼ぶこと。CMake 側は `add_launch_test` ではなく `ament_add_pytest_test` で登録できます
 > （`test_esp32_bridge_node.py` / `fault_injection` が実例）。
 
----
-
----
+> **ノードの試験は本番と同じ生成 yaml を先に渡してから dict で上書きする**（dict だけで渡すと、
+> registry の整数が生成 yaml に整数で載る本番の経路を通らず、型の食い違いを見逃す。CLAUDE.md「環境の癖」）。
