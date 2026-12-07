@@ -295,7 +295,7 @@ cd th_ws
 | 順 | やること | 手順 |
 | --- | --- | --- |
 | 6-1 | LiDAR の `/scan` 配信（systemd） | 下の 6-1 |
-| 6-2 | AP（2.4GHz）→ 2 バンド化（5GHz を足して `br0` で束ねる） | 下の 6-2 |
+| 6-2 | AP（2.4GHz）→ 2 バンド化（5GHz を足して `br0` で束ねる）→ DDS の設定と UDP の受信バッファ | 下の 6-2 |
 | 6-3 | 時刻を PC からもらう | 4 節の ② |
 | 6-4 | `pi_serial_relay`（ESP32 ↔ PC の中継） | [network.md](network.md)「ラズパイ: pi_serial_relay の導入」 |
 | 6-5 | rplidar の自動復帰（USB 抜き差し対策） | [network.md](network.md)「ラズパイ: rplidar の自動復帰の導入」 |
@@ -333,6 +333,7 @@ sudo systemctl enable --now rplidar
   入れ替わりうる。上の値はこの個体のパス（2026-09-05 確認）。**別個体・別ケーブルに替えたら
   `ls -l /dev/serial/by-id/` で確かめて置き換える。**
 - 時刻待ち（`time-sync.target`）は 4 節の `rpi_fix_clock.sh` が足す。
+- 上は最初に動作を確かめる最小の形。**いまの実機のユニットはリポジトリの `th_ws/scripts/rplidar.service`**（USB の抜き差しから自動で復帰する見張りつき。`~/fastdds_peers.xml` を読む）で、6-5 で入れ替える。
 
 #### LiDAR の `scan_mode`
 
@@ -356,7 +357,8 @@ sudo systemctl enable --now rplidar
 
 稼働中の unit が `ros2 launch rplidar_ros rplidar_s1_launch.py` を叩いていると `scan_mode` を
 指定できない（この launch は引数として宣言していない）。`scripts/rpi_set_scan_mode.sh` が
-`ExecStart` を `ros2 run` 形式へ差し替える。
+`ExecStart` を `ros2 run` 形式へ差し替える。**6-5 の見張りつきのユニットには使わない**（`ExecStart` が
+スクリプト経由でなくなる）。そちらでは `rpi_rplidar_run.sh` の既定コマンドの `scan_mode` を直す。
 
 ### 6-2. AP（ラズパイを親機にする）
 
@@ -377,6 +379,23 @@ sudo systemctl enable --now rplidar
 - UnitV2（カメラ）と昇降機の ESP32 は 2.4GHz 専用なので、内蔵無線は 2.4GHz のまま残す。
 - hostapd の内蔵側に `ieee80211w=0` を書かない（brcmfmac が接続を status 38 で拒否する）。
 - USB 無線ドングルは**ラズパイの電源を切ってから**抜き差しする（動作中に挿したらラズパイごと固まった）。
+
+#### DDS の設定と UDP の受信バッファ（AP を作った後）
+
+6-5・6-6 のユニット（LiDAR・スピーカー）は `~/fastdds_peers.xml` を読む（無線の `192.168.5.1` だけを使い、
+PC の `192.168.5.50` を初期ピアにする）。あわせて UDP の受信バッファを広げる（bringup のたびに `/scan` が
+「たまに」届かない対策。[network.md](network.md)「`/scan` がコンテナに届かない」の 6）:
+
+```bash
+# PC から
+scp th_ws/scripts/rpi_fastdds_peers.xml mirs2602@192.168.5.1:~/fastdds_peers.xml
+scp th_ws/scripts/rpi_sysctl_90-th-udp-buffers.conf mirs2602@192.168.5.1:~/
+# ラズパイ（対話の SSH）
+sudo cp ~/rpi_sysctl_90-th-udp-buffers.conf /etc/sysctl.d/90-th-udp-buffers.conf
+sudo sysctl --system
+```
+
+ユニットが既に動いていれば `sudo systemctl restart rplidar`（スピーカーも入れていれば `rpi_speaker` も）で読み直させる。
 
 ---
 
@@ -469,11 +488,12 @@ Docker Desktop の残骸が干渉するときは `rm -f ~/.docker/config.json &&
 ### A-3. Wi-Fi（ロボット AP への接続）
 
 物理の Wi-Fi アダプタで接続する（モバイルホットスポット等の仮想アダプタは mirrored の対象外）。
-管理者 PowerShell で:
+屋内では 5GHz の `th-rpi-5g`、屋外では 2.4GHz の `th-rpi-ap` につなぐ（2.4GHz 側は UnitV2・昇降機の
+ESP32 用。2 節・[network.md](network.md)）。管理者 PowerShell で:
 
 ```powershell
 Set-NetConnectionProfile -InterfaceAlias "<アダプタ名>" -NetworkCategory Private
-netsh wlan set profileparameter name=th-rpi-ap connectionmode=auto
+netsh wlan set profileparameter name=th-rpi-5g connectionmode=auto   # 屋外は th-rpi-ap
 
 # 固定 IP 192.168.5.50（ラズパイの時刻源 NTP=192.168.5.50 のため必須）
 Get-NetIPAddress -InterfaceAlias "<アダプタ名>" -AddressFamily IPv4 | Remove-NetIPAddress -Confirm:$false
@@ -491,8 +511,9 @@ netsh wlan set autoconfig enabled=yes interface="<アダプタ名>"  # 終了後
 > **⚠** この設定は再起動後も残り、**無効のままだと Wi-Fi の再接続自体ができない**。
 > 必ず「① enabled=yes → ② ロボット AP に接続 → ③ enabled=no」の順で行う。
 
-`esp32_bridge` は 8766 をコンテナ内で直接待ち受けるので、**portproxy は不要かつ有害**
-（残っていると Windows が 8766 を横取りする）:
+`esp32_bridge` はラズパイの 8766 へ接続しに行く（2026-11-19〜）ので、PC 側で 8766 を待ち受ける
+必要は無く、**portproxy は要らない**。それより前の構成（PC の `esp32_bridge` が 8766 で待ち受けていた）の
+ために作った転送が残っていたら消してよい:
 
 ```powershell
 netsh interface portproxy show all   # 空であること
