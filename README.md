@@ -44,7 +44,8 @@ PC (Ubuntu + Docker)   192.168.5.50 固定（ラズパイの時刻源）
 | UI               | React + rosbridge WebSocket                                  |
 
 > 人物追従の旧実装（`th_planning` の `follow_planner` 系）は `/cmd_vel_retreat` へ publish しており、
-> **`twist_mux` がもう購読していないため、退避・捜索の出力は捨てられる**（[docs/architecture.md](docs/architecture.md)）。
+> **`twist_mux` がもう購読していないため、退避・捜索の出力は捨てられる**。旧 FSM を追従に切り替えても `state_manager` は
+> `IDLE` のままで速度上限が `stop` なので、機体は進まない（[docs/architecture.md](docs/architecture.md)）。
 
 ---
 
@@ -151,7 +152,7 @@ th-system/
     ├── src/                      # ROS2 ワークスペース
     │   ├── th_system_msgs/       # カスタム型 (SystemState・FaultStatus・RouteStatus・Pin・WheelFeedback など)
     │   ├── th_esp32_bridge/      # ESP32 ↔ ROS2 (ラズパイの中継へ WebSocket で接続・オドメトリ)
-    │   ├── th_safety/            # safety_monitor・obstacle_limiter・jog_gate + twist_mux 設定
+    │   ├── th_safety/            # safety_monitor・obstacle_limiter・jog_gate（twist_mux の設定は th_bringup の params_generation.py が生成）
     │   ├── th_state/             # state_manager (現行 FSM)・connectivity_checker・fault_recorder・speaker_announcer
     │   ├── th_mode_manager/      # 旧 9 モード FSM (併存中)
     │   ├── th_config_manager/    # config_manager・slam_control (地図セッション)・map_freezer

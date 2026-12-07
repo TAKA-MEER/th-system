@@ -10,13 +10,12 @@
 
 | 文書 | 役割 |
 | --- | --- |
-| `docs/plan/spec/` | **完成形の正本。**確定した方針はここが正 |
+| `docs/plan/spec/` | **仕様書＝完成形の正本。**「何が・どう振る舞うべきか」と「どういう値が要るか」。確定した方針はここが正 |
 | `docs/architecture.md` | **現状実装**の保守・拡張ガイド（as-built） |
-| `docs/plan/spec/` | **仕様書。**「何が・どう振る舞うべきか」と「どういう値が要るか」 |
 | **`docs/plan/detailed/`（ここ）** | **詳細設計書。**ノード名・トピック名・ファイル構成・アルゴリズム・作業パケット |
 
-**この設計書も `docs/plan/` 配下の検討段階の文書である。**
-実装に入る前に `CLAUDE.md`「方針変更時のルール」に従い、**先に `docs/plan/spec/` を更新する。**
+**2026-09-20 に検討メモから格上げし、`docs/plan/` の中で `spec/` と並ぶ確定済みの文書になった**（[../README.md](../README.md)）。
+ただし完成形の正は spec で、方針を変えるときは `CLAUDE.md`「方針変更時のルール」に従い、**先に `docs/plan/spec/` を更新する。**
 
 ### 1.1 仕様書との境界
 
@@ -64,7 +63,7 @@
 | **既存コードを消してよいか知りたい** | [-reuse.md](DetailedDesign-reuse.md) §1（絶対に捨ててはいけないもの） |
 | 名前を決めたい | [-names.md](DetailedDesign-names.md)。**無ければ実装前にここへ足す** |
 | 数値を書きたい | [-params.md](DetailedDesign-params.md) §9。**裸の数値は書かない** |
-| **何が危ないか知りたい** | [-safety.md](DetailedDesign-safety.md) §0（安全負債 5 件） |
+| **何が危ないか知りたい** | [-safety.md](DetailedDesign-safety.md) §0（安全負債。2026-12-07 時点ですべて解除済みで、台帳は [-open.md](DetailedDesign-open.md) §2） |
 | **部品を買う／ファームのフレームを足す** | [-hardware.md](DetailedDesign-hardware.md) §3・§5 |
 | 何が決まっていないか知りたい | [-open.md](DetailedDesign-open.md) §4 |
 
@@ -72,7 +71,7 @@
 
 ## 4. 実装者への 3 つの約束
 
-**実装は Sonnet 5-high が行う。**この設計書は次を保証する。
+**実装は実装エージェントが行う**（いまの割り当ては CLAUDE.md「実装作業の進め方」）。この設計書は次を保証する。
 
 | # | 約束 |
 | --- | --- |
