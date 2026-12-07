@@ -5,32 +5,43 @@
 
 ## 概要
 
-> **⚠ この文書は「人物追従」が主機能だった頃（〜2026-07）に書かれたもので、
-> 現行のデモ（手動教示 → 教示再生）はカバーしていません（2026-09-06 追記）。**
+> **⚠ この文書の大半（追従のシナリオ・`panel_shuttle`・Step 4 以降）は、「人物追従」が主機能だった頃
+> （〜2026-07）の旧設計の記録です。**旧 FSM の `mode_manager` を CLI で切り替える手順で、現行の画面と
+> 状態機械（`state_manager`）の流れではありません。人物追従を作り直す作業で配線され次第、この文書も更新します
+> （2026-09-06 追記、2026-12-07 改訂）。
 >
+> - **いまの sim で通せるもの**: `gazebo.launch.py` は旧設計のノードに加えて、現行の `state_manager`・
+>   `venue_navigator`・`slam_control`・`measure_link`／`measure_clearance`／`measure_adjuster`・rosbridge も
+>   起動する。WebUI を sim につないで操作でき、自律測定も sim で通る（確かめ方は
+>   [architecture.md](architecture.md)「シミュレーション（Gazebo）で自律測定を通す（8-g P6）」）
 > - **教示再生はシミュレーションで試せない。** `gazebo.launch.py` は
 >   `route_recorder` / `replay_runner` を起動しない（実機の `bringup.launch.py` だけ）。
 >   教示再生の確認は実機で行う（[使い方.md](使い方.md)）
-> - **近接退避・捜索旋回はもう機体に届かない。** `follow_planner` /
->   `follow_planner_mapless` / `person_predictor` の出力先 `/cmd_vel_retreat` は
->   `WP-SAFE-03`（2026-08-27）以降 `twist_mux` が購読していない。トピックを
->   `echo` すれば値は見えるが、**Gazebo 上でも機体は動かない**
->   （[architecture.md](architecture.md)「速度指令の排他制御」参照）
+> - **旧 FSM の追従（`FOLLOWING`＝モード 2、`FOLLOWING_MAPLESS`＝モード 7）では、いまは機体が走らない。**
+>   下の追従の手順・合格基準は、いまは確かめられない（[architecture.md](architecture.md)「速度指令の排他制御」参照）。
+>   - モード 7 の `follow_planner_mapless` は速度指令をすべて、`follow_planner` / `person_predictor` は
+>     退避・捜索旋回を `/cmd_vel_retreat` に出すが、`WP-SAFE-03`（2026-08-27）以降 `twist_mux` はこれを
+>     購読していない。トピックを `echo` すれば値は見える
+>   - モード 2 の追従（と `panel_navigator` の盤移動）は Nav2 経由で `twist_mux` を通るが、`mode_manager` を
+>     CLI で切り替えても現行の `state_manager` は `IDLE` のままで、速度上限が `stop` になる。`obstacle_limiter` は
+>     Nav2 の指令も含めて並進をこの上限で 0 に絞る（角速度は上限の対象外なので、その場で回ることはある。
+>     2026-12-07 にコードで確認。sim で動かしての確認はしていない）
 > - 速度指令は現在 `twist_mux` → `/cmd_vel_muxed` → **`obstacle_limiter`** →
 >   `/cmd_vel` を通る。`obstacle_limiter` は Gazebo でも起動する
-> - 以下の追従シナリオは**旧設計の記録**として残す。人物追従を作り直す作業パケットで
->   配線され次第、この文書も更新する
+> - **`sim:=false`（早見表の 6）は今の実機では使わない。**PC に USB でつないだ LiDAR（`/dev/lidar`）を前提に
+>   `sllidar_node` を起動するが、実機の LiDAR はラズパイにある。実機は `start.sh`（`bringup.launch.py`）で
+>   起動する（[使い方.md](使い方.md) §1-2）
 
-実機（ESP32・RPLIDAR S1）がなくても、Gazebo Classic 上で追従ロジックを視覚的に確認できます。
-`sim:=true/false` の引数一つで実機とシミュレーションを切り替えられます。
-さらに `scenario:=<name>` でワールド・地図・試験員の動き・スポーン位置・障害物・
+実機（ESP32・RPLIDAR S1）がなくても、Gazebo Classic 上で動きを目で確かめられます。
+`scenario:=<name>` でワールド・地図・試験員の動き・スポーン位置・障害物・
 プランナパラメータを一括切替できます（下記「シナリオプリセット」参照）。
 
 ```txt
-実機モード:   sllidar_node + esp32_bridge(WSサーバー。ラズパイの pi_serial_relay が繋ぐ) が起動
-シミュレーション: Gazebo が /odom・/scan を発行し上記2ノードは不要
-共通:         mode_manager・state_manager・follow_planner・twist_mux・obstacle_limiter・
-              Nav2・rosbridge 等は同一ノードが動く
+シミュレーション(sim:=true): Gazebo が /odom・/scan を発行する（sllidar_node・esp32_bridge は起動しない）
+旧来の実機モード(sim:=false): sllidar_node（PC の USB の LiDAR）+ esp32_bridge（ラズパイの
+              pi_serial_relay の :8766 へ接続しに行く）が起動する。今の実機では使わない（上の注記）
+共通:         mode_manager・state_manager・venue_navigator・follow_planner・twist_mux・
+              obstacle_limiter・Nav2・rosbridge 等は同一ノードが動く
 教示再生:     route_recorder / replay_runner は実機のみ（Gazebo では起動しない）
 ```
 
@@ -54,10 +65,10 @@ ros2 launch th_bringup gazebo.launch.py \
 ros2 launch th_description display.launch.py
 
 # 5. キーボード手動操作（別ターミナルで実行）
-ros2 launch th_bringup teleop.launch.py           # /cmd_vel_nav 経由
-ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（SLAM 用）
+ros2 launch th_bringup teleop.launch.py           # /cmd_vel_nav 経由（state_manager が IDLE のままだと並進は 0。冒頭の注記）
+ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（予備。安全チェーンを迂回する）
 
-# 6. 実機モード（Gazebo なし）
+# 6. 旧来の実機モード（Gazebo なし。今の実機では使わない。上の注記）
 ros2 launch th_bringup gazebo.launch.py sim:=false \
   map_yaml:=/root/th_ws/src/th_bringup/maps/th_map.yaml
 
@@ -79,7 +90,9 @@ ros2 launch th_bringup gazebo.launch.py scenario:=narrow_room
 | `wide_area` | 広所向けパラメータ (stop 1.0 / resume 1.3 / obstacle 1.0) の先行検証 | `scenario:=wide_area` → モード 7 | 約 1.0m で停止・約 1.3m で再開。`ros2 param get /follow_planner_mapless stop_distance` が 1.0 |
 | `cluttered` | 什器（机脚・椅子脚・柱）環境での追従観察 | `scenario:=cluttered` → モード 7 → 2 | 机脚の間を追従。脚と人物の混同挙動を観察・記録（診断用途）。モード 2 で wanderer を回避 |
 | `lost_reacquire` | 人物ロスト → 捜索 → 再捕捉 | `scenario:=lost_reacquire` → モード 7 | 遮蔽板通過 約 1 秒で `/person/status` の `is_lost: true` → 捜索 → 再出現で再捕捉 |
-| `panel_shuttle` | 試験場での一連の運用フロー（[Spec.md](plan/spec/Spec.md) §9 準拠） | `scenario:=panel_shuttle`（下記の手順参照） | mapless追従→IDLE待機(捕捉継続・速度ゼロ)→配電盤巡回→mapless帰還が一通り成立する |
+| `panel_shuttle` | 試験場での一連の運用フロー（旧設計。当時の Spec.md §9 の流れ） | `scenario:=panel_shuttle`（下記の手順参照） | mapless追従→IDLE待機(捕捉継続・速度ゼロ)→配電盤巡回→mapless帰還が一通り成立する |
+
+> **追従（モード 7・モード 2）を使うので、どの行もいまは機体が走らず、期待動作を確かめられない**（冒頭の注記）。
 
 モード切替コマンド（起動 10 秒後・Nav2 active 後）:
 
@@ -88,10 +101,11 @@ ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
   "{requested_mode: 7, requester: 'cli'}"     # 7=FOLLOWING_MAPLESS, 2=FOLLOWING
 ```
 
-### panel_shuttle: Spec.md §9 準拠の一連フロー検証
+### panel_shuttle: 旧設計の一連フロー検証
 
-[Spec.md](plan/spec/Spec.md) §9 の完成形運用（保管場所⇔試験場は mapless 追従、試験場内は
-IDLE 待機、配電盤へは要請時のみ移動）を一通りなぞる手順。`panel_shuttle` は
+当時の Spec.md §9 の運用（保管場所⇔試験場は mapless 追従、試験場内は
+IDLE 待機、配電盤へは要請時のみ移動）を一通りなぞる手順。**現行の [Spec.md](plan/spec/Spec.md) §9 は
+ピン・待機場所・`state_manager` を使う流れで、これとは別物。**いまはどの手順でも機体は走らない（冒頭の注記）。`panel_shuttle` は
 試験員(inspector)が起動直後にスポーン地点(保管場所想定)から通路を抜けて
 配電盤前エリア(試験場想定)まで自動で歩くよう経路を組んである。
 
@@ -107,7 +121,7 @@ ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
 ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
   "{requested_mode: 1, requester: 'cli'}"
 # → この間 /person/status が更新され続け、/cmd_vel が常にゼロであることを確認
-#   (docs/architecture.md「人物追跡」: 捕捉継続と移動不可の両立)
+#   (旧設計の想定: 人の捕捉は続けたまま、機体は動かない)
 ros2 topic echo /person/status
 ros2 topic echo /cmd_vel
 
@@ -180,13 +194,13 @@ python3 -m pytest src/th_testing/test/test_scenario_configs.py -v
 ros2 launch th_bringup gazebo.launch.py scenario:=wide_area slam:=true
 ros2 launch th_bringup teleop.launch.py direct:=true   # 別ターミナル
 
-# 2. 地図を保存してコミット
+# 2. 地図を保存する（maps/ は .gitignore で全部除外されるのでコミットされない。使う PC ごとに作る）
 ros2 run nav2_map_server map_saver_cli \
   -f /root/th_ws/src/th_bringup/maps/wide_area_map \
   --ros-args -p use_sim_time:=true -p save_map_timeout:=10000.0
 ```
 
-narrow_room / cluttered / lost_reacquire は地図をコミットしない
+narrow_room / cluttered / lost_reacquire は保存した地図を使わない
 （モード 7 は mapless、モード 2 の検証は `slam:=true` のライブ地図で行い、
 ワールド編集と地図の乖離を防ぐ）。
 
@@ -220,11 +234,11 @@ docker compose run --rm th_robot bash
 ```bash
 # コンテナ内
 cd /root/th_ws
-colcon build --symlink-install   # 初回または C++ 変更時
+colcon build --symlink-install   # コンテナを作るたび・C++ を変えたとき
 source install/setup.bash
 ```
 
-> Dockerfile 内でビルド済みのため、通常は不要。Python スクリプトの変更はシンボリックリンクで即時反映される。C++ パッケージ (`th_safety` など) を変更した場合のみ再ビルドが必要。
+> **新しいコンテナではこのビルドが毎回要る。**イメージに入っているのは外部依存（sllidar_ros2・DR-SPAAM）のビルドだけで、このリポジトリのパッケージはマウントした `src/` から組む（`build/`・`install/` はマウントされないので、`docker compose run --rm` のたびに消える）。同じコンテナの中なら、Python スクリプトの変更は `--symlink-install` で即時反映され、C++ パッケージ（`th_safety` など）を変えたときだけ組み直す。
 
 ### Step 3: SLAM で地図を作成
 
@@ -260,6 +274,8 @@ ros2 run nav2_map_server map_saver_cli \
 
 ### Step 4: 追従動作の確認
 
+> **⚠ いまは機体が走らない**（冒頭の注記。旧 FSM を CLI で切り替えても `state_manager` は `IDLE` のままで、速度上限が `stop`）。以下は当時の確認手順の記録。
+
 ```bash
 # ターミナル 1: 地図ありで起動（AMCL 自己位置推定）
 ros2 launch th_bringup gazebo.launch.py \
@@ -279,6 +295,8 @@ Gazebo ウィンドウで Inspector（試験員役）が移動し、ロボット
 > FOLLOWING モード中に手動操作したい場合は `requested_mode: 5` (MANUAL) に切替え、別ターミナルで `ros2 launch th_bringup teleop.launch.py` を実行する。
 
 ### Step 5: MAP不要の軌跡追従モード（FOLLOWING_MAPLESS）の確認
+
+> **⚠ いまは機体が動かない**（冒頭の注記。`follow_planner_mapless` の出力 `/cmd_vel_retreat` を twist_mux が購読していない）。以下は当時の確認手順の記録。
 
 `follow_planner_mapless.py` は Nav2・SLAM 占有格子を一切使わず、`/odom`（ホイールオドメトリ）と `/scan_filtered`（死角マスク済み生 LiDAR スキャン）だけで動く追従モード。地図読み込み・AMCL・Nav2 のゴール計画が不要なため、**地図を作る前でも検証できる**。
 
@@ -303,7 +321,7 @@ ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
   "{requested_mode: 7, requester: 'cli'}"
 ```
 
-タブレット UI から切替える場合は「軌跡追従(マップ不要)」ボタンを押す。
+（作り直す前の画面には「軌跡追従(マップ不要)」ボタンがあった。今の画面には無い）
 
 確認項目:
 
@@ -339,7 +357,7 @@ ros2 topic echo /cmd_vel_retreat
 > (stop 1.0 / resume 1.3 / obstacle 1.0 / lookback 1.0) は `scenario:=wide_area`
 > の `planning_overrides` として適用される。
 
-実機での検証も同じ手順で行える（`bringup.launch.py` にも `follow_planner_mapless` が同様に組み込まれている）。地図・Nav2・AMCL を一切起動していない状態でも `FOLLOWING_MAPLESS` 単体で動作することを確認するとよい。
+`bringup.launch.py` は `use_stub:=true` のときだけ旧 FOLLOW 系のノードを起動する（`start.sh` の既定では起動しない）。起動しても同じ理由で機体は動かない。
 
 ---
 
@@ -402,17 +420,19 @@ ros2 run th_perception person_mover.py --ros-args \
 
 | シナリオ | 設定 | RViz2 で見るもの |
 | --- | --- | --- |
-| 通常追従 | `pattern:=patrol` | ロボットが試験員の後ろ 1.5m を追従（Nav2 経由なので現在も動く） |
+| 通常追従 | `pattern:=patrol` | ロボットが試験員の後ろ 1.5m を追従 |
 | ~~近接退避~~ | `pattern:=approach` | ~~0.8m 以内で `/cmd_vel_retreat` が発行され後退~~ **現在は後退しない**（`/cmd_vel_retreat` が twist_mux から外れているため。トピックには値が出る） |
 | 狭路真後ろ追従 | 仕切り壁の通路を通る | 角度オフセットが 0° になる |
 | 静止再配置 | `pattern:=static` | 2 秒後に試験員の側面〜背面に移動 |
-| 試験場の一連フロー | `scenario:=panel_shuttle`(手順は上記参照) | mapless追従→IDLE待機→配電盤巡回→mapless帰還(Spec.md §9 準拠) |
-| E-Stop | タブレット UI の緊急停止 | ロボットが即時停止し ESTOP モードへ |
+| 試験場の一連フロー | `scenario:=panel_shuttle`(手順は上記参照) | mapless追従→IDLE待機→配電盤巡回→mapless帰還(当時の Spec.md §9) |
+| E-Stop | タブレット UI の非常停止 | ロボットが即時停止し ESTOP モードへ |
 | MAP不要軌跡追従 | `FOLLOWING_MAPLESS` へ切替 + `pattern:=approach` | 地図・Nav2 なしで追従、接近時は退避せず停止(詳細は Step 5 参照) |
 | 狭所追従 | `scenario:=narrow_room` + モード 7 | 幅 1.2m 通路を壁接触なしで追従 |
 | 広所追従 | `scenario:=wide_area` + モード 7 | 広所パラメータ (1.0/1.3) で停止・再開 |
 | 什器環境 | `scenario:=cluttered` + モード 7→2 | 机脚の間を追従、wanderer 回避 |
 | ロスト再捕捉 | `scenario:=lost_reacquire` + モード 7 | 遮蔽で is_lost → 捜索 → 再捕捉 |
+
+> E-Stop 以外の行はどれも追従（モード 2・モード 7）を使うので、いまは機体が走らず確かめられない（冒頭の注記）。
 
 ---
 
