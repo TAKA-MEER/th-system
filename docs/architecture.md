@@ -791,9 +791,10 @@ DR-SPAAM は CPU 推論の負荷が大きい（活性中は CPU 約 300%）た�
   `set_target`/`clear_selection` effect の PersonTracker への転送もこの間は止める。
   下流（`wait_clear_gate` の退避待ち・`pin_registrar`・`summon_navigator`）は
   `is_lost` を見て安全側に倒れるため、`lost_reason` の値による分岐は追加していない。
-- **WebUI**（S-20/S-21 対象選択タブ）は `parts/TrackerControl.jsx` が
-  「人検出を開始」（OFF 時）／「人検出を停止」＋起動状態（ON 時。候補 0 件の間は
-  「起動中…」）を出す。実体は `/system/set_flag`（`ros/useSetFlag.js`）。
+- **WebUI**: 試験準備（S-20）と試験（当日）（S-21）の左上の「人検出 切│入」（`parts/PersonDetectToggle.jsx`）で
+  入れる・切る。試験準備では、止まっている間のレーダーの上に `parts/TrackerControl.jsx` が「人検出を開始」を出す
+  （ON の間は「人検出を停止」＋起動状態。候補 0 件の間は「起動中…」）。追従の画面は自動で入れるので切り替えを置かない。
+  実体は `/system/set_flag`（`ros/useSetFlag.js`）。
   `modes/trackerControlPolicy.js` が `tracker_off_denied` と同じポリシーをコピーして
   ボタンを事前無効化するが、安全の正本はサーバ（th_state）側。
 
