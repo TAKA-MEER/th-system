@@ -3,12 +3,14 @@
 rosbridge 経由で機体と話す画面。仕様は `docs/plan/spec/Spec-webui.md`（正本はモックアップとの整合＋ spec 優先）。
 
 ## 起動
+ふだんは `th_ws/start.sh` が本番ビルド（`dist/`）を `vite preview` でポート 5173 に配信する（`docs/使い方.md` §1-3）。
+手で立てるなら:
 ```bash
 cd th_ws/web_ui
-npm run build            # dist へ
-npx serve -s dist -l 5173  # 電子組立画面で立ち上げる
+npm run build                                          # dist へ
+npx vite preview --host --port 5173 --strictPort       # start.sh と同じ配信
 ```
-開発中は `npm run dev`。機体へは rosbridge（WebSocket）で接続する。
+開発中は `npm run dev`。機体へは rosbridge（WebSocket。bringup が起動する 9090）で接続する。
 
 ## 試験
 ```bash
@@ -17,10 +19,12 @@ CI=1 PW_PORT=4401 npx playwright test     # e2e。必ず CI=1 と PW_PORT を付
 ```
 ※ `CI=1 PW_PORT` なしだと既定 4173 番の他者のサーバを使い回してしまう。
 
-## 7 機（状態を読む）
-- 機体が接続できないとき（`connected == false`、rosbridge 未起動）: ヘッダは「切断」表示、
-  画面は動かない。`/th_ws` の起動手順で rosbridge を起動する。
-- `connected == true` に戻れば通常表示になる。WebSocket の再接続は roslib が行う。
+## 機体とつながらないとき（状態を読む）
+- 機体とつながらないとき（rosbridge が起動していない・切れた。`useSystemState.js` の `stale`）: ヘッダの状態の札が
+  「不明」になり、赤字で「制御系と通信できません」と出る（`shell/Header.jsx`）。画面は動かない。
+  `th_ws/start.sh` で起動する（bringup が rosbridge を起動する）。
+- **画面はソケットを自分では張り直さない**（`useSystemState.js` は URL が変わったときにしか接続し直さず、
+  roslib がするのはつながり直したあとの購読の張り直しだけ）。rosbridge を起動し直したら画面を読み込み直す。
 
 ## ルート表と位置
 | ルート | 意味 |
@@ -46,7 +50,8 @@ CI=1 PW_PORT=4401 npx playwright test     # e2e。必ず CI=1 と PW_PORT を付
 - 変更した挙動は変異チェック（変えて試験が落ちることを確認）をする。
 
 ## 書き換え前の姿
-書き換え前に残した仕様書は `docs/plan/spec/_legacy/` にある。現行は `docs/plan/spec/` を読む。
+書き換え前（2026-11-27 より前）の画面の仕様は git の履歴にある（`git log -- docs/plan/spec/Spec-webui.md`）。
+作り直しの案の画面の旧版は `docs/archive/plan/ui-redesign-mockup.html`。現行は `docs/plan/spec/` を読む。
 
 ## モックアップとの比較（tools/mockcompare）
 実画面を `docs/plan/spec/mockup/index.html` と同じ論理サイズ（横長 1280×720・縦長 960×1280、倍率 1）で開き、
