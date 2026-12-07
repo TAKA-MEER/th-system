@@ -65,7 +65,7 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
 通常時ランプの上限に `min` で効く（下げる方向にだけ。ロック・途絶・障害物の
 停止はランプを通らない）。
 
-各入力トピックのタイムアウト値は `th_safety/config/twist_mux.yaml` で変更します。
+各入力トピックの優先度・タイムアウト値は `th_bringup/launch/params_generation.py` の `TWIST_MUX_STRUCTURE` で変えます（起動時に `data/generated/twist_mux.yaml` が作られ、それを読む）。**静的な `th_safety/config/twist_mux.yaml` は読まれない**ので、書き換えても挙動は変わりません。
 
 > **⚠ `/cmd_vel_retreat` は現在どこにも繋がっていません（2026-09-06）。**
 > 旧設計では優先度 20 が `/cmd_vel_retreat`（`follow_planner` の近接退避・
@@ -205,7 +205,7 @@ W-1／W-2 の IDLE 抜け道にも同じ腕の確認を挟む（`SM-3.1.1-18`）
 （`meas.done` なら `finished`、ほかは `mode_exit`）。正本は
 `DetailedDesign-measure.md` §6.3。画面側（P2-ui）は別担当。
 
-**待機場所の停止命令 `AT_HOME`／`WORKING`・`ADJUST`（2026-12-07 F-66）**: 「測定機能へ」は機体が止まっているとき（盤前・待機場所・ジョグ中・移動の一時停止中）なら盤前以外でも押せる。`AT_HOME` にも `WORKING`・`ADJUST` を持たせ、上記 AT_PANEL の規則（ジョグ拒否・行き先拒否・回復フォルトで `WORKING` のまま・途絶で `WORKING` のまま・旋回／前後の並進・`meas.done`／「停止を解く」→ `IDLE_H`）をそのまま効かせている。AT_PANEL の行は mostly `mode: [AT_PANEL, AT_HOME]` の列挙で共通化した。移動の一時停止中（`PANEL_NAV`・`SUMMON`・`HOME_NAV` の `PAUSE`）は「中断」と同じ片付け（`cancel_follow_path` ほか）で `AT_HOME`／`WORKING` へ移り、解けたら `IDLE_H`（移動の続きには戻らない）。非常停止・手押しの復帰行（`C-09c-at-home-working`・`C-11-at-home-working`）も盤前と同じく押下前が停止命令なら `WORKING` へ戻す。`AT_HOME` の `ADJUST` の速度上限は `attributes.yaml` の `adjust_speed_limit: v_jog_panel`（ジョグは従来どおり `v_slow`。`zones.mode_speed_limit` が読む）。`safety_monitor` の状態の一覧（`kModeStates`）にも `WORKING`・`ADJUST` を足してある（無いと入った瞬間 `STATE_INCONSISTENT` → ESTOP）。正本は `DetailedDesign-measure.md` §6.10。
+**待機場所の停止命令 `AT_HOME`／`WORKING`・`ADJUST`（2026-12-07 F-66）**: 「測定機能へ」は機体が止まっているとき（盤前・待機場所・ジョグ中・移動の一時停止中）なら盤前以外でも押せる。`AT_HOME` にも `WORKING`・`ADJUST` を持たせ、上記 AT_PANEL の規則（ジョグ拒否・行き先拒否・回復フォルトで `WORKING` のまま・途絶で `WORKING` のまま・旋回／前後の並進・`meas.done`／「停止を解く」→ `IDLE_H`）をそのまま効かせている。AT_PANEL の行はほぼ `mode: [AT_PANEL, AT_HOME]` の列挙で共通化した。移動の一時停止中（`PANEL_NAV`・`SUMMON`・`HOME_NAV` の `PAUSE`）は「中断」と同じ片付け（`cancel_follow_path` ほか）で `AT_HOME`／`WORKING` へ移り、解けたら `IDLE_H`（移動の続きには戻らない）。非常停止・手押しの復帰行（`C-09c-at-home-working`・`C-11-at-home-working`）も盤前と同じく押下前が停止命令なら `WORKING` へ戻す。`AT_HOME` の `ADJUST` の速度上限は `attributes.yaml` の `adjust_speed_limit: v_jog_panel`（ジョグは従来どおり `v_slow`。`zones.mode_speed_limit` が読む）。`safety_monitor` の状態の一覧（`kModeStates`）にも `WORKING`・`ADJUST` を足してある（無いと入った瞬間 `STATE_INCONSISTENT` → ESTOP）。正本は `DetailedDesign-measure.md` §6.10。
 
 **シミュレーション（Gazebo）で自律測定を通す（8-g P6）**: `gazebo.launch.py`（`sim:=true`）
 でも `venue_navigator` を起動する（`bringup.launch.py` の `onsite_enabled` の下と同じ
@@ -231,15 +231,17 @@ case RobotMode::IDLE:
            to == RobotMode::AUTO_PATROL;  // ← 追加
 ```
 
-### 安全設計上の制約（変更禁止）
+### 安全設計上の制約（旧 FSM。変更禁止）
 
-以下の遷移ルールは安全上の要件であり、変更してはいけません。
+以下は旧 FSM（`mode_manager`）の遷移ルールで、安全上の要件であり、変更してはいけません。現行の `state_manager` の遷移は `th_state/config/transitions.yaml`（正本は Spec-modes.md §3.1）。
 
 - `IDLE → FOLLOWING` および `IDLE → MANUAL` は外部からのサービス呼び出し（明示操作）のみで発生し、自動では遷移しない。ロボットが操作者の意図しないタイミングで動き出すことを防ぐための方針。
 - `ESTOP` へはどのモードからも即座に遷移できる。`ESTOP` からは `IDLE` にのみ遷移できる。
 - フォルト（`/safety/fault`）は `LIDAR_LOST`・`ESP32_DISCONNECTED` の場合、`FOLLOWING`・`MOVING_TO_PANEL`・`MANUAL`・`AT_PANEL`・`FOLLOWING_MAPLESS`・`SUMMONING` のいずれからでも `IDLE` へ強制遷移させる。`PERSON_TRACKER_LOST` は試験員位置に依存するモード（`FOLLOWING`・`FOLLOWING_MAPLESS`・`SUMMONING`）のみを対象とし、`MANUAL`・`MOVING_TO_PANEL`・`AT_PANEL` は人物データが無関係なため強制遷移させない（Spec-safety.md §3.5, 2026-07-24 決定）。`IDLE` 中のフォルトはモード変化を起こさない。
 
-### heartbeat によるMANUAL自動解除
+### heartbeat によるMANUAL自動解除（旧 FSM）
+
+> **いまの WebUI は `/manual/heartbeat` を出さない**（送る処理は `ros/useRosbridge.js` に残っているが、これを使う観客画面は読み取り専用で送らない）。現行の手動走行は `state_manager` のジョグのリース（`/ui/jog_lease`）で止まる。
 
 `manual_command_handler` はタブレット UI からの `/manual/heartbeat`（`std_msgs/Empty`、2 Hz）を監視します。既定 2.5 秒間（`heartbeat_timeout_sec`）受信がない場合は通信断と判断し、`/mode_manager/set_mode` を呼び出して `IDLE` へ遷移させます。これは想定外の切断（Wi-Fi 瞬断・ブラウザクラッシュ等）に対するフェイルセーフです。タブレットから意図的に `MANUAL` を終了した場合（「追従再開」ボタン押下）は、`FOLLOWING` へ直接遷移します。
 
@@ -341,10 +343,12 @@ WebUI（S-14）の「再生速度」は `/replay/speed_scale`（`std_msgs/Float3
 
 ## 試験員追従ロジック（follow_planner_core / mapless_follow_core）
 
-> **⚠ この節のロジックは現在ロボットを動かしていません（2026-09-06）。**
-> 出力先の `/cmd_vel_retreat` が `twist_mux` から外れているためです
-> （上記「速度指令の排他制御」参照）。Nav2 ゴールを出す経路（`FOLLOWING`）は
-> `/cmd_vel_nav` を通るので生きていますが、近接退避・捜索旋回は届きません。
+> **⚠ この節のロジックは現在ロボットを動かしていません（2026-09-06、2026-12-07 改訂）。**
+> 近接退避・捜索旋回と、地図なし追従の指令すべての出力先 `/cmd_vel_retreat` は `twist_mux` から
+> 外れています（上記「速度指令の排他制御」参照）。Nav2 ゴールを出す経路（`FOLLOWING`）は
+> `/cmd_vel_nav` を通りますが、旧 FSM（`mode_manager`）を切り替えても現行の `state_manager` は
+> `IDLE` のままで速度上限が `stop` なので、`obstacle_limiter` が並進を 0 に絞ります（角速度は上限の対象外）。
+> `bringup.launch.py` がこれらのノードを起動するのは `use_stub:=true` のときだけです。
 > 3ノードとも `WP-TRANSIT-01` での削除・作り直し対象です。
 
 追従ロジックは2つの独立した実装があり、モードによって使い分けられます。
@@ -358,7 +362,7 @@ WebUI（S-14）の「再生速度」は `/replay/speed_scale`（`std_msgs/Float3
 
 ### 内部状態と優先順位（follow_planner_core）
 
-`FollowPlannerCore.update()` は毎制御周期（10 Hz）に呼ばれ、試験員との距離のみに基づいて次の3状態を切り替えます（`followLogic.md` v2 設計）。
+`FollowPlannerCore.update()` は毎制御周期（10 Hz）に呼ばれ、試験員との距離のみに基づいて次の3状態を切り替えます（距離帯方式。`cef7f9bf` で導入。当時の設計メモ `followLogic.md` はこのリポジトリに入っていない）。
 
 ```txt
 TRACKING（軌跡追従）   d ≥ d_prepare(既定3.0m)
@@ -412,15 +416,16 @@ TRACKING へ復帰
 
 ```txt
 フォルト発生
-  ↓ （check_period_ms 以内、デフォルト 100ms）
+  ↓ （check_period_ms 以内、既定 100ms）
 safety_monitor が途絶を検知
   ↓ （即時）
-/safety/fault を発行
-  ↓ （twist_mux がトピックを受信した次の制御周期、通常 10ms 以内）
-twist_mux が /cmd_vel をゼロに固定（物理的な動きを停止）
-  ↓ （mode_manager が /safety/fault を受信・処理）
-mode_manager が IDLE へ遷移
-  ↓ （タブレット UI が /robot/mode を受信）
+/safety/fault を発行（走行に関わるフォルトなら /safety/fault_lock も）
+  ↓
+twist_mux が下位の入力を捨てて /cmd_vel_muxed を黙らせ、obstacle_limiter がロックを直接見て /cmd_vel に 0 を出す
+  ↓ （state_manager が /safety/fault を受信・処理。状態機械の処理は停止を待たせない）
+state_manager が回復フォルトなら同じモードの PAUSE（W-1 を開く）、重大フォルトなら ESTOP へ
+（旧 FSM の mode_manager は従来どおり IDLE へ）
+  ↓ （タブレット UI が /system/state を受信）
 UI にフォルト表示・操作要求
 ```
 
@@ -504,15 +509,17 @@ blocking）ため、アプリ層の送信頻度を上げるだけでは TCP 再�
 物理ボタンとタブレット UI の両方の E-Stop を `safety_monitor` が集約します。
 
 ```txt
-[物理スイッチ] → GPIO34 → ESP32 → /safety/estop_hw → safety_monitor
-                                                              ↓（OR）
-[タブレット UI] → WebSocket → /safety/tablet_estop → safety_monitor
-                                                              ↓
-                                                    /safety/estop
-                                                              ↓
-                                              twist_mux lock（ゼロ強制）
-                                              mode_manager → ESTOP
+[物理スイッチ] → GPIO32 → ESP32 → esp32_bridge → /safety/estop_hw ─┬→ safety_monitor
+                                                                     └→ state_manager（ESTOP へ）
+[タブレット UI] → rosbridge → /safety/estop_ui ─────────────────────┬→ safety_monitor（押下側にラッチ）
+                                                                     └→ state_manager
+safety_monitor → /safety/estop（OR）→ twist_mux lock（下位の入力を捨てて黙る。0 は出さない）
+                                    → obstacle_limiter・esp32_bridge（ロックを直接見て 0 を送る）
+                                    → mode_manager（旧 FSM）→ ESTOP
 ```
+
+物理スイッチの入力は GPIO32（`config.h` の `ESTOP_GPIO`。2026-07-08 に新しいシールド基板で 34 から移した）。
+UI の非常停止のトピックは旧 `/safety/tablet_estop` から `/safety/estop_ui` に改名した。
 
 物理スイッチは電気的にモータードライバ電源を遮断するため、ROS2 の処理に依存しないハードウェア的な停止も同時に発動します。
 
@@ -540,6 +547,9 @@ blocking）ため、アプリ層の送信頻度を上げるだけでは TCP 再�
 クローラーは超信地旋回時にスリップが発生しやすく、エンコーダ単体のオドメトリは誤差が蓄積します。SLAM Toolbox による自己位置補正（スキャンマッチング）がこのドリフトを抑制します。
 
 ### キャリブレーション手順の詳細
+
+> いまの校正は画面（校正 S-40。`calib_runner`）で行う（[使い方.md](使い方.md) §3-9）。下は CLI スクリプト
+> （`th_calibration` の `linear_calib.py` など）での手順の記録で、スクリプトは旧 FSM の `/robot/mode` を見ている。
 
 ```txt
 目標精度: 直進 2m で誤差 ±2cm 以内、旋回 360° で誤差 ±5° 以内
@@ -650,7 +660,7 @@ ros2 launch th_bringup bringup.launch.py   # imu_enabled:=true が既定
 
 ### 車輪速度の指令/実測比較 (`/esp32/wheel_cmd_speed`, WebUI速度表示カード, 2026-07-25 追加)
 
-`esp32_bridge` は `/cmd_vel` を差動駆動変換した左右目標速度(**wheel_radius_scale 適用前 = 上流が望んだ速度**)を `/esp32/wheel_cmd_speed`(`th_system_msgs/WheelFeedback` 型を指令値側に再利用)として発行する。WebUI の「車輪速度」カード(`web_ui/src/WheelSpeedView.jsx`)がこれと実測値 `/esp32/wheel_feedback`(こちらも wheel_radius_scale 適用後 = 真の単位)を左右輪ごとに直近15秒の時系列グラフで重畳表示し、PID の追従遅れ・定常偏差・振動を目視で確認できるようにしている。PID ゲイン自体(`config.h` の `PID_KP_*`/`PID_KI_*`/`PID_KD_*`)は現状コンパイル時定数のままで、WebUI からのライブ調整は未対応(将来検討)。**ESP32 へ実際に `WHEEL_CMD` で送る値は `/esp32/wheel_cmd_speed` をさらに `wheel_radius_scale` で割った値**(前述「キャリブレーション手順の詳細」の `wheel_radius_scale` 参照。2026-09-25 の WP-ESP32-02 以降、両者は等しくない)。
+`esp32_bridge` は `/cmd_vel` を差動駆動変換した左右目標速度(**wheel_radius_scale 適用前 = 上流が望んだ速度**)を `/esp32/wheel_cmd_speed`(`th_system_msgs/WheelFeedback` 型を指令値側に再利用)として発行する。WebUI の車輪速度のグラフ(`web_ui/src/parts/WheelSpeedView.jsx`。いまは始業点検 S-30 のモーターで出る)がこれと実測値 `/esp32/wheel_feedback`(こちらも wheel_radius_scale 適用後 = 真の単位)を左右輪ごとに直近15秒の時系列グラフで重畳表示し、PID の追従遅れ・定常偏差・振動を目視で確認できるようにしている。PID ゲイン自体(`config.h` の `PID_KP_*`/`PID_KI_*`/`PID_KD_*`)は現状コンパイル時定数のままで、WebUI からのライブ調整は未対応(将来検討)。**ESP32 へ実際に `WHEEL_CMD` で送る値は `/esp32/wheel_cmd_speed` をさらに `wheel_radius_scale` で割った値**(前述「キャリブレーション手順の詳細」の `wheel_radius_scale` 参照。2026-09-25 の WP-ESP32-02 以降、両者は等しくない)。
 
 **ジャイロの単位（2026-08-06 修正、要再書き込み）**
 
@@ -692,66 +702,32 @@ ros2 topic echo /esp32/imu_data --field angular_velocity.z
 
 ## LiDAR 死角の実測と更新
 
-20mm 角アルミパイプ 4 本による死角は取り付け位置・角度によって変わります。現場環境で正確に実測し、パラメータを更新してください。
+上部構造の四隅の支柱が 4 つのセクタとして `/scan` に写り込む。**死角は校正の画面で選び直して確定する**
+（メインメニュー →「点検と校正 ▸」→「校正」の「LiDAR 死角」。校正 S-40。手順は [使い方.md](使い方.md) §3-9）。
 
-```bash
-# 1. ロボットを静止させ RViz2 で /scan を表示
-ros2 run rviz2 rviz2
-# LaserScan を追加し Fixed Frame を "laser_link" に設定
-
-# 2. アルミ角柱が映る角度帯を読み取る
-#    RViz2 の "Measurement" ツールで角度を計測
-#    または:
-ros2 run tf2_ros tf2_echo base_link laser_link  # フレームオフセット確認
-
-# 3. perception_params.yaml を更新
-#    例: 角柱が 43°〜47°, 133°〜137°, 223°〜227°, 313°〜317° の場合
-```
-
-```yaml
-# src/th_bringup/config/perception_params.yaml
-lidar_filter:
-  ros__parameters:
-    blind_angle_ranges:
-      - 43.0   # 右前 開始
-      - 47.0   # 右前 終了
-      - 133.0  # 右後 開始
-      - 137.0  # 右後 終了
-      - 223.0  # 左後 開始
-      - 227.0  # 左後 終了
-      - 313.0  # 左前 開始
-      - 317.0  # 左前 終了
-```
-
-```bash
-# 4. 反映（ランタイムで変更も可能）
-ros2 param set /lidar_filter blind_angle_ranges "[43.0, 47.0, 133.0, 137.0, 223.0, 227.0, 313.0, 317.0]"
-```
+- 確定値は `/root/th_data/calib/current.yaml` の `BLIND`。次の bringup で、registry の出荷値
+  （`th_params/config/registry.yaml` の `blind_angle_ranges`。2026-09-09 実測。`laser_link` 基準・反時計回り正・
+  -180〜180° の平坦配列）より優先して `lidar_filter`・`obstacle_limiter`・`opcheck_runner` などへ入る。
+- 確定するときは 3 つのノード（`lidar_filter`・`obstacle_limiter`・`opcheck_runner`）へ同時に適用し、1 つでも
+  拒否されたら全部を戻す。`obstacle_limiter` は幅の上限を自分でも検査する。
+- **`perception_params.yaml` は死角を持たない**（出どころは registry の 1 本）。S-50 の「LiDAR 死角」は表示と
+  校正への導線だけで、そこからは変えない（Spec-webui.md §3.15）。
+- 校正を通さずに測り直すときは、機体のまわり 0.5 m 以内の物をどけてから `th_ws/scripts/measure_blind_sectors.py`
+  （コンテナ内で `python3 scripts/measure_blind_sectors.py`）で `/scan` を集め、registry の値と `source` を直す。
+- `ros2 param set /lidar_filter blind_angle_ranges ...` でも走らせたまま変えられるが、その場限りで、
+  `obstacle_limiter` や始業点検の値とは食い違う。
 
 ---
 
-## 配電盤座標の登録
+## 配電盤の位置の登録
 
-地図作成後に RViz2 で各配電盤の前面座標（ロボットが停止する位置）を取得し、`panels.yaml` に登録します。
+配電盤と待機場所は、**試験準備（S-20）で地図にピンとして登録する**（人の位置で／いまの姿勢で／地図をタップして。
+手順は [使い方.md](使い方.md) §3-4b「試験準備」）。`pin_registrar` が `th_ws/data/venue/pins.yaml` に保存し、
+`/onsite/pins`（`PinList`・transient_local）で配る。`venue_navigator` がそれを行き先に使う。
 
-```bash
-# RViz2 で "2D Pose Estimate" ツールを使い配電盤前に位置を指定
-# → TF ツールで map 座標系の値を読み取る
-ros2 topic echo /amcl_pose   # または
-ros2 run tf2_ros tf2_echo map base_link
-```
-
-```yaml
-# src/th_bringup/config/panels.yaml
-panels:
-  - id: "panel_01"
-    name: "第1配電盤"
-    x: 3.42        # 実測値を入力
-    y: -1.15
-    yaw: 1.5708    # 配電盤に向く方向 (rad)
-```
-
-`yaw` の値: 配電盤が北壁なら 0、東壁なら -1.5708（-π/2）、南壁なら 3.1416（π）、西壁なら 1.5708（π/2）。
+`th_bringup/config/panels.yaml`（RViz2 で座標を読んで手で書く形式）を読むのは旧設計の `panel_navigator`
+（旧 FSM の `MOVING_TO_PANEL`）だけで、`bringup.launch.py` は `stage` が 3 未満のときにしかこれを起動しない
+（`start.sh` は `stage:=4`）。
 
 ---
 
@@ -931,15 +907,19 @@ ros2 topic echo /person/status --once
 ### チューニング
 
 障害物の陰に隠れた際の再取得挙動は `th_ws/src/leg_detection_bringup/param/leg_tracker_param.yaml`
-で調整する。主要パラメータは human_kenchi の README を参照。LiDAR 死角（アルミ角柱）による誤検出が
-出る場合は `perception_params.yaml` の `blind_angle_ranges` を先に見直すこと
-（DR-SPAAM の入力は `/scan_filtered` のため死角マスクが有効）。
+で調整する。主要パラメータは human_kenchi の README を参照。LiDAR 死角（四隅の支柱）による誤検出が
+出る場合は、先に死角を校正し直すこと（上の「LiDAR 死角の実測と更新」。DR-SPAAM の入力は `/scan_filtered` の
+ため死角マスクが効く）。
 
 ---
 
 ## カメラ昇降システムとの連携（TBD）
 
-現状は `AT_PANEL` 到着通知（`/panel_navigator/arrived`）のみ実装しています。カメラ昇降システム側の設計が確定したら以下を追加実装します。
+> **旧設計（`panel_navigator`・`mode_manager`）のころの予定。**いまの測定機能（fk-system。昇降機・カメラを含む）
+> との連携は `measure_link` の `meas.*` で行っている（上の「測定機能（fk-system）との接続の芯」）。下の表は
+> 当時の記録として残す。
+
+当時は `AT_PANEL` 到着通知（`/panel_navigator/arrived`）のみ実装しています。カメラ昇降システム側の設計が確定したら以下を追加実装します。
 
 | 追加が必要な実装 | 対応ノード | 優先度 |
 | --- | --- | --- |
@@ -997,19 +977,28 @@ ros2 topic echo /person/status --once
 
 ## WebUI 設定画面 S-50（パラメータ調整）
 
-Spec-webui.md §3.15 の完成形。タブレット WebUI の **S-50 設定画面**（`web_ui/src/screens/S50Settings.jsx`）
-から `follow_planner_mapless` の数値パラメータ、`lidar_filter.blind_angle_ranges`、
-`slam_toolbox` のスキャンマッチ関連（再生の自己位置推定。WS-9W）を確認・変更できる。
+Spec-webui.md §3.15 の完成形。タブレット WebUI の **S-50 設定画面**（`web_ui/src/screens/S50Settings.jsx`）。
+**タブは無く**、左に区分の一覧（速さとブレーキ・再生の位置合わせ・知らせる・画面・つなぎ先・異常の履歴・LiDAR 死角・
+開発モード）、右に中身を出す（2026-11-27 の作り直し）。値を変える経路は区分によって違う:
+
+| 区分 | 読む・保存する経路 | いつ効くか |
+| --- | --- | --- |
+| 速さとブレーキ（速度の段の割合・自動ブレーキの既定）・つなぎ先（カメラ機能の画面の場所） | `params_audit` の `/params/get`・`/params/set` → `th_ws/data/params/overrides.yaml`（出どころ付き） | 次の起動から（`params_generation` が registry に重ねる） |
+| 再生の位置合わせ（`slam_toolbox` のスキャンマッチ。WS-9W） | `config_manager` の `/config_manager/{set,save}_tunable_params` → `th_bringup/config/slam_params.yaml` | 次に地図を読み直したときから |
+| LiDAR 死角 | `lidar_filter` の `get_parameters` で読むだけ | 変えるのは校正 S-40 だけ（上の「LiDAR 死角の実測と更新」） |
+| 知らせる・画面 | 端末の `localStorage`（音声の ON/OFF・文字の大きさ・ヘルプ表示）。機体のスピーカーは `/speaker_announcer/set_parameters` を直接呼ぶ | すぐ |
+
+`follow_planner_mapless` の項目（`MAPLESS_FIELDS`）は画面に出していない（Spec-webui §3.15 に区分が無い。
+`test_tunable_targets.py` が参照するので定義だけ残っている）。以下の「構成」は `config_manager` の経路の説明。
 
 **画面の位置づけ（WS-9X）**: S-50 は FSM のモードではなく **IDLE のサブ画面**。
-S-01 メインメニューの「保守・設定」カードの「設定」ボタンから開く。`main.jsx` の
+S-01 メインメニューの一番上の「設定」タイル（歯車）から開く。`main.jsx` の
 `Screens()` が `settingsOpen` フラグを持ち、`screens/screenRouting.js` の
 `resolveScreen()` が「本来 S-01 を出す」ときだけ `S50` に差し替える。動作系モード
 （`MODE_TO_SCREEN` にヒット）に入ると `settingsOpen` は無視され、かつ `main.jsx` が
 自動で畳む → 走行中に設定画面がかぶることは構造上あり得ない。
-タブは **一般**（上記パラメータ調整）/ **表示**（文字サイズ・`localStorage`。
-`parts/fontScale.js` が `#app` の `--fs-user` を切り替える）/ **開発モード**
-（開発モード ON/OFF。`parts/devMode.js` ＋ `ros/useDevMode.js`）。
+文字の大きさは `parts/fontScale.js` が `#app` の `--fs-user` を切り替える。**開発モード**の区分は
+`parts/devMode.js` ＋ `ros/useDevMode.js`。
 **状態の正本は ROS 側**（`connectivity_checker` のパラメータ）で、画面は
 `/system/dev_mode`（JSON）を購読して表示し、トグルは
 `/connectivity_checker/set_parameters` を直接呼ぶ。`localStorage` と `?dev=1` は
@@ -1038,7 +1027,8 @@ S-01 メインメニューの「保守・設定」カードの「設定」ボタ
   └───────────────────────► /config_manager/{set,save}_tunable_params
                                        │
                               [config_manager ノード]  (th_config_manager パッケージ)
-                              - /robot/mode を購読。IDLE/MANUAL 以外は拒否
+                              - /system/state を購読。停止中（IDLE・PREP の地図作業中）かつ
+                                ジョグ中でないとき以外は拒否（未受信・古いときも拒否。1b-5）
                               - set: 対象ノードの標準 set_parameters へフォワード
                               - save: 対象ノードの get_parameters で現在値取得
                                 → yaml_writer.update_ros_params_yaml() で YAML へ書き戻し
@@ -1069,10 +1059,10 @@ S-01 メインメニューの「保守・設定」カードの「設定」ボタ
   キー順序を保持する（`th_config_manager/th_config_manager/yaml_writer.py`）。
   インデント設定 `yaml.indent(mapping=2, sequence=4, offset=2)` は
   `planning_params.yaml` / `perception_params.yaml` の実際の書式に合わせて検証済み。
-- 変更は `IDLE` / `MANUAL` モード中のみ許可する。`S50Settings.jsx` は該当モード以外で
-  入力を disabled にするが、`config_manager` ノード側でも `/robot/mode` を見て同じ判定を
-  行う（UI の見た目だけに頼らないサーバー側の安全ガード）。S-50 自体は S-01（IDLE）
-  からしか開けないので通常は常に editable。
+- 変更は停止中（`IDLE`・`PREP` の地図作業中）かつジョグ中でないときだけ許可する。`S50Settings.jsx` は
+  それ以外で入力を disabled にし（`modes/stopOnlyGuard.js` の `mapOrParamOpAllowed`）、`config_manager`・
+  `params_audit` の側でも `/system/state` を見て同じ判定を行う（UI の見た目だけに頼らないサーバー側の安全ガード。
+  1b-5 で旧 `/robot/mode` から付け替えた）。S-50 自体は S-01（IDLE）からしか開けないので通常は常に editable。
 
 ### 新しいチューニング可能パラメータを追加する手順
 
@@ -1139,9 +1129,12 @@ localhost 配信を開き、その映像出力をディスプレイへ回す。`
 
 ## パラメータチューニングガイド
 
-上記の WebUI 設定パネルで調整できるパラメータ（follow_planner_mapless の数値パラメータ全数、
-lidar_filter.blind_angle_ranges、slam_toolbox のスキャンマッチ関連）は、以下の CLI 手順の
-代わりにタブレットから直接変更できる。
+**値の出どころは `th_params/config/registry.yaml`**（起動時に S-50 の上書きと校正の結果を重ねて
+`data/generated/<ノード名>.yaml` を作り、静的な yaml の後段に重ねる。CLAUDE.md「パラメータファイルの場所」）。
+タブレットから変えられるものは上の「WebUI 設定画面 S-50」の表のとおり。
+
+> 次の 2 節（`follow_planner`・`follow_planner_mapless`）は旧設計の追従で、いまは機体を走らせない
+> （上の「試験員追従ロジック」の注記）。当時の調整の目安として残している。
 
 ### 追従ロジック — FOLLOWING（planning_params.yaml の `follow_planner`）
 
@@ -1192,30 +1185,18 @@ max_angular_accel_rad_s2
   → 追従が遅れて感じる場合は大きく(ただし機体の実際の加減速性能を超えないこと)
 ```
 
-### フォルト検知タイムアウト（safety_monitor.yaml）
+### フォルト検知タイムアウト（registry から導出）
 
-```txt
-lidar_timeout_ms: 500ms
-esp32_timeout_ms: 500ms
-  → 電磁ノイズ・ジッタによる誤検知が多い場合は大きく（800ms 等）
-  → 故障への反応が遅い場合は小さく（300ms 等）
-  → ESP32 ウォッチドッグ(300ms)よりは必ず大きく設定すること
-
-startup_grace_sec: 3s（シミュレーションでは safety_monitor_sim.yaml で 7s に上書き）
-  → 起動直後のタイムアウト誤検知を抑制する猶予時間
-  → Gazebo の spawn_delay(4.5s) + 初期化時間を考慮してシミュレーションでは大きく設定する
-```
+`lidar_timeout_ms`・`esp32_timeout_ms` は registry の `status: derived`（受信ギャップの実測 p99 に余裕を足した下限と、
+`intrusion_budget / v_max` の上限の 2 本の制約から下限を採る。DetailedDesign-params.md §3.3）。値は手で書かず、起動時に
+`data/generated/safety_monitor.yaml` に出る（2026-12-07 時点で `lidar_timeout_ms: 308`・`esp32_timeout_ms: 322`）。
+静的な `th_safety/config/safety_monitor.yaml` に残っているのは監視ループの周期と `startup_grace_sec`（3 s。
+シミュレーションは `safety_monitor_sim.yaml` で 7 s）だけ。ESP32 側のウォッチドッグは 600 ms（`config.h` の `WATCHDOG_MS`）。
 
 ### ESP32 PID ゲイン（config.h）
 
-```txt
-初期値: Kp=80-100, Ki=30, Kd=8
-チューニング手順:
-  1. Ki=0, Kd=0 で Kp のみ調整 → 振動しない最大値を探す
-  2. Ki を少しずつ増やして定常偏差を減らす
-  3. Kd を増やして過渡応答を改善する
-  4. 左右で別々に調整（旋回精度に影響する）
-```
+いまの値と調整の手順は [esp32.md](esp32.md)「速度制御」（フィードフォワード `PID_KFF` が基準の PWM を出し、PID は
+誤差の補正。ゲインは左右別）。2026-07 のベンチ試験の記録は `ESP32-test/TEST_LOG.md`。
 
 ---
 
@@ -1224,20 +1205,29 @@ startup_grace_sec: 3s（シミュレーションでは safety_monitor_sim.yaml �
 ### ロボットが動かない
 
 ```bash
-# 1. E-Stop が解除されているか確認
-ros2 topic echo /safety/estop   # false であるべき
+# 1. E-Stop・フォルトのロックが掛かっていないか
+ros2 topic echo /safety/estop --once        # false であるべき
+ros2 topic echo /safety/fault --once        # active: false か
 
-# 2. twist_mux の出力を確認
-ros2 topic echo /cmd_vel        # ゼロでないか
+# 2. 状態機械のモードと速度上限（stop なら obstacle_limiter が並進を 0 にする）
+ros2 topic echo /system/state --once        # mode・state・zone・speed_limit を見る
 
-# 3. ESP32 との通信を確認
-ros2 topic hz /esp32/wheel_feedback  # 10 Hz 程度で来ているか
+# 3. twist_mux の出力と最終段の出力
+ros2 topic echo /cmd_vel_muxed --once       # twist_mux の出力（ロック中は黙る）
+ros2 topic echo /cmd_vel --once             # obstacle_limiter の出力（20 Hz で出続ける）
 
-# 4. モードを確認
-ros2 topic echo /robot/mode     # FOLLOWING/MANUAL であるべき
+# 4. ESP32 との通信
+ros2 topic hz /esp32/wheel_feedback         # 10 Hz 程度で来ているか
 ```
 
+- `speed_limit` が `stop` で `zone` が `NA` なら、**開いている画面が無い**（WebUI をどこかで開く。スクリプトで
+  `/cmd_vel_manual_raw` などを流すときも同じ）。モードが `IDLE` のままのときも速度上限は `stop` で、並進は 0 になる
+  （旧 FSM の `/mode_manager/set_mode` で切り替えても `state_manager` のモードは変わらない）。
+- ESP32 の書き込みや通信断のあとは MANUAL が `PAUSE` に落ちる。画面で触れるか `/ui/jog_lease` を送って `RUN` に戻す。
+
 ### 追従がぎこちない（ハンチング）
+
+旧設計の追従（いまは機体を走らせない。上の「試験員追従ロジック」）の調整の記録。
 
 ```bash
 # デッドゾーンを広くする（FOLLOWING）
@@ -1252,10 +1242,12 @@ ros2 param set /follow_planner_mapless resume_distance 1.6
 
 ### LiDAR が誤認識する
 
+支柱の写り込みが地図や障害物の判定に出るなら、死角を校正し直す（上の「LiDAR 死角の実測と更新」。
+`ros2 param set /lidar_filter blind_angle_ranges ...` はその場限りで、`obstacle_limiter` や始業点検とは食い違う）。
+
 ```bash
-# 死角フィルターのパラメータをランタイムで調整
-ros2 param set /lidar_filter blind_angle_ranges \
-  "[43.0, 47.0, 133.0, 137.0, 223.0, 227.0, 313.0, 317.0]"
+# いま効いている死角（laser_link 基準・-180〜180° の平坦配列）
+ros2 param get /lidar_filter blind_angle_ranges
 
 # /scan と /scan_filtered を同時に RViz2 で比較
 ```
