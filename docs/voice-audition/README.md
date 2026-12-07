@@ -3,6 +3,9 @@
 音声フィードバック（[docs/voice-and-audience.md §2](../voice-and-audience.md#2-音声フィードバック)）で使う話者を
 チームで聞き比べて決めるためのページ。
 
+> **2026-08-05 に女声3（ゆう）を採用して決着した**（[voice-and-audience.md](../voice-and-audience.md) §2.5）。
+> いまは選んだときの記録として残している。
+
 ## 聞き方
 
 ### 方法1: GitHub Pages（推奨・並べて聞ける）
@@ -11,9 +14,8 @@
 
 横が話者 6 名、縦が代表フレーズ 6 種の表になっていて、その場で再生・比較できる。
 
-> **リポジトリ管理者へ**: 上の URL を有効にするには一度だけ設定が要る。
-> Settings → Pages → Source: `Deploy from a branch` →
-> Branch: `feat/voice-feedback` / Folder: `/docs` → Save。
+> GitHub Pages は `main` の `/docs` から配信している（2026-12-07 確認）。オーディションのときに使った
+> `feat/voice-feedback` ブランチはもう無い。
 
 ### 方法2: ファイルを直接開く
 
