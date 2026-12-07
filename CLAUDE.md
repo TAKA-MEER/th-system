@@ -128,7 +128,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - `ros2 node list` はデーモンキャッシュの影響で新規ノードが反映されないことがある。`ros2 node list --no-daemon`（または `ros2 daemon stop` 後に再実行）で確実に最新状態を取得する。
   **ただし `--no-daemon` でも生きているノードを取りこぼすことがある。**「一覧に出ない」だけで死んだと判断しないこと。launch のログに `process has died` が無いか、当該ノードの起動 INFO が出ているかを併せて見る（`lidar_filter` が正常起動しているのに一覧に出ず、誤って「修正が効いていない」と判断しかけた）。
 - **`th_robot` コンテナはユーザーが実機作業中のセッションであることがある。** デバッグ用にノードを起動・停止する前に必ず `docker exec th_robot ps -eo pid,etimes,args` で稼働中のプロセスを確認し、自分が起動したものだけを PID 指定で止めること（実際に `rotation_calib.py` が 50 分間走っている最中に遭遇した）。
-- `docker exec th_robot bash -lc '... pkill -f <pattern> ...'`（`kill $(pgrep -f ...)` も同じ）は、パターンがこのシェル自身のコマンドライン（`-lc` の引数文字列全体）にマッチして**自分を殺す**。出力が一切出ず exit 143 になったらこれを疑う。スクリプトをファイルに書いてから実行するか、PID 指定で止める。
+- `docker exec th_robot bash -lc '... pkill -f <pattern> ...'`（`kill $(pgrep -f ...)` も同じ）は、パターンがこのシェル自身のコマンドライン（`-lc` の引数文字列全体）にマッチして**自分を殺す**。出力が一切出ず exit 143 になったらこれを疑う。**ホストの `pkill -f` も同じ**（`pkill -f vite` で exit 144 になり、後続の `rm` が実行されなかった）。スクリプトをファイルに書いてから実行するか、PID 指定で止める。
 - 長時間動くノード（`component_container_mt` 等）を `docker exec` から `&` で起動すると、シェル終了時に道連れになる。`setsid ... > log 2>&1 < /dev/null &` で切り離す。
 - **コンテナ内で launch を起動すると `th_ws/data/generated/` が root 所有で書き換わる。**`th_ws/data` は `/root/th_data` にバインドマウントされており、`params_generation` の生成先（`/root/th_data/generated`）がそこに含まれる。生成物は tracked なので `git status` に `M` が並び、しかもホスト側ユーザでは `git checkout --` すら「許可がありません」で失敗する。`docker compose run --rm th_robot bash -lc 'chown -R 1000:1000 /root/th_data'` で所有権を戻してから復元する。**root 所有のまま `git merge` すると、途中まで作業ツリーを書き換えてから `unable to unlink ... 許可がありません` で止まり、マージは取り消されるのに書き換えたファイルは残る**（2026-11-16）。マージで生成物が変わるときは先に所有権を戻す。
 - **`docker-compose.yml` はリポジトリ直下ではなく `th_ws/` にある。** リポジトリルートから `docker compose run ...` を実行すると `no configuration file provided: not found` で即死する。必ず `th_ws/` から実行すること（コンテナ名が `th_ws-th_robot-run-*` になるのはこのため）。
@@ -160,9 +160,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - **`th_robot` コンテナの `install/` は古いままのことがある**（2026-09-21 時点で 9/3 のまま。新しい `.msg` が入っていないと起動できない）。実機で起動する前に、`docker exec th_robot` で `colcon build --symlink-install` を通す（待機中のコンテナなら可。約 1〜3 分）。`./start.sh --build` でも通せる（WebUI の本番ビルドも行う）。
 - **実機の計測は購読だけのスクリプトで行い、計測中に別の `docker exec` で ROS コマンドを叩かない。**`ros2 topic echo` や `ros2 node list --no-daemon` の負荷で、計測対象の受信ギャップが実際に悪化した（2026-09-21。同じ 10 分で操作ありは最大 480 ms、操作なしの 15 分は最大 361 ms）。実機の bringup を止めるときは `kill -INT <ros2 launch の PID>`（Ctrl-C 相当）で子ノードごと止まる。
 - **ノードを `kill -9` で落とすことを繰り返すと、コンテナ内の DDS discovery が壊れる。** 症状は「ノードは起動しログも出ているのに、他プロセスからサービス/トピックが一切見つからない」。`ls /dev/shm | wc -l` で `fastrtps_*` の残骸が溜まっているか確認する（ROS プロセスが 0 なのに大量にあれば該当）。`/dev/shm` の掃除だけでは直らないことがあり、その場合はコンテナ再起動が必要。デバッグ用ノードは `kill -TERM` で落とすこと。
-- **`/scan_filtered` が実機で完全に無音になる複合バグ（2026-09-01 修正）。** 症状: 点群表示も slam_toolbox の地図生成も動かない。`ros2 topic hz /scan` は 10Hz 出るのに `lidar_filter` の `_cb` が一度も発火しない。原因は 2 つ:
-  1. **`bringup.launch.py` が `lidar_filter`（network 時）に渡していた `FASTRTPS_DEFAULT_PROFILES_FILE`（`config/fastdds_profile.xml`）のユニキャスト初期ピアが `192.168.4.2` 固定だった。** ネットワークが `192.168.5.x` へ移行して**存在しないサブネット**になり、これが逆に discovery を壊した。→ additional_env を外し、マルチキャスト discovery（現行 AP では正常）に戻した。別 AP で不安定なら `fastdds_profile.xml` の `<address>` を現ラズパイ IP に直して再度渡す。
-  2. `lidar_filter` の `/scan` 購読が既定 QoS（RELIABLE）だった。センサストリームは必ず `qos_profile_sensor_data`（BEST_EFFORT）で購読する（`safety_monitor` / `obstacle_limiter` / `connectivity_checker` は元から BEST_EFFORT）。
+- **センサのストリーム（`/scan` など）は必ず `qos_profile_sensor_data`（BEST_EFFORT）で購読する。**RELIABLE で購読すると 1 件も届かない。2026-09-01 に `/scan` は 10Hz 出ているのに `/scan_filtered` が無音になった（`lidar_filter` の RELIABLE 購読と、存在しないサブネットを指すユニキャストピアの FastDDS プロファイル。いまはマルチキャストで探索する）。経緯は `docs/network.md`「`/scan` は 10Hz 出ているのに `/scan_filtered` が無音」。
 - **実機のネットワークは「ラズパイが AP」。2026-10-21 から 2 バンド**（詳細・導入手順・復旧は `docs/network.md`。192.168.4.x や `th-esp32-ap` が出てくる記述は古い）。ラズパイの内蔵無線（2.4GHz）と、ラズパイに挿した Elecom WDC-433SU2M2（5GHz・外部ドライバ 8821au）を hostapd で別々に立て、`br0` で 1 つのネットワークに束ねている:
 
   | 機器 | IP | 役割 |
@@ -182,7 +180,6 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
   - 切り分けの定石: `ping` の「ロス」は RTT が数秒に伸びると過大に出る。**TCP スループット（`dd | ssh 'cat >/dev/null'`）で測る。**USB ドングルのドライバの自己申告値（`Link Quality` 等）は信用しない。
 - **`pkill -TERM -f "ros2 launch ..."` は launch 親しか殺さず、子ノードは生き残る。** 「止めたはずなのにポートが埋まっている」「修正したのに古い挙動のまま」はこれ。実際に古い `esp32_bridge` が残って新 bringup の 8766（当時は PC 側で待ち受けていた）/ rosbridge の 9090 を奪い、検証を 1 周無駄にした。`ps -eo pid,args` で ROS 関連を拾って **PID 指定で TERM** すること（`kill -9` は DDS discovery を壊すので使わない）。
 - **このリポジトリは `core.fileMode = false`。`chmod +x` しても git の index に反映されない。** 新しく実行するスクリプト（`install(PROGRAMS ...)` に載せるもの）を追加したら `git update-index --chmod=+x <path>` を明示的に叩くこと。忘れると **git 上は 100644 のまま**で、`colcon build` は成功しテストも通るのに、実機の launch だけが `executable '<name>' not found on the libexec directory` で落ちる。`--symlink-install` では install 先がソースへのシンボリックリンクになるため、CMake の `install(PROGRAMS)` が付けるはずの実行権限が効かず、ソース側の権限がそのまま runtime に出るのが理由。**エラー文言が「見つからない」なので権限だと気づけない**（2026-09-03 に `map_downsampler.py` で実際に踏んだ）。`test_installed_scripts_executable.py` が再発を止める。
-- **`pkill -f <パターン>` は docker 外（ホスト）でも自分のシェルを殺す。** `pkill -f vite` で exit 144 になり、後続の `rm` が実行されなかった。ホストでも PID 指定で止めること。
 - **rclpy(Humble) で `declare_parameter(name, [], descriptor)` は既定値 `[]` を `BYTE_ARRAY` と推論し、`descriptor.type` を無視する。** そのため非空の `DOUBLE_ARRAY` を params ファイルや `ros2 param set` で渡すと `InvalidParameterTypeException: expecting type 'BYTE_ARRAY'`（または `Wrong parameter type, expected 'Type.BYTE_ARRAY'`）で弾かれ、**ノードが起動失敗する**。C++ 側は `std::vector<double>{}` で型が確定するので踏まない。対処は `ParameterDescriptor(dynamic_typing=True)`（`type=` は付けない）。これで「空既定のまま override 無し」「非空 override で起動」「空→非空のライブ `set_parameters`」の 3 ケースすべて通る。2026-09-09 に `lidar_filter` の `blind_angle_ranges` を死角校正で非空にしたとき実機で起動失敗して発覚（`f5c347e` 以降）。空配列 override 自体を生成 yaml へ書かない対処（`params_generation.sanitize_node_params()`）は別問題（`rcl_yaml_param_parser` が空配列 override を扱えない）なので従来どおり残す。
 - **rclpy の `declare_parameter` は既定値の型で決まり、params ファイルの INTEGER↔DOUBLE を変換しない。**registry の `value: 300` は生成 yaml に整数で載るので、ノード側で `300.0` と宣言すると**本番の bringup でだけ**起動時に `InvalidParameterTypeException` で落ちる（launch には `process has died` が 1 行出るだけ）。2026-10-02 に `opcheck_runner` がこれで起動せず、始業点検の MOTOR が指令を一切出さなかった。ノード試験は dict で上書きすると本番の経路を通らないので、**生成 yaml を先に渡してから dict で上書きする**。`test_maintenance_param_types.py` が保守系ノードの型を生成 yaml と突き合わせる。
 
@@ -193,11 +190,13 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 Windows では Docker Desktop ではなく **WSL2 内の Docker Engine** でコンテナを起動する。`docker compose` はこの WSL2 側の Docker Engine に接続されるため、コマンドは WSL2 のシェル（または WSL2 統合が有効なターミナル）から実行すること。
 
 ```bash
-# Linux
+# Linux（docker-compose.yml は th_ws/ にある）
+cd th_ws
 xhost +local:docker
 docker compose run --rm th_robot bash
 
-# Windows (WSL2)
+# Windows (WSL2)。画面を出さない試験は「環境の癖」の設定（DISPLAY を外すなど）で回す
+cd th_ws
 export DISPLAY=:0
 docker compose run --rm th_robot bash
 ```
@@ -257,8 +256,10 @@ WP-SAFE-03（2026-08-27）で最終段に `obstacle_limiter` が入った。twis
 `obstacle_limiter` だけになった。
 
 ```
+WebUI の手動ジョグ（/cmd_vel_manual_raw → jog_gate）
+                       ─→ /cmd_vel_manual   (priority 30) ─┐
 挙動系ノード（replay_runner・venue_navigator・opcheck/calib_runner・measure_adjuster）
-                       ─→ /cmd_vel_behavior (priority 20) ─┐
+                       ─→ /cmd_vel_behavior (priority 20) ─┤
 Nav2 controller_server ─→ /cmd_vel_nav      (priority 10) ─┤ twist_mux ─→ /cmd_vel_muxed ─┐
                                                              │                              │
 safety_monitor ─→ /safety/estop      (lock 255) ────────────┤                              │
@@ -268,11 +269,11 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
                                                              （20Hz固定・沈黙禁止。base_link<-laser_link TFを起動時に有界リトライで取得）
 ```
 
-**不変ルール**: `/cmd_vel` に直接 publish するノードを追加してはいけない。`obstacle_limiter` だけが `/cmd_vel` の publisher。すべての速度指令は twist_mux → `/cmd_vel_muxed` → `obstacle_limiter` 経由。Nav2 経由の移動は `/cmd_vel_nav`（priority 10）、それ以外の挙動系（点検・校正の走行を含む）は `/cmd_vel_behavior`（priority 20）を使う。
+**不変ルール**: `/cmd_vel` に直接 publish するノードを追加してはいけない。`obstacle_limiter` だけが `/cmd_vel` の publisher。すべての速度指令は twist_mux → `/cmd_vel_muxed` → `obstacle_limiter` 経由。Nav2 経由の移動は `/cmd_vel_nav`（priority 10）、それ以外の挙動系（点検・校正の走行を含む）は `/cmd_vel_behavior`（priority 20）、手動ジョグは `jog_gate` を通った `/cmd_vel_manual`（priority 30。`obstacle_limiter` も鮮度を見るために購読する）を使う。
 
 **既知の例外は 2 つで、どちらも通常手順では使わない**（地図作成は WebUI の手動操作で行う）: `teleop.launch.py direct:=true`（予備の手段として残したもの。N-18）と、`slam.launch.py`（2026-07 のままの地図作成専用の launch。コンテナの別名 `slam` で起動する。twist_mux の出力を `/cmd_vel` に直結し、`obstacle_limiter` を起動しない。詳細設計では廃止＝`DetailedDesign-reuse.md`）。
 
-`follow_planner.py` / `follow_planner_mapless.py` / `person_predictor.py` は旧設計の挙動ノードで、いまだに廃止済みの `/cmd_vel_retreat` へ publish している（新設計の `/cmd_vel_behavior` ではない）。twist_mux はもうこのトピックを購読していないため、**これらのノードの退避・捜索旋回コマンドは現在誰にも届かず無音のまま捨てられる**（追従自体は Nav2 経由の `/cmd_vel_nav` に出るため気づきにくい。ただし旧 FSM を CLI で切り替えても `state_manager` は `IDLE` のままで速度上限が `stop` なので、`obstacle_limiter` がそれも並進 0 に絞る）。3ノードとも新設計での廃止対象（`docs/plan/detailed/DetailedDesign-names.md` §1.1・§6.1）なので、書き直すのではなく WP-TRANSIT-01 等での削除を待つこと。
+`follow_planner.py` / `follow_planner_mapless.py` / `person_predictor.py` は旧設計の挙動ノードで、いまだに廃止済みの `/cmd_vel_retreat` へ publish している（新設計の `/cmd_vel_behavior` ではない）。twist_mux はもうこのトピックを購読していないため、**これらのノードの退避・捜索旋回コマンド（`follow_planner_mapless` は指令のすべて）は現在誰にも届かず無音のまま捨てられる**（地図ありの追従自体は Nav2 経由の `/cmd_vel_nav` に出るため気づきにくい。ただし旧 FSM を CLI で切り替えても `state_manager` は `IDLE` のままで速度上限が `stop` なので、`obstacle_limiter` がそれも並進 0 に絞る）。3ノードとも新設計での廃止対象（`docs/plan/detailed/DetailedDesign-names.md` §1.1・§6.1）なので、書き直すのではなく WP-TRANSIT-01 等での削除を待つこと。
 
 ### ロジックの二層構造（純コア＋ノード）
 
@@ -331,7 +332,7 @@ ESP32 (IMU_DATA: BNO055) ─→ /esp32/imu_data ─→ ekf_filter_node ─→ od
 | 旧設計の追従・盤移動・呼び寄せ | `th_bringup/config/planning_params.yaml` |
 | オドメトリ融合（EKF） | `th_bringup/config/ekf_params.yaml`（IMU有効・既定） / `ekf_params_no_imu.yaml` |
 | 人物トラッカー | `leg_detection_bringup/param/leg_tracker_param.yaml` |
-| 安全タイムアウト（実機） | `th_safety/config/safety_monitor.yaml` |
+| 安全監視（実機。タイムアウトは registry から導出） | `th_safety/config/safety_monitor.yaml`（監視周期と起動猶予だけ） |
 | 安全タイムアウト（シミュ） | `th_bringup/config/safety_monitor_sim.yaml` |
 | twist_mux 優先度 | **生成物だけ**（`params_generation.py` の `TWIST_MUX_STRUCTURE`。静的な `th_safety/config/twist_mux.yaml` は読まない） |
 | Nav2（実機） | `th_bringup/config/nav2_params.yaml`（複写元。実際に読むのは生成物 `generated/nav2/nav2_params.yaml`） |
