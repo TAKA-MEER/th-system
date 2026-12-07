@@ -419,10 +419,10 @@ colcon test-result --verbose
 
 # 故障注入だけ
 colcon test --packages-select th_testing --ctest-args -R fault_injection
-
-# 一括
-bash scripts/run_tests.sh --all --sim
 ```
+
+一括で回す手順は [testing.md](../../testing.md)（ホストで純コアを一括 → Docker で全体をビルドしてから `colcon test`）。
+`scripts/run_tests.sh` は 2026-06 のままで古く、使わない。
 
 ### 12.1 実機での「電源断でできること」と「通電が要ること」
 
