@@ -338,7 +338,7 @@ sudo systemctl enable --now rplidar
 
 `scan_mode:=Standard` を使う。既定の DenseBoost は点数が多く、DR-SPAAM の CPU 推論が落ちて
 歩行者を見失いやすい（実測: Standard で DR-SPAAM が 3.7 → 6.5 Hz、知覚の遅延が 348 → 179 ms。
-`docs/plan/detailed/data/meas06/README.md`）。
+[AP選定検証レポート](archive/AP選定検証レポート.md) §8.1、測定データは `th_ws/data/meas06/`）。
 
 > **★ `scan_mode` を変えたら `scan_expected_points` を必ず測り直すこと。**
 > 起動時の疎通判定は `/scan` の点数の**厳密一致**を要求する。合わないと `evt.link_ok` が出ず、

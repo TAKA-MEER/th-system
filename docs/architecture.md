@@ -1289,7 +1289,7 @@ ssh mirs2602@192.168.5.1 'ps -o pid,etimes,time,pcpu,comm -p $(pgrep -f rplidar_
 
 **2026-08-20 時点では実害を確認していない**（ラズパイ AP ch1 で受信ギャップは
 max 300 ms・跳ね 1 回まで改善している。詳細は
-[`data/meas05/README.md`](plan/detailed/data/meas05/README.md)）。**余裕を食っている
+[AP選定検証レポート](archive/AP選定検証レポート.md) §7.1・§8.3、測定データは `th_ws/data/meas05/`）。**余裕を食っている
 だけ**なので未着手。ただし Nav2・SLAM・教示再生などラズパイ側の負荷が増えたときは
 **まずここを疑う**こと。4 コアのうち 1 コアが既に埋まっている。
 

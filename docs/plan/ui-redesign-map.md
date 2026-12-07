@@ -1,7 +1,7 @@
 # WebUI の作り直し — 地図の見え方（地図・点群・コストマップの色）
 
 起票 2026-11-23。[ui-redesign.md](ui-redesign.md) の詳細。**未確定の検討メモ**であり [spec/](spec/README.md) を上書きしない。
-地図が SLAM を知らない人に読めるかの検討は [venue-map-readability.md](venue-map-readability.md)（2026-10-07）。ここはその「A 配色」「B コストマップ」を、作り直しの色の決まり（D37・JIS 案・ISA-101 のグレー基調）に合わせて具体にしたもの。
+地図が SLAM を知らない人に読めるかの検討は [venue-map-readability.md](../archive/plan/venue-map-readability.md)（2026-10-07）。ここはその「A 配色」「B コストマップ」を、作り直しの色の決まり（D37・JIS 案・ISA-101 のグレー基調）に合わせて具体にしたもの。
 
 ## 結論（案）
 

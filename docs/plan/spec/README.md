@@ -1,6 +1,6 @@
 ﻿# docs/plan/spec — 仕様書
 
-`docs/plan/source/NewDesign.md` と `docs/plan/restate/NewDesign-restated.md` を**両方とも正**として統合し、
+`docs/plan/source/NewDesign.md` と `docs/plan/restate/NewDesign-restated.md`（2026-12-07 に `docs/archive/plan/` の下へ移した。§4）を**両方とも正**として統合し、
 散在した記述をまとめて矛盾を解消した設計書。
 
 2026-11-01 に「完全設計書」から「仕様書」に改称した（関連システムの文書と名前を揃えた。Spec-open.md §8）。
@@ -17,13 +17,25 @@
 | `docs/plan/detailed/` | **詳細設計書。**ノード名・トピック名・ファイル構成・アルゴリズム・作業パケット |
 | `CLAUDE.md`（リポジトリ直下） | 作業のしかた・環境の癖・コードの不変ルール |
 | `docs/architecture.md` | **現状実装**の保守・拡張ガイド（as-built） |
-| `docs/plan/`（`spec/` `detailed/` 以外） | **未確定の検討メモ。**`spec/` を上書きしない |
+| `docs/plan/ImplementationPlan.md` ／ `EXCEPTION-LEDGER.md` | 実装の進め方と進み具合 ／ デモ特例で省略・バイパスしたままの事項 |
+| `docs/plan/`（上記以外） | **未確定の検討メモ。**`spec/` を上書きしない |
 
 **2026-09-20 変更（ユーザー決定）**: 以前はここに「この設計書は検討段階の文書であり、
 確定したら `VISION.md` を更新する」と書いていた。**`spec/` 自身を完成形の正本に格上げした**
 （`VISION.md` は同日に畳み、内容はここと `EXCEPTION-LEDGER.md` へ移設済み）。
 方針を変えるときは `CLAUDE.md`「方針変更時のルール」に従い、
 **コードを触る前にここを更新する。**
+
+### 1.1 次の工程
+
+本設計書は**詳細設計の入力**である。したがって次のものは**意図的に書いていない**。
+
+* ROS2 のノード名・トピック名・サービス名
+* パラメータファイルのパス・ファイル構成
+* rosbridge の配線、WebUI の実装技術
+* アルゴリズムの実装方法
+
+書いてあるのは「**何が・どう振る舞うべきか**」と「**どういう値が要るか**」だけである。
 
 ### 1.2 どこに何が書いてあるか
 
@@ -44,17 +56,6 @@
 | 音声アナウンス・観客向け表示 | [docs/voice-and-audience.md](../../voice-and-audience.md) |
 | 現状の実装（as-built） | [docs/architecture.md](../../architecture.md) |
 | 実機の動かし方（試験担当者向け） | [docs/使い方.md](../../使い方.md) |
-
-### 1.1 次の工程
-
-本設計書は**詳細設計の入力**である。したがって次のものは**意図的に書いていない**。
-
-* ROS2 のノード名・トピック名・サービス名
-* パラメータファイルのパス・ファイル構成
-* rosbridge の配線、WebUI の実装技術
-* アルゴリズムの実装方法
-
-書いてあるのは「**何が・どう振る舞うべきか**」と「**どういう値が要るか**」だけである。
 
 ---
 
@@ -97,20 +98,25 @@
 
 ### 4.1 原典
 
+原典はどれも [`docs/archive/plan/`](../../archive/README.md) の下にある（2026-12-07 に `docs/plan/` から移した。凍結・参照専用）。
+
 | 文書 | 扱い |
 | --- | --- |
-| `docs/plan/source/NewDesign.md` | **正**（ユーザー指示） |
-| `docs/plan/restate/NewDesign-restated.md` | **正**（ユーザー指示・今回限り） |
-| `docs/plan/source/NewDesign-transit.md` / `-onsite.md` / `-kpi.md` / `-calib.md` / `-operationalCheck.md` | 詳細ファイル。原典に準じる |
-| `docs/plan/source/NewVISION.md` / `onsite-*.md` / `transit-*.md` | 意思決定の経緯 |
-| `docs/plan/source/NewDesign-checklist.md` | 指摘管理表（**仕様ソースではない**） |
-| `docs/plan/restate/*-findings.md` | 点検結果（**正ではないと自ら宣言している**） |
+| `source/NewDesign.md` | **正**（ユーザー指示） |
+| `restate/NewDesign-restated.md` | **正**（ユーザー指示・今回限り） |
+| `source/NewDesign-transit.md` / `-onsite.md` / `-kpi.md` / `-calib.md` / `-operationalCheck.md` | 詳細ファイル。原典に準じる |
+| `source/NewVISION.md` / `onsite-*.md` / `transit-*.md` | 意思決定の経緯 |
+| `source/NewDesign-checklist.md` | 指摘管理表（**仕様ソースではない**） |
+| `restate/*-findings.md` | 点検結果（**正ではないと自ら宣言している**） |
 
 **優先順位**: ユーザー確定事項 > `NewDesign.md` > 詳細ファイル > 経緯ファイル > `restate/` 配下。
 `NewDesign.md` と `restate/NewDesign-restated.md` が食い違う場合のみ個別に判断した
 （[Spec-open.md](Spec-open.md) §2）。
 
 ### 4.2 原典が更新されたとき
+
+> **2026-09-20 に spec を完成形の正本に格上げしてから、原典は凍結している**（更新しない。§1）。
+> 以下は凍結前の手順で、記録として残す。
 
 1. **[Spec-open.md](Spec-open.md) §2 の矛盾表と §4 の陳腐化リストを見直す**
 2. 原典が直った指摘は §4（陳腐化）へ移す

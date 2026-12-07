@@ -45,7 +45,7 @@ PC のインターネットは別系統: Elecom WDC-433SU2M2 (5GHz専用) → NC
 
 ## 毎回の起動手順
 
-前提: 初回セットアップ([docs/setup.md](docs/setup.md))済み。詳細は [docs/operation.md](docs/operation.md)。
+前提: 初回セットアップ([docs/setup.md](docs/setup.md))済み。詳細は [docs/operation.md](docs/archive/operation.md)。
 
 ```bash
 # ① ロボット(ESP32・ラズパイにUSB接続)・ラズパイの電源 ON。PC をロボット AP に繋いで疎通確認
@@ -111,7 +111,7 @@ ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
 | 新しい PC/ラズパイ/ESP32 で環境を作る                    | [docs/setup.md](docs/setup.md)                        |
 | ネットワークの仕組み・通信トラブルの復旧                 | [docs/network.md](docs/network.md)                    |
 | ESP32 ファームの書き込み・PID チューニング               | [docs/esp32.md](docs/esp32.md)                        |
-| 地図作成・キャリブレーション・追従の使い方・トラブル対処 | [docs/operation.md](docs/operation.md)                |
+| 地図作成・キャリブレーション・追従の使い方・トラブル対処 | [docs/operation.md](docs/archive/operation.md)                |
 | Gazebo シミュレーションで検証する                        | [docs/simulation.md](docs/simulation.md)              |
 | テストを実行する・追加する                               | [docs/testing.md](docs/testing.md)                    |
 | 内部設計・パラメータ調整・機能追加                       | [docs/architecture.md](docs/architecture.md)          |
@@ -144,7 +144,7 @@ ros2 service call /mode_manager/set_mode th_system_msgs/srv/SetMode \
 
 | フォルト              | 意味           | 詳細                                                              |
 | ----------------------- | ---------------- | ------------------------------------------------------------------- |
-| `LIDAR_LOST`          | /scan 途絶     | [docs/operation.md](docs/operation.md#モード早見表--フォルト対応) |
+| `LIDAR_LOST`          | /scan 途絶     | [docs/operation.md](docs/archive/operation.md#モード早見表--フォルト対応) |
 | `ESP32_DISCONNECTED`  | ESP32 通信途絶 | 同上                                                              |
 | `PERSON_TRACKER_LOST` | 追従データ途絶 | 同上                                                              |
 

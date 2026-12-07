@@ -1,6 +1,6 @@
 # 音声アナウンス — 話者オーディション
 
-音声フィードバック（[docs/voice-and-audience.md §2](../../voice-and-audience.md#2-音声フィードバック)）で使う話者を
+音声フィードバック（[docs/voice-and-audience.md §2](../voice-and-audience.md#2-音声フィードバック)）で使う話者を
 チームで聞き比べて決めるためのページ。
 
 ## 聞き方

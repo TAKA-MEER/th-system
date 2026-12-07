@@ -493,10 +493,10 @@ Raspberry Pi は今回の変更で**親機の役目も兼ねる**ようになっ
 
 | 内容 | 場所 |
 | --- | --- |
-| 無線区間の ICMP 測定（生データ） | `docs/plan/detailed/data/meas04/` |
-| 4 系統同時測定・構成比較（生データ） | `docs/plan/detailed/data/meas05/` |
-| 人物検出の遅延測定（生データ） | `docs/plan/detailed/data/meas06/` |
-| 第 1 回追従走行試験 | `docs/第1回追従走行試験.md` |
+| 無線区間の ICMP 測定（生データ） | `th_ws/data/meas04/` |
+| 4 系統同時測定・構成比較（生データ） | `th_ws/data/meas05/` |
+| 人物検出の遅延測定（生データ） | `th_ws/data/meas06/` |
+| 第 1 回追従走行試験 | `docs/archive/第1回追従走行試験.md` |
 | 実機での作業手順 | `docs/機体作業手順-段階0.md` |
 | 実装計画（段階 4 で追従走行を再実装） | `docs/plan/ImplementationPlan.md` |
 

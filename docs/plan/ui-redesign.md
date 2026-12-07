@@ -71,7 +71,7 @@
 0. **ライン誘導・電子リードの開発中止（D7）を spec に反映する**かを決める。画面だけでなく、モード（`LINE`・`LEASH`）・S-15／S-16・Spec-transit.md・Spec-modes.md・mode_entry にまたがる。
 1. ~~A-12 → A-11 → A-13 を先に直す~~ → `main` で直り済み。`main` は 2026-11-23 に取り込んだ（D72）。
 1a. **全画面への展開の「まだ決めていないこと」**（[screens §4](ui-redesign-screens.md)）を案の画面で見て決める。
-2. **案の画面 [ui-redesign-mockup.html](ui-redesign-mockup.html)**（2026-11-13 作成。ブラウザで開くだけ。フォントの比較で「端末の標準」以外を選んだときだけインターネットから読み込む。ほかは外部読み込みなし）で、メインメニュー（M2 の 2 階層）・試験（当日）F2・試験準備の「まだ決めていないこと」を見て決める。正本の `spec/mockup/` とは別物。
+2. **案の画面 [ui-redesign-mockup.html](../archive/plan/ui-redesign-mockup.html)**（2026-11-13 作成。ブラウザで開くだけ。フォントの比較で「端末の標準」以外を選んだときだけインターネットから読み込む。ほかは外部読み込みなし）で、メインメニュー（M2 の 2 階層）・試験（当日）F2・試験準備の「まだ決めていないこと」を見て決める。正本の `spec/mockup/` とは別物。
 3. 決まったら Spec-webui.md（§1・§2・§3.2・§3.3・§3.3.1・§3.10・§3.11）と `spec/mockup/` を直す。2026-11-17 の決定で **§0 原則 4・§1.1（非常停止の描き方 D39）・§1.2（大きさ D36）・§7（横長＝PC・縦長＝タブレット D38）・U-17 の色の決まり（D37）** も加わった。
 4. 実装（codex。枠切れなら opencode）→ 自分で受け入れ検査 → `使い方.md` と図解の撮り直し。e2e の書き直しが大きい（[premises §5](ui-redesign-premises.md)）。
 5. 作り直しを待たない不具合（[options §4](ui-redesign-options.md)）は、A-12〜A-13 の後に別のコミットでまとめて直す。
@@ -87,4 +87,4 @@
 | [ui-redesign-screens.md](ui-redesign-screens.md) | **全画面への展開（案）**: 画面の 3 つの型と共通の規則 P1〜P7・S-00〜S-60 の画面ごとの案・`main` の試験の指摘の受け先・まだ決めていないこと |
 | [ui-redesign-map.md](ui-redesign-map.md) | **地図の見え方（案。2026-11-23）**: 地図・点群・コストマップの色を層ごとに。いまの実装との比較とまだ決めていないこと |
 | [ui-redesign-ai-tells.md](ui-redesign-ai-tells.md) | 目標 G2（AI っぽさ）の基準と、案の画面との突き合わせ。元の調査は [ui-redesign-ai-research.md](ui-redesign-ai-research.md) |
-| [ui-redesign-mockup.html](ui-redesign-mockup.html) | 案の画面（全画面）。画面・状態・向きを切り替え、ヘルプ表示（D19）を試せる。未決の選択肢（予約ボタンの見せ方）と残した案（「中断」の語）を切り替えて比べる。状態ごとのボタン数も出る |
+| [ui-redesign-mockup.html](../archive/plan/ui-redesign-mockup.html) | 案の画面（全画面）。画面・状態・向きを切り替え、ヘルプ表示（D19）を試せる。未決の選択肢（予約ボタンの見せ方）と残した案（「中断」の語）を切り替えて比べる。状態ごとのボタン数も出る |

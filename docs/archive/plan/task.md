@@ -10,4 +10,4 @@
 8. 音声アナウンスを操作者タブレットで鳴るようにする（急がない）
    - 現状は再生パイプラインが旧シェル `App.jsx` からしか到達できず一度も鳴っていない
    - 繋ぎ直しには発火トリガを旧 9 モード体系から新 FSM へ引き直す作業が要る
-   - 詳細: [voice-and-audience.md](../voice-and-audience.md) §2.8
+   - 詳細: [voice-and-audience.md](../../voice-and-audience.md) §2.8

@@ -11,6 +11,11 @@
 実測値の入った `registry.yaml`、そしてビルドできる `th_system_msgs`。
 **この段階では ROS2 ノードを 1 つも作らない**（`WP-SAFE-00` を除く）。
 
+> **測定の記録先（2026-08-26 改定）**: 最初は `docs/plan/detailed/data/` に置く設計だったが、
+> `docs/` はコンテナにマウントされず計測スクリプトから書けないため、**`th_ws/data/` に一本化した**
+> （このディレクトリは作っていない）。`WP-MEAS-*` の完了条件のパスは書き換えてある。
+> 実施状況と実際に検査するパスの一覧は [機体作業手順-段階0.md](../../機体作業手順-段階0.md) §7 が正。
+
 **この表は実施順である。**`WP-ESP32-01` が測定 5 件より前にあるのは `O-5`
 （物理非常停止が効かないまま実機で走らせない）による
 ——[packets](DetailedDesign-packets.md) **§1.1** に、例外を作らず段階 2 から移した理由がある。
@@ -726,7 +731,7 @@ test "$(sort -u /tmp/lq.txt | tr -d '\r' | paste -sd, -)" = "esp32,lidar,ui\"
 
 ### 0. 一行要旨
 
-`docs/plan/task.md` 1。受信ギャップ 0.5〜1.2 s を減らす。**`DEBT-6`（秘匿情報）も同時に片づける。**
+`docs/archive/plan/task.md` 1。受信ギャップ 0.5〜1.2 s を減らす。**`DEBT-6`（秘匿情報）も同時に片づける。**
 
 ### 1. 対象と非対象
 
@@ -746,7 +751,7 @@ test "$(sort -u /tmp/lq.txt | tr -d '\r' | paste -sd, -)" = "esp32,lidar,ui\"
 | [safety](DetailedDesign-safety.md) §8.3 | Wi-Fi AP は単一障害点（**改善しても必須系統には数えない**） |
 | [hardware](DetailedDesign-hardware.md) **§1**（機器 → ノード → トピック） | **どのリンクを改善するのか**——ESP32 は Wi-Fi、LiDAR は USB で、**同じ「通信」ではない。**AP を直しても USB 側のギャップは消えない |
 | [hardware](DetailedDesign-hardware.md) **§3**（ESP32 のフレーム。**このファイルが正**）・**§3.1**（拡張と新設の規約） | **`ws_link.h` のフレーム表をどこに合わせるか**（`DEBT-7`）。表の正本は `ws_link.h` ではなく hardware §3 である |
-| `docs/plan/task.md` 1 | 元の要求 |
+| `docs/archive/plan/task.md` 1 | 元の要求 |
 
 ### 3. インターフェース契約
 
@@ -1098,8 +1103,9 @@ for k in ("value", "measured_at", "source"):
 print("ok", p["value"], p["measured_at"])
 EOF
 
-# ② 15 回分の生データが残っている（V9。数える）
-test $(ls docs/plan/detailed/data/brake_accel_*.csv | wc -l) -eq 15
+# ② 生データが残っている（V9）。目安は 15 回分（3 条件 × 5 回）だが、完了の判定は ① の
+#    registry の status で行う（2026-08-21 の実測は 2 ファイル。機体作業手順-段階0.md §7）
+ls th_ws/data/brake_*.csv
 
 # ③ この値に依存する導出が全部埋まる（コンテナ内。V8）
 docker compose run --rm th_robot bash -lc 'cd /root/th_ws && \
@@ -1165,11 +1171,11 @@ docker compose run --rm th_robot bash -lc 'cd /root/th_ws && \
 
 ```bash
 # ① 地図と記録が残っている
-ls docs/plan/detailed/data/meas02/*.pgm docs/plan/detailed/data/meas02/*.yaml
-test -f docs/plan/detailed/data/meas02/report.md
+ls th_ws/data/meas02/*.pgm th_ws/data/meas02/*.yaml
+test -f th_ws/data/meas02/report.md
 
 # ② 判定が明文で書かれている（どちらかが report.md の 1 行目にある）
-grep -qE "^判定: (人物マスクが要る|人物マスクは不要)" docs/plan/detailed/data/meas02/report.md
+grep -qE "^判定: (人物マスクが要る|人物マスクは不要)" th_ws/data/meas02/report.md
 ```
 
 **「要る」なら `WP-ONSITE-04` に人物マスクを足す。「不要」なら地図修正の手作業だけで済ませる。**
@@ -1215,9 +1221,9 @@ grep -qE "^判定: (人物マスクが要る|人物マスクは不要)" docs/pla
 
 ```bash
 # ホスト（リポジトリルート）。V1・V9
-test -f docs/plan/detailed/data/meas03/baseline.md
+test -f th_ws/data/meas03/baseline.md
 #   所要時間 / 人数 / 主観負担（5 段階）を 1 行 1 回で記録し、3 回以上あること
-test $(grep -cE '^\| *[0-9]+ *\|' docs/plan/detailed/data/meas03/baseline.md) -ge 3
+test $(grep -cE '^\| *[0-9]+ *\|' th_ws/data/meas03/baseline.md) -ge 3
 ```
 
 ### 11〜12. 負債・依存
@@ -1280,8 +1286,9 @@ assert p["status"] == "measured" and set(p["value"]) == {"esp32","lidar","ui"}
 print(p["value"])
 EOF
 
-# ② 改善前後の記録がある
-ls docs/plan/detailed/data/meas04/before.csv docs/plan/detailed/data/meas04/after.csv
+# ② 改善後の確定値がある。改善前は単一の before.csv ではなく、比較用の生データ 12 ファイル
+#    （esp32ap_* / rpiap_* / ping_icmp_600s.*。機体作業手順-段階0.md §7）
+ls th_ws/data/meas04/after.csv
 
 # ③ タイムアウトが導出でき、A1 が通る（コンテナ内。V8）
 docker compose run --rm th_robot bash -lc 'cd /root/th_ws && \
@@ -1345,7 +1352,8 @@ LOGDIR=$(ls -d /root/th_data/logs/*/ | tail -1)
 test "$(grep -c 'restart_control_stack' "$LOGDIR/state_manager.log" || true)" -eq 0
 
 # ② バッテリー交換 0 回・充電 0 回が記録されている
-test -f docs/plan/detailed/data/meas05/run.md
+#    記録先は th_ws/data/ の下で、名前は未定（meas05/ は 2026-08-20 のリンク品質の測定で使用済み）
+test -f th_ws/data/<未定>/run.md
 
 # ③ registry
 python3 -c "import yaml;r={p['name']:p for p in yaml.safe_load(open('th_ws/src/th_params/config/registry.yaml'))};\

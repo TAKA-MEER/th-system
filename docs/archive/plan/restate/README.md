@@ -34,5 +34,5 @@
   一貫する方だけ採る）。矛盾を見つけたら勝手に直さず、**どちらを採ったかを明記して記録に残す**。
 * 「500 ms（実際の動作をみて調整）」「できれば〜したい」「基本的に〜のみ」といった
   **含みは含みのまま残す**。規範的な文体に直すと断定に化けて情報が失われる。
-* 穴の多くは既に [NewDesign-checklist.md](../NewDesign-checklist.md) が ID 付きで
+* 穴の多くは既に [NewDesign-checklist.md](../source/NewDesign-checklist.md) が ID 付きで
   追跡している。**findings には、そこに載っていないものを中心に書く。**

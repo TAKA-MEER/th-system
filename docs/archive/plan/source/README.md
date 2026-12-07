@@ -1,10 +1,10 @@
 # docs/plan/source — 原典（統合前の検討メモ）
 
 `docs/plan/spec/` を作る前に書かれた、統合前の生の検討メモ・意思決定の経緯。
-**すでに [`docs/plan/spec/`](../spec/README.md) に統合済み。** 新しく読むならまず `spec/` へ。
+**すでに [`docs/plan/spec/`](../../../plan/spec/README.md) に統合済み。** 新しく読むならまず `spec/` へ。
 
 ここは**上書きしない**。`spec/` の記述と食い違う場合の優先順位・扱いは
-[`spec/README.md` §4](../spec/README.md#4-原典との関係) を参照。
+[`spec/README.md` §4](../../../plan/spec/README.md#4-原典との関係) を参照。
 
 ## ファイル構成
 

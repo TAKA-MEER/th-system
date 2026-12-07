@@ -1,8 +1,8 @@
 # 日常運用ガイド
 
-[← README に戻る](../README.md)
+[← README に戻る](../../README.md)
 
-毎回の起動チートシートは [README](../README.md#毎回の起動手順) にある。
+毎回の起動チートシートは [README](../../README.md#毎回の起動手順) にある。
 本書はその詳細と、地図作成・キャリブレーション・追従の使い方・トラブル対処をまとめる。
 
 ## 目次
@@ -20,7 +20,7 @@
 
 ## 起動手順の詳細
 
-前提: 初回セットアップ([setup.md](setup.md))済み。ラズパイの rplidar は systemd で自動起動。
+前提: 初回セットアップ([setup.md](../setup.md))済み。ラズパイの rplidar は systemd で自動起動。
 
 ```bash
 # 0. (推奨) WSL をクリーンに — 長時間セッション後の DDS 劣化を避ける
@@ -200,8 +200,8 @@ rosbridge(9090)は bringup が自動起動。接続先は既定でページ配�
 
 | フォルト | 原因 | 対処 |
 | --- | --- | --- |
-| `LIDAR_LOST` | /scan 途絶 | ラズパイ側ノード・WiFi・時刻ズレを確認 → [network.md](network.md) |
-| `ESP32_DISCONNECTED` | wheel_feedback 途絶 (WiFi/WS) | AP への WiFi 接続・固定IP・portproxy 残骸を確認 → [network.md](network.md) |
+| `LIDAR_LOST` | /scan 途絶 | ラズパイ側ノード・WiFi・時刻ズレを確認 → [network.md](../network.md) |
+| `ESP32_DISCONNECTED` | wheel_feedback 途絶 (WiFi/WS) | AP への WiFi 接続・固定IP・portproxy 残骸を確認 → [network.md](../network.md) |
 | `PERSON_TRACKER_LOST` | /person/status 途絶 | 脚検知パイプライン確認(下記トラブル参照) |
 
 フォルト発生時は twist_mux が即座にモーター出力をゼロにし、mode_manager が IDLE に遷移する。
@@ -212,7 +212,7 @@ rosbridge(9090)は bringup が自動起動。接続先は既定でページ配�
 
 ## トラブルシューティング
 
-ネットワーク系(WiFi/AP/DDS/scan 不達)は **[network.md](network.md) の復旧手順**を参照。
+ネットワーク系(WiFi/AP/DDS/scan 不達)は **[network.md](../network.md) の復旧手順**を参照。
 
 ### ロボットが動かない
 
@@ -252,12 +252,12 @@ ros2 topic echo /person/status --once            # ブリッジ出力
 
 - dr_spaam_ros は稀にセグフォで落ちるが自動再起動する(respawn 設定済み)
 - 検出が遅い場合は LiDAR を Standard モードに(setup.md 6-1)
-- 脚検知だけを単体で素早く確認したい場合は [architecture.md の person_tracker 節](architecture.md#person_tracker-本番実装human_kenchi-ベース) 参照
+- 脚検知だけを単体で素早く確認したい場合は [architecture.md の person_tracker 節](../architecture.md#person_tracker-本番実装human_kenchi-ベース) 参照
 
 ### ESP32 が頻繁に再接続する
 
 - **5 分周期の切断→即再接続は「定期リフレッシュ」で正常(仕様)**
-- それより頻繁な場合は [network.md](network.md) の「ESP32 が WS に繋がらない」を参照
+- それより頻繁な場合は [network.md](../network.md) の「ESP32 が WS に繋がらない」を参照
 
 ### Nav2 が経路を計画できない
 

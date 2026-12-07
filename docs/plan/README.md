@@ -5,21 +5,26 @@
 **ただし `spec/` と `detailed/` はここの例外で、確定済みの正本である**
 （2026-09-20 にユーザー決定で格上げ。[spec/README.md](spec/README.md) §1）。
 `spec/` = 完成形（何が・どう振る舞うべきか）、`detailed/` = 詳細設計（どう実装するか）。
-**この 2 つ以外**の内容は検討メモであり、`spec/` を上書きしない。
+`ImplementationPlan.md`（実装の進め方と進み具合）と `EXCEPTION-LEDGER.md`（デモ特例の台帳）も
+検討メモではなく管理用の文書で、役割は CLAUDE.md「方針変更時のルール」の表にある。
+**これら以外**の内容は検討メモであり、`spec/` を上書きしない。
 ここで結論が出た時点で、CLAUDE.md「方針変更時のルール」に従い先に `spec/` を更新する。
 
 ## フォルダ構成
 
-| フォルダ | 役割 | 現状 |
+| 置き場 | 役割 | 現状 |
 | --- | --- | --- |
 | [`spec/`](spec/README.md) | **仕様書＝完成形の正本。**詳細設計・実装計画はここを入力にして書く | 更新中 |
 | [`detailed/`](detailed/README.md) | **詳細設計書。**ノード名・トピック名・作業パケット | 更新中 |
-| [`source/`](source/README.md) | `spec/` 統合前の原典・意思決定の経緯。**すでに `spec/` に統合済みで上書きしない** | 凍結（参照専用） |
-| [`restate/`](restate/README.md) | `source/` の一部を「再表現による点検」にかけた記録。正ではない | 凍結（参照専用） |
+| [`ImplementationPlan.md`](ImplementationPlan.md)（＋[`-specgap.md`](ImplementationPlan-specgap.md)） | **実装の進め方と進み具合。**何をやるかは §6 | 更新中 |
+| [`EXCEPTION-LEDGER.md`](EXCEPTION-LEDGER.md) | デモ特例で省略・バイパスしたままの事項 | 更新中 |
+| `ui-redesign*.md`・`prep-burden*.md` | 検討メモ（下の運用ルールに従う） | — |
 
-新しく読むならまず `spec/README.md`。`source/` と `restate/` は経緯を遡るときだけ開く。
+新しく読むならまず `spec/README.md`。
 
-`task.md` は上記の設計検討とは別系統の、現在進行中の作業項目リスト。
+spec 統合前の原典（旧 `source/`）と、その「再表現による点検」の記録（旧 `restate/`）、
+当時の作業項目の一覧（旧 `task.md`）は、2026-12-07 に [docs/archive/plan/](../archive/README.md) へ移した
+（凍結・参照専用。経緯を遡るときだけ開く）。
 
 ## 運用ルール: 本体は一目で読める分量に保ち、詳細は別ファイルに分ける
 
@@ -47,13 +52,14 @@
 | `-recommendation` | 推奨・意思決定・関係者に確認する項目 |
 | `-ideas` | 定石から外れた案・アイデア置き場 |
 
-実例: `NewVISION.md` ＋ `transit-premises.md` / `transit-options.md` /
-`transit-recommendation.md` / `transit-ideas.md`。
+実例: `ui-redesign.md` ＋ `ui-redesign-premises.md` / `ui-redesign-options.md` /
+`ui-redesign-decisions.md`、`prep-burden.md` ＋ `prep-burden-options.md`
+（アーカイブにある旧 `NewVISION.md` ＋ `transit-premises.md` などもこの形）。
 
 ### 相互参照の書き方
 
 * **同じファイル内**の節は `§0.1` のようにそのまま書く。
-* **別ファイル**の節は Markdown リンクにする — `[§0.1](transit-premises.md)`。
+* **別ファイル**の節は Markdown リンクにする — `[§2](ui-redesign-premises.md)`。
   番号だけ書くとどのファイルの節か分からなくなる。
 * `docs/plan/spec/` / `docs/architecture.md` の節を指すときは
   **必ずファイル名を付ける**（`Spec-transit.md §4.2.1`）。plan 側の節番号と衝突するため。

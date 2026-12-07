@@ -28,11 +28,11 @@
 | 5-b | 盤名を事前に一覧で入れておく | 8（名前付け） | 新案 | 小 | [§5](prep-burden-options.md) |
 
 **再提案しないもの**: 盤ごとの反射マーカー（`10-C`。準備負担と逆行）。
-1 箇所から複数盤をまかなう `10-F` は寸法を聞けば結論が出る（[onsite-ideas.md](source/onsite-ideas.md)）。
+1 箇所から複数盤をまかなう `10-F` は寸法を聞けば結論が出る（[onsite-ideas.md](../archive/plan/source/onsite-ideas.md)）。
 
 ## 次にやること
 
 1. 次の試験日に案 1 の計測を入れる（[試験項目.md](../試験項目.md) §7 に足す）
 2. 改善を求められた時点で、先方の現状の所要時間（`O-a3`）を聞く
 3. 案 3-a を実装計画に載せるか判断する
-4. 計測結果を見て 2-a / 2-b / 4 の優先を決める。地図の読みやすさ（案 4 の前提）は [venue-map-readability.md](venue-map-readability.md)
+4. 計測結果を見て 2-a / 2-b / 4 の優先を決める。地図の読みやすさ（案 4 の前提）は [venue-map-readability.md](../archive/plan/venue-map-readability.md)

@@ -489,7 +489,7 @@ bash scripts/run_tests.sh --all --sim
 | `Spec-ops.md` §1（導入） | §10（`WP-MAINT-01` / `WP-MAINT-02`） |
 | `Spec-transit.md` §7.3（KPI の測り方） | §7・§9 の出口 |
 | `docs/plan/ImplementationPlan.md` | §0（規約）・§12.1（実機の条件） |
-| `docs/plan/task.md` 1（ネットワーク改善） | §3（`WP-NET-01`） |
-| `docs/plan/task.md` 2・3（速度改善と試験） | §5（`WP-SAFE-03`）＋ §7 |
-| `docs/plan/task.md` 5（教示再生） | §8 |
-| `docs/plan/task.md` 6・7（区画線・電子リード） | §11 |
+| `docs/archive/plan/task.md` 1（ネットワーク改善） | §3（`WP-NET-01`） |
+| `docs/archive/plan/task.md` 2・3（速度改善と試験） | §5（`WP-SAFE-03`）＋ §7 |
+| `docs/archive/plan/task.md` 5（教示再生） | §8 |
+| `docs/archive/plan/task.md` 6・7（区画線・電子リード） | §11 |

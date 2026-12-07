@@ -26,7 +26,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `docs/architecture.md` | 現状実装の保守・拡張ガイド(as-built)。spec と食い違う場合は spec 側を優先して実装を追いつかせる |
 | `docs/plan/ImplementationPlan.md` | **実装の進め方と進み具合。**何を・どの順で・誰が・どう管理するか（下記「実装作業の進め方」） |
 | `docs/plan/EXCEPTION-LEDGER.md` | デモ特例で省略・バイパスしたままの事項。コードの `WAIVER(demo):` タグと対。**未クローズが何かはこれが唯一の正** |
-| `VISION.md` | 歴史的な文書。内容は spec へ移し終えた。新しく書き足さない |
+| `docs/archive/` | 陳腐化した資料の置き場（旧 `VISION.md`・旧 `docs/operation.md`・spec の原典など）。**正ではない。**書き足さない。一覧は `docs/archive/README.md` |
 
 `docs/plan/` のうち `spec/` と `detailed/` **以外**は未確定の検討メモで、spec を上書きしない。書き方のルール（本体は結論と表だけにして一目で読める分量を保ち、根拠・詳細は `<テーマ>-<側面>.md` に分ける）は `docs/plan/README.md` に定義してある。plan 配下を編集する前に必ず読むこと。
 
@@ -106,7 +106,6 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - `docs/使い方.md` に「今日は何を試すか」を書かない。それは `docs/試験項目.md` の役割。
 - `docs/試験項目.md` に動かし方を書かない。`docs/使い方.md` の該当節へリンクする。
 - **マージして「配線済み・実機未確認」になったものは、マージ直後に `docs/試験項目.md` §7（貯め置き）へ 1 行足す**（2026-10-06 ユーザー決定）。§7 は試験ごとの書き換えでも消さずに引き継ぎ、試験日を組むときに T 項目へ取り込む。
-- `docs/operation.md` は旧 9 モード体系の記述が残っている別系統の文書。混ぜない。
 
 ## このファイル自体の保守ルール
 

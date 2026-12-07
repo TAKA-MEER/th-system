@@ -565,5 +565,5 @@ sudo で実行すると `wpa_cli scan_results` から実測 dBm を取得でき�
 | --- | --- |
 | 初回セットアップ | [docs/setup.md](setup.md) |
 | ESP32 ファーム・書き込み | [docs/esp32.md](esp32.md) |
-| 日々の運用 | [docs/operation.md](operation.md) |
+| 実機の動かし方 | [docs/使い方.md](使い方.md) |
 | 開発中に踏んだ環境の癖の一覧 | [CLAUDE.md](../CLAUDE.md)「環境の癖・注意点」 |
