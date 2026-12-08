@@ -589,6 +589,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`adjust_timeout_ms`** | ms | (b)。`ADJUST` に入ってからこれで締め切る（8-g P3。§6.4。`state_manager` がタイマで `sys.adjust_timeout` を流す）。3000 以上 | 
 | **`adjust_translate_v_mps`** | m/s | (b)。`ADJUST` の前後並進の速さ（8-g P3。§6.4。新規 registry 値）。`consumers: [measure_adjuster]` | 
 | **`adjust_translate_tolerance_m`** | m | (b)。`ADJUST` の前後並進の許容差（8-g P3。§6.4。新規 registry 値）。`consumers: [measure_adjuster]` |
+| **`adjust_turn_tolerance_rad`** | rad | (b)。`ADJUST` の旋回の終わりの許容差（2026-12-09。§6.4。新規 registry 値。試験場内の向き合わせ `align_tolerance_rad` とは別）。`consumers: [measure_adjuster]` |
 | **`mux_report_only`** | — | given bool。true の間は `MUX_DEAD` が成立しても `FaultStatus`／`fault_lock` を出さず内部ログ＋カウンタのみ（`safety_monitor`。同 §5.6） |
 | **`controller_conflict_hold_ms`** | ms | (b)。`CONTROLLER_CONFLICT` の保持時間（`/cmd_vel` の publisher が 2 つ以上、または制御系ノードが同名で 2 つ以上いる状態がこの時間続いたら成立。DDS が落ちたノードの残骸を数秒見せ続けることがあるため、その見え方より長くする。`safety_monitor`。Spec-safety §6.4） |
 | **`controller_conflict_report_only`** | — | given bool。true の間は `CONTROLLER_CONFLICT` が成立しても `FaultStatus`／`fault_lock` を出さず内部ログ＋カウンタのみ（`safety_monitor`。`mux_report_only` と同じ形） |

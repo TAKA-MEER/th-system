@@ -55,6 +55,25 @@ def test_done_tolerances():
     assert not translate_done(0.10, 0.30, 0.02)
 
 
+def test_turn_tolerance_002_small_turns_move():
+    """2026-12-09: ADJUST の旋回の許容差は adjust_turn_tolerance_rad（0.02）で、
+    向き合わせの align_tolerance_rad（0.09）ではない。
+    許容差 0.02 のとき目標 0.06 rad は 0.04 で終わらず 0.041 以上で終わる
+    （許容差 0.09 なら 0.06 は始点で終わり＝動かない）。
+    目標 0.05 の meas.turn は動く（積み上げ 0 では終わらない）。"""
+    tol = 0.02
+    assert not turn_done(0.039, 0.06, tol)      # 目標−許容差（0.04）に届く手前は終わらない
+    assert turn_done(0.04, 0.06, tol)           # 目標−許容差で終わる
+    assert turn_done(0.041, 0.06, tol)
+    assert not turn_done(0.0, 0.05, tol)        # 0.05 の meas.turn は動く
+    # 対照: 許容差 0.09 なら 0.05 も 0.06 も始点で終わる（＝動かない）。
+    assert turn_done(0.0, 0.05, 0.09)
+    assert turn_done(0.0, 0.06, 0.09)
+    # 負の旋回も同じ。
+    assert not turn_done(-0.039, -0.06, tol)
+    assert turn_done(-0.04, -0.06, tol)
+
+
 def test_done_overshoot_ends():
     # 1 周期で許容差を飛び越えたら終わる（abs では二度と終わらない）。
     assert translate_done(0.45, 0.30, 0.02)

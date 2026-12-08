@@ -16,6 +16,8 @@ test_adjust_node.py
   a. 停止命令（WORKING）で meas.turn 1.57 → ADJUST → 左へ約 90° 回って
      WORKING、DONE がちょうど 1 回。/cmd_vel の角速度が w_max を超えない
   b. 自律測定 WAIT で meas.turn -3.5 → 右回りに 3.5 rad（近道の逆向きでない）
+  b2. 2026-12-09: ADJUST の旋回の許容差は adjust_turn_tolerance_rad（0.02）
+     （向き合わせの 0.09 ではない）。meas.turn 0.06 / 0.05 は動いて終わる
   c. meas.translate FORWARD 0.3 → 前へ約 0.3 m・向き不変で WAIT。
      /cmd_vel の並進が v_jog_panel 以下
   d. 前方 0.9 m に壁 → FORWARD 0.5 は path_obstacle で拒否、0.1 は受ける。
@@ -545,6 +547,24 @@ class TestAdjustNode(unittest.TestCase):
         # -3.5 rad の右回り。+2.78 の近道（逆向き）では終わらない。
         assert self._yaw < -3.2, self._yaw
         assert self._yaw > -3.8, self._yaw
+
+    def test_b2_auto_small_turns_move(self):
+        """b2. 2026-12-09: ADJUST の旋回の終わりの許容差は
+        adjust_turn_tolerance_rad（0.02）で、向き合わせの align_tolerance_rad
+        （0.09）ではない。
+        meas.turn 0.06 / 0.05 は動いて終わる（許容差 0.09 なら始点で終わる）。
+        本物の measure_adjuster が生成 yaml の adjust_turn_tolerance_rad を
+        使うことを縛る（align_tolerance_rad を使う形へ戻す変異はここで赤）。"""
+        self._ensure_auto_wait()
+        for angle, lo, hi in ((0.06, 0.03, 0.09), (0.05, 0.02, 0.08)):
+            self._reset_pose()
+            cid = self._next_cid()
+            res = self._call_measure('meas.turn', command_id=cid, angle=angle)
+            assert res.accepted is True, res.reject_reason
+            assert (res.mode, res.state) == ('AUTO_MEASURE', 'ADJUST'), (res.mode, res.state)
+            assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
+            assert self._wait_result(cid, 'DONE') is True
+            assert lo < self._yaw < hi, (angle, self._yaw)
 
     def test_c_translate_forward_03(self):
         """c. meas.translate FORWARD 0.3 → 前へ約 0.3 m・向き不変で WAIT。

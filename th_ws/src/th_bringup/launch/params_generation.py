@@ -129,8 +129,9 @@ REGISTRY_NODES: tuple[str, ...] = (
     # 8-g P5b: measure_clearance は arm_clearance_scan_max_age_ms を生成 yaml に
     # 載せる。新規行のみで blocking placeholder を含まないため A8 は armed にならない。
     "measure_clearance",
-    # 8-g P3: measure_adjuster は並進の速さ・許容差と向き合わせの registry 値を
-    # 生成 yaml に載せる。
+    # 8-g P3: measure_adjuster は並進の速さ・許容差と向き合わせの速さの
+    # registry 値と、旋回の終わりの許容差（adjust_turn_tolerance_rad。
+    # 2026-12-09 に向き合わせ align_tolerance_rad から分けた）を生成 yaml に載せる。
     "measure_adjuster",
 )
 
