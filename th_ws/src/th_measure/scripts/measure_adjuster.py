@@ -51,13 +51,14 @@ class MeasureAdjuster(Node):
         self.declare_parameter('align_kp', 1.2)
         self.declare_parameter('align_w_max_rps', 0.6)
         self.declare_parameter('turn_in_place_w_min_rps', 0.40)
-        self.declare_parameter('align_tolerance_rad', 0.09)
+        self.declare_parameter('adjust_turn_tolerance_rad', 0.02)
         self.declare_parameter('adjust_translate_v_mps', 0.10)
         self.declare_parameter('adjust_translate_tolerance_m', 0.02)
         self._kp = float(self.get_parameter('align_kp').value)
         self._w_max = float(self.get_parameter('align_w_max_rps').value)
         self._w_min = float(self.get_parameter('turn_in_place_w_min_rps').value)
-        self._tol_rad = float(self.get_parameter('align_tolerance_rad').value)
+        self._tol_rad = float(
+            self.get_parameter('adjust_turn_tolerance_rad').value)
         self._v_trans = float(self.get_parameter('adjust_translate_v_mps').value)
         self._tol_m = float(
             self.get_parameter('adjust_translate_tolerance_m').value)
