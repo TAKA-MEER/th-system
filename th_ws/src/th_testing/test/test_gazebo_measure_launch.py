@@ -115,12 +115,14 @@ def test_bringup_venue_dir_stays_on_real_robot_path():
 
 
 def test_gazebo_slam_toolbox_respawns_for_venue_reload():
-    """sim の slam_toolbox は respawn=True で起動すること
-    （slam_control の会場地図の読み直しが SIGTERM→respawn 前提。
-    respawn が無いと sim ではプロセスが死んだまま戻らない）。"""
+    """sim の slam_toolbox は respawn=True で、set_localization_mode を持つ
+    map_and_localization ノードで起動すること（slam_control の地図作成の
+    開始/停止と会場地図の読み直しの受け手。stock の async ノードには
+    set_localization_mode が無く、respawn が無いと SIGTERM した後に戻らない）。"""
     text = _text()
-    assert "executable='async_slam_toolbox_node'" in text, (
-        "gazebo.launch.py に async_slam_toolbox_node の Node が無い")
+    assert "executable='map_and_localization_slam_toolbox_node'" in text, (
+        "gazebo.launch.py の slam_toolbox が map_and_localization ノードでない"
+        "（set_localization_mode が無く set_mapping／reload が通らない）")
     block = _node_block(text, 'slam_toolbox')
     assert 'respawn=True' in block, (
         "sim の slam_toolbox に respawn=True が無い"
