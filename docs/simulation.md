@@ -39,6 +39,9 @@
 
 試験場内の流れの代役（Gazebo を起動した別のシェルから。開発モードは使わない）:
 
+**像 `th_ws-th_robot` が古いと `ros-humble-tf2-ros` が 0.25.23 のままで、`controller_server` が「Transform data too old」で固まり `PANEL_NAV/BLOCKED` から抜けない**（tf2 のデッドロック。CLAUDE.md「環境の癖」）。
+像を作り直すまでは、launch の前にコンテナの中で `apt-get update && apt-get install -y --only-upgrade $(dpkg-query -W -f='${Package}\n' 'ros-humble-tf2*')` を通し、`dpkg -l | grep ros-humble-tf2` で 0.25.24 以上を確かめる（2026-12-10 に dg-system が踏み、これで 2 回完走した）。
+
 ```bash
 mkdir -p /root/th_data/sim
 ros2 launch th_bringup gazebo.launch.py gui:=false rviz:=false obstacle:=false  # 別のシェルで
