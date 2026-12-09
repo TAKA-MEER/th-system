@@ -14,6 +14,11 @@
 >   `venue_navigator`・`slam_control`・`measure_link`／`measure_clearance`／`measure_adjuster`・rosbridge も
 >   起動する。WebUI を sim につないで操作でき、自律測定も sim で通る（確かめ方は
 >   [architecture.md](architecture.md)「シミュレーション（Gazebo）で自律測定を通す（8-g P6）」）
+> - **試験場内の流れ（前日 PREP → 当日 `PANEL_NAV` → `AT_PANEL` → `HOME_NAV` → `AT_HOME`）も sim で通せる。**
+>   `gazebo.launch.py` は `pin_registrar`・`wait_clear_gate` も起動し、sim の会場データは
+>   起動引数 `venue_dir`（既定 `/root/th_data/sim/venue`＝ホストの `th_ws/data/sim/venue/`、
+>   gitignore 済み）へ置くので実機の `th_ws/data/venue/` は上書きしない。WebUI なしで回す代役は
+>   `th_ws/scripts/onsite_sim_flow.py`（下記）。実機の `bringup.launch.py` は変えていない
 > - **教示再生はシミュレーションで試せない。** `gazebo.launch.py` は
 >   `route_recorder` / `replay_runner` を起動しない（実機の `bringup.launch.py` だけ）。
 >   教示再生の確認は実機で行う（[使い方.md](使い方.md)）
@@ -31,6 +36,26 @@
 > - **`sim:=false`（早見表の 6）は今の実機では使わない。**PC に USB でつないだ LiDAR（`/dev/lidar`）を前提に
 >   `sllidar_node` を起動するが、実機の LiDAR はラズパイにある。実機は `start.sh`（`bringup.launch.py`）で
 >   起動する（[使い方.md](使い方.md) §1-2）
+
+試験場内の流れの代役（Gazebo を起動した別のシェルから。開発モードは使わない）:
+
+```bash
+mkdir -p /root/th_data/sim
+ros2 launch th_bringup gazebo.launch.py gui:=false rviz:=false obstacle:=false  # 別のシェルで
+python3 /root/th_ws/scripts/onsite_sim_flow.py --timeout 600        # 前日＋当日を通す
+python3 /root/th_ws/scripts/onsite_sim_flow.py --skip-prep --timeout 400  # 保存済みで当日だけ
+```
+
+`obstacle:=false` は、追従の回避検証用のランダム移動障害物（wanderer）を止めるため。
+動かしたままだと、作成中の会場地図にその影が残って当日の経路が塞がれる
+（`PANEL_NAV/BLOCKED` で止まる）。
+
+代役は WebUI（S-20／S-21）と同じ口だけを使う: `ui.enter_mode`／`ui.save`／`ui.finish`／
+`ui.goto`、`set_mapping`、`reset_pins`、待機場所は機体姿勢（`ROBOT_POSE`）、配電盤は
+地図タップ（`MAP_TAP`）で前方 `--panel-dist`（既定 2.0 m）に登録し、`/map_session/open`
+（reload）で会場地図を開いて `select_pin` → `PANEL_NAV` → `AT_PANEL` → `HOME_NAV` →
+`AT_HOME` まで流す。最後に JSON 1 行（モードの列・`/onsite/panel_goal` の panel_id の列・
+`/cmd_vel` の最大値）を出す。終了コード 0 が完走。
 
 実機（ESP32・RPLIDAR S1）がなくても、Gazebo Classic 上で動きを目で確かめられます。
 `scenario:=<name>` でワールド・地図・試験員の動き・スポーン位置・障害物・

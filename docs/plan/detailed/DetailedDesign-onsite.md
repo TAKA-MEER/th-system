@@ -585,6 +585,46 @@ ros2 launch th_bringup gazebo.launch.py scenario:=panel_shuttle
 
 ---
 
+### 9.1 sim で試験場内の流れを通す（Gazebo・WebUI なし）
+
+機体が無いときに観客向け表示（dg-system）などを確かめるため、Gazebo の sim で
+前日（PREP）から当日（`PANEL_NAV` → `AT_PANEL` → `HOME_NAV` → `AT_HOME`）までを
+通常の状態機械で通せるようにする。開発モードは使わない。代役は
+`th_ws/scripts/onsite_sim_flow.py`（`measure_sim_fake.py` と同じ作り）で、WebUI が
+使う口だけを使う（新しいサービスや近道は作らない）。
+
+- **起動引数 `venue_dir`**（`gazebo.launch.py`。既定 `/root/th_data/sim/venue`）:
+  sim のときだけ `pin_registrar` の `venue_dir` と `slam_control` の
+  `venue_map_dir` に渡す。実機の `bringup.launch.py` は変えず
+  `/root/th_data/venue` のまま。sim:=false では `slam_control` も実機の置き場に戻る。
+- **データの置き場**: sim の会場地図・ピンはホストの `th_ws/data/sim/venue/`
+  （`.gitignore` 済み。実機の `th_ws/data/venue/` と分けるため、sim が実機の
+  会場データを上書きしない）。
+- **sim で起動するノード**: `pin_registrar`（bringup 13d と同じ生成 yaml）・
+  `wait_clear_gate`（同 13f）を `sim:=true` のときに足した。あわせて sim の
+  `slam_toolbox` を bringup 16. と同じ `map_and_localization_slam_toolbox_node`
+  に揃え `respawn=True` を付けた（stock の `async_slam_toolbox_node` には
+  `set_localization_mode` が無く `slam_control` の地図作成の開始/停止と
+  会場地図の読み直しが sim では通らず、respawn が無いと SIGTERM の後に
+  プロセスが死んだまま戻らないため。実機確認済み）。
+- **代役の手順**（`onsite_sim_flow.py`。画面の在席は `/ui/active_screen` を 2 Hz）:
+  1. 前日: `ui.enter_mode{PREP}` → `/slam_control/set_mapping` で地図作成を開始し、
+     `/onsite/reset_pins` で前回のピンを掃除する。待機場所ピンは現在の機体姿勢で
+     `/onsite/register_pin`（`ROBOT_POSE`）、配電盤ピンは前方 `--panel-dist`
+     （既定 2.0 m）を地図タップ登録（`MAP_TAP`＝方式 C）する。壁近接の警告が
+     出たら `/onsite/resolve_pin` の `place` を選ぶ（WebUI の 3 択と同じ）。
+     `ui.save` で保存（`SAVED`）→ `ui.finish` で IDLE。
+  2. 当日: `ui.enter_mode{AT_HOME}` → `/map_session/open`（VENUE・reload）で
+     会場地図を開き「読み込み済み」（LOCALIZING）にする。`/onsite/select_pin` で
+     配電盤ピンを選び `ui.goto{PANEL}` → `AT_PANEL`、`ui.goto{HOME}` → `AT_HOME`。
+  3. `--skip-prep` で前日を飛ばし、前回保存した sim の会場データで当日だけ流せる。
+- **固定する試験**: `test_gazebo_measure_launch.py` が launch の記述から
+  `pin_registrar`・`wait_clear_gate`・`venue_dir` の既定と両ノードへの配線・
+  bringup 側が実機の置き場のまま・sim の `slam_toolbox` が
+  `map_and_localization` ノードで respawn すること（`set_localization_mode` の受け手）を縛る。
+
+---
+
 ## 10. KPI（`Spec-onsite.md` §8）
 
 | 指標 | 見方 |

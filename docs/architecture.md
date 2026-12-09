@@ -219,6 +219,22 @@ W-1／W-2 の IDLE 抜け道にも同じ腕の確認を挟む（`SM-3.1.1-18`）
 正本は `DetailedDesign-measure.md` §6.7。確認は `dev_mode` を入れずに
 `measure_sim_fake.py`（`th_ws/scripts/`）で `ui.goto`→`meas.goal`→`ARRIVED` を見て行う。
 
+**シミュレーション（Gazebo）で試験場内の流れを通す**: `gazebo.launch.py` は
+`pin_registrar`・`wait_clear_gate` も起動する（bringup の 13d・13f と同じ生成 yaml）。
+sim の会場データの置き場は起動引数 `venue_dir`（既定 `/root/th_data/sim/venue`）で、
+sim のときだけ `pin_registrar` の `venue_dir` と `slam_control` の `venue_map_dir` に渡す
+（実機の `/root/th_data/venue` を sim が上書きしないため。bringup は不変）。
+あわせて sim の `slam_toolbox` は bringup 16. と同じ
+`map_and_localization_slam_toolbox_node` に揃え、`respawn=True` を付ける
+（stock の `async_slam_toolbox_node` には `set_localization_mode` が無く
+`slam_control` の地図作成の開始/停止も会場地図の読み直しも sim では通らず、
+respawn が無いと SIGTERM の後に死んだまま戻らないため）。
+確認は開発モードを入れず `onsite_sim_flow.py`（`th_ws/scripts/`）で行う:
+PREP で地図作成・待機場所（機体姿勢）・配電盤（地図タップで前方 2.0 m）の登録・保存をし、
+当日は会場地図を開いて `select_pin`→`PANEL_NAV`→`AT_PANEL`→`HOME_NAV`→`AT_HOME` を流す。
+代役が使うのは WebUI（S-20／S-21）と同じ口だけ（新しいサービスや近道は作らない）。
+正本は `DetailedDesign-onsite.md` §9.1、使い方は [simulation.md](simulation.md)。
+
 ### 遷移ルールの実装（旧 FSM）
 
 `mode_manager` は `isTransitionAllowed()` 関数で遷移の許可・拒否を判定します。新しいモードを追加する場合はこの関数に遷移元/遷移先のペアを追加するだけで対応できます。
