@@ -130,6 +130,7 @@ ROS 非依存）、`/system/event` へ `evt.measure_link_ok` ／ `evt.measure_li
 `map_instance_id` ほか）と `command_id` を遷移表の `arg` に渡す。
 `venue_navigator` は試験場内と同じ駆動系を自律測定にも使う（目的地は `measure_goal` から。
 会場地図の検査は見ない。`AUTO_MEASURE` だけ手前 1.5 m の `/map` が不明なら `BLOCKED`）。
+`venue_navigator` は `PANEL_NAV` で選んだ行き先を `/onsite/panel_goal`（`PanelArrival`・reliable・transient_local・depth 1）にも出す。行き先なしは `panel_id=''`（F-67）。
 `measure_clearance`（`th_measure`）が `/scan_filtered` と局所コストマップから
 半径 `corner_clear_radius_m`（0.689 m。外接 0.389 m ＋ 0.3 m。8-g P7）の円の中の障害物を 5 Hz で `/measure/corner_status` に出す
 （コストマップは致死のセルだけを数える。8-g P8（§6.9）から内側の円

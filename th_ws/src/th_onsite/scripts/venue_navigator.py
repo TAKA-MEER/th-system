@@ -44,8 +44,8 @@ from nav2_msgs.action import ComputePathToPose, FollowPath
 from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import OccupancyGrid, Path
 from rcl_interfaces.msg import Log
-from th_system_msgs.msg import (MapSessionStatus, PinList, StateEffect, StateEvent,
-                                SystemState)
+from th_system_msgs.msg import (MapSessionStatus, PanelArrival, PinList,
+                                StateEffect, StateEvent, SystemState)
 from th_system_msgs.srv import GoToPanel
 
 from th_onsite.venue_nav_core import (
@@ -56,7 +56,7 @@ from th_onsite.venue_nav_core import (
     is_map_hole, path_ahead_has_unknown_detail, path_footprint_collision,
     ring_allows_direction,
     select_pin_allowed,
-    select_pin_reject_message, success_is_plausible,
+    select_pin_reject_message, published_panel_goal, success_is_plausible,
     should_unblock_for_arrival, trail_cells_for_footprint,
     venue_blocks_autonomy,
 )
@@ -217,6 +217,9 @@ class VenueNavigator(Node):
         self._prev_key = None      # (mode, state) 遷移検出用
         self._pins = []            # /onsite/pins の保持
         self._pending_goal = None  # select_pin で保留した PIN goal (dict)
+        # F-67: /onsite/panel_goal に最後に出した行き先（純関数の戻り値）。
+        # 起動直後は未送信を表す番兵にし、起動時に「行き先なし」を1回出す。
+        self._published_panel_goal = object()
         # 8-g P5b: 自律測定の目的地（effect measure_goal から。dict {x, y, yaw}）。
         self._measure_goal = None
         self._summon_goal = None   # /onsite/summon_goal の最新 (PoseStamped)
@@ -391,6 +394,17 @@ class VenueNavigator(Node):
         # ── Publishers ──────────────────────────────────────
         self._pub_event = self.create_publisher(
             StateEvent, '/system/event', event_qos)
+        # F-67: 盤へ（PANEL_NAV）で選んだ行き先を外から読めるようにする。
+        # 型は既存の PanelArrival を流用し、後から繋いだ購読者が直前の値を
+        # 取れるよう reliable・transient_local・depth 1。行き先なしは panel_id=''。
+        panel_goal_qos = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+            history=QoSHistoryPolicy.KEEP_LAST)
+        self._pub_panel_goal = self.create_publisher(
+            PanelArrival, '/onsite/panel_goal', panel_goal_qos)
+        # 起動時に「行き先なし」を1回出しておく（購読者が「まだ何も無い」と分かる）。
+        self._publish_panel_goal_if_changed()
         self._pub_cmd_behavior = self.create_publisher(
             Twist, '/cmd_vel_behavior', cmd_qos)
 
@@ -440,6 +454,31 @@ class VenueNavigator(Node):
     # ── 便利ヘルパー ──────────────────────────────────────
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds / 1e9
+
+    def _publish_panel_goal_if_changed(self):
+        """F-67: `/onsite/panel_goal` を、純関数の結果が変わったときだけ出す。
+
+        行き先ありは panel_id と map 系の pose（yaw は四元数に直す）。
+        行き先なしは panel_id=''・pose ゼロ（orientation は w=1）・frame_id='map'。
+        """
+        goal = published_panel_goal(self._mode, self._pending_goal)
+        if goal == self._published_panel_goal:
+            return
+        self._published_panel_goal = goal
+        msg = PanelArrival()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'map'
+        if goal is None:
+            msg.panel_id = ''
+            msg.pose.orientation.w = 1.0
+        else:
+            pin_id, x, y, yaw = goal
+            msg.panel_id = pin_id
+            msg.pose.position.x = x
+            msg.pose.position.y = y
+            msg.pose.orientation.z = math.sin(yaw / 2.0)
+            msg.pose.orientation.w = math.cos(yaw / 2.0)
+        self._pub_panel_goal.publish(msg)
 
     def _emit_event(self, event: str, arg_json: str = "{}"):
         ev = StateEvent()
@@ -671,6 +710,9 @@ class VenueNavigator(Node):
             return
         entered = key
         self._prev_key = key
+        # F-67: モードが変わったら、外へ出す行き先も変わりうる（PANEL_NAV に
+        # 入れば保留ゴール、抜ければ「行き先なし」）。変わったときだけ出す。
+        self._publish_panel_goal_if_changed()
         # 8-g P8（§6.9）: 通った跡は AUTO_MEASURE を出たときに捨てる
         # （ESTOP／CARRY を挟んだ復帰では残す。目的地と同じ扱い）。
         if self._mode not in ('AUTO_MEASURE', 'ESTOP', 'CARRY'):
@@ -1159,6 +1201,7 @@ class VenueNavigator(Node):
             if getattr(pin, 'id', '') == request.panel_id:
                 p = pin.pose.position
                 self._pending_goal = {
+                    'pin_id': request.panel_id,
                     'x': float(p.x),
                     'y': float(p.y),
                     'yaw': _yaw_from_quat(pin.pose.orientation),
@@ -1168,6 +1211,9 @@ class VenueNavigator(Node):
                 self.get_logger().info(
                     f'select_pin: {request.panel_id} -> 保留ゴール '
                     f'({self._pending_goal["x"]:.3f}, {self._pending_goal["y"]:.3f})')
+                # F-67: 保留ゴールが変わったら、外へ出す行き先も変わりうる
+                # （PANEL_NAV の間だけ値が出る。判定は純関数に寄せる）。
+                self._publish_panel_goal_if_changed()
                 return response
         response.success = False
         response.message = f'ピンが見つかりません: {request.panel_id}'

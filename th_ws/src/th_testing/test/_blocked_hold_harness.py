@@ -103,6 +103,10 @@ _PIN_ID = 'p1'
 _GOAL_XY = (3.0, 0.0)  # 原点のロボットから 3.0m（到着許容 0.15m より十分遠い）
 _HOME_ID = 'home1'
 _HOME_XY = (-3.0, 0.0)  # HOME_NAV 用。PANEL 系の試験には触らない
+# F-67 の試験用に追加の盤ピン（yaw を四元数で確かめるため非ゼロにする）。
+_PIN2_ID = 'p2'
+_PIN2_XY = (1.5, 2.0)
+_PIN2_YAW = 0.5
 
 
 def _prepare_venue_dir() -> None:
@@ -119,6 +123,12 @@ def _prepare_venue_dir() -> None:
             'name': 'home',
             'kind': 'HOME',
             'pose': {'x': _HOME_XY[0], 'y': _HOME_XY[1], 'yaw': 0.0},
+            'registered_at': 0,
+        }, {
+            'id': _PIN2_ID,
+            'name': 'panel2',
+            'kind': 'PANEL',
+            'pose': {'x': _PIN2_XY[0], 'y': _PIN2_XY[1], 'yaw': _PIN2_YAW},
             'registered_at': 0,
         }],
         'map_instance_id': '',
