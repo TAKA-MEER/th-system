@@ -1074,6 +1074,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_venue_nav_goto_while_nav_node
     test/test_venue_nav_goto_while_nav_node.py
     TIMEOUT 400)
+  # 盤へ（PANEL_NAV）で選んだ行き先を /onsite/panel_goal で出す（F-67。launch_testing）
+  ament_add_pytest_test(test_venue_nav_panel_goal_node
+    test/test_venue_nav_panel_goal_node.py
+    TIMEOUT 400)
   # 会場地図を持たない間は走り出さない・行き先を選べない（SM-3.1.2-119・Spec-onsite §4.0.3。launch_testing）
   ament_add_pytest_test(test_venue_nav_venue_unloaded_node
     test/test_venue_nav_venue_unloaded_node.py
