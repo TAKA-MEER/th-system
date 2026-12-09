@@ -60,6 +60,22 @@ def venue_blocks_autonomy(venue_mode: str) -> bool:
     return venue_mode == 'UNLOADED'
 
 
+def published_panel_goal(mode: str, pending_goal):
+    """`/onsite/panel_goal` として外へ出すべき行き先（F-67・Spec-onsite §4.1）。
+
+    モードが `PANEL_NAV` で保留ゴール（`pin_id`・`x`・`y`・`yaw` を持つ dict）が
+    あるときだけ `(pin_id, x, y, yaw)` を返し、それ以外は None（行き先なし）。
+    `_current_goal()` の PANEL_NAV の扱い（保留ゴールを使うのは PANEL_NAV の
+    ときだけ）と一致させる。保留ゴールは消されないので、この関数は「いま出す
+    値」を決めるだけにし、消去はしない。
+    """
+    if mode != 'PANEL_NAV' or pending_goal is None:
+        return None
+    return (pending_goal.get('pin_id', ''),
+            float(pending_goal['x']), float(pending_goal['y']),
+            float(pending_goal['yaw']))
+
+
 def yaw_error(current_yaw: float, target_yaw: float) -> float:
     """current→target のヨー差 [rad]。(-pi, pi] へ正規化する。"""
     err = target_yaw - current_yaw

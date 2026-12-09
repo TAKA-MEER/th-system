@@ -12,7 +12,7 @@ from th_onsite.venue_nav_core import (  # noqa: E402
     lethal_in_circle, path_ahead_has_unknown, path_start_bearing_rad, ring_allows_direction,
     VENUE_NOT_LOADED_MESSAGE, select_pin_allowed, select_pin_reject_message,
     trail_cells_for_footprint, venue_blocks_autonomy,
-    should_unblock_for_arrival, yaw_error)
+    should_unblock_for_arrival, yaw_error, published_panel_goal)
 
 
 def approx(a, b, eps=1e-6):
@@ -741,3 +741,24 @@ class TestPathAheadDetail:
         has, hit2 = path_ahead_has_unknown_detail([], (0.0, 0.0), _Grid())
         assert (clear, hit) == (False, None)
         assert (has, hit2) == (False, None)
+
+
+# ── F-67: /onsite/panel_goal に出す行き先の純関数 ──────────
+
+class TestPublishedPanelGoal:
+    GOAL = {'pin_id': 'P1', 'x': 3.0, 'y': 2.0, 'yaw': 0.5}
+
+    def test_panel_nav_with_pending_goal(self):
+        assert published_panel_goal('PANEL_NAV', self.GOAL) == ('P1', 3.0, 2.0, 0.5)
+
+    def test_panel_nav_without_pending_goal(self):
+        assert published_panel_goal('PANEL_NAV', None) is None
+
+    def test_other_modes_with_pending_goal(self):
+        for mode in ('IDLE', 'SUMMON', 'HOME_NAV', 'AUTO_MEASURE', 'AT_PANEL',
+                     'AT_HOME', 'PREP', 'WORKING', 'ESTOP', 'CARRY', ''):
+            assert published_panel_goal(mode, self.GOAL) is None, mode
+
+    def test_other_modes_without_pending_goal(self):
+        for mode in ('IDLE', 'SUMMON', 'HOME_NAV', 'AUTO_MEASURE', 'AT_PANEL'):
+            assert published_panel_goal(mode, None) is None, mode
