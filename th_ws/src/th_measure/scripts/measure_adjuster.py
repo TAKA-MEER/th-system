@@ -28,7 +28,7 @@ from geometry_msgs.msg import Twist
 from std_msgs.msg import Bool, String
 from th_system_msgs.msg import StateEffect, StateEvent, SystemState
 
-from th_measure.adjust_core import (accumulate_yaw, heading_hold,
+from th_measure.adjust_core import (accumulate_yaw, heading_hold, measured_rate,
                                     translate_done, turn_done, turn_settle_step,
                                     turn_stop_now, turn_wzr, wrap_pi,
                                     SETTLE_CORRECT, SETTLE_DONE)
@@ -78,7 +78,9 @@ class MeasureAdjuster(Node):
         self._start_x = None       # 並進の始点（odom→base_link の x, y, yaw）
         self._start_yaw = None
         self._prev_yaw = None
+        self._prev_t = None        # 前の周期の時刻（s。実測の角速度用）
         self._accum = 0.0          # 旋回の積み上げ
+        self._w_meas = 0.0         # odom から測った角速度（rad/s）
         self._zeroed = False       # 退出で 0 を出たか
         # 旋回の区間（TH-AM-03。最初の旋回と回し直しのそれぞれ）
         self._leg_origin = 0.0     # 区間の始めの積み上げ
@@ -154,6 +156,8 @@ class MeasureAdjuster(Node):
         self._corrections = 0
         self._start_x = self._start_y = self._start_yaw = None
         self._prev_yaw = None
+        self._prev_t = None
+        self._w_meas = 0.0
         self._zeroed = False
 
     # ------------------------------------------------------------
@@ -189,14 +193,20 @@ class MeasureAdjuster(Node):
         if self._active['kind'] == 'translate' and self._start_yaw is None:
             self._start_x, self._start_y, self._start_yaw = x, y, yaw
         # 旋回の積み上げ（巻き戻さない。3.5 rad が逆向きの近道を回らない）。
+        now_s = self.get_clock().now().nanoseconds * 1e-9
         if self._prev_yaw is None:
             self._prev_yaw = yaw
+            self._w_meas = 0.0
         else:
+            prev_accum = self._accum
             self._accum = accumulate_yaw(yaw, self._prev_yaw, self._accum)
             self._prev_yaw = yaw
+            # 実測の角速度（1 周期の差分 ÷ タイマの時刻差。TH-AM-04）。
+            dt = 0.0 if self._prev_t is None else now_s - self._prev_t
+            self._w_meas = measured_rate(self._accum, prev_accum, dt)
+        self._prev_t = now_s
         out = Twist()
         if self._active['kind'] == 'turn':
-            now_s = self.get_clock().now().nanoseconds * 1e-9
             if self._settle_t0 is not None:
                 # 止めて確かめる間は指令 0 のまま積み上げを見る。
                 remaining = (self._active['angle_rad'] - self._accum)
@@ -227,7 +237,7 @@ class MeasureAdjuster(Node):
                     self._emit_done()
                     self._active = None
                     return
-            elif turn_stop_now(rel, self._leg_target, self._tol_rad, wz,
+            elif turn_stop_now(rel, self._leg_target, self._w_meas,
                                self._lead_s):
                 self._pub_cmd.publish(Twist())
                 self._settle_t0 = now_s

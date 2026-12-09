@@ -36,13 +36,28 @@ def turn_done(accumulated: float, target: float, tolerance: float) -> bool:
     return accumulated <= target + tolerance
 
 
-def turn_stop_now(accumulated: float, target: float, tolerance: float,
-                  wz_cmd: float, lead_s: float) -> bool:
-    """旋回を止めるか（TH-AM-03）。odom の遅れの分だけ早く止める。
+def measured_rate(accumulated: float, prev_accumulated: float,
+                  dt_s: float) -> float:
+    """odom の積み上げの差分 ÷ 時間差で測った角速度（TH-AM-04）。
 
-    止めたあとも遅れの分だけ回るので、`積み上げ + 指令の角速度 × lead_s` が
-    目標に許容差で届いた時点で止める。飛び越えも終わり（turn_done と同じ）。"""
-    return turn_done(accumulated + wz_cmd * lead_s, target, tolerance)
+    時間差が 0 以下（最初の周期・時計の乱れ）なら 0（動いていない扱い）。"""
+    if dt_s <= 0.0:
+        return 0.0
+    return (accumulated - prev_accumulated) / dt_s
+
+
+def turn_stop_now(accumulated: float, target: float, w_meas: float,
+                  lead_s: float) -> bool:
+    """旋回を止めるか（TH-AM-04）。止めたあとの惰性の分だけ早く止める。
+
+    惰性は odom から測った角速度 × lead_s（指令の角速度ではない。まだ
+    動いていなければ 0 で、積み上げが目標に届くまで止めない）。
+    `積み上げ + 惰性` が目標に達した（飛び越えた）ら止める。狙いは目標の
+    中央で、許容差の手前の端では止めない。"""
+    predicted = accumulated + w_meas * lead_s
+    if target >= 0:
+        return predicted >= target
+    return predicted <= target
 
 
 SETTLE_WAIT = 'wait'
