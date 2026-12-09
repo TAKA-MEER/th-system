@@ -403,6 +403,12 @@ slam_toolbox ─(/map を /map_live へ remap)→ map_freezer ─→ /map ─→
 `ui.goto{kind: PANEL, pin_id}` → `PANEL_NAV` / `NAV`。
 行き先は**登録済みピンの姿勢**（位置＋向き）。
 
+選んだ行き先は `venue_navigator` が `/onsite/panel_goal` でも出す（F-67・Spec-onsite §4.1。読むだけの外部表示が経路から推し量らなくて済むように）。
+
+| トピック | 型 | QoS | いつ出すか | 空の意味 |
+| --- | --- | --- | --- | --- |
+| `/onsite/panel_goal` | `th_system_msgs/PanelArrival` | reliable・transient_local・depth 1 | 起動時に1回（行き先なし）。以降は「いま外へ出すべき行き先」（純関数 `published_panel_goal`。`PANEL_NAV` かつ保留ゴールありのときだけピン ID と行き先の位置・向き）が変わったときだけ（判定は `select_pin` 成功後と `/system/state` のモード更新後） | `panel_id=''`・pose ゼロ（orientation は w=1）・`frame_id='map'` が「行き先なし」（`PANEL_NAV` でない／保留ゴールが無い） |
+
 ### 4.3 (b) その場で呼ぶ
 
 `ui.goto{kind: SUMMON}` → `SUMMON` / `POINT` → 2 点指示 → `WAIT_CLEAR` → `NAV`。
