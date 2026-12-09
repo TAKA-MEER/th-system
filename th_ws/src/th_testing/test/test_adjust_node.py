@@ -191,11 +191,13 @@ class TestAdjustNode(unittest.TestCase):
                               self._states.append, _LATCHED)
         n.create_subscription(MeasureStatus, '/measure/status',
                               self._statuses.append, _LATCHED)
+        self._result_t = {}
+        self._behavior_t = []
         n.create_subscription(MeasureResult, '/measure/result',
-                              self._results.append, 20)
+                              self._on_result, 20)
         n.create_subscription(Twist, '/cmd_vel', self._on_cmd_vel, 10)
         n.create_subscription(Twist, '/cmd_vel_behavior',
-                              self._behavior.append, 10)
+                              self._on_behavior, 10)
         n.create_subscription(LimiterStatus, '/safety/limiter_status',
                               lambda m: setattr(self, 'status', m),
                               qos_profile_sensor_data)
@@ -236,6 +238,14 @@ class TestAdjustNode(unittest.TestCase):
                 self.node.destroy_timer(timer)
         self._hb_timer = self._pub_timer = None
         self.node.destroy_node()
+
+    def _on_result(self, msg):
+        self._results.append(msg)
+        self._result_t.setdefault((msg.command_id, msg.result), time.monotonic())
+
+    def _on_behavior(self, msg):
+        self._behavior.append(msg)
+        self._behavior_t.append(time.monotonic())
 
     # ── /cmd_vel の積分（閉ループ）──────────────────────────────
     def _on_cmd_vel(self, msg):
@@ -565,6 +575,24 @@ class TestAdjustNode(unittest.TestCase):
             assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
             assert self._wait_result(cid, 'DONE') is True
             assert lo < self._yaw < hi, (angle, self._yaw)
+
+    def test_b3_turn_settles_before_done(self):
+        """b3. TH-AM-03: 旋回は止めてから adjust_turn_settle_ms（300 ms）の間
+        指令 0 のまま確かめ、そのあと DONE を出す（止めてすぐ DONE ではない）。
+        回している間の最後の非ゼロ指令から DONE までが待ち以上あく。"""
+        self._ensure_auto_wait()
+        self._reset_pose()
+        i0 = len(self._behavior)
+        cid = self._next_cid()
+        res = self._call_measure('meas.turn', command_id=cid, angle=0.3)
+        assert res.accepted is True, res.reject_reason
+        assert self._wait_result(cid, 'DONE') is True
+        t_done = self._result_t[(cid, 'DONE')]
+        moving = [t for m, t in zip(self._behavior[i0:], self._behavior_t[i0:])
+                  if abs(m.angular.z) > 1e-6]
+        assert moving
+        assert t_done - moving[-1] >= 0.25, t_done - moving[-1]
+        assert 0.25 < self._yaw < 0.35, self._yaw
 
     def test_c_translate_forward_03(self):
         """c. meas.translate FORWARD 0.3 → 前へ約 0.3 m・向き不変で WAIT。

@@ -29,8 +29,9 @@ from std_msgs.msg import Bool, String
 from th_system_msgs.msg import StateEffect, StateEvent, SystemState
 
 from th_measure.adjust_core import (accumulate_yaw, heading_hold,
-                                    translate_done, turn_done, turn_wzr,
-                                    wrap_pi)
+                                    translate_done, turn_done, turn_settle_step,
+                                    turn_stop_now, turn_wzr, wrap_pi,
+                                    SETTLE_CORRECT, SETTLE_DONE)
 
 _TIMER_PERIOD_S = 0.05  # 20 Hz
 
@@ -52,6 +53,9 @@ class MeasureAdjuster(Node):
         self.declare_parameter('align_w_max_rps', 0.6)
         self.declare_parameter('turn_in_place_w_min_rps', 0.40)
         self.declare_parameter('adjust_turn_tolerance_rad', 0.02)
+        self.declare_parameter('adjust_turn_lead_s', 0.14)
+        self.declare_parameter('adjust_turn_settle_ms', 300)
+        self.declare_parameter('adjust_turn_correct_max', 3)
         self.declare_parameter('adjust_translate_v_mps', 0.10)
         self.declare_parameter('adjust_translate_tolerance_m', 0.02)
         self._kp = float(self.get_parameter('align_kp').value)
@@ -59,6 +63,11 @@ class MeasureAdjuster(Node):
         self._w_min = float(self.get_parameter('turn_in_place_w_min_rps').value)
         self._tol_rad = float(
             self.get_parameter('adjust_turn_tolerance_rad').value)
+        self._lead_s = float(self.get_parameter('adjust_turn_lead_s').value)
+        self._settle_s = float(
+            self.get_parameter('adjust_turn_settle_ms').value) / 1000.0
+        self._correct_max = int(
+            self.get_parameter('adjust_turn_correct_max').value)
         self._v_trans = float(self.get_parameter('adjust_translate_v_mps').value)
         self._tol_m = float(
             self.get_parameter('adjust_translate_tolerance_m').value)
@@ -71,6 +80,12 @@ class MeasureAdjuster(Node):
         self._prev_yaw = None
         self._accum = 0.0          # 旋回の積み上げ
         self._zeroed = False       # 退出で 0 を出たか
+        # 旋回の区間（TH-AM-03。最初の旋回と回し直しのそれぞれ）
+        self._leg_origin = 0.0     # 区間の始めの積み上げ
+        self._leg_target = 0.0     # 区間の始めの残り（区間の目標）
+        self._leg_moved = False    # 区間で指令を出したか
+        self._settle_t0 = None     # 止めた時刻（s）。None なら回している
+        self._corrections = 0      # 回し直した回数
 
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
@@ -132,6 +147,11 @@ class MeasureAdjuster(Node):
             'distance_m': float(args.get('distance_m') or 0.0),
         }
         self._accum = 0.0
+        self._leg_origin = 0.0
+        self._leg_target = self._active['angle_rad']
+        self._leg_moved = False
+        self._settle_t0 = None
+        self._corrections = 0
         self._start_x = self._start_y = self._start_yaw = None
         self._prev_yaw = None
         self._zeroed = False
@@ -176,15 +196,44 @@ class MeasureAdjuster(Node):
             self._prev_yaw = yaw
         out = Twist()
         if self._active['kind'] == 'turn':
-            target = self._active['angle_rad']
-            if turn_done(self._accum, target, self._tol_rad):
+            now_s = self.get_clock().now().nanoseconds * 1e-9
+            if self._settle_t0 is not None:
+                # 止めて確かめる間は指令 0 のまま積み上げを見る。
+                remaining = (self._active['angle_rad'] - self._accum)
+                step = turn_settle_step(
+                    now_s - self._settle_t0, self._settle_s, remaining,
+                    self._tol_rad, self._corrections, self._correct_max)
+                if step == SETTLE_DONE:
+                    self._pub_cmd.publish(Twist())
+                    self._emit_done()
+                    self._active = None
+                    return
+                if step == SETTLE_CORRECT:
+                    self._corrections += 1
+                    self._leg_origin = self._accum
+                    self._leg_target = remaining
+                    self._leg_moved = False
+                    self._settle_t0 = None
+                else:
+                    self._pub_cmd.publish(Twist())
+                    return
+            rel = self._accum - self._leg_origin
+            wz = float(turn_wzr(rel, self._leg_target, self._kp,
+                                self._w_max, self._w_min))
+            if not self._leg_moved:
+                # 指示が許容差の内なら回らずに DONE（今のとおり）。
+                if turn_done(rel, self._leg_target, self._tol_rad):
+                    self._pub_cmd.publish(Twist())
+                    self._emit_done()
+                    self._active = None
+                    return
+            elif turn_stop_now(rel, self._leg_target, self._tol_rad, wz,
+                               self._lead_s):
                 self._pub_cmd.publish(Twist())
-                self._emit_done()
-                self._active = None
+                self._settle_t0 = now_s
                 return
-            out.angular.z = float(
-                turn_wzr(self._accum, target, self._kp, self._w_max,
-                         self._w_min))
+            self._leg_moved = True
+            out.angular.z = wz
         else:
             target = self._active['distance_m']
             # 進んだ距離は odom の始点からの直線距離（向きを保つ動き）。
