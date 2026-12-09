@@ -189,13 +189,21 @@ def _scenario_setup(context, *args, **kwargs):
     nav2_params = nav2_params_sim if is_sim else nav2_params_real
     sim_time_s  = 'True' if is_sim else 'False'
     if slam_on:
-        actions.append(IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(SLAM_DIR, 'launch', 'online_async_launch.py')),
-            launch_arguments={
-                'slam_params_file': slam_params,
-                'use_sim_time':     sim_time_s,
-            }.items(),
+        # bringup.launch.py（16.）と同じ map_and_localization_slam_toolbox_node を
+        # 起動する。stock の async_slam_toolbox_node には set_localization_mode
+        # サービスが無いため、slam_control の地図作成の開始/停止（set_mapping）も
+        # 会場地図の読み直し（reload）も sim では通らない（実機確認済み）。
+        # respawn=True も bringup と同じ理由: reload／discard_map は slam_toolbox を
+        # SIGTERM して respawn で作り直す前提で、respawn が無いとプロセスが
+        # 死んだまま戻らない。
+        actions.append(Node(
+            package='slam_toolbox',
+            executable='map_and_localization_slam_toolbox_node',
+            name='slam_toolbox',
+            parameters=[slam_params, {'use_sim_time': is_sim}],
+            output='screen',
+            respawn=True,
+            respawn_delay=2.0,
         ))
     elif map_v:
         actions.append(IncludeLaunchDescription(
@@ -374,6 +382,10 @@ def generate_launch_description():
         DeclareLaunchArgument('stage', default_value='1',
             description='params_generation.py が registry.yaml を解決するステージ'
                         '番号 (WP-PARAM-02)'),
+        DeclareLaunchArgument('venue_dir', default_value='/root/th_data/sim/venue',
+            description='sim の試験場内データの置き場 (pin_registrar の venue_dir と '
+                        'slam_control の venue_map_dir。sim:=true のときだけ使う。'
+                        '既定は実機の /root/th_data/venue と分けるため sim 配下)'),
     ]
 
     sim        = LaunchConfiguration('sim')
@@ -514,10 +526,19 @@ def generate_launch_description():
             output='screen',
         ),
         # slam_control (WebUI: 地図作成 開始/停止の仲介)
+        # sim のときだけ venue_map_dir を venue_dir へ向ける（実機の会場データを
+        # sim から上書きしないため）。sim:=false では従来どおり実機の置き場。
         Node(
             package='th_config_manager',
             executable='slam_control.py',
             name='slam_control',
+            parameters=[{
+                'venue_map_dir': ParameterValue(
+                    PythonExpression(
+                        ["'", LaunchConfiguration('venue_dir'),
+                         "' if '", sim, "' == 'true' else '/root/th_data/venue'"]),
+                    value_type=str),
+            }],
             output='screen',
         ),
         # 8-g P6（DetailedDesign-measure.md §6.7）: venue_navigator。
@@ -528,10 +549,29 @@ def generate_launch_description():
         # 頼るものは sim に揃っている: Nav2 の FollowPath /
         # ComputePathToPose（nav2_sim）、/map（slam_toolbox）、
         # /map_session/status（slam_control が出す。start_measure_map の
-        # effect も slam_control が受ける）。pin_registrar・wait_clear_gate・
-        # home_declarer は自律測定の走行に要らない（AUTO_MEASURE では
-        # 会場地図の検査を見ない）。map_freezer は sim に無いが /map は
-        # slam_toolbox が直接出すため不要。
+        # effect も slam_control が受ける）。map_freezer は sim に無いが
+        # /map は slam_toolbox が直接出すため不要。
+        # 試験場内の流れ（PANEL_NAV→AT_PANEL→HOME_NAV→AT_HOME）用に
+        # pin_registrar と wait_clear_gate も sim のときだけ起動する
+        # （bringup.launch.py の 13d・13f と同じ生成 yaml）。venue_dir は
+        # 実機の /root/th_data/venue ではなく sim の置き場へ向ける。
+        Node(
+            package='th_onsite',
+            executable='pin_registrar.py',
+            name='pin_registrar',
+            parameters=[os.path.join(GENERATED_DIR, 'pin_registrar.yaml'),
+                        {'venue_dir': LaunchConfiguration('venue_dir')}],
+            condition=IfCondition(sim),
+            output='screen',
+        ),
+        Node(
+            package='th_onsite',
+            executable='wait_clear_gate.py',
+            name='wait_clear_gate',
+            parameters=[os.path.join(GENERATED_DIR, 'wait_clear_gate.yaml')],
+            condition=IfCondition(sim),
+            output='screen',
+        ),
         Node(
             package='th_onsite',
             executable='venue_navigator.py',
