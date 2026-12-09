@@ -36,6 +36,37 @@ def turn_done(accumulated: float, target: float, tolerance: float) -> bool:
     return accumulated <= target + tolerance
 
 
+def turn_stop_now(accumulated: float, target: float, tolerance: float,
+                  wz_cmd: float, lead_s: float) -> bool:
+    """旋回を止めるか（TH-AM-03）。odom の遅れの分だけ早く止める。
+
+    止めたあとも遅れの分だけ回るので、`積み上げ + 指令の角速度 × lead_s` が
+    目標に許容差で届いた時点で止める。飛び越えも終わり（turn_done と同じ）。"""
+    return turn_done(accumulated + wz_cmd * lead_s, target, tolerance)
+
+
+SETTLE_WAIT = 'wait'
+SETTLE_DONE = 'done'
+SETTLE_CORRECT = 'correct'
+
+
+def turn_settle_step(elapsed_s: float, settle_s: float, remaining: float,
+                     tolerance: float, corrections: int,
+                     correct_max: int) -> str:
+    """止めたあとの確かめの段（TH-AM-03）。
+
+    settle_s の間は待つ。そのあと残り（目標 − 積み上げ）が許容差の内なら
+    完了、外なら回し直し。回し直しが correct_max 回に達していたら
+    今の積み上げのまま完了（fk が見て出し直す）。"""
+    if elapsed_s < settle_s:
+        return SETTLE_WAIT
+    if abs(remaining) <= tolerance:
+        return SETTLE_DONE
+    if corrections >= correct_max:
+        return SETTLE_DONE
+    return SETTLE_CORRECT
+
+
 def translate_done(distance: float, target: float, tolerance: float) -> bool:
     """進んだ距離が目標に許容差で届いたか。
 
