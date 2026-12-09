@@ -10,7 +10,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_measure'))
 
 from th_measure.adjust_core import (SETTLE_CORRECT, SETTLE_DONE, SETTLE_WAIT,  # noqa: E402
-                                    accumulate_yaw, heading_hold, translate_done,
+                                    accumulate_yaw, heading_hold, measured_rate,
+                                    translate_done,
                                     turn_done, turn_settle_step, turn_stop_now,
                                     turn_wzr, wrap_pi)
 
@@ -94,30 +95,66 @@ def test_heading_hold():
     assert abs(heading_hold(3.0, 0.0, 1.2, 0.6)) <= 0.6
 
 
-def test_turn_stop_now_leads_by_command_times_lead():
-    """TH-AM-03: 止める判定は 積み上げ＋角速度×先読み が目標−許容差に届いたか。
-    角速度 0.40・先読み 0.14（先読み分 0.056）・許容差 0.02・目標 0.2 なら
-    積み上げ 0.124 で止め、0.10 では止めない。"""
-    assert turn_stop_now(0.125, 0.2, 0.02, 0.40, 0.14)
-    assert turn_stop_now(0.124001, 0.2, 0.02, 0.40, 0.14)
-    assert not turn_stop_now(0.123, 0.2, 0.02, 0.40, 0.14)
-    assert not turn_stop_now(0.10, 0.2, 0.02, 0.40, 0.14)
-    # 先読み 0 なら従来の turn_done と同じ（0.18 で止める）。
-    assert not turn_stop_now(0.124, 0.2, 0.02, 0.40, 0.0)
-    assert turn_stop_now(0.181, 0.2, 0.02, 0.40, 0.0)
+def test_turn_stop_now_not_moving_does_not_stop_before_target():
+    """TH-AM-04: 実測の角速度が 0（まだ動いていない）なら、積み上げが目標に
+    届くまで止めない。許容差の手前の端でも止めない。"""
+    assert not turn_stop_now(0.0, 0.037, 0.0, 0.14)
+    assert not turn_stop_now(0.0, 0.2, 0.0, 0.14)
+    assert not turn_stop_now(0.199, 0.2, 0.0, 0.14)
+    assert not turn_stop_now(0.181, 0.2, 0.0, 0.14)   # 目標 − 許容差の外側でない
+    assert turn_stop_now(0.2, 0.2, 0.0, 0.14)
+    assert turn_stop_now(0.21, 0.2, 0.0, 0.14)
+
+
+def test_turn_stop_now_leads_by_measured_rate_times_lead():
+    """実測 0.4 rad/s・lead 0.14 なら 先読み分 0.056。目標 0.2 の 0.056 手前
+    （積み上げ 0.144）で止め、それより手前では止めない。"""
+    assert turn_stop_now(0.145, 0.2, 0.4, 0.14)
+    assert turn_stop_now(0.1441, 0.2, 0.4, 0.14)
+    assert not turn_stop_now(0.143, 0.2, 0.4, 0.14)
+    assert not turn_stop_now(0.10, 0.2, 0.4, 0.14)
+    # 先読み 0 なら積み上げが目標に達したときだけ。
+    assert not turn_stop_now(0.199, 0.2, 0.4, 0.0)
+    assert turn_stop_now(0.2, 0.2, 0.4, 0.0)
     # 角速度が大きいほど早く止める。
-    assert turn_stop_now(0.10, 0.2, 0.02, 0.60, 0.14)
+    assert turn_stop_now(0.12, 0.2, 0.6, 0.14)
+    # 許容差の手前の端（目標 − 0.02 − 先読み）では止めない（目標の中央を狙う）。
+    assert not turn_stop_now(0.2 - 0.02 - 0.056, 0.2, 0.4, 0.14)
+
+
+def test_turn_stop_now_small_target_waits_for_motion():
+    """fk の 0.0367 rad: 最低速 0.40 でも動き出す前（実測 0）には止めない。
+    動き出して実測 0.4 になっても 0.0367 − 0.056 < 0 なので積み上げ 0 から止まる
+    （先読みが目標より大きいだけで、実測が出るまでは止まらない）。"""
+    assert not turn_stop_now(0.0, 0.0367, 0.0, 0.14)
+    assert not turn_stop_now(0.005, 0.0367, 0.0, 0.14)
+    assert turn_stop_now(0.005, 0.0367, 0.4, 0.14)
 
 
 def test_turn_stop_now_negative_direction():
-    # 負の向き（右回り。指令の角速度も負）。
-    assert turn_stop_now(-0.125, -0.2, 0.02, -0.40, 0.14)
-    assert turn_stop_now(-0.124001, -0.2, 0.02, -0.40, 0.14)
-    assert not turn_stop_now(-0.123, -0.2, 0.02, -0.40, 0.14)
-    assert not turn_stop_now(-0.10, -0.2, 0.02, -0.40, 0.14)
+    # 負の向き（右回り。実測の角速度も負）。
+    assert turn_stop_now(-0.145, -0.2, -0.4, 0.14)
+    assert turn_stop_now(-0.1441, -0.2, -0.4, 0.14)
+    assert not turn_stop_now(-0.143, -0.2, -0.4, 0.14)
+    assert not turn_stop_now(-0.10, -0.2, -0.4, 0.14)
+    assert not turn_stop_now(0.0, -0.037, 0.0, 0.14)
+    assert not turn_stop_now(-0.199, -0.2, 0.0, 0.14)
+    assert turn_stop_now(-0.2, -0.2, 0.0, 0.14)
     # 飛び越えも止める。
-    assert turn_stop_now(-0.3, -0.2, 0.02, -0.40, 0.14)
-    assert turn_stop_now(0.3, 0.2, 0.02, 0.40, 0.14)
+    assert turn_stop_now(-0.3, -0.2, -0.40, 0.14)
+    assert turn_stop_now(0.3, 0.2, 0.40, 0.14)
+    # 逆向きに動いている（実測の符号が逆）なら先読みで早く止めない。
+    assert not turn_stop_now(0.15, 0.2, -0.4, 0.14)
+
+
+def test_measured_rate():
+    assert abs(measured_rate(0.02, 0.0, 0.05) - 0.4) < 1e-9
+    assert abs(measured_rate(-0.02, 0.0, 0.05) + 0.4) < 1e-9
+    # 時間差で割る（固定値でない）。
+    assert abs(measured_rate(0.02, 0.0, 0.1) - 0.2) < 1e-9
+    # 時間差が 0 以下なら 0。
+    assert measured_rate(0.02, 0.0, 0.0) == 0.0
+    assert measured_rate(0.02, 0.0, -0.05) == 0.0
 
 
 def test_turn_settle_waits_then_done_when_inside():

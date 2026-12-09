@@ -98,6 +98,7 @@ W_MAX = 0.6
 FAR_M = 30.0
 N_BEAMS = 360
 PUB_HZ = 20.0
+TURN_TOL = 0.02  # adjust_turn_tolerance_rad
 
 _LATCHED = QoSProfile(
     depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
@@ -168,6 +169,18 @@ def generate_test_description():
     ]), {}
 
 
+# TH-AM-04 の偽の機体（加速の遅れ）。角加速度の上限と一次遅れ。
+LAG_PLANT_AMAX = 0.6   # rad/s²
+LAG_PLANT_TAU = 0.05   # s
+
+
+def lag_plant_step(w, cmd, dt):
+    """実角速度 w を指令 cmd へ、一次遅れ・角加速度の上限つきで dt 進める。"""
+    dw = (cmd - w) * dt / LAG_PLANT_TAU
+    lim = LAG_PLANT_AMAX * dt
+    return w + max(-lim, min(lim, dw))
+
+
 class TestAdjustNode(unittest.TestCase):
     _cid = 0
 
@@ -192,6 +205,7 @@ class TestAdjustNode(unittest.TestCase):
         n.create_subscription(MeasureStatus, '/measure/status',
                               self._statuses.append, _LATCHED)
         self._result_t = {}
+        self._yaw_at_result = {}
         self._behavior_t = []
         n.create_subscription(MeasureResult, '/measure/result',
                               self._on_result, 20)
@@ -224,6 +238,8 @@ class TestAdjustNode(unittest.TestCase):
         assert self.cli_trigger.wait_for_service(timeout_sec=10.0)
         # 閉ループの pose（/cmd_vel を積分する）。
         self._px = self._py = self._yaw = 0.0
+        self._w_act = 0.0
+        self._lag_plant = False
         self._last_cmd = None
         self._last_int_t = None
         self._pub_timer = n.create_timer(1.0 / PUB_HZ, self._publish)
@@ -241,6 +257,7 @@ class TestAdjustNode(unittest.TestCase):
 
     def _on_result(self, msg):
         self._results.append(msg)
+        self._yaw_at_result[(msg.command_id, msg.result)] = self._yaw
         self._result_t.setdefault((msg.command_id, msg.result), time.monotonic())
 
     def _on_behavior(self, msg):
@@ -258,13 +275,21 @@ class TestAdjustNode(unittest.TestCase):
         now = time.monotonic()
         if self._last_int_t is not None:
             dt = min(0.2, max(0.0, now - self._last_int_t))
-            self._yaw += self._last_cmd.angular.z * dt
+            if self._lag_plant:
+                # TH-AM-04: 加速の遅れ（角加速度の上限・一次遅れ）つきの機体。
+                # 1 周期の指令ではほとんど回らない（lag_plant_step）。
+                self._w_act = lag_plant_step(
+                    self._w_act, self._last_cmd.angular.z, dt)
+                self._yaw += self._w_act * dt
+            else:
+                self._yaw += self._last_cmd.angular.z * dt
             self._px += self._last_cmd.linear.x * math.cos(self._yaw) * dt
             self._py += self._last_cmd.linear.x * math.sin(self._yaw) * dt
         self._last_int_t = now
 
     def _reset_pose(self):
         self._px = self._py = self._yaw = 0.0
+        self._w_act = 0.0
         self._last_cmd = None
         self._publish_tf()
 
@@ -593,6 +618,36 @@ class TestAdjustNode(unittest.TestCase):
         assert moving
         assert t_done - moving[-1] >= 0.25, t_done - moving[-1]
         assert 0.25 < self._yaw < 0.35, self._yaw
+
+    def test_b4_fake_plant_barely_moves_in_one_cycle(self):
+        """b4. 偽の機体の前提: 最低速 0.40 rad/s を 1 周期（0.05 s）だけ
+        出しても、止めたあとの惰性まで含めて 0.005 rad 未満しか回らない。"""
+        w, yaw = 0.0, 0.0
+        for i in range(400):
+            cmd = 0.40 if i < 50 else 0.0   # 1 ms 刻みで 0.05 s だけ
+            w = lag_plant_step(w, cmd, 0.001)
+            yaw += w * 0.001
+        assert 0.0 < yaw < 0.005, yaw
+
+    def test_b5_small_turn_stops_at_target_center(self):
+        """b5. TH-AM-04: 加速の遅れのある機体で meas.turn 0.037 / -0.037 を
+        出すと、DONE が返ったときの実際の向き（偽物の真値）が目標から
+        adjust_turn_tolerance_rad（0.02）の内。実測の角速度でなく指令の
+        角速度で止める・許容差の端を狙う旧い止め方（TH-AM-03）では 1 周期で
+        止めて回らずに DONE になり、この内に入らない。"""
+        self._ensure_auto_wait()
+        self._lag_plant = True
+        for angle in (0.037, -0.037):
+            self._reset_pose()
+            self._spin(0.3)
+            cid = self._next_cid()
+            res = self._call_measure('meas.turn', command_id=cid, angle=angle)
+            assert res.accepted is True, res.reject_reason
+            assert self._wait_mode_state('AUTO_MEASURE', 'WAIT') is True
+            assert self._wait_result(cid, 'DONE') is True
+            yaw = self._yaw_at_result[(cid, 'DONE')]
+            assert abs(yaw - angle) <= TURN_TOL, (angle, yaw)
+            self._spin(0.3)
 
     def test_c_translate_forward_03(self):
         """c. meas.translate FORWARD 0.3 → 前へ約 0.3 m・向き不変で WAIT。
