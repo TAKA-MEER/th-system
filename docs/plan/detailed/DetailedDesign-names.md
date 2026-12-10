@@ -441,6 +441,16 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/esp32/cmd_alive`** | `std_msgs/Bool` | reliable, depth 10 | ESP32 の `ESTOP_HW` フレームごと（10 Hz）。**ESP32 自身が「速度指令を受け取れている」と報告した値**（flags bit1。bit2 が立つファームのときだけ出す）。発行者は `esp32_bridge`、購読者は `connectivity_checker`（疎通確認の「速度指令の折り返し」。2026-10-04） |
 | **`/esp32/battery`** | `sensor_msgs/BatteryState` | reliable, depth 1 | **1 Hz**（[hardware](DetailedDesign-hardware.md) §3.3） |
 
+
+**腕・昇降機の音の口（ROS の外。Spec-safety §11・F-68。2026-12-10）**: ラズパイの再生（`rpi_speaker_play.py`）が **UDP 8767**（`br0` の 192.168.5.1）で受ける。
+
+| 向き | 中身（UTF-8 の JSON 1 つを 1 データグラム） | 周期・止め方 |
+| --- | --- | --- |
+| 送り手 → ラズパイ | `{"src": "arm", "on": true, "seq": 12}`（`src` は `arm` か `lift`） | 鳴らす間は 5 Hz 以上で `on:true` を送り続ける。やめるときは `on:false` を 1 回以上。**最後の `on:true` から 0.5 秒届かなければ止める** |
+| ラズパイ → 送り手 | `{"src": 同上, "seq": 受けた seq, "playing": bool, "cue": いま鳴らしている音, "reason": 理由}`（理由は `""`・`muted`・`preempted`・`no_audio`） | 受けるたびに送り元のアドレス・ポートへ返す。`muted`＝S-50 で切られている、`preempted`＝優先の高い音を鳴らしている、`no_audio`＝再生できない |
+
+音は `arm`（`arm.wav`）と `lift`（`lift.wav`）。`/speaker/status` の `cue` にも出す。S-50 の音量・入切は `/speaker/cue` で最後に受けた値を使う（未受信なら入・既定音量）。
+
 ### 6.3 知覚
 
 | トピック | 型 | 備考 |
