@@ -1,6 +1,7 @@
-// S-00 の有線表示（F-69。Spec-webui §3.1・Spec.md §6.1.1）。
-// pc_link.medium === 'wired' のとき PC→ラズパイ側の線が AP を通らない
-// 「有線」の線になり、AP→カメラの線は残る。無線・不明のときは今までどおり。
+// S-00 の有線表示（F-69 差し戻し。Spec-webui §3.1・Spec.md §6.1.1）。
+// 線の組みは無線と同じ。PC→ラズパイ箱の線（s00-edge-ap）だけ二重線＋data-wired="true" になり、
+// 線の中ほどの上に「有線（LAN ケーブル）」のラベル、箱の名前は「ラズパイ（Wi-Fi AP）」になる。
+// 無線・不明（欄なし）のときは今までどおり（data-wired なし・ラベルなし・箱の名前は従来どおり）。
 import { test, expect } from '@playwright/test'
 
 async function gotoS00(page, link) {
@@ -20,28 +21,36 @@ const ITEMS = {
 }
 const base = { items: ITEMS, timeout_ms: 3000, estop_hw: { seen: true, pressed: false } }
 
-test('有線のときは AP を通らない線と「有線」ラベルが出て、AP→カメラは残る', async ({ page }) => {
+test('有線のときは PC→ラズパイの線が二重線（data-wired）になりラベルと箱の名前が出る', async ({ page }) => {
   await gotoS00(page, { ...base, pc_link: { medium: 'wired', iface: 'br0' } })
-  await expect(page.getByTestId('s00-wired-label')).toContainText('有線')
-  // PC→AP の線は無い（AP を通らない）
-  await expect(page.getByTestId('s00-edge-ap')).toHaveCount(0)
-  // AP→カメラの線は残る
-  await expect(page.getByTestId('s00-edge-cam')).toHaveCount(1)
+  const edgeAp = page.getByTestId('s00-edge-ap')
+  await expect(edgeAp).toHaveCount(1)
+  await expect(edgeAp).toHaveAttribute('data-wired', 'true')
+  await expect(edgeAp).toHaveAttribute('data-dead', 'false')
+  // 二重線: 太い線の上に背景色の細い線が重なっている
+  await expect(edgeAp.locator('line')).toHaveCount(2)
+  await expect(page.getByTestId('s00-wired-label')).toContainText('有線（LAN ケーブル）')
+  await expect(page.getByTestId('s00-node-ap')).toContainText('ラズパイ（Wi-Fi AP）')
+  // 線の組みは無線と同じ: AP→カメラ・LiDAR・ESP32 の線も出る
   await expect(page.getByTestId('s00-edge-cam')).toHaveAttribute('data-dead', 'false')
-  // LiDAR・ESP32 への線は有線側に出る（つながっていれば緑＝dead でない）
   await expect(page.getByTestId('s00-edge-lidar')).toHaveAttribute('data-dead', 'false')
   await expect(page.getByTestId('s00-edge-esp')).toHaveAttribute('data-dead', 'false')
 })
 
-test('無線のときは有線の線・ラベルが出ず、今までどおり PC→AP の線が出る', async ({ page }) => {
+test('無線のときは data-wired が無く、ラベルなし、箱の名前は今までどおり', async ({ page }) => {
   await gotoS00(page, { ...base, pc_link: { medium: 'wireless', iface: 'wlan0' } })
+  const edgeAp = page.getByTestId('s00-edge-ap')
+  await expect(edgeAp).toHaveCount(1)
+  await expect(edgeAp).not.toHaveAttribute('data-wired', 'true')
   await expect(page.getByTestId('s00-wired-label')).toHaveCount(0)
-  await expect(page.getByTestId('s00-edge-ap')).toHaveCount(1)
-  await expect(page.getByTestId('s00-edge-cam')).toHaveCount(1)
+  await expect(page.getByTestId('s00-node-ap')).toContainText('Wi-Fi AP（ラズパイ）')
+  await expect(page.getByTestId('s00-node-ap')).not.toContainText('ラズパイ（Wi-Fi AP）')
 })
 
 test('pc_link が無い（古い機体側）ときも無線と同じ図になる', async ({ page }) => {
   await gotoS00(page, base)
-  await expect(page.getByTestId('s00-wired-label')).toHaveCount(0)
   await expect(page.getByTestId('s00-edge-ap')).toHaveCount(1)
+  await expect(page.getByTestId('s00-edge-ap')).not.toHaveAttribute('data-wired', 'true')
+  await expect(page.getByTestId('s00-wired-label')).toHaveCount(0)
+  await expect(page.getByTestId('s00-node-ap')).toContainText('Wi-Fi AP（ラズパイ）')
 })

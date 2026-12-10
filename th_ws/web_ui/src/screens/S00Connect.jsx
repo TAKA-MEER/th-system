@@ -21,7 +21,7 @@ import {
   S00_RESTART_CHIP, S00_DIAG_PC, S00_DIAG_AP, S00_DIAG_TABLET, S00_DIAG_LIDAR, S00_DIAG_ESP32, S00_DIAG_CAM,
   S00_DIAG_CHECKED_AT,
   S00_DIAG_FIX_LIDAR, S00_DIAG_FIX_ESP32, S00_DIAG_FIX_PC, S00_DIAG_FIX_AP, S00_DIAG_FIX_CAM,
-  S00_DIAG_WIRED,
+  S00_DIAG_WIRED, S00_DIAG_RPI_AP_WIRED,
   S00_LINK_TEXT, S00_ADVANCE, S00_OPEN_DEV,
   S00_AUTO_TITLE, S00_AUTO_CHECKING, S00_AUTO_OK, S00_AUTO_WARN, S00_AUTO_NG,
   S00_AUTO_SUPPRESSED, S00_AUTO_NOT_YET,
@@ -77,6 +77,8 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   // 1b-6 SG-B7: 再起動中（start.sh が数えた起動回数が 2 以上）の表示。
   const restartAttempt = link?.restart?.attempt
   const restarting = !stale && !ready && restartAttempt != null && restartAttempt >= 2
+  // F-69: PC↔ラズパイが有線のとき。図の線の組みは変えず、PC→ラズパイ箱の線だけ有線の見た目にする。
+  const wired = isWiredPcLink(link)
 
   // 図の各機器の状態。実データだけ出す（届かない値を作らない）。
   // PC は nodes、LiDAR は lidar、ESP32 は feedback・loopback 両方。
@@ -166,7 +168,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
           fontSize={n.req ? 20 : 17} fontWeight={n.req ? 800 : 600}
           style={{ fill: 'var(--tx)' }}
         >
-          {n.name}
+          {k === 'ap' && wired ? S00_DIAG_RPI_AP_WIRED : n.name}
         </text>
         {DATA[k] ? (
           <text x={n.x - w / 2 + 50} y={n.y + 21} fontSize="17" style={{ fill: 'var(--mut)' }}>
@@ -176,44 +178,39 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
       </g>
     )
   }
-  const wiredEdge = (d, to) => {
-    const dead = edgeDead(to)
-    return (
-      <path
-        key={`wired-${to}`}
-        d={d}
-        fill="none"
-        stroke={dead ? 'var(--bd-hi)' : 'var(--ok)'}
-        strokeWidth={dead ? 3 : 5}
-        strokeDasharray={dead ? '10 10' : undefined}
-        data-testid={`s00-edge-${to}`}
-        data-dead={dead ? 'true' : 'false'}
-      />
-    )
-  }
-  // F-69: 有線のときは PC→ラズパイ側（LiDAR・ESP32）を AP を通らない線で描く。
-  // AP はカメラ用に残す（AP→カメラ、AP→タブレットの線はそのまま）。
+  // F-69: 有線のときも線の組み（EDGES）は無線と同じ。PC→「Wi-Fi AP（ラズパイ）」の箱の線
+  // （s00-edge-ap）だけを生死に従う色の二重線（太い線の上に背景色の細い線）にし、
+  // ラベル「有線（LAN ケーブル）」を付ける。箱の名前は「ラズパイ（Wi-Fi AP）」に変える
+  // （PC はラズパイへケーブルで直接つながり、AP はタブレット・カメラ用に残る、が読める）。
   // タブレットの節点と必須扱いは変えない: Spec-webui §3.1 の図の説明はタブレットを
   // 残したままで、有線のときの変更は PC↔ラズパイの線だけと定めている（§6.1.1 の
   // 「有線のときは PC の画面だけで操作」は運用の約束であって、図から落とす定めではない）。
-  const wired = isWiredPcLink(link)
+  const wiredPcEdge = () => {
+    const [p, q] = [N.pc, N.ap]
+    const dead = edgeDead('ap')
+    const common = {
+      x1: p.x, y1: p.y, x2: q.x, y2: q.y,
+      strokeDasharray: dead ? '10 10' : undefined,
+    }
+    return (
+      <g key="pc-ap-wired" data-testid="s00-edge-ap" data-dead={dead ? 'true' : 'false'} data-wired="true">
+        <line {...common} stroke={dead ? 'var(--bd-hi)' : 'var(--ok)'} strokeWidth={dead ? 3 : 5} />
+        <line {...common} stroke="var(--panel)" strokeWidth={dead ? 1 : 2} />
+      </g>
+    )
+  }
   const svg = (
     <svg viewBox="0 0 920 470" preserveAspectRatio="xMidYMid meet" data-testid="s00-diag">
+      {EDGES.map(([a, b]) => (wired && a === 'pc' && b === 'ap' ? wiredPcEdge() : edge(a, b)))}
       {wired ? (
-        <>
-          {wiredEdge('M255 235 C 400 80, 520 70, 645 100', 'lidar')}
-          {wiredEdge('M255 265 C 400 400, 520 400, 645 260', 'esp')}
-          {edge('ap', 'tab')}
-          {edge('ap', 'cam')}
-          <text
-            x={450} y={388} textAnchor="middle" fontSize="20" fontWeight="800"
-            style={{ fill: 'var(--tx)', paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 6 }}
-            data-testid="s00-wired-label"
-          >
-            {S00_DIAG_WIRED}
-          </text>
-        </>
-      ) : EDGES.map(([a, b]) => edge(a, b))}
+        <text
+          x={295} y={200} textAnchor="middle" fontSize="20" fontWeight="800"
+          style={{ fill: 'var(--tx)', paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 6 }}
+          data-testid="s00-wired-label"
+        >
+          {S00_DIAG_WIRED}
+        </text>
+      ) : null}
       {Object.keys(N).map(node)}
     </svg>
   )
