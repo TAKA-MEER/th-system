@@ -16,6 +16,13 @@
 # （connection.slave-type / connection.master）。bridge.slave-type /
 # bridge.controller はこの版には無い（connection.controller は 1.46 から）。
 #
+# 【br0 は上げ直さない】br0 の無線の2口（wlan0・wlx3897a478b19d）は NM ではなく
+# hostapd が bridge=br0 で足している。動いている th-br0 を `nmcli con up` で
+# 上げ直すと NM が br0 を作り直し、hostapd の口が外れて AP が止まるおそれがある。
+# そのため既存の th-br0 のアドレス変更は modify のあと `device reapply` で反映する
+# （切断なしで IP だけ反映）。con up するのは、このスクリプトが th-br0 を
+# 新しく作ったときだけ。reapply が失敗したらラズパイを再起動すれば設定どおりに上がる。
+#
 # 【どの経路で流すか】有線の退路から流すのが推奨:
 #   PC にケーブルを挿し（PC 側は th-wired-robot で 10.42.0.1）、ラズパイへ
 #   `ssh mirs2602@10.42.0.2` で入ってから流す。
@@ -34,8 +41,12 @@ SLAVE_CON=th-wired-br0
 BR0_CON=th-br0
 
 # th-br0 が無ければ dualband と同じ形で作る（IP は変えない）
-nmcli con show "$BR0_CON" >/dev/null 2>&1 || nmcli con add type bridge ifname br0 con-name "$BR0_CON" \
-  bridge.stp no ipv4.method shared ipv4.addresses 192.168.5.1/24 ipv6.method disabled connection.autoconnect yes
+CREATED_BR0=0
+if ! nmcli con show "$BR0_CON" >/dev/null 2>&1; then
+  nmcli con add type bridge ifname br0 con-name "$BR0_CON" \
+    bridge.stp no ipv4.method shared ipv4.addresses 192.168.5.1/24 ipv6.method disabled connection.autoconnect yes
+  CREATED_BR0=1
+fi
 
 # eth0 を br0 のスレーブにする接続 th-wired-br0 を作る（すでにあれば作らない）
 nmcli con show "$SLAVE_CON" >/dev/null 2>&1 || nmcli con add type ethernet ifname eth0 con-name "$SLAVE_CON" \
@@ -46,9 +57,15 @@ if nmcli con show "$ETH0_CON" >/dev/null 2>&1; then
   nmcli con modify "$ETH0_CON" connection.autoconnect no
 fi
 
-# br0 に 10.42.0.2/24 を追加して（192.168.5.1/24 はそのまま）上げ、eth0 を切り替える
+# br0 に 10.42.0.2/24 を追加する（192.168.5.1/24 はそのまま）。
+# 既存の th-br0 は上げ直さず reapply で反映する（hostapd の口を外さないため）。
+# con up するのは、このスクリプトが新しく作ったときだけ。
 nmcli con modify "$BR0_CON" ipv4.method shared ipv4.addresses 192.168.5.1/24,10.42.0.2/24
-nmcli con up "$BR0_CON"
+if [ "$CREATED_BR0" -eq 1 ]; then
+  nmcli con up "$BR0_CON"
+else
+  nmcli device reapply br0
+fi
 nmcli con down "$ETH0_CON" || true
 nmcli con up "$SLAVE_CON"
 sleep 2

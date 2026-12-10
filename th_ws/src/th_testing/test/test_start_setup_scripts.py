@@ -847,7 +847,10 @@ def test_rpi_wired_setup_creates_slave_with_nm136_props(fakebin):
     assert any(c == "nmcli con modify th-wired connection.autoconnect no" for c in calls), calls
     assert any(c == "nmcli con modify th-br0 ipv4.method shared "
                     "ipv4.addresses 192.168.5.1/24,10.42.0.2/24" for c in calls), calls
-    assert any(c == "nmcli con up th-br0" for c in calls), calls
+    # 既存の th-br0（AP 稼働中）は上げ直さない。上げ直すと hostapd の口が外れるため
+    # device reapply で IP だけ反映し、con up th-br0 は呼ばない。
+    assert any(c == "nmcli device reapply br0" for c in calls), calls
+    assert not any(c == "nmcli con up th-br0" for c in calls), calls
     down = [i for i, c in enumerate(calls) if c == "nmcli con down th-wired"]
     up = [i for i, c in enumerate(calls) if c == "nmcli con up th-wired-br0"]
     assert down and up and down[0] < up[0], calls
@@ -876,7 +879,24 @@ def test_rpi_wired_revert_restores_th_wired(fakebin):
     _assert_no_new_nm_bridge_props(calls)
     assert any(c == "nmcli con delete th-wired-br0" for c in calls), calls
     assert any(c == "nmcli con modify th-br0 ipv4.addresses 192.168.5.1/24" for c in calls), calls
+    # 既存の th-br0 は上げ直さず device reapply で反映する（con up th-br0 は呼ばない）
+    assert any(c == "nmcli device reapply br0" for c in calls), calls
+    assert not any(c == "nmcli con up th-br0" for c in calls), calls
     assert any(c == "nmcli con modify th-wired connection.autoconnect yes" for c in calls), calls
     assert any(c == "nmcli con up th-wired" for c in calls), calls
     # th-wired の中身（アドレス等）は触らない
     assert not any("con modify th-wired" in c and "ipv4" in c for c in calls), calls
+
+
+def test_rpi_wired_setup_created_br0_is_brought_up(fakebin):
+    # th-br0 をこのスクリプトが新しく作ったときだけ con up してよい
+    # （既存で稼働中の th-br0 は device reapply。上の試験で縛る）。
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    env = make_env(FAKE_EXISTING="th-wired")
+    r = subprocess.run(["bash", RPI_WIRED_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    assert any(c == "nmcli con up th-br0" for c in calls), calls
+    assert not any(c == "nmcli device reapply br0" for c in calls), calls
