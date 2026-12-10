@@ -22,6 +22,7 @@ import { blindRangesText } from './calibCore.js'
 import { useDevMode } from '../ros/useDevMode.js'
 import { useFaultHistory } from '../ros/useFaultHistory.js'
 import { useSpeaker } from '../ros/useSpeaker.js'
+import { speakerCueLabel } from '../ros/speakerState.js'
 import FaultHistoryList from '../parts/FaultHistoryList.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import { ViewLayout } from '../shell/Layouts.jsx'
@@ -645,7 +646,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
               ? S50_LOAD_FAILED
               : (!speakerCue.rpi_ok
                 ? S50_SPEAKER_NO_REPLY
-                : `${S50_SPEAKER_PLAYING}: ${speakerStatus?.cue ?? speakerCue.cue}`
+                : `${S50_SPEAKER_PLAYING}: ${speakerCueLabel(speakerStatus?.cue ?? speakerCue.cue)}`
                   + (speakerStatus?.error ? ` (${speakerStatus.error})` : ''))}
           </p>
         </div>
