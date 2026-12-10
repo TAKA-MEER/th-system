@@ -26,6 +26,8 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
 TH_WS = os.path.join(REPO, "th_ws")
 START_SH = os.path.join(TH_WS, "start.sh")
 SETUP_SH = os.path.join(TH_WS, "setup.sh")
+RPI_WIRED_SH = os.path.join(TH_WS, "scripts", "rpi_setup_wired_br0.sh")
+RPI_WIRED_REVERT_SH = os.path.join(TH_WS, "scripts", "rpi_wired_br0_revert.sh")
 WEB_UI = os.path.join(TH_WS, "web_ui")
 
 
@@ -795,3 +797,86 @@ def test_nmcli_failure_warns_and_continues(fakebin, with_dist, tmp_path):
     out = r.stdout + r.stderr
     assert "警告" in out
     assert _launch_execs(_calls(log)), _calls(log)
+
+
+# ── 11. ラズパイの有線 br0 導入/戻し（F-69 差し戻し。NM 1.36 の項目名）──────
+# NM 1.36.6 には bridge.slave-type / bridge.controller が無い
+# （connection.slave-type / connection.master が正。connection.controller は 1.46 から）。
+# 既存の th-wired は中身を変えず自動接続だけ切り替え、スレーブは別接続 th-wired-br0 で作る。
+
+FAKE_NMCLI_RPI = """#!/usr/bin/env bash
+echo "nmcli $*" >> "$FAKE_LOG"
+case "${2:-}" in
+  show)
+    printf '%s' "${FAKE_EXISTING:-}" | tr ':' '\\n' | grep -qx "${3:-}" ;;
+  *) exit 0 ;;
+esac
+"""
+
+FAKE_IP = """#!/usr/bin/env bash
+echo "    inet 192.168.5.1/24 brd 192.168.5.255 scope global br0"
+echo "    inet 10.42.0.2/24 brd 10.42.0.255 scope global br0"
+"""
+
+
+def _install_rpi_nmcli_fakes(bin_dir):
+    _write(str(bin_dir / "nmcli"), FAKE_NMCLI_RPI)
+    _write(str(bin_dir / "ip"), FAKE_IP)
+    _write(str(bin_dir / "sleep"), "#!/usr/bin/env bash\nexit 0\n")
+
+
+def _assert_no_new_nm_bridge_props(calls):
+    for c in calls:
+        assert " bridge.slave-type" not in c, c
+        assert " bridge.controller" not in c, c
+        assert " connection.controller" not in c, c
+
+
+def test_rpi_wired_setup_creates_slave_with_nm136_props(fakebin):
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    env = make_env(FAKE_EXISTING="th-br0:th-wired")
+    r = subprocess.run(["bash", RPI_WIRED_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    _assert_no_new_nm_bridge_props(calls)
+    assert any(c == "nmcli con add type ethernet ifname eth0 con-name th-wired-br0 "
+                    "connection.slave-type bridge connection.master br0 "
+                    "connection.autoconnect yes" for c in calls), calls
+    assert any(c == "nmcli con modify th-wired connection.autoconnect no" for c in calls), calls
+    assert any(c == "nmcli con modify th-br0 ipv4.method shared "
+                    "ipv4.addresses 192.168.5.1/24,10.42.0.2/24" for c in calls), calls
+    assert any(c == "nmcli con up th-br0" for c in calls), calls
+    down = [i for i, c in enumerate(calls) if c == "nmcli con down th-wired"]
+    up = [i for i, c in enumerate(calls) if c == "nmcli con up th-wired-br0"]
+    assert down and up and down[0] < up[0], calls
+
+
+def test_rpi_wired_setup_idempotent_when_slave_exists(fakebin):
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    env = make_env(FAKE_EXISTING="th-br0:th-wired:th-wired-br0")
+    r = subprocess.run(["bash", RPI_WIRED_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    assert not any("con add" in c and "th-wired-br0" in c for c in calls), calls
+    assert any(c == "nmcli con up th-wired-br0" for c in calls), calls
+
+
+def test_rpi_wired_revert_restores_th_wired(fakebin):
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    env = make_env(FAKE_EXISTING="th-br0:th-wired:th-wired-br0")
+    r = subprocess.run(["bash", RPI_WIRED_REVERT_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    _assert_no_new_nm_bridge_props(calls)
+    assert any(c == "nmcli con delete th-wired-br0" for c in calls), calls
+    assert any(c == "nmcli con modify th-br0 ipv4.addresses 192.168.5.1/24" for c in calls), calls
+    assert any(c == "nmcli con modify th-wired connection.autoconnect yes" for c in calls), calls
+    assert any(c == "nmcli con up th-wired" for c in calls), calls
+    # th-wired の中身（アドレス等）は触らない
+    assert not any("con modify th-wired" in c and "ipv4" in c for c in calls), calls
