@@ -611,9 +611,19 @@ LAN ケーブルでつなげる（[Spec.md](plan/spec/Spec.md) §6.1.1）。IP �
 
 **導入（1 回だけ）**:
 
-1. ラズパイ: 有線の退路から `ssh mirs2602@10.42.0.2` で入り、`th_ws/scripts/rpi_setup_wired_br0.sh`
-   を `sudo bash` で流す（eth0 が `br0` のスレーブになり、`10.42.0.2/24` が `br0` の追加アドレスに移る）。
+1. ラズパイ: ラズパイにはリポジトリが無いので、先に PC からスクリプトを送る
+   （ケーブルをつなぎ、PC が退路の `10.42.0.1` を持っている状態で）:
+   ```bash
+   scp th_ws/scripts/rpi_setup_wired_br0.sh th_ws/scripts/rpi_wired_br0_revert.sh mirs2602@10.42.0.2:~/
+   ssh mirs2602@10.42.0.2
+   sudo bash ~/rpi_setup_wired_br0.sh
+   ```
+   （eth0 が `br0` のスレーブになり、`10.42.0.2/24` が `br0` の追加アドレスに移る）
    付け替えの数秒は有線 ssh が切れることがある。入り直し先は `10.42.0.2`（有線）か `192.168.5.1`（無線）。
+   順番の注意: PC 側の `th-wired-robot`（手順2）をまだ作っていないときの退路
+   `10.42.0.2` へは、既存の「有線接続 1」等の有線接続が持つ `10.42.0.1` で入る。
+   先に手順2を流すと `10.42.0.1` は `th-wired-robot` が持つようになる。どちらの順でも
+   同じ退路アドレスで入れるので、手順1と2の順序は自由。
 2. PC: `sudo bash th_ws/scripts/pc_setup_wired.sh`（USB 有線 NIC に `th-wired-robot` を作る）。
    同じデバイスの「有線接続 1」等の自動接続は取り合い防止で切られる（接続自体は消えない）。
 
@@ -624,8 +634,9 @@ LAN ケーブルでつなげる（[Spec.md](plan/spec/Spec.md) §6.1.1）。IP �
 操作は PC の画面だけで行う（タブレットは使わない）。ケーブルの取り回し（踏む・巻き込む・引っ張る）
 は人が受け持つ。ケーブルが抜けたら無線の断と同じ扱い（止まる。自動で無線へ移らない）。
 
-**確かめ方**: `bash th_ws/scripts/ap_band_switch.sh status`（有線の行）／S-00 の図に「有線」の
-線が出ること／`ip route get 192.168.5.1` の出口が有線 NIC になっていること。
+**確かめ方**: `bash th_ws/scripts/ap_band_switch.sh status`（有線の行）／S-00 の図で
+PC→ラズパイの線に「有線（LAN ケーブル）」と出て箱の名前が「ラズパイ（Wi-Fi AP）」に
+なっていること／`ip route get 192.168.5.1` の出口が有線 NIC になっていること。
 
 **戻し方**: 通常はケーブルを抜いて `start.sh` を打ち直すだけ。導入自体を取り消すときは
 ラズパイで `sudo bash rpi_wired_br0_revert.sh`、PC で `nmcli con delete th-wired-robot`。
