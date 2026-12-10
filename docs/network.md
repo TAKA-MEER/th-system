@@ -39,12 +39,13 @@ ESP32（駆動用）はラズパイに USB-UART で直結し、無線区間に�
 ラズパイ (AP + LiDAR 配信 + pi_serial_relay)   br0 = 192.168.5.1/24（DHCP もここ）
   ├── wlan0 (内蔵 brcmfmac)    SSID: th-rpi-ap  2.4GHz ch1・20MHz   … UnitV2・昇降機 ESP32
   ├── wlx3897a478b19d (Elecom) SSID: th-rpi-5g  5GHz ch44+48・40MHz … PC だけ（屋内専用）
-  ├── eth0                     10.42.0.2（有線の退路 th-wired。br0 には入れない）
+  ├── eth0                     10.42.0.2（有線の退路 th-wired。有線導入後は br0 のスレーブで同 IP）
   └── USB-UART ── ESP32 (駆動用)                 (WiFi 不使用。シリアル直結のみ)
 
 PC (Ubuntu, ROS2 コンテナ)   192.168.5.50   固定IP
   屋内: AIC8800 ドングル wlx6c1ff789d5d4 → th-rpi-5g（ロボット専用。挿せば自動でつながる）
   屋外: 内蔵 Intel wlo1 → th-rpi-ap（2.4GHz。ap_band_switch.sh outdoor）
+  実演で無線が混むとき: USB 有線 NIC → LAN ケーブル → ラズパイ eth0（br0 配下。同 IP）
   esp32_bridge がラズパイの :8766 へ接続しに行く / rosbridge :9090
 
 PC のインターネットは別系統（屋内のみ）:
@@ -86,6 +87,7 @@ RPLIDAR S1 → ラズパイの `rplidar_ros` → `/scan` (`ROS_DOMAIN_ID=10`)。
 | `wlo1`（内蔵 Intel） | `th-rpi-ap-wlo1` | `th-rpi-ap`（2.4GHz） | 同上 | 無効（屋外モードで `ap_band_switch.sh` が有効にする） |
 | `wlo1`（内蔵 Intel） | `th-rpi-5g-wlo1` | `th-rpi-5g` | 同上 | 無効（AIC8800 が無いときの予備。手で `nmcli connection up`） |
 | `wlo1`（内蔵 Intel） | `NCT-WL-ST` ほか保存済みの Wi-Fi | — | DHCP・**既定経路** | 有効 |
+| USB 有線 NIC | `th-wired-robot` | 有線（ラズパイ `br0`） | **固定 192.168.5.50/24 + 10.42.0.1/24**・`never-default`・ignore-auto-dns | 有効（「実演で有線を使うとき」参照） |
 
 - **ロボット AP に 2 枚同時につながないこと**（どちらも 192.168.5.50 なので IP が重なる）。切り替えは
   `ap_band_switch.sh` に任せる。AIC8800 に紐づいたインターネット用のプロファイル（`NCT-WL-ST 1`・
@@ -597,6 +599,36 @@ bash ap_band_switch.sh status
 | ラズパイ再起動後、PC が 2.4GHz を拾って 5GHz に戻らない | 5GHz の AP の起動が遅い。予備の 2.4GHz が自動接続だった | 予備を `autoconnect no`、5GHz 側を `autoconnect-retries 0` |
 | 再起動後に `rplidar.service` が起動しない | `time-sync.target` 待ち。ラズパイの時刻源は PC（`NTP=192.168.5.50`、PC の chrony）で、PC に届くまで待ち続ける | PC が AP につながれば同期して起動する。`timedatectl` の `System clock synchronized` を見る |
 | PLANEX GW-USValue-EZ（RTL8188CUS）を 2.4GHz の AP にした | 約 15〜20Mbps しか出ず、カーネルに UBSAN（`rtl8192cu/trx.c:502`）が出た | 不採用。映像の上限が旧構成と変わらない |
+
+---
+
+## 実演で有線を使うとき（F-69）
+
+発表の実演で観客のスマートフォン等のせいで無線が通じにくいとき、PC↔ラズパイを
+LAN ケーブルでつなげる（[Spec.md](plan/spec/Spec.md) §6.1.1）。IP は変えず経路だけ替える:
+ラズパイの `eth0` を `br0`（`th-br0`・192.168.5.1/24・shared）に入れ、PC 側に
+192.168.5.50 を持たせる。無線↔有線の自動切り替えはしない（人がケーブルを挿して切り替える）。
+
+**導入（1 回だけ）**:
+
+1. ラズパイ: 有線の退路から `ssh mirs2602@10.42.0.2` で入り、`th_ws/scripts/rpi_setup_wired_br0.sh`
+   を `sudo bash` で流す（eth0 が `br0` のスレーブになり、`10.42.0.2/24` が `br0` の追加アドレスに移る）。
+   付け替えの数秒は有線 ssh が切れることがある。入り直し先は `10.42.0.2`（有線）か `192.168.5.1`（無線）。
+2. PC: `sudo bash th_ws/scripts/pc_setup_wired.sh`（USB 有線 NIC に `th-wired-robot` を作る）。
+   同じデバイスの「有線接続 1」等の自動接続は取り合い防止で切られる（接続自体は消えない）。
+
+**毎回**: ケーブルを挿して `./start.sh` を起動するだけ。有線リンクが上がっていれば
+`start.sh` がロボット用無線接続（`th-rpi-5g-aic` ほか3つ）を下ろして「有線で起動します」と出す
+（同じ 192.168.5.50 の二重持ち防止。何を下ろしたかは `~/.local/state/th-system/` に残る）。
+ケーブルを抜いて起動すれば、前回下ろした無線接続だけ上げ直して「無線で起動します」になる。
+操作は PC の画面だけで行う（タブレットは使わない）。ケーブルの取り回し（踏む・巻き込む・引っ張る）
+は人が受け持つ。ケーブルが抜けたら無線の断と同じ扱い（止まる。自動で無線へ移らない）。
+
+**確かめ方**: `bash th_ws/scripts/ap_band_switch.sh status`（有線の行）／S-00 の図に「有線」の
+線が出ること／`ip route get 192.168.5.1` の出口が有線 NIC になっていること。
+
+**戻し方**: 通常はケーブルを抜いて `start.sh` を打ち直すだけ。導入自体を取り消すときは
+ラズパイで `sudo bash rpi_wired_br0_revert.sh`、PC で `nmcli con delete th-wired-robot`。
 
 ---
 
