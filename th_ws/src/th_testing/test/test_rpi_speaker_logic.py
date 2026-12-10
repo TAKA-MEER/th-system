@@ -52,7 +52,20 @@ def test_resolve_stops():
 
 
 def test_every_cue_has_a_wav():
-    assert set(CUE_WAVS) == {'drive', 'manual', 'blocked', 'warning'}
+    assert set(CUE_WAVS) == {'drive', 'manual', 'blocked', 'warning', 'arm', 'lift'}
+    assert set(CUE_WAVS) == {'drive', 'manual', 'blocked', 'warning', 'arm', 'lift'}
+
+
+def test_parse_cue_rejects_arm_lift():
+    """PC の /speaker/cue の cue 集合には arm/lift を足さない（出す側は不変）。"""
+    assert parse_cue(json.dumps(cue_msg(cue='arm'))) is None
+    assert parse_cue(json.dumps(cue_msg(cue='lift'))) is None
+
+
+def test_status_roundtrip_arm_lift():
+    """/speaker/status の cue に arm/lift が来ても壊れたとみなさない。"""
+    assert parse_status(make_status('arm', 60))['cue'] == 'arm'
+    assert parse_status(make_status('lift', 60))['cue'] == 'lift'
 
 
 def test_every_wav_file_exists():

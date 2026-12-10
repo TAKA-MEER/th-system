@@ -10,6 +10,16 @@ speaker_announce_core と同じ二層）。ROS に触る部分は rpi_speaker_pl
 
 出す status JSON（/speaker/status。1 Hz）:
   {"cue": 再生中の cue（止まっていたら "none"）, "volume": int, "error": str}
+  cue には腕（arm）・昇降機（lift）の音も入る（UDP から鳴らしたとき）。
+
+腕・昇降機の音の口（UDP 8767。Spec-safety §11・F-68。JSON の形は
+DetailedDesign-names.md §6.2 末尾「腕・昇降機の音の口」が正）:
+  送り手 → ラズパイ: {"src": "arm"|"lift", "on": bool, "seq": int}
+  ラズパイ → 送り手: {"src": 同上, "seq": 受けた seq, "playing": bool,
+                     "cue": いま鳴らしている音,
+                     "reason": ""|"muted"|"preempted"|"no_audio"}
+PC の /speaker/cue の cue 集合には arm/lift を足さない（出す側は PC の
+speaker_announcer のまま）。arm/lift が来るのは status と UDP の返事だけ。
 """
 import json
 
@@ -18,14 +28,38 @@ CUE_DRIVE = "drive"
 CUE_MANUAL = "manual"
 CUE_BLOCKED = "blocked"
 CUE_WARNING = "warning"
-CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_MANUAL, CUE_BLOCKED, CUE_WARNING})
+CUE_ARM = "arm"
+CUE_LIFT = "lift"
+# PC の /speaker/cue が運ぶ cue（speaker_announcer が出す側。arm/lift は足さない）。
+PC_CUES = frozenset({CUE_NONE, CUE_DRIVE, CUE_MANUAL, CUE_BLOCKED, CUE_WARNING})
+# 再生中にあり得る cue 全部（/speaker/status と UDP の返事用）。
+CUES = PC_CUES | {CUE_ARM, CUE_LIFT}
 
 # cue → wav ファイル名（wav 自体は make_speaker_chimes.py が作る）。
 CUE_WAVS = {CUE_DRIVE: "drive.wav", CUE_MANUAL: "manual.wav",
-            CUE_BLOCKED: "blocked.wav", CUE_WARNING: "warning.wav"}
+            CUE_BLOCKED: "blocked.wav", CUE_WARNING: "warning.wav",
+            CUE_ARM: "arm.wav", CUE_LIFT: "lift.wav"}
 
 # 配信がこの秒数途絶えたら止める（PC 側は 2 Hz で出す）。
 STALE_S = 1.0
+
+# UDP の送り手（腕・昇降機の ESP32）。最後の on:true からこの秒数届かなければ止める。
+UDP_SRCS = frozenset({CUE_ARM, CUE_LIFT})
+UDP_STALE_S = 0.5
+
+# /speaker/cue を一度も受けていないときの音量と入切（Spec-safety §11）。
+DEFAULT_VOLUME = 60
+DEFAULT_ENABLED = True
+
+# 同時に鳴らすのは 1 つ。優先は接近警告 → 腕 → 昇降機 → 塞がれ待ち →
+# 走行・手動（Spec-safety §11 の「同時に鳴らすのは 1 つ」の行）。
+PRIORITY = (CUE_WARNING, CUE_ARM, CUE_LIFT, CUE_BLOCKED, CUE_DRIVE, CUE_MANUAL)
+
+# UDP の返事の reason（DetailedDesign-names.md §6.2 末尾）。
+REASON_MUTED = 'muted'        # S-50 で切られている（enabled=false）
+REASON_PREEMPTED = 'preempted'  # 優先の高い音を鳴らしている
+REASON_NO_AUDIO = 'no_audio'    # wav が無い・再生できない
+REASONS = frozenset({'', REASON_MUTED, REASON_PREEMPTED, REASON_NO_AUDIO})
 
 
 def parse_cue(data: str):
@@ -37,7 +71,7 @@ def parse_cue(data: str):
     if not isinstance(obj, dict):
         return None
     cue = obj.get('cue')
-    if cue not in CUES:
+    if cue not in PC_CUES:
         return None
     volume = obj.get('volume')
     if not isinstance(volume, int) or isinstance(volume, bool):
@@ -63,6 +97,134 @@ def resolve_playback(cue_msg, last_recv_age_s):
     if cue_msg['cue'] == CUE_NONE:
         return None
     return cue_msg['cue']
+
+
+def parse_udp_request(data):
+    """UDP の受信 JSON（{"src", "on", "seq"}）を辞書に直す。壊れていたら None。
+
+    src が arm/lift 以外・on が bool でない・seq が int でない
+    （bool は int のサブクラスなので弾く）ものは捨てる。
+    """
+    try:
+        obj = json.loads(data)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(obj, dict):
+        return None
+    if obj.get('src') not in UDP_SRCS:
+        return None
+    if not isinstance(obj.get('on'), bool):
+        return None
+    seq = obj.get('seq')
+    if not isinstance(seq, int) or isinstance(seq, bool):
+        return None
+    return {'src': obj['src'], 'on': obj['on'], 'seq': seq}
+
+
+def make_udp_reply(src, seq, playing, cue, reason) -> str:
+    """UDP の返事 JSON を作る（形は DetailedDesign-names.md §6.2 末尾のとおり）。"""
+    return json.dumps({'src': src, 'seq': seq, 'playing': bool(playing),
+                       'cue': cue or CUE_NONE, 'reason': reason})
+
+
+class PlaybackArbiter:
+    """PC の cue と UDP（腕・昇降機）を合わせて、いま鳴らす音を決める状態。
+
+    - PC の cue の途絶（既存の 1 秒）は PC の cue だけに効く。arm/lift は止めない。
+    - 音量と入切は /speaker/cue で最後に受けた値（途絶しても最後の値を使う）。
+      一度も受けていなければ入・音量 60。
+    - UDP は送り手ごと: 最後の on:true から UDP_STALE_S（0.5 秒）で切れ、
+      on:false で即座に切れる。
+    - enabled=false なら arm/lift も鳴らさない（返事の reason は muted）。
+    """
+
+    def __init__(self):
+        self._pc_msg = None
+        self._pc_at = None
+        self._udp = {src: {'on': False, 'last_on': None} for src in UDP_SRCS}
+
+    @property
+    def volume(self):
+        if self._pc_msg is None:
+            return DEFAULT_VOLUME
+        return self._pc_msg['volume']
+
+    @property
+    def enabled(self):
+        if self._pc_msg is None:
+            return DEFAULT_ENABLED
+        return self._pc_msg['enabled']
+
+    def feed_pc(self, parsed, now: float):
+        """parse_cue の結果を取り込む（None＝壊れた受信。最後の値は保つ）。"""
+        if parsed is None:
+            return
+        self._pc_msg = parsed
+        self._pc_at = now
+
+    def feed_udp(self, req, now: float):
+        """parse_udp_request の結果を取り込む（None は捨てる）。"""
+        if req is None:
+            return
+        st = self._udp[req['src']]
+        if req['on']:
+            st['on'] = True
+            st['last_on'] = now
+        else:
+            st['on'] = False
+
+    def udp_active(self, src, now: float) -> bool:
+        st = self._udp[src]
+        if not st['on'] or st['last_on'] is None:
+            return False
+        return now - st['last_on'] < UDP_STALE_S
+
+    def resolve(self, now: float):
+        """いま鳴らすべき cue を返す（止めるときは None）。優先は PRIORITY の順。"""
+        if not self.enabled:
+            return None
+        candidates = set()
+        pc_age = None if self._pc_at is None else now - self._pc_at
+        pc_cue = resolve_playback(self._pc_msg, pc_age)
+        if pc_cue is not None:
+            candidates.add(pc_cue)
+        for src in UDP_SRCS:
+            if self.udp_active(src, now):
+                candidates.add(src)
+        for cue in PRIORITY:
+            if cue in candidates:
+                return cue
+        return None
+
+    def make_reply(self, src, seq, now: float, available_cues=None) -> str:
+        """送り手 src への返事 JSON を作る。
+
+        available_cues: 鳴らせる wav がある cue の集合（None＝全部あるものとして扱う）。
+        playing は「いまその音を鳴らすことになっているか」で返す
+        （Player への set_want の直後に返しても食い違わないよう、
+        実際に鳴り始めたかどうかではなく意図で答える）。
+        """
+        chosen = self.resolve(now)
+        active = self.udp_active(src, now)
+        playing = False
+        reason = ''
+        if active and not self.enabled:
+            reason = REASON_MUTED
+        elif active and chosen is not None and chosen != src:
+            reason = REASON_PREEMPTED
+        elif active and chosen == src:
+            if available_cues is not None and src not in available_cues:
+                reason = REASON_NO_AUDIO
+            else:
+                playing = True
+        # active でないとき（on:false・途絶）は reason "" のまま（鳴らさないだけ）。
+        if playing:
+            cue_out = src
+        elif chosen is not None and chosen != src:
+            cue_out = chosen
+        else:
+            cue_out = CUE_NONE
+        return make_udp_reply(src, seq, playing, cue_out, reason)
 
 
 def make_status(playing_cue_or_none, volume: int, error: str = '') -> str:
