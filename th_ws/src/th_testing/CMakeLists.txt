@@ -236,6 +236,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(connectivity_core
     test/test_connectivity_core.py
     TIMEOUT 60)
+  ament_add_pytest_test(link_medium_core
+    test/test_link_medium_core.py
+    TIMEOUT 60)
   # 自己位置推定の健全性コア＋配線 (WP-SAFE-05。純粋コア・registry・生成 yaml・
   # launch AST・msg 定義。ROS2 不要)
   ament_add_pytest_test(test_localization_health_core
@@ -506,6 +509,11 @@ if(BUILD_TESTING)
     TIMEOUT 180)
   ament_add_pytest_test(connectivity_checker_node
     test/test_connectivity_checker_node.py
+    TIMEOUT 120)
+  # F-69: connectivity_checker の pc_link（有線/無線）。生成 yaml 先渡しで本物の
+  # ノードを起動し偽の route/sysfs を渡す launch_testing。
+  ament_add_pytest_test(link_medium_node
+    test/test_link_medium_node.py
     TIMEOUT 120)
   # 8-g P6（DetailedDesign-measure.md §6.7）: sim=true のときは
   # /safety/estop_hw 未受信でも evt.link_ok が出る（esp32_bridge は sim に居ない）。

@@ -1213,10 +1213,10 @@
   class: b
   status: given
   value: "192.168.5.1"
-  consumers: [esp32_bridge]
+  consumers: [esp32_bridge, connectivity_checker]
   spec_ref: "Spec.md §6.1 / Spec-safety.md §6.4"
   source: "th_esp32_bridge/config/params.yaml esp32_ws_host"
-  note: "esp32_bridge（クライアント）の接続先＝ラズパイの br0。2026-11-19 に向きを逆にした（Spec-safety §6.4）。PC のアドレスは決め打ちにしない"
+  note: "esp32_bridge（クライアント）の接続先＝ラズパイの br0。2026-11-19 に向きを逆にした（Spec-safety §6.4）。PC のアドレスは決め打ちにしない。F-69: connectivity_checker も同じ値を見て PC→ラズパイの経路（pc_link）を判定する"
 
 - name: esp32_ws_port
   unit: null
