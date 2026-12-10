@@ -47,6 +47,72 @@ info() { echo "[start.sh] $*"; }
 warn() { echo "${C_YELLOW}[start.sh] 警告: $*${C_RESET}"; }
 err()  { echo "${C_RED}[start.sh] エラー: $*${C_RESET}" >&2; }
 
+# ── 有線／無線の切り替え（F-69。Spec.md §6.1.1）────────────────────
+# ケーブルを挿して th-wired-robot が有効なら有線。同じ 192.168.5.50 を無線と
+# 有線の2枚が同時に持たないよう、ロボット用無線の接続を下ろし、何を下ろしたかを
+# 状態ファイルに残す。ケーブルが無ければ前回下ろしたものだけ上げ直す。
+# nmcli が無い・失敗したときは警告だけで今までどおり進む（起動を止めない）。
+STARTSH_WIRED_STATE="${STARTSH_WIRED_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/th-system/wired-down.txt}"
+WIRED_CON="th-wired-robot"
+ROBOT_WLAN_CONS=(th-rpi-5g-aic th-rpi-5g-wlo1 th-rpi-ap-wlo1)
+PC_LINK_MEDIUM=""
+
+_wired_device() {
+    nmcli -t -f DEVICE,CONNECTION dev 2>/dev/null \
+        | awk -F: -v c="$WIRED_CON" '$2 == c {print $1; exit}'
+}
+_carrier_up() {
+    # 試験で carrier を差し替えるための環境変数（本番では /sys を読む）
+    if [ -n "${STARTSH_WIRED_CARRIER:-}" ]; then
+        [ "$STARTSH_WIRED_CARRIER" = "1" ]; return
+    fi
+    [ -n "$1" ] && [ -r "/sys/class/net/$1/carrier" ] \
+        && [ "$(cat "/sys/class/net/$1/carrier" 2>/dev/null)" = "1" ]
+}
+resolve_pc_link() {
+    if ! command -v nmcli >/dev/null 2>&1; then
+        warn "nmcli が無いので有線／無線の判定を省略する（今までどおり進む）。"
+        return 0
+    fi
+    local dev active down_list c
+    dev="$(_wired_device || true)"
+    if [ -n "$dev" ] && _carrier_up "$dev"; then
+        active="$(nmcli -t -f NAME con show --active 2>/dev/null || true)"
+        down_list=""
+        for c in "${ROBOT_WLAN_CONS[@]}"; do
+            if printf '%s\n' "$active" | grep -qx "$c"; then
+                if nmcli con down "$c" >/dev/null 2>&1; then
+                    down_list="${down_list}${c}
+"
+                else
+                    warn "$c を下ろせなかった。同じ 192.168.5.50 を無線と有線の2枚が持つかもしれない。"
+                fi
+            fi
+        done
+        mkdir -p "$(dirname "$STARTSH_WIRED_STATE")" 2>/dev/null || true
+        printf '%s' "$down_list" >"$STARTSH_WIRED_STATE" 2>/dev/null || true
+        info "有線で起動します（${WIRED_CON} が有効）。PC の画面で操作すること。"
+        PC_LINK_MEDIUM=wired
+        return 0
+    fi
+    # 無線: 前回このスクリプトが下ろした接続だけ上げ直す（保存済み Wi-Fi には触らない）
+    if [ -r "$STARTSH_WIRED_STATE" ]; then
+        while IFS= read -r c || [ -n "$c" ]; do
+            case " ${ROBOT_WLAN_CONS[*]} " in *" $c "*) ;;
+                *) continue ;; esac
+            if nmcli con up "$c" >/dev/null 2>&1; then
+                info "前回有線で下ろした無線接続を上げ直した: $c"
+            else
+                warn "無線接続 $c を上げ直せなかった（今までどおり進む）"
+            fi
+        done <"$STARTSH_WIRED_STATE"
+        : >"$STARTSH_WIRED_STATE" 2>/dev/null || true
+    fi
+    info "無線で起動します。"
+    PC_LINK_MEDIUM=wireless
+    return 0
+}
+
 usage() {
     cat <<'USAGE'
 使い方: ./start.sh [オプション] [launch 引数...]
@@ -81,6 +147,7 @@ launch 引数:
   STARTSH_STOP_WAIT（既定 30 秒。Ctrl-C 後に launch が止まるのを待つ上限）
   STARTSH_STOP_MARKER（既定 th_ws/data/.control_stop。「運用の終了」の印ファイル）
   STARTSH_PIDFILE（既定 th_ws/log/start-sh.pid。動作中の start.sh の PID）
+  STARTSH_WIRED_STATE（既定 ${XDG_STATE_HOME:-~/.local/state}/th-system/wired-down.txt。有線で下ろした無線接続の記録）
 
 止め方: Ctrl-C（launch に INT を送って子ノードごと止め、WebUI の配信も止める）
 USAGE
@@ -131,6 +198,9 @@ inner_launch() {
 if [ "$DRY_RUN" -eq 1 ]; then
     cat <<DRY
 [start.sh] --dry-run: 何も実行しない。実行時の手順は次のとおり:
+  0. 有線／無線の判定（F-69）: th-wired-robot が有効で carrier が上がっていれば
+     ロボット用無線の接続を下ろして「有線で起動します」、そうでなければ前回下ろした
+     無線の接続だけ上げ直して「無線で起動します」。nmcli の失敗は警告だけで進む
   1. ping -c 3 ${RPI_IP}（届かなければ docs/network.md「復旧手順」を案内して終了）
      ssh ${RPI_SSH_USER}@${RPI_IP} で rpi-serial-relay を確認（失敗は警告のみ）
   2. コンテナ th_robot が無ければ \`docker compose up -d th_robot\`（th_ws/ で）、止まっていれば \`docker start th_robot\`
@@ -159,6 +229,8 @@ DRY
 fi
 
 # ── 1. ネットワークの確認 ───────────────────────────────────
+# 有線／無線の判定を ping の前に行う（F-69）。失敗しても起動は止めない。
+resolve_pc_link || warn "有線／無線の判定に失敗した。今までどおり進む。"
 info "ラズパイ (${RPI_IP}) に ping を送る..."
 if ! ping -c 3 -W 2 "$RPI_IP" >/dev/null 2>&1; then
     err "ラズパイ (${RPI_IP}) に届かない。PC がロボット AP に繋がっているか確かめること（屋内は AIC8800 の th-rpi-5g-aic。docs/network.md）。"

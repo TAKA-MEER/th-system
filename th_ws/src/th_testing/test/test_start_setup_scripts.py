@@ -722,3 +722,76 @@ def test_port_taken_yes_terminates_holder_and_starts(fakebin, with_dist):
     finally:
         if _alive(pid):
             os.kill(pid, signal.SIGKILL)
+
+
+# ── 10. 有線／無線の判定（F-69。ping の前に決める）──────────────────
+
+FAKE_NMCLI = """#!/usr/bin/env bash
+echo "nmcli $*" >> "$FAKE_LOG"
+if [ "${FAKE_NMCLI_RC:-0}" != "0" ]; then exit "$FAKE_NMCLI_RC"; fi
+case "$*" in
+  *"DEVICE,CONNECTION"*" dev"*)
+    if [ "${FAKE_WIRED:-0}" = "1" ]; then echo "enx00e04c123456:th-wired-robot";
+    else echo "wlo1:SomeInternet"; fi ;;
+  *"con show --active"*)
+    if [ -n "${FAKE_ACTIVE_CONS:-}" ]; then printf '%s\\n' "$FAKE_ACTIVE_CONS" | tr ':' '\\n'; fi ;;
+esac
+exit 0
+"""
+
+
+def _install_fake_nmcli(bin_dir):
+    _write(str(bin_dir / "nmcli"), FAKE_NMCLI)
+
+
+def test_wired_downs_robot_wlan_only(fakebin, with_dist, tmp_path):
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    env = make_env(FAKE_WIRED="1", STARTSH_WIRED_CARRIER="1",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_ACTIVE_CONS="th-wired-robot:th-rpi-5g-aic:SomeInternet",
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    calls = _calls(log)
+    assert any(c == "nmcli con down th-rpi-5g-aic" for c in calls), calls
+    assert not any("con down SomeInternet" in c for c in calls), calls
+    assert not any("con down th-rpi-5g-wlo1" in c for c in calls), calls
+    assert "有線で起動します" in (r.stdout + r.stderr)
+    assert state.read_text(encoding="utf-8").split() == ["th-rpi-5g-aic"]
+    assert _launch_execs(calls)
+
+
+def test_wireless_restores_only_previously_down(fakebin, with_dist, tmp_path):
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    state.write_text("th-rpi-5g-aic\nSomeInternet\n", encoding="utf-8")
+    env = make_env(FAKE_WIRED="0", STARTSH_WIRED_CARRIER="0",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    calls = _calls(log)
+    assert any(c == "nmcli con up th-rpi-5g-aic" for c in calls), calls
+    assert not any("con up SomeInternet" in c for c in calls), calls
+    assert not any("con up th-rpi-5g-wlo1" in c for c in calls), calls
+    assert "無線で起動します" in (r.stdout + r.stderr)
+    assert state.read_text(encoding="utf-8") == ""
+    assert _launch_execs(calls)
+
+
+def test_nmcli_failure_warns_and_continues(fakebin, with_dist, tmp_path):
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    state.write_text("th-rpi-5g-aic\n", encoding="utf-8")
+    env = make_env(FAKE_NMCLI_RC="1", STARTSH_WIRED_CARRIER="1",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    out = r.stdout + r.stderr
+    assert "警告" in out
+    assert _launch_execs(_calls(log)), _calls(log)
