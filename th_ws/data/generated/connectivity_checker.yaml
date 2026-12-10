@@ -1,6 +1,7 @@
 connectivity_checker:
   ros__parameters:
     esp32_alive_timeout_ms: 3000
+    esp32_ws_host: 192.168.5.1
     required_nodes:
     - esp32_bridge
     - lidar_filter

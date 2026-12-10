@@ -42,6 +42,7 @@ from th_state.connectivity_core import (Params, evaluate, link_status, restart_a
                                         should_emit_link_ok)
 from th_state.dev_log_core import (FaultSnap, StateSnap, TwistSum, fault_changed,
                                    format_line, should_record_cmdvel, state_changed)
+from th_state.link_medium_core import read_pc_link
 
 _EVALUATE_PERIOD_S = 1.0  # §4.2: 1 Hz
 
@@ -103,6 +104,12 @@ class ConnectivityChecker(Node):
         self.declare_parameter('dev_log_state', False)
         self.declare_parameter('dev_log_fault', False)
         self.declare_parameter('dev_log_cmdvel', False)
+        # F-69: PC→ラズパイの経路（有線/無線）の判定用。読むファイルの場所は
+        # 試験で偽のファイルを渡せるようパラメータにした（既定は本物の場所）。
+        # ラズパイの IP は esp32_ws_host と同じ registry の値を使う（生成 yaml が渡す）。
+        self.declare_parameter('pc_link_route_file', '/proc/net/route')
+        self.declare_parameter('pc_link_sysfs_net_dir', '/sys/class/net')
+        self.declare_parameter('esp32_ws_host', '192.168.5.1')
 
         self._last_fb_ms = None
         # /esp32/bridge_blocked の最新（Spec-safety §6.4。2026-11-19）。
@@ -503,7 +510,19 @@ class ConnectivityChecker(Node):
             "attempt": self._control_attempt(),
             "calls": self._restart_count,
         }
+        # F-69: PC→ラズパイが有線か無線か（S-00 の表示用）。読めない・例外でも
+        # 既存の link_status の発行は止めず、null にするだけ。
+        payload["pc_link"] = self._pc_link()
         self._pub_link.publish(String(data=json.dumps(payload, sort_keys=True)))
+
+    def _pc_link(self):
+        try:
+            return read_pc_link(
+                str(self.get_parameter('pc_link_route_file').value),
+                str(self.get_parameter('pc_link_sysfs_net_dir').value),
+                str(self.get_parameter('esp32_ws_host').value))
+        except Exception:  # noqa: BLE001 — 判定の失敗で link_status を止めない
+            return {"medium": None, "iface": None}
 
     def _publish_link_ok(self):
         msg = StateEvent()
