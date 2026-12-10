@@ -1,7 +1,7 @@
 // S-00 の機器別の行（/system/link_status）の純粋部 ros/linkStatusState.js の試験。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseLinkStatus, linkRowView, LINK_ITEMS } from '../../src/ros/linkStatusState.js'
+import { parseLinkStatus, linkRowView, LINK_ITEMS, isWiredPcLink } from '../../src/ros/linkStatusState.js'
 
 const SAMPLE = {
   items: {
@@ -127,4 +127,20 @@ test('bridge_blocked が無い（古い機体側）ときは blocked=false', () 
   const s = parseLinkStatus(SAMPLE)
   assert.equal(s.esp32Blocked.blocked, false)
   assert.equal(s.esp32Blocked.owner, null)
+})
+
+// F-69: pc_link の判定。wired のときだけ真、無線・不明・欄なしは偽。
+test('pc_link: wired のときだけ isWiredPcLink が真', () => {
+  const wired = parseLinkStatus({ ...SAMPLE, pc_link: { medium: 'wired', iface: 'br0' } })
+  assert.deepEqual(wired.pcLink, { medium: 'wired', iface: 'br0' })
+  assert.equal(isWiredPcLink(wired), true)
+  const wireless = parseLinkStatus({ ...SAMPLE, pc_link: { medium: 'wireless', iface: 'wlan0' } })
+  assert.equal(isWiredPcLink(wireless), false)
+  const unknown = parseLinkStatus({ ...SAMPLE, pc_link: { medium: null, iface: null } })
+  assert.deepEqual(unknown.pcLink, { medium: null, iface: null })
+  assert.equal(isWiredPcLink(unknown), false)
+  const absent = parseLinkStatus(SAMPLE)
+  assert.deepEqual(absent.pcLink, { medium: null, iface: null })
+  assert.equal(isWiredPcLink(absent), false)
+  assert.equal(isWiredPcLink(null), false)
 })

@@ -54,6 +54,12 @@ export function parseLinkStatus(raw) {
       owner: typeof obj.esp32_blocked?.owner === 'string' ? obj.esp32_blocked.owner : null,
     },
     estopHw: { seen: obj.estop_hw?.seen === true, pressed: obj.estop_hw?.pressed === true },
+    // F-69: PC→ラズパイの経路。"pc_link": {"medium": "wired"|"wireless"|null, "iface": 名前|null}。
+    // 古い機体側（欄なし）や読めないときは medium: null（不明＝今までどおり描く）。
+    pcLink: {
+      medium: obj.pc_link?.medium === 'wired' || obj.pc_link?.medium === 'wireless' ? obj.pc_link.medium : null,
+      iface: typeof obj.pc_link?.iface === 'string' ? obj.pc_link.iface : null,
+    },
     // 1b-6 SG-B7: 再起動の回数（start.sh が control_attempt で渡した起動回数と、
     // このノードが restart_control_stack を実行した回数）。S-00 の
     // 「制御系を再起動しています（n 回目）」表示に使うのは attempt。
@@ -110,6 +116,11 @@ export function linkRowView(status, key, t = DEFAULT_LINK_TEXT) {
   return it.ok
     ? { tone: 'tone-ok', label: t.ok, detail }
     : { tone: 'tone-ng', label: t.ng, detail }
+}
+
+// F-69: PC↔ラズパイが有線のときだけ真。無線・不明（null・欄なし）は偽（図は変えない）。
+export function isWiredPcLink(status) {
+  return status?.pcLink?.medium === 'wired'
 }
 
 // 繋がっていない項目のキー（S-01 の要約用）。sim で除外した項目は含めない。

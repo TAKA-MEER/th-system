@@ -13,7 +13,7 @@
 import { useSystemState } from '../ros/useSystemState.js'
 import { useAutoCheckStatus } from '../ros/useAutoCheckStatus.js'
 import { useLinkStatus } from '../ros/useLinkStatus.js'
-import { linkRowView, linkDownKeys } from '../ros/linkStatusState.js'
+import { linkRowView, linkDownKeys, isWiredPcLink } from '../ros/linkStatusState.js'
 import HelpTip from '../parts/HelpTip.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
@@ -21,6 +21,7 @@ import {
   S00_RESTART_CHIP, S00_DIAG_PC, S00_DIAG_AP, S00_DIAG_TABLET, S00_DIAG_LIDAR, S00_DIAG_ESP32, S00_DIAG_CAM,
   S00_DIAG_CHECKED_AT,
   S00_DIAG_FIX_LIDAR, S00_DIAG_FIX_ESP32, S00_DIAG_FIX_PC, S00_DIAG_FIX_AP, S00_DIAG_FIX_CAM,
+  S00_DIAG_WIRED,
   S00_LINK_TEXT, S00_ADVANCE, S00_OPEN_DEV,
   S00_AUTO_TITLE, S00_AUTO_CHECKING, S00_AUTO_OK, S00_AUTO_WARN, S00_AUTO_NG,
   S00_AUTO_SUPPRESSED, S00_AUTO_NOT_YET,
@@ -175,9 +176,44 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
       </g>
     )
   }
+  const wiredEdge = (d, to) => {
+    const dead = edgeDead(to)
+    return (
+      <path
+        key={`wired-${to}`}
+        d={d}
+        fill="none"
+        stroke={dead ? 'var(--bd-hi)' : 'var(--ok)'}
+        strokeWidth={dead ? 3 : 5}
+        strokeDasharray={dead ? '10 10' : undefined}
+        data-testid={`s00-edge-${to}`}
+        data-dead={dead ? 'true' : 'false'}
+      />
+    )
+  }
+  // F-69: 有線のときは PC→ラズパイ側（LiDAR・ESP32）を AP を通らない線で描く。
+  // AP はカメラ用に残す（AP→カメラ、AP→タブレットの線はそのまま）。
+  // タブレットの節点と必須扱いは変えない: Spec-webui §3.1 の図の説明はタブレットを
+  // 残したままで、有線のときの変更は PC↔ラズパイの線だけと定めている（§6.1.1 の
+  // 「有線のときは PC の画面だけで操作」は運用の約束であって、図から落とす定めではない）。
+  const wired = isWiredPcLink(link)
   const svg = (
     <svg viewBox="0 0 920 470" preserveAspectRatio="xMidYMid meet" data-testid="s00-diag">
-      {EDGES.map(([a, b]) => edge(a, b))}
+      {wired ? (
+        <>
+          {wiredEdge('M255 235 C 400 80, 520 70, 645 100', 'lidar')}
+          {wiredEdge('M255 265 C 400 400, 520 400, 645 260', 'esp')}
+          {edge('ap', 'tab')}
+          {edge('ap', 'cam')}
+          <text
+            x={450} y={388} textAnchor="middle" fontSize="20" fontWeight="800"
+            style={{ fill: 'var(--tx)', paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 6 }}
+            data-testid="s00-wired-label"
+          >
+            {S00_DIAG_WIRED}
+          </text>
+        </>
+      ) : EDGES.map(([a, b]) => edge(a, b))}
       {Object.keys(N).map(node)}
     </svg>
   )

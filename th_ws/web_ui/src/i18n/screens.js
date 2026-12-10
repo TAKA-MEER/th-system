@@ -45,6 +45,7 @@ export const S00_DIAG_TABLET = 'タブレット'
 export const S00_DIAG_LIDAR = 'LiDAR'
 export const S00_DIAG_ESP32 = 'ESP32'
 export const S00_DIAG_CAM = 'カメラ'
+export const S00_DIAG_WIRED = '有線'
 export const S00_DIAG_REQUIRED = '必須'
 export const S00_DIAG_OPTIONAL = '任意'
 export const S00_DIAG_CHECKED_AT = (time) => `確かめた時刻 ${time}`
