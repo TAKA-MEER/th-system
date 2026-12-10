@@ -309,6 +309,8 @@ ESP32 の `pi_serial_relay` は同じ問題を持たない見込み（`serial.Se
 PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）で「いま鳴らすもの」
 を出し、ラズパイの `rpi_speaker_play.py` が wav をループ再生する。**導入は人が行う**
 （ラズパイは非対話 ssh の `sudo` が使えない）。
+腕・昇降機の音（申し送り 34・F-68）は PC を通さず、腕・昇降機それぞれの制御器
+（ESP32）がラズパイの **UDP 8767** へ直接送る（下の「腕・昇降機の音（UDP 8767）」）。
 
 1. 再生スクリプト・音源・ユニットをラズパイへ送る（PC 側）:
    ```bash
@@ -322,7 +324,7 @@ PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）
    `python3 th_ws/scripts/make_speaker_chimes.py`）。PC 側の判定の変更は
    `th_ws/src/th_state/scripts/speaker_announcer.py`（bringup の `speaker_announcer`。
    入力が変わった瞬間に送る。D119）で、ラズパイへ送るものは上の 2 本のスクリプトと
-   4 本の wav（`drive`・`manual`・`blocked`・`warning`）だけ。
+   6 本の wav（`drive`・`manual`・`blocked`・`warning`・`arm`・`lift`）だけ。
 2. ラズパイにログインして（`ssh mirs2602@192.168.5.1`）、現行ユニットを控えてから入れ替える:
    ```bash
    chmod +x ~/rpi_speaker_play.py
@@ -334,6 +336,7 @@ PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）
    見比べて、違う行があれば現行に合わせる（`rpi_speaker.service` の雛形の注意書き）。
 3. 確認: PC 側で `ros2 topic hz /speaker/status` が 1 Hz 出る。画面（S-50 → 一般 →
    「スピーカー」）で「試しに鳴らす」を押して音が出る。走らせると「再生中: drive」になる。
+   腕・昇降機の音の確認は下の手順（UDP 8767）で行う。
 4. 戻し方・止め方: `sudo systemctl disable --now rpi_speaker.service`（走行は止まらない。
    報知は安全装置ではないため）。`paplay` で鳴らないときの切り分け:
    - PulseAudio はデスクトップ自動ログインのセッション（uid 1000）が前提。
@@ -342,6 +345,48 @@ PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）
      （`aplay`＋`amixer -c 0 set Headphone N%` で鳴らす）。
      `pactl info` でサーバに繋がるかも見られる（ユーザーセッションの PulseAudio が要る）。
    - それでも鳴らなければ 3.5 mm 端子の挿し・`alsamixer` のミュート（`MM`）を見る。
+
+### 腕・昇降機の音（UDP 8767。申し送り 34・F-68）
+
+腕を起こす・格納する間と昇降機が上下する間、制御器（ESP32）がラズパイへ直接
+「鳴らして」と送る（形の正本は [DetailedDesign-names.md](plan/detailed/DetailedDesign-names.md)
+§6.2 末尾「腕・昇降機の音の口」）。再生ノードの `--udp-port`（既定 8767、bind は
+`0.0.0.0`。雛形ユニットは明示してある。0 で無効）で受け、受信した瞬間に再生を
+切り替え、送り元へ返事を返す。標準ライブラリだけを使う。
+
+| 向き | 中身（UTF-8 の JSON 1 つを 1 データグラム） |
+| --- | --- |
+| 送り手 → ラズパイ | `{"src": "arm", "on": true, "seq": 12}`（`src` は `arm` か `lift`）。鳴らす間は 5 Hz 以上で `on:true` を送り続け、やめるときは `on:false` を 1 回以上送る。**最後の `on:true` から 0.5 秒届かなければ止める** |
+| ラズパイ → 送り手 | `{"src": 同上, "seq": 受けた seq, "playing": bool, "cue": いま鳴らしている音, "reason": 理由}`。理由は `""`（鳴っている）・`muted`（S-50 で切られている）・`preempted`（優先の高い音を鳴らしている。このとき `playing:false`）・`no_audio`（wav が無い・再生できない） |
+
+- 同時に鳴らすのは 1 つ。優先は 接近警告（`warning`）→ `arm` → `lift` → `blocked` → `drive`・`manual`。
+- 音量と入切は `/speaker/cue` で最後に受けた値を使う（PC が途絶しても最後の値。一度も
+  受けていなければ入・音量 60）。`enabled=false` なら arm/lift も鳴らず、返事は `muted`。
+  「手動でも鳴らす」が OFF でも切れない（入切とは別）。
+- PC の cue が途絶（1 秒）しても arm/lift は止めない。`/speaker/status` の `cue` にも
+  `arm` / `lift` が出る（画面の S-50 では「再生中: 腕」「再生中: 昇降機」と出る）。
+- 鳴らなくても腕・昇降機は止めない（報知は安全装置ではない）。返事の `reason` で
+  送り手側の画面に「音が出ません（理由）」と出せる。
+
+ESP32 が付く前の疎通確認は、PC からラズパイへ UDP を投げて返事を見る（PC が
+`br0`（192.168.5.1）へ届く場所にあること。届かなければ ESP32 の作業の前にネットワーク側を見る）:
+
+```bash
+python3 -c "
+import socket, json
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2)
+for on, seq in [(True, 1), (False, 2)]:
+    s.sendto(json.dumps({'src': 'arm', 'on': on, 'seq': seq}).encode(), ('192.168.5.1', 8767))
+    print(s.recvfrom(4096)[0].decode())
+"
+# 1 行目: {"src": "arm", "seq": 1, "playing": true, "cue": "arm", "reason": ""}   （arm.wav がループする）
+# 2 行目: {"src": "arm", "seq": 2, "playing": false, "cue": "none", "reason": ""}  （止まる）
+```
+
+返事が来なければ再生ノードが動いていない（`systemctl status rpi_speaker`）かポートが
+違う（`--udp-port`）。`playing:false` で `reason` が `muted` なら S-50 のスピーカーが
+OFF、`no_audio` なら `~/speaker_wavs/` に wav が無い（上の手順 1 の `scp` をやり直す）。
+ESP32 側は同じ形をそのアドレス・ポートへ送り、返事の `playing` で「鳴っているか」を見る。
 
 ---
 

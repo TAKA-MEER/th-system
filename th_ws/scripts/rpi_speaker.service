@@ -4,12 +4,14 @@
 # FASTRTPS_DEFAULT_PROFILES_FILE=/home/mirs2602/fastdds_peers.xml）。
 #
 # 導入手順は docs/network.md「ラズパイ: スピーカー再生の導入」参照。
-# 先に rpi_speaker_play.py・rpi_speaker_logic.py・wav 3 つを /home/mirs2602/ へ置くこと。
+# 先に rpi_speaker_play.py・rpi_speaker_logic.py・wav 6 つ（drive/manual/blocked/
+# warning/arm/lift）を /home/mirs2602/ へ置くこと。
 #
 # 注意: Environment= の FASTRTPS_DEFAULT_PROFILES_FILE は実機の現行ユニットに合わせた値。
 # 導入前に `systemctl cat rplidar` で現行ユニットと見比べ、違う行があれば現行に合わせる。
 # 音の出し方は既定で PulseAudio（paplay）。ALSA で鳴らすときは ExecStart の
 # `--backend pulse` を `--backend alsa` に変える。
+# UDP 8767 は腕・昇降機の音の受け口（ESP32 から直接。Spec-safety §11・F-68）。
 # 素の python3 では rclpy が import できないため、rplidar.service と同じく
 # bash -lc で /opt/ros/humble/setup.bash を source してから exec する。
 [Unit]
@@ -26,7 +28,7 @@ Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/home/mirs2602/fastdds_peers.xml
 # システムサービスから paplay で届くよう、セッションのソケットを指す。
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=PULSE_SERVER=unix:/run/user/1000/pulse/native
-ExecStart=/bin/bash -lc "source /opt/ros/humble/setup.bash && exec /usr/bin/python3 /home/mirs2602/rpi_speaker_play.py --wav-dir /home/mirs2602/speaker_wavs"
+ExecStart=/bin/bash -lc "source /opt/ros/humble/setup.bash && exec /usr/bin/python3 /home/mirs2602/rpi_speaker_play.py --wav-dir /home/mirs2602/speaker_wavs --udp-port 8767"
 Restart=always
 RestartSec=5
 
