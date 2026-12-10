@@ -31,6 +31,16 @@ aic_present() { [ -e "/sys/class/net/$AIC" ]; }
 case "$1" in
 status)
   nmcli -t -f DEVICE,CONNECTION dev | grep -E "^(wlo1|$AIC):" || true
+  # 有線（F-69）: th-wired-robot が上がっていれば PC↔ラズパイは有線。nmcli が無ければ不明と出す
+  if nmcli con show th-wired-robot >/dev/null 2>&1; then
+    if nmcli -t -f NAME con show --active 2>/dev/null | grep -qx th-wired-robot; then
+      echo "有線: th-wired-robot が上がっている（PC↔ラズパイは有線）"
+    else
+      echo "有線: th-wired-robot は上がっていない"
+    fi
+  else
+    echo "有線: th-wired-robot が無い（pc_setup_wired.sh 未導入）"
+  fi
   ssh "$RPI" 'bash ~/rpi_ap_band.sh status'
   ;;
 indoor)
