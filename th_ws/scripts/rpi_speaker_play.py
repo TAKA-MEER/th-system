@@ -341,11 +341,20 @@ def main(args=None):
     player = Player(ns.backend, ns.sink or None, ns.card, ns.control, ns.wav_dir)
     node = SpeakerPlayer(player, wav_dir=ns.wav_dir, udp_port=ns.udp_port)
     player.start()
+    udp_state = '無効'
     if ns.udp_port != 0:
-        node.udp_server.start()
+        # 腕・昇降機の口が開けなくても、th の音（/speaker/cue）は鳴らし続ける
+        # （報知は安全装置ではない。口 1 つの失敗で再生全体を止めない）。
+        try:
+            node.udp_server.start()
+            udp_state = str(node.udp_server.port)
+        except OSError as e:
+            udp_state = f'開けない({e})'
+            node.get_logger().error(
+                f'UDP {ns.udp_port} を開けない。腕・昇降機の音は鳴らない: {e}')
     node.get_logger().info(
         f'speaker_player 起動: backend={ns.backend} wav_dir={ns.wav_dir} '
-        f'udp_port={node.udp_server.port if ns.udp_port != 0 else "無効"}')
+        f'udp_port={udp_state}')
 
     def _sig(*_):
         raise KeyboardInterrupt
