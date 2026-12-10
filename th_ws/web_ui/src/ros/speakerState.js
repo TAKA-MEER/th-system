@@ -19,7 +19,19 @@ export const SPEAKER_PARAM_VOLUME = 'speaker_volume'
 export const SPEAKER_PARAM_MANUAL_CHIME = 'manual_chime_enabled'
 export const SPEAKER_PARAM_TEST = 'test_chime'
 
-export const CUES = ['none', 'drive', 'manual', 'blocked', 'warning']
+// /speaker/cue が運ぶ cue（PC の speaker_announcer が出す側。arm/lift は足さない）。
+export const PC_CUES = ['none', 'drive', 'manual', 'blocked', 'warning']
+// /speaker/status が運ぶ cue。腕・昇降機の音（arm/lift）は UDP から鳴るので
+// status 側にだけ足す（F-68。cue 側に足すと PC の cue として壊れた扱いになる）。
+export const STATUS_CUES = [...PC_CUES, 'arm', 'lift']
+export const CUES = STATUS_CUES
+
+// 画面の表示名（腕・昇降機の音は UDP 由来で、PC の cue 名のままでは分からない）。
+export const CUE_LABELS = { arm: '腕', lift: '昇降機' }
+
+export function speakerCueLabel(cue) {
+  return CUE_LABELS[cue] ?? cue
+}
 
 // /speaker_announcer/{set,get}_parameters はノード固有の標準サービス名で
 // 辞書 (names.json) に無いため、useOnsiteService.js の select_pin と同じく
@@ -42,7 +54,7 @@ export function parseSpeakerCue(raw) {
     }
   }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null
-  if (!CUES.includes(obj.cue)) return null
+  if (!PC_CUES.includes(obj.cue)) return null
   const volume = clampVolume(obj.volume)
   if (volume === null) return null
   return {
@@ -67,7 +79,7 @@ export function parseSpeakerStatus(raw) {
     }
   }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null
-  if (!CUES.includes(obj.cue)) return null
+  if (!STATUS_CUES.includes(obj.cue)) return null
   const volume = clampVolume(obj.volume)
   if (volume === null) return null
   return {

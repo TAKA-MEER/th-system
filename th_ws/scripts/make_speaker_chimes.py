@@ -6,6 +6,8 @@
   manual.wav  … 手動のメロディ（D119。drive と聞き分けられる上昇 3 音）
   blocked.wav … drive と聞き分けられる注意音（520 Hz 系の 2 鳴り）
   warning.wav … 短い断続の警告音（1200 Hz の 3 連）
+  arm.wav   … 腕の音（申し送り 34・F-68。440↔587 Hz の短い 2 音を交互に繰り返す）
+  lift.wav  … 昇降機の音（同上。400→900→500 Hz と上下に滑る音）
 試し鳴らしは drive.wav を 1 回鳴らす（rpi_speaker_play.py）。
 
 使い方:
@@ -29,6 +31,23 @@ def _tone(freqs, dur, vol=0.5, attack=0.01, decay_end=0.0):
         env = min(1.0, t / attack) * (1.0 - (1.0 - decay_end) * (i / n))
         s = sum(math.sin(2 * math.pi * f * t) for f in freqs) / len(freqs)
         out.append(int(32767 * vol * env * s))
+    return out
+
+
+def _sweep(f_start, f_peak, f_end, dur, vol=0.5):
+    """f_start → f_peak（前半）→ f_end（後半）と滑る音のサンプル列。"""
+    n = int(RATE * dur)
+    out = []
+    phase = 0.0
+    for i in range(n):
+        frac = i / max(1, n - 1)
+        if frac < 0.5:
+            freq = f_start + (f_peak - f_start) * (frac * 2.0)
+        else:
+            freq = f_peak + (f_end - f_peak) * ((frac - 0.5) * 2.0)
+        phase += 2 * math.pi * freq / RATE
+        env = min(1.0, (i / RATE) / 0.02) * (1.0 - 0.3 * frac)
+        out.append(int(32767 * vol * env * math.sin(phase)))
     return out
 
 
@@ -64,6 +83,21 @@ def warning():
     return part + part + part + part + _tone([1175.0], 0.15, decay_end=0.2)
 
 
+def arm():
+    # 申し送り 34（F-68）の腕の音。440↔587 Hz の短い 2 音を交互に繰り返す
+    # （交互のリズムで drive の下降チャイム・manual の上昇 3 音・blocked の
+    # 和音 3 鳴り・warning の高音連続と聞き分けられる）。ループ前提で約 1 秒。
+    one = _tone([440.0], 0.12) + _silence(0.05) + _tone([587.33], 0.12) + _silence(0.05)
+    return one + one + _tone([440.0], 0.12) + _silence(0.05) + _tone([587.33], 0.18, decay_end=0.2)
+
+
+def lift():
+    # 申し送り 34（F-68）の昇降機の音。400→900→500 Hz と上下に滑る音
+    # （滑らかな音程の移動で、ほかの 6 音のどれとも聞き分けられる）。
+    # ループ前提で 1.6 秒。
+    return _sweep(400.0, 900.0, 500.0, 1.6)
+
+
 def write_wav(path, samples):
     with wave.open(path, 'wb') as w:
         w.setnchannels(1)
@@ -80,7 +114,8 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     for name, fn in (('drive.wav', drive), ('manual.wav', manual),
-                     ('blocked.wav', blocked), ('warning.wav', warning)):
+                     ('blocked.wav', blocked), ('warning.wav', warning),
+                     ('arm.wav', arm), ('lift.wav', lift)):
         path = os.path.join(args.out, name)
         write_wav(path, fn())
         print(f'{path}: {os.path.getsize(path)} bytes')

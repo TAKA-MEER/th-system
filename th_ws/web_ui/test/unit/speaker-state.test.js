@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { TOPICS } from '../../src/ros/topics.js'
 import {
   SPEAKER_NODE, SPEAKER_PARAM_ENABLED, SPEAKER_PARAM_VOLUME, SPEAKER_PARAM_TEST,
-  parseSpeakerCue, parseSpeakerStatus, subscribeSpeaker,
+  parseSpeakerCue, parseSpeakerStatus, speakerCueLabel, subscribeSpeaker,
 } from '../../src/ros/speakerState.js'
 
 const CUE = JSON.stringify({ cue: 'drive', enabled: true, volume: 60, manual_chime: true, test: false, rpi_ok: true })
@@ -47,6 +47,23 @@ test('parseSpeakerStatus: 再生中の cue・音量・エラーを読む', () =>
     parseSpeakerStatus(JSON.stringify({ cue: 'warning', volume: 60, error: 'paplay が無い' })),
     { cue: 'warning', volume: 60, error: 'paplay が無い' })
   assert.equal(parseSpeakerStatus('broken'), null)
+})
+
+test('parseSpeakerStatus: 腕・昇降機の cue（arm/lift）も壊れたとみなさない（F-68）', () => {
+  assert.equal(parseSpeakerStatus(JSON.stringify({ cue: 'arm', volume: 60, error: '' })).cue, 'arm')
+  assert.equal(parseSpeakerStatus(JSON.stringify({ cue: 'lift', volume: 60, error: '' })).cue, 'lift')
+})
+
+test('parseSpeakerCue: arm/lift は PC の cue としては受けない（出す側に足さない）', () => {
+  assert.equal(parseSpeakerCue(JSON.stringify({ cue: 'arm', enabled: true, volume: 60 })), null)
+  assert.equal(parseSpeakerCue(JSON.stringify({ cue: 'lift', enabled: true, volume: 60 })), null)
+})
+
+test('speakerCueLabel: arm/lift の表示名（腕・昇降機）。ほかはそのまま', () => {
+  assert.equal(speakerCueLabel('arm'), '腕')
+  assert.equal(speakerCueLabel('lift'), '昇降機')
+  assert.equal(speakerCueLabel('drive'), 'drive')
+  assert.equal(speakerCueLabel('none'), 'none')
 })
 
 test('購読は TOPICS の名前・std_msgs/String で張る（undefined を購読しない）', () => {

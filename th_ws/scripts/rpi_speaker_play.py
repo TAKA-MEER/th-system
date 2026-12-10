@@ -7,6 +7,9 @@ PC の th_ws に依存しない。import するのは標準ライブラリ＋rcl
 
   購読 /speaker/cue（std_msgs/String の JSON。transient_local・2 Hz）
   発行 /speaker/status（std_msgs/String の JSON。transient_local・1 Hz）
+  UDP 8767（--udp-port。0 で無効）で腕・昇降機の ESP32 から直接受ける
+  （Spec-safety §11・申し送り 34。形は DetailedDesign-names.md §6.2 末尾）。
+  受けるたびに送り元へ返事（playing・cue・reason）を返す。標準ライブラリだけ。
 
 音の出し方（--backend で選ぶ。既定 pulse）:
   pulse … paplay で鳴らし、音量は pactl set-sink-volume（--sink。省略時は既定）
@@ -24,6 +27,7 @@ import argparse
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -31,8 +35,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rpi_speaker_logic import (CUE_DRIVE, CUE_WAVS, make_status,  # noqa: E402
-                               parse_cue, resolve_playback)
+from rpi_speaker_logic import (CUE_DRIVE, CUE_WAVS, UDP_SRCS,  # noqa: E402
+                               PlaybackArbiter, make_status, parse_cue,
+                               parse_udp_request)
 
 import rclpy  # noqa: E402
 from rclpy.executors import ExternalShutdownException  # noqa: E402
@@ -197,22 +202,112 @@ class Player:
                     self._terminate()
 
 
+class UdpCueServer:
+    """UDP 8767 の受け口（腕・昇降機の ESP32 から直接受ける。標準ライブラリだけ）。
+
+    受信スレッドが 1 本。受けるたびに arbiter へ取り込み、on_change() で
+    再生を切り替え（受信した瞬間に効く）、送り元へ返事を返す。
+    port=0 は空きポートを OS に選ばせる（試験用）。
+    """
+
+    def __init__(self, arbiter, on_change, available, host='0.0.0.0', port=8767):
+        self._arbiter = arbiter
+        self._on_change = on_change
+        self._available = available  # cue -> bool（wav があって再生できるか）
+        self._host = host
+        self._port = port
+        self._sock = None
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+
+    @property
+    def port(self):
+        return self._port
+
+    def start(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(0.2)
+        sock.bind((self._host, self._port))
+        self._sock = sock
+        self._port = sock.getsockname()[1]
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+            self._sock = None
+        if self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+
+    def _loop(self):
+        while not self._stop.is_set() and self._sock is not None:
+            try:
+                data, addr = self._sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            req = parse_udp_request(data)
+            if req is None:
+                continue  # 壊れたものは捨てる（返事もしない）
+            now = time.time()
+            self._arbiter.feed_udp(req, now)
+            self._on_change()  # 受けた瞬間に再生を切り替える（タイマを待たない）
+            available = {s for s in UDP_SRCS if self._available(s)}
+            reply = self._arbiter.make_reply(req['src'], req['seq'], now,
+                                               available_cues=available)
+            try:
+                self._sock.sendto(reply.encode('utf-8'), addr)
+            except OSError:
+                pass
+
+
 class SpeakerPlayer(Node):
-    def __init__(self, player: Player):
+    def __init__(self, player: Player, wav_dir: str = '', udp_port: int = 8767,
+                 udp_host: str = '0.0.0.0'):
         super().__init__('speaker_player')
         self._player = player
+        self._wav_dir = wav_dir
+        self._arbiter = PlaybackArbiter()
         self._cue_msg = None
         self._last_recv = None
         self._last_test = False
         self._volume = 60
         self.create_subscription(String, '/speaker/cue', self._on_cue, _latch1())
         self._pub = self.create_publisher(String, '/speaker/status', _latch1())
+        # 0.1 秒周期で途絶を見直す（UDP の 0.5 秒の途絶を拾う。PC の cue の
+        # 1 秒の途絶もここで止める）。1 秒のタイマは status 発行用。
+        self.create_timer(0.1, self._on_fast_timer)
         self.create_timer(1.0, self._on_timer)
+        self.udp_server = UdpCueServer(self._arbiter, self._apply_want,
+                                       self._audio_available,
+                                       host=udp_host, port=udp_port)
+
+    def _audio_available(self, cue) -> bool:
+        if self._wav_dir and not os.path.isfile(
+                os.path.join(self._wav_dir, CUE_WAVS[cue])):
+            return False
+        return self._player.error == ''
+
+    def _apply_want(self):
+        """いま鳴らす音を決めて Player へ渡す（受信した瞬間と 0.1 秒タイマから）。"""
+        want = self._arbiter.resolve(time.time())
+        self._volume = self._arbiter.volume
+        self._player.set_want(want, self._volume)
+        return want
+
+    def _on_fast_timer(self):
+        self._apply_want()
 
     def _on_cue(self, msg: String):
         parsed = parse_cue(msg.data)
         now = time.time()
         if parsed is not None:
+            self._arbiter.feed_pc(parsed, now)
             self._cue_msg = parsed
             self._last_recv = now
             self._volume = parsed['volume']
@@ -221,15 +316,12 @@ class SpeakerPlayer(Node):
             self._last_test = parsed['test']
             # D119: 1 秒タイマまで待たず、受信した瞬間に再生を切り替える
             # （タイマは途絶で止める生存確認として残す）。
-            self._player.set_want(resolve_playback(parsed, 0.0), self._volume)
+            self._apply_want()
 
     def _on_timer(self):
-        now = time.time()
-        age = None if self._last_recv is None else now - self._last_recv
-        want = resolve_playback(self._cue_msg, age)
-        self._player.set_want(want, self._volume)
+        self._apply_want()
         self._pub.publish(String(data=make_status(
-            self._player.playing, self._volume, self._player.error)))
+            self._player.playing, self._arbiter.volume, self._player.error)))
 
 
 def main(args=None):
@@ -242,13 +334,27 @@ def main(args=None):
     ap.add_argument('--control', default='Headphone',
                     help='ALSA のコントロール名（実機の amixer -c 0 scontents の名前）')
     ap.add_argument('--wav-dir', required=True)
+    ap.add_argument('--udp-port', type=int, default=8767,
+                    help='腕・昇降機の音を受ける UDP のポート（0 で無効）')
     ns, ros_args = ap.parse_known_args(args)
     rclpy.init(args=ros_args)
     player = Player(ns.backend, ns.sink or None, ns.card, ns.control, ns.wav_dir)
-    node = SpeakerPlayer(player)
+    node = SpeakerPlayer(player, wav_dir=ns.wav_dir, udp_port=ns.udp_port)
     player.start()
+    udp_state = '無効'
+    if ns.udp_port != 0:
+        # 腕・昇降機の口が開けなくても、th の音（/speaker/cue）は鳴らし続ける
+        # （報知は安全装置ではない。口 1 つの失敗で再生全体を止めない）。
+        try:
+            node.udp_server.start()
+            udp_state = str(node.udp_server.port)
+        except OSError as e:
+            udp_state = f'開けない({e})'
+            node.get_logger().error(
+                f'UDP {ns.udp_port} を開けない。腕・昇降機の音は鳴らない: {e}')
     node.get_logger().info(
-        f'speaker_player 起動: backend={ns.backend} wav_dir={ns.wav_dir}')
+        f'speaker_player 起動: backend={ns.backend} wav_dir={ns.wav_dir} '
+        f'udp_port={udp_state}')
 
     def _sig(*_):
         raise KeyboardInterrupt
@@ -260,6 +366,7 @@ def main(args=None):
         # （実機で確認。rclpy 側は既に shutdown 済みなので下の ok() が弾く）。
         pass
     finally:
+        node.udp_server.stop()
         player.stop()
         node.destroy_node()
         # SIGINT では rclpy 側のハンドラが先に shutdown している。
