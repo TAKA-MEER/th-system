@@ -765,6 +765,55 @@ def test_wired_downs_robot_wlan_only(fakebin, with_dist, tmp_path):
     assert _launch_execs(calls)
 
 
+def test_wired_preserves_previous_down_record(fakebin, with_dist, tmp_path):
+    # (1) 前回の記録がある状態で、今回下ろすものが無い有線起動でも記録が残る。
+    # 続けて無線で起動すると上げ直されて記録が空になる。
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    state.write_text("th-rpi-5g-aic\n", encoding="utf-8")
+    env = make_env(FAKE_WIRED="1", STARTSH_WIRED_CARRIER="1",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_ACTIVE_CONS="th-wired-robot:SomeInternet",
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode != 0  # 上限1回で止まる（起動自体はした）
+    assert "有線で起動します" in (r.stdout + r.stderr)
+    assert not any("con down th-rpi-5g-aic" in c for c in _calls(log)), _calls(log)
+    assert state.read_text(encoding="utf-8").split() == ["th-rpi-5g-aic"]
+    assert _launch_execs(_calls(log))
+    # 続けて無線で起動する
+    log.write_text("", encoding="utf-8")
+    env2 = make_env(FAKE_WIRED="0", STARTSH_WIRED_CARRIER="0",
+                    STARTSH_WIRED_STATE=state,
+                    FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r2 = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                        env=env2, timeout=60, stdin=subprocess.DEVNULL)
+    calls2 = _calls(log)
+    assert any(c == "nmcli con up th-rpi-5g-aic" for c in calls2), calls2
+    assert state.read_text(encoding="utf-8") == ""
+    assert _launch_execs(calls2)
+
+
+def test_wired_warns_if_robot_wlan_still_active(fakebin, with_dist, tmp_path):
+    # (3) 有線の分岐の最後に、ロボット用無線がまだ上がっていたら警告する（止めない）。
+    # 偽 nmcli は con down 後も active 一覧を変えないので、まだ上がっている状態を再現する。
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    env = make_env(FAKE_WIRED="1", STARTSH_WIRED_CARRIER="1",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_ACTIVE_CONS="th-wired-robot:th-rpi-5g-aic",
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    out = r.stdout + r.stderr
+    assert "th-rpi-5g-aic を下ろせなかった。同じ 192.168.5.50 を無線と有線の2枚が持つかもしれない。" in out
+    assert "有線で起動します" in out  # 警告だけで止めない
+    assert _launch_execs(_calls(log))
+
+
 def test_wireless_restores_only_previously_down(fakebin, with_dist, tmp_path):
     bin_dir, make_env, log = fakebin
     _install_fake_nmcli(bin_dir)

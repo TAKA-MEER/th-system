@@ -79,6 +79,7 @@ resolve_pc_link() {
     if [ -n "$dev" ] && _carrier_up "$dev"; then
         active="$(nmcli -t -f NAME con show --active 2>/dev/null || true)"
         down_list=""
+        failed_list=""
         for c in "${ROBOT_WLAN_CONS[@]}"; do
             if printf '%s\n' "$active" | grep -qx "$c"; then
                 if nmcli con down "$c" >/dev/null 2>&1; then
@@ -86,11 +87,43 @@ resolve_pc_link() {
 "
                 else
                     warn "$c を下ろせなかった。同じ 192.168.5.50 を無線と有線の2枚が持つかもしれない。"
+                    failed_list="${failed_list}${c}
+"
                 fi
             fi
         done
         mkdir -p "$(dirname "$STARTSH_WIRED_STATE")" 2>/dev/null || true
-        printf '%s' "$down_list" >"$STARTSH_WIRED_STATE" 2>/dev/null || true
+        # 前回の記録を残したまま今回下ろしたものを足す（重複は1行）。
+        # 今回下ろしたものが無くても前回の記録を空で上書きしない
+        # （手で下ろしてから起動したとき等に、次に無線で上げ直せなくなるため）。
+        # 記録を空にするのは無線の分岐で上げ直したあとだけ。
+        merged=""
+        if [ -r "$STARTSH_WIRED_STATE" ]; then
+            while IFS= read -r prev_c || [ -n "$prev_c" ]; do
+                case " ${ROBOT_WLAN_CONS[*]} " in *" $prev_c "*) ;; *) continue ;; esac
+                if ! printf '%s' "$merged" | grep -qx "$prev_c"; then
+                    merged="${merged}${prev_c}
+"
+                fi
+            done <"$STARTSH_WIRED_STATE"
+        fi
+        for c in $down_list; do
+            if ! printf '%s' "$merged" | grep -qx "$c"; then
+                merged="${merged}${c}
+"
+            fi
+        done
+        printf '%s' "$merged" >"$STARTSH_WIRED_STATE" 2>/dev/null || true
+        # ロボット用無線がまだ上がっていたら警告する（止めない）。
+        # 下ろすのに失敗したものは上で警告済みなので除く。差し替えた
+        # 場合や、ユーザーが画面からつながり直した場合を拾う。
+        active="$(nmcli -t -f NAME con show --active 2>/dev/null || true)"
+        for c in "${ROBOT_WLAN_CONS[@]}"; do
+            if printf '%s\n' "$failed_list" | grep -qx "$c"; then continue; fi
+            if printf '%s\n' "$active" | grep -qx "$c"; then
+                warn "$c を下ろせなかった。同じ 192.168.5.50 を無線と有線の2枚が持つかもしれない。"
+            fi
+        done
         info "有線で起動します（${WIRED_CON} が有効）。PC の画面で操作すること。"
         PC_LINK_MEDIUM=wired
         return 0
