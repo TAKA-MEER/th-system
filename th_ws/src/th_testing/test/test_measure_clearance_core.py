@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_measure'))
 
-from th_measure.clearance_core import (CORNER_LETHAL_MIN, CORNER_RADIUS_M,  # noqa: E402
+from th_measure.clearance_core import (ARM_LETHAL_MIN, CORNER_LETHAL_MIN, CORNER_RADIUS_M,  # noqa: E402
                                        COSTMAP_BLOCKED_MIN,
                                        circle_blocked_by_costmap, decide_clear,
                                        effective_inner_radius_m,
@@ -39,6 +39,7 @@ def test_circle_radius_is_outer_radius_of_half_meter_square():
     # 機体の外接（0.55 m 角の半対角）。判定半径ではない（§6.8）。
     assert abs(CORNER_RADIUS_M - 0.389) < 1e-9
     assert CORNER_LETHAL_MIN == 100
+    assert ARM_LETHAL_MIN == 100
     assert COSTMAP_BLOCKED_MIN == 99
 
 
@@ -75,18 +76,27 @@ def test_corner_threshold_only_lethal():
     assert not circle_blocked_by_costmap(g_out, 0.0, 0.0, 0.689)
 
 
-def test_arm_and_forward_still_count_99():
-    # 8-g P7 の変異警戒: 腕の範囲と進む先は 99 のまま。
+def test_forward_still_counts_99():
+    # 8-g P7 の変異警戒: 進む先は 99 のまま（§6.4）。
     g = _Grid()
     g.paint(0.3, 0.35, 99)
-    poly = [(0.0, -0.275), (1.0, -0.275), (1.0, 0.275), (0.0, 0.275)]
-    assert polygon_blocked_by_costmap(g, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0), poly)
     assert free_distance_from_grid(g, 0.0, 0.0, True, 1.0, 0.0,
                                    floor_margin_m=0.3) < 0.1
-    # 99 未満なら腕も進む先も通れる扱い。
-    g98 = _Grid()
-    g98.paint(0.3, 0.35, 98)
-    assert not polygon_blocked_by_costmap(g98, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0), poly)
+
+
+def test_arm_counts_only_lethal():
+    # §6.5 の ②（2026-12-11 fk 申し送り 35）: 腕の範囲は致死 100 だけ。
+    poly = [(0.0, -0.275), (1.0, -0.275), (1.0, 0.275), (0.0, 0.275)]
+    g99 = _Grid()
+    g99.paint(0.3, 0.35, 99)
+    assert not polygon_blocked_by_costmap(g99, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0), poly)
+    g100 = _Grid()
+    g100.paint(0.3, 0.35, 100)
+    assert polygon_blocked_by_costmap(g100, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0), poly)
+    # 範囲の外の 100 は数えない。
+    g_out = _Grid()
+    g_out.paint(1.3, 1.35, 100)
+    assert not polygon_blocked_by_costmap(g_out, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0), poly)
 
 
 def test_costmap_circle_blocked():

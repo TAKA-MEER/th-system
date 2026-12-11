@@ -23,6 +23,9 @@ TF は `base_link`←`laser_link` の静的 TF（+ `odom`→`base_link` を試�
      より遠くでかかる値に変える → `RIGHT` `UNKNOWN` `blind_sector`・`LEFT` `CLEAR`
   e. 機体の内側（x 0.1・y 0）にだけ点 → `CURRENT` `CLEAR`
   f. `bad_argument`（頂点 2 つ・`sides` に `UP`）
+  g. 局所コストマップは致死（100）だけを数える（§6.5 の ②。2026-12-11
+     fk 申し送り 35）: 左の範囲（base_link の +y 0.6 m）に値 99 のセルだけ →
+     `LEFT` `CLEAR`／値 100 のセル → `LEFT` `BLOCKED`（スキャンは空き）
 
 注意（launch_testing の挙動）: ノードはファイル単位で共有されるため、
 メソッド同士の状態に頼らない（各メソッドが自分の前提を作る）。
@@ -180,6 +183,7 @@ class TestArmClearanceNode(unittest.TestCase):
         self._hb_timer = n.create_timer(0.2, self._publish_hb)
         self.scan_mode = 'clear'
         self.scan_live = True
+        self.costmap_left_value = None  # g: 左 0.6 m のセルに塗る値
         self.cli_measure = n.create_client(MeasureCommand, '/measure/command')
         self.cli_trigger = n.create_client(UiTrigger, '/system/trigger')
         self.cli_arm = n.create_client(
@@ -242,6 +246,14 @@ class TestArmClearanceNode(unittest.TestCase):
         m.info.origin.position.y = -1.0
         m.info.origin.orientation.w = 1.0
         m.data = [0] * (40 * 40)
+        val = getattr(self, 'costmap_left_value', None)
+        if val is not None:
+            # map＝odom＝base_link（試験の TF は恒等）。base_link (0, +0.6)
+            # のまわり 3×3 セルに塗る（左の範囲の中・機体の外）。
+            cx, cy = int((0.0 + 1.0) / 0.05), int((0.6 + 1.0) / 0.05)
+            for iy in range(cy - 1, cy + 2):
+                for ix in range(cx - 1, cx + 2):
+                    m.data[iy * 40 + ix] = int(val)
         self.pub_costmap.publish(m)
         # 本物の画面（S-21）を開いている端末が居る＝画面由来の上限は v_slow。
         self.pub_screen.publish(ActiveScreen(
@@ -569,6 +581,26 @@ class TestArmClearanceNode(unittest.TestCase):
         assert res.accepted is False, res
         assert res.reject_reason == 'bad_argument', res.reject_reason
         assert res.sides == [] and res.results == [] and res.unknown_reasons == []
+
+    def test_g_costmap_counts_only_lethal(self):
+        """g. 左の範囲に値 99 のセルだけ → LEFT CLEAR、値 100 → BLOCKED。"""
+        self._ensure_working()
+        self.scan_mode = 'clear'
+        try:
+            self.costmap_left_value = 99
+            self._spin(1.0)
+            res = self._call_arm(self._RECT, ['LEFT', 'RIGHT'])
+            assert res.accepted is True, res.reject_reason
+            assert res.results == ['CLEAR', 'CLEAR'], res.results
+            self.costmap_left_value = 100
+            self._spin(1.0)
+            res = self._call_arm(self._RECT, ['LEFT', 'RIGHT'])
+            assert res.accepted is True, res.reject_reason
+            assert res.results == ['BLOCKED', 'CLEAR'], res.results
+            assert res.unknown_reasons == ['', ''], res.unknown_reasons
+        finally:
+            self.costmap_left_value = None
+            self._spin(1.0)
 
 
 if __name__ == '__main__':

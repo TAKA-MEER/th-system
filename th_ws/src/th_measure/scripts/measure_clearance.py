@@ -41,7 +41,8 @@ from std_msgs.msg import String
 from th_system_msgs.msg import SystemState
 from th_system_msgs.srv import CheckArmClearance
 
-from th_measure.clearance_core import (CORNER_LETHAL_MIN, SIDE_ROTATION_RAD,
+from th_measure.clearance_core import (ARM_LETHAL_MIN, CORNER_LETHAL_MIN,
+                                       SIDE_ROTATION_RAD,
                                        any_point_in_region,
                                        circle_blocked_by_costmap,
                                        combine_free, decide_clear,
@@ -350,7 +351,8 @@ class MeasureClearance(Node):
             if not blocked and basis is not None:
                 ox, oy, bx, by = basis
                 blocked = polygon_blocked_by_costmap(
-                    _GridView(self._costmap), ox, oy, bx, by, polygon)
+                    _GridView(self._costmap), ox, oy, bx, by, polygon,
+                    blocked_min=ARM_LETHAL_MIN)
             blind_hit = region_overlaps_blind(
                 polygon, self._blind_rad, self._blind_near_m)
             result, reason = decide_side(

@@ -25,10 +25,14 @@ CORNER_RADIUS_M = 0.389
 
 # 角の円のコストマップ判定で数えるしきい値（OccupancyGrid の値）。
 # 致死（100＝物そのもの）だけを数え、膨らみ（99）とそれ未満は数えない
-# （§6.8。inflation_radius の分を二重に足さない）。腕の範囲
-# (polygon_blocked_by_costmap) と進む先 (free_distance_from_grid) は
-# 従来どおり COSTMAP_BLOCKED_MIN (99) を使う。
+# （§6.8。inflation_radius の分を二重に足さない）。進む先
+# (free_distance_from_grid) は従来どおり COSTMAP_BLOCKED_MIN (99) を使う。
 CORNER_LETHAL_MIN = 100
+
+# 腕が振れる範囲 (polygon_blocked_by_costmap) のしきい値。角の円と同じく
+# 致死（100）だけを数える（§6.5 の ②。2026-12-11 fk 申し送り 35。
+# 測定機能が渡す範囲に余裕は取ってあり、膨らみを数えると二重になる）。
+ARM_LETHAL_MIN = 100
 
 # 通れないとみなす OccupancyGrid の値の下限（venue_nav_core の
 # COSTMAP_BLOCKED_MIN と同じ値。致死(100)だけでなく内接(99)も通れない）。
@@ -430,8 +434,12 @@ def region_overlaps_blind(polygon, blind_ranges_rad, near_m: float = 0.65) -> bo
 
 
 def polygon_blocked_by_costmap(grid, origin_x: float, origin_y: float,
-                               basis_x, basis_y, polygon) -> bool:
-    """占有セル（値 >= COSTMAP_BLOCKED_MIN）が範囲の中にあるか。
+                               basis_x, basis_y, polygon,
+                               blocked_min: int = ARM_LETHAL_MIN) -> bool:
+    """占有セル（値 >= blocked_min）が範囲の中にあるか。
+
+    blocked_min は腕の範囲では致死（100）だけ（§6.5 の ②。既定
+    ARM_LETHAL_MIN）。
 
     grid: width/height/resolution/origin_x/origin_y/data を持つもの。
     (origin_x, origin_y) は base_link 原点を grid の座標系へ変換したもの、
@@ -459,7 +467,7 @@ def polygon_blocked_by_costmap(grid, origin_x: float, origin_y: float,
     for iy in range(iy0, iy1 + 1):
         cy = oy + (iy + 0.5) * res
         for ix in range(ix0, ix1 + 1):
-            if int(data[iy * w + ix]) < COSTMAP_BLOCKED_MIN:
+            if int(data[iy * w + ix]) < blocked_min:
                 continue
             cx = ox + (ix + 0.5) * res
             dx, dy = cx - origin_x, cy - origin_y
