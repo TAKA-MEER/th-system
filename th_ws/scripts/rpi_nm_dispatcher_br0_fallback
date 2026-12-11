@@ -1,0 +1,30 @@
+#!/bin/bash
+# TH: ラズパイの退路 10.42.0.2 を br0 に足す NetworkManager dispatcher。
+# /etc/NetworkManager/dispatcher.d/90-th-br0-fallback に置く（root 所有・0755）。
+# rpi_setup_wired_br0.sh が install で置く。戻すときは rpi_wired_br0_revert.sh が消す。
+#
+# ipv4.method shared のブリッジ th-br0 には NM の設定（ipv4.addresses）で
+# 2つ目のアドレスが載らない（NM 1.36.6 で実測。変更が記録されなかった）ため、
+# br0 が上がるたびに ip addr replace で足す。
+#
+# 引数: $1=インターフェース名 $2=動作。br0 の up / reapply / dhcp4-change /
+# connectivity-change のときだけ足す。失敗しても exit 0（NM を止めない）。
+set -u
+
+IFACE="${1:-}"
+ACTION="${2:-}"
+
+[ "$IFACE" = "br0" ] || exit 0
+case "$ACTION" in
+    up|reapply|dhcp4-change|connectivity-change) ;;
+    *) exit 0 ;;
+esac
+
+IP_BIN="$(command -v ip || true)"
+if [ -z "$IP_BIN" ] && [ -x /usr/sbin/ip ]; then
+    IP_BIN=/usr/sbin/ip
+fi
+[ -n "$IP_BIN" ] || exit 0
+
+"$IP_BIN" addr replace 10.42.0.2/24 dev br0 >/dev/null 2>&1 || true
+exit 0
