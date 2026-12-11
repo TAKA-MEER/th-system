@@ -1,0 +1,7 @@
+# TH: ラズパイの内蔵無線（brcmfmac）を必ず wlan0 にする。hostapd@wlan0（2.4GHz の AP）が名前で探すため。
+# 2026-12-11、起動時に 5GHz ドングル（8821au）と名前の取り合いになり、内蔵無線が wlan1 になって 2.4GHz の AP が起動しなかった。
+[Match]
+MACAddress=dc:a6:32:8e:fb:f9
+
+[Link]
+Name=wlan0

@@ -175,6 +175,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
   - **5GHz の W52 は電波法で屋外不可**（登録局を除く）。屋外では `th_ws/scripts/ap_band_switch.sh outdoor`（PC で実行）で 5GHz の AP を止め、PC も 2.4GHz の `th-rpi-ap` へ。WDC-433SU2M2 は 5GHz 専用（2.4GHz の AP にすると `AP-ENABLED` なのに電波が出ない）。
   - **`wlo1` をロボット回線にしているときにロボット AP が消えると、保存済みの学校 Wi-Fi 等へ移り、AP が戻っても戻らない。**屋内で AIC8800 を使えば起きない。
   - **USB 無線ドングルはラズパイの電源を切ってから抜き差しする**（動作中に挿したら USB が固まりラズパイごと応答しなくなった）。
+  - **ラズパイの内蔵無線が起動時に `wlan1` になり、2.4GHz の AP（`hostapd@wlan0`）が起動しないことがある**（2026-12-11。8821au と名前を取り合う）。`/etc/systemd/network/10-th-wlan0.link`（MAC で `wlan0` に固定。正本は `th_ws/scripts/rpi_10-th-wlan0.link`）で防ぐ。**`sudo reboot` がシャットダウンの途中で固まることがある**（ping は通るのに SSH が拒否のまま。同日。原因はログが途切れて不明）。数分戻らなければ電源を入れ直す。
   - ラズパイの時刻源は PC の chrony（`NTP=192.168.5.50`）。PC が AP に繋がるまで `time-sync.target` 待ちで `rplidar.service` が起動しない。
   - PC が 2.4GHz 無線を 2 枚同時に使う状態は機内共存干渉を招くので避ける。PC の中で 5GHz が 2 枚（ロボット ch48・インターネット ch36）だと、インターネットに負荷をかけたとき下りが 59 → 34 Mbps に落ちる。
   - 切り分けの定石: `ping` の「ロス」は RTT が数秒に伸びると過大に出る。**TCP スループット（`dd | ssh 'cat >/dev/null'`）で測る。**USB ドングルのドライバの自己申告値（`Link Quality` 等）は信用しない。

@@ -565,6 +565,12 @@ ESP32 の誤リセット（ラッパーの `stty -hupcl` と `open()` 前の DTR
    ネットワークになっている証拠）／`iw dev wlx3897a478b19d info` が `channel 48 … width: 40 MHz`／
    `iw reg get` が `country JP`／コンテナで `ros2 topic hz /scan` が 10Hz／ラズパイを再起動しても
    全部戻る。戻すときは `sudo bash rpi_dualband_ap_revert.sh`。
+7. **内蔵無線の名前を `wlan0` に固定する**（2026-12-11 追加）。起動のときに 8821au と名前を取り合い、内蔵無線が
+   `wlan1` になって `hostapd@wlan0`（2.4GHz の AP）が「No such device」で起動しないことがあった。
+   [`th_ws/scripts/rpi_10-th-wlan0.link`](../th_ws/scripts/rpi_10-th-wlan0.link)（内蔵無線の MAC `dc:a6:32:8e:fb:f9` を `wlan0` に）を
+   `scp` で送り、`sudo install -m 0644 ~/rpi_10-th-wlan0.link /etc/systemd/network/10-th-wlan0.link` で置く（2026-12-11 導入済み）。
+   症状の見分け方: `ip -br link` に `wlan0` が無く `wlan1` がある・`ls /sys/class/net/br0/brif` に `wlan0` が無い。
+   **`sudo reboot` がシャットダウンの途中で固まったことがある**（ping は通るが SSH・8766 が拒否のまま。2026-12-11）。数分戻らなければ電源を入れ直す。
 
 ### 屋外で使うとき（電波法）
 
