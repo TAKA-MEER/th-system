@@ -366,7 +366,7 @@ builtin_interfaces/Time checked_at
 | --- | --- |
 | 受け手 | `measure_clearance` がサービス `/measure/check_arm_clearance` を持つ。`/system/state` を購読して状態を覚える（未受信は「受けない状態」） |
 | 拒否の順 | ① `bad_argument`: `region` の頂点が 3 未満・座標が有限でない／`sides` が空・`LEFT`／`RIGHT`／`CURRENT` 以外・重複 → ② `state_not_accepting`: `AUTO_MEASURE`/`WAIT` と `AT_PANEL`/`WORKING` 以外（`ADJUST` を含む）。拒否のとき `sides`・`results`・`unknown_reasons` は空 |
-| 1 つの向きの判定 | `region` を `base_link` の原点まわりに `LEFT` +90°・`RIGHT` −90°・`CURRENT` 0° 回し、**機体の形 0.55 m 角（\|x\|・\|y\| ≤ 0.275 m）の内側を除いた部分**を見る。順に: **① スキャンが `arm_clearance_scan_max_age_ms` より古い・届いていない・TF（`base_link`←`laser_link`）が取れない → `UNKNOWN`（`scan_stale`）**（全部の向き）→ **② 範囲の中に障害物（`/scan_filtered` の有効点か、局所コストマップの占有セル（内接 99 以上）。角の円と同じ入力。しきい値は角の円（§6.8 で致死だけに改めた）と違う。コストマップが届いていなければスキャンだけ）→ `BLOCKED`**（見えている物があれば、死角があっても塞がり）→ **③ 範囲が LiDAR の死角（`blind_angle_ranges`）にかかる → `UNKNOWN`（`blind_sector`）。ただし `laser_link` の中心から **`arm_clearance_blind_near_m`**（新しい registry 値。class b・given・初期値 0.65 m）以内の部分は死角の判定から除く**（四隅の支柱の影。2026-11-23 ユーザー決定。[Spec-measure.md](../spec/Spec-measure.md) §5.2 の既知のリスク。除かないと、いまの支柱ではどの向きも毎回 `UNKNOWN`。障害物の判定 ② は除かない）。**範囲の平均の向きなど代表の向きで決めない**（遠くで死角にかかる部分を見逃す） → ④ `CLEAR`。返りの無い方向（見える範囲の外）は空きとする（§6.4 の進む先と同じ） |
+| 1 つの向きの判定 | `region` を `base_link` の原点まわりに `LEFT` +90°・`RIGHT` −90°・`CURRENT` 0° 回し、**機体の形 0.55 m 角（\|x\|・\|y\| ≤ 0.275 m）の内側を除いた部分**を見る。順に: **① スキャンが `arm_clearance_scan_max_age_ms` より古い・届いていない・TF（`base_link`←`laser_link`）が取れない → `UNKNOWN`（`scan_stale`）**（全部の向き）→ **② 範囲の中に障害物（`/scan_filtered` の有効点か、局所コストマップの**致死のセル（値 100）だけ**。内接（99）とそれ未満の膨らみは数えない（2026-12-11。申し送り 35。角の円の §6.8 と同じ理由）。角の円と同じ入力・同じしきい値。コストマップが届いていなければスキャンだけ）→ `BLOCKED`**（見えている物があれば、死角があっても塞がり）→ **③ 範囲が LiDAR の死角（`blind_angle_ranges`）にかかる → `UNKNOWN`（`blind_sector`）。ただし `laser_link` の中心から **`arm_clearance_blind_near_m`**（新しい registry 値。class b・given・初期値 0.65 m）以内の部分は死角の判定から除く**（四隅の支柱の影。2026-11-23 ユーザー決定。[Spec-measure.md](../spec/Spec-measure.md) §5.2 の既知のリスク。除かないと、いまの支柱ではどの向きも毎回 `UNKNOWN`。障害物の判定 ② は除かない）。**範囲の平均の向きなど代表の向きで決めない**（遠くで死角にかかる部分を見逃す） → ④ `CLEAR`。返りの無い方向（見える範囲の外）は空きとする（§6.4 の進む先と同じ） |
 | 返す形 | `sides` は問い合わせと同じ順。`results` と `unknown_reasons` は `sides` と同じ長さで、`unknown_reasons` は `UNKNOWN` 以外では空文字。`checked_at` は判定に使ったスキャンの時刻（スキャンが無ければ 0） |
 | 時点 | 問い合わせの時点の最新のスキャンで同期に判定する（溜めない・待たない）。腕を動かす直前に問い合わせ直すのは測定機能 |
 
@@ -402,7 +402,7 @@ builtin_interfaces/Time checked_at
 | --- | --- |
 | 円の半径 | 新しい registry 値 **`corner_clear_radius_m`**（class b・given・0.689 m。`consumers: [params_audit, measure_clearance]`）。スキャンと局所コストマップの両方をこの半径で見る。生成 yaml から渡し、走らせたまま変えられる（`arm_clearance_blind_near_m` と同じ扱い） |
 | 局所コストマップのしきい値 | **角の円では致死（OccupancyGrid の値 100＝物そのもの）だけを数える。**内接（99）とそれ未満の膨らみは数えない。数えると `inflation_radius` の分（sim・実機とも約 0.3 m 以上）さらに手前で断り、0.689 m に余裕を二重に足すことになる（申し送り 25 の発端） |
-| 変えないもの | 腕が振れる範囲の確認（§6.5）と前後の並進の進む先（§6.4）は、いままでどおり内接（99）以上を数える。理由の名前（`obstacle_scan`・`obstacle_costmap`）、5 Hz、鮮度、`state_manager` 側のラッチと 1 秒の途絶は変えない |
+| 変えないもの | 前後の並進の進む先（§6.4）は、いままでどおり内接（99）以上を数える。腕が振れる範囲の確認（§6.5）は 2026-12-11 に致死だけに改めた（申し送り 35。§6.5 の ②）。理由の名前（`obstacle_scan`・`obstacle_costmap`）、5 Hz、鮮度、`state_manager` 側のラッチと 1 秒の途絶は変えない |
 | 確かめ方 | 本物の `measure_clearance` を生成 yaml 先渡しで起動し: 中心から 0.6 m のスキャン点 → `clear=false`／0.75 m → `clear=true`／円の中に値 99 のセルだけ → `clear=true`／値 100 のセル → `clear=false`／`corner_clear_radius_m` を走らせたまま変えると判定が変わる |
 
 ### 6.9 二段の円・着く所の確認・通った跡（2026-12-02 決定。fk 申し送り 28・29。計画書 8-g の P8）
