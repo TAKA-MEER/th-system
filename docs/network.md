@@ -36,10 +36,10 @@ ESP32（駆動用）はラズパイに USB-UART で直結し、無線区間に�
 > 導入手順は「ラズパイ: 2 バンド AP の導入」。
 
 ```txt
-ラズパイ (AP + LiDAR 配信 + pi_serial_relay)   br0 = 192.168.5.1/24（DHCP もここ）
+ラズパイ (AP + LiDAR 配信 + pi_serial_relay)   br0 = 192.168.5.1/24（DHCP もここ）+ 10.42.0.2/24（有線の退路。dispatcher が足す）
   ├── wlan0 (内蔵 brcmfmac)    SSID: th-rpi-ap  2.4GHz ch1・20MHz   … UnitV2・昇降機 ESP32
   ├── wlx3897a478b19d (Elecom) SSID: th-rpi-5g  5GHz ch44+48・40MHz … PC だけ（屋内専用）
-  ├── eth0                     10.42.0.2（有線の退路 th-wired。有線導入後は br0 のスレーブで同 IP）
+  ├── eth0                     10.42.0.2（有線の退路 th-wired。有線導入後は br0 のスレーブ（th-wired-br0）。退路は dispatcher が br0 に足す）
   └── USB-UART ── ESP32 (駆動用)                 (WiFi 不使用。シリアル直結のみ)
 
 PC (Ubuntu, ROS2 コンテナ)   192.168.5.50   固定IP
@@ -614,12 +614,19 @@ LAN ケーブルでつなげる（[Spec.md](plan/spec/Spec.md) §6.1.1）。IP �
 1. ラズパイ: ラズパイにはリポジトリが無いので、先に PC からスクリプトを送る
    （ケーブルをつなぎ、PC が退路の `10.42.0.1` を持っている状態で）:
    ```bash
-   scp th_ws/scripts/rpi_setup_wired_br0.sh th_ws/scripts/rpi_wired_br0_revert.sh mirs2602@10.42.0.2:~/
-   ssh mirs2602@10.42.0.2
+   scp th_ws/scripts/rpi_setup_wired_br0.sh th_ws/scripts/rpi_wired_br0_revert.sh th_ws/scripts/rpi_nm_dispatcher_br0_fallback mirs2602@10.42.0.2:~/
+   ssh mirs2602@192.168.5.1
    sudo bash ~/rpi_setup_wired_br0.sh
    ```
-   （eth0 が `br0` のスレーブになり、`10.42.0.2/24` が `br0` の追加アドレスに移る）
-   付け替えの数秒は有線 ssh が切れることがある。入り直し先は `10.42.0.2`（有線）か `192.168.5.1`（無線）。
+   （eth0 が `br0` のスレーブになり、退路 `10.42.0.2/24` は NM の dispatcher
+   （`/etc/NetworkManager/dispatcher.d/90-th-br0-fallback`）が `br0` に足す。
+   `ipv4.method shared` のブリッジには NM の設定（`ipv4.addresses`）で 2つ目の
+   アドレスが載らないため。）
+   **無線（`192.168.5.1`）から流すのを推奨する**（`br0` は上げ直さないので無線の SSH は切れない）。
+   **`th-wired` を下ろした瞬間に、そのスクリプトを流している `10.42.0.2` の SSH が切れる。**
+   有線の退路から流すと途中で画面が止まる。Enter → `~` → `.` で抜け、
+   `ssh mirs2602@192.168.5.1`（無線）で入って `ip -br addr show br0` と
+   `nmcli -t -f NAME,DEVICE con show --active` を見る。
    順番の注意: PC 側の `th-wired-robot`（手順2）をまだ作っていないときの退路
    `10.42.0.2` へは、既存の「有線接続 1」等の有線接続が持つ `10.42.0.1` で入る。
    先に手順2を流すと `10.42.0.1` は `th-wired-robot` が持つようになる。どちらの順でも
@@ -633,6 +640,9 @@ LAN ケーブルでつなげる（[Spec.md](plan/spec/Spec.md) §6.1.1）。IP �
 ケーブルを抜いて起動すれば、前回下ろした無線接続だけ上げ直して「無線で起動します」になる。
 操作は PC の画面だけで行う（タブレットは使わない）。ケーブルの取り回し（踏む・巻き込む・引っ張る）
 は人が受け持つ。ケーブルが抜けたら無線の断と同じ扱い（止まる。自動で無線へ移らない）。
+**有線の間は画面右上のネットワークのメニューからロボットの Wi-Fi（`th-rpi-5g` など）をつながない。**
+つなぐと PC が無線と有線の両方で同じ `192.168.5.50` を持つ。つないでしまったら
+`nmcli con down th-rpi-5g-aic`（または `start.sh` を起動し直す）。
 
 **確かめ方**: `bash th_ws/scripts/ap_band_switch.sh status`（有線の行）／S-00 の図で
 PC→ラズパイの線に「有線（LAN ケーブル）」と出て箱の名前が「ラズパイ（Wi-Fi AP）」に

@@ -28,6 +28,7 @@ START_SH = os.path.join(TH_WS, "start.sh")
 SETUP_SH = os.path.join(TH_WS, "setup.sh")
 RPI_WIRED_SH = os.path.join(TH_WS, "scripts", "rpi_setup_wired_br0.sh")
 RPI_WIRED_REVERT_SH = os.path.join(TH_WS, "scripts", "rpi_wired_br0_revert.sh")
+RPI_DISPATCHER = os.path.join(TH_WS, "scripts", "rpi_nm_dispatcher_br0_fallback")
 WEB_UI = os.path.join(TH_WS, "web_ui")
 
 
@@ -765,6 +766,55 @@ def test_wired_downs_robot_wlan_only(fakebin, with_dist, tmp_path):
     assert _launch_execs(calls)
 
 
+def test_wired_preserves_previous_down_record(fakebin, with_dist, tmp_path):
+    # (1) 前回の記録がある状態で、今回下ろすものが無い有線起動でも記録が残る。
+    # 続けて無線で起動すると上げ直されて記録が空になる。
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    state.write_text("th-rpi-5g-aic\n", encoding="utf-8")
+    env = make_env(FAKE_WIRED="1", STARTSH_WIRED_CARRIER="1",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_ACTIVE_CONS="th-wired-robot:SomeInternet",
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode != 0  # 上限1回で止まる（起動自体はした）
+    assert "有線で起動します" in (r.stdout + r.stderr)
+    assert not any("con down th-rpi-5g-aic" in c for c in _calls(log)), _calls(log)
+    assert state.read_text(encoding="utf-8").split() == ["th-rpi-5g-aic"]
+    assert _launch_execs(_calls(log))
+    # 続けて無線で起動する
+    log.write_text("", encoding="utf-8")
+    env2 = make_env(FAKE_WIRED="0", STARTSH_WIRED_CARRIER="0",
+                    STARTSH_WIRED_STATE=state,
+                    FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r2 = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                        env=env2, timeout=60, stdin=subprocess.DEVNULL)
+    calls2 = _calls(log)
+    assert any(c == "nmcli con up th-rpi-5g-aic" for c in calls2), calls2
+    assert state.read_text(encoding="utf-8") == ""
+    assert _launch_execs(calls2)
+
+
+def test_wired_warns_if_robot_wlan_still_active(fakebin, with_dist, tmp_path):
+    # (3) 有線の分岐の最後に、ロボット用無線がまだ上がっていたら警告する（止めない）。
+    # 偽 nmcli は con down 後も active 一覧を変えないので、まだ上がっている状態を再現する。
+    bin_dir, make_env, log = fakebin
+    _install_fake_nmcli(bin_dir)
+    state = tmp_path / "wired-down.txt"
+    env = make_env(FAKE_WIRED="1", STARTSH_WIRED_CARRIER="1",
+                   STARTSH_WIRED_STATE=state,
+                   FAKE_ACTIVE_CONS="th-wired-robot:th-rpi-5g-aic",
+                   FAKE_LAUNCH_RC="0", STARTSH_RESTART_MAX="1")
+    r = subprocess.run(["bash", START_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    out = r.stdout + r.stderr
+    assert "th-rpi-5g-aic を下ろせなかった。同じ 192.168.5.50 を無線と有線の2枚が持つかもしれない。" in out
+    assert "有線で起動します" in out  # 警告だけで止めない
+    assert _launch_execs(_calls(log))
+
+
 def test_wireless_restores_only_previously_down(fakebin, with_dist, tmp_path):
     bin_dir, make_env, log = fakebin
     _install_fake_nmcli(bin_dir)
@@ -806,6 +856,9 @@ def test_nmcli_failure_warns_and_continues(fakebin, with_dist, tmp_path):
 
 FAKE_NMCLI_RPI = """#!/usr/bin/env bash
 echo "nmcli $*" >> "$FAKE_LOG"
+case "$*" in
+  *"-g ipv4.addresses"*) printf '%s\\n' "${FAKE_BR0_ADDRS:-192.168.5.1/24}"; exit 0 ;;
+esac
 case "${2:-}" in
   show)
     printf '%s' "${FAKE_EXISTING:-}" | tr ':' '\\n' | grep -qx "${3:-}" ;;
@@ -814,14 +867,31 @@ esac
 """
 
 FAKE_IP = """#!/usr/bin/env bash
-echo "    inet 192.168.5.1/24 brd 192.168.5.255 scope global br0"
-echo "    inet 10.42.0.2/24 brd 10.42.0.255 scope global br0"
+echo "ip $*" >> "$FAKE_LOG"
+case "$*" in
+  *"addr show"*)
+    echo "    inet 192.168.5.1/24 brd 192.168.5.255 scope global br0"
+    echo "    inet 10.42.0.2/24 brd 10.42.0.255 scope global br0" ;;
+esac
+exit "${FAKE_IP_RC:-0}"
+"""
+
+FAKE_INSTALL = """#!/usr/bin/env bash
+echo "install $*" >> "$FAKE_LOG"
+exit 0
+"""
+
+FAKE_RM = """#!/usr/bin/env bash
+echo "rm $*" >> "$FAKE_LOG"
+exit 0
 """
 
 
 def _install_rpi_nmcli_fakes(bin_dir):
     _write(str(bin_dir / "nmcli"), FAKE_NMCLI_RPI)
     _write(str(bin_dir / "ip"), FAKE_IP)
+    _write(str(bin_dir / "install"), FAKE_INSTALL)
+    _write(str(bin_dir / "rm"), FAKE_RM)
     _write(str(bin_dir / "sleep"), "#!/usr/bin/env bash\nexit 0\n")
 
 
@@ -845,11 +915,17 @@ def test_rpi_wired_setup_creates_slave_with_nm136_props(fakebin):
                     "connection.slave-type bridge connection.master br0 "
                     "connection.autoconnect yes" for c in calls), calls
     assert any(c == "nmcli con modify th-wired connection.autoconnect no" for c in calls), calls
-    assert any(c == "nmcli con modify th-br0 ipv4.method shared "
-                    "ipv4.addresses 192.168.5.1/24,10.42.0.2/24" for c in calls), calls
-    # 既存の th-br0（AP 稼働中）は上げ直さない。上げ直すと hostapd の口が外れるため
-    # device reapply で IP だけ反映し、con up th-br0 は呼ばない。
-    assert any(c == "nmcli device reapply br0" for c in calls), calls
+    # 退路 10.42.0.2 は NM の設定（th-br0 の ipv4.addresses）には載せない。
+    # shared のブリッジには載らなかったため、dispatcher を置いて ip addr replace で足す。
+    assert not any("con modify th-br0" in c and "10.42.0.2" in c for c in calls), calls
+    assert any(c.startswith("install -m 0755 -o root -g root ")
+               and "rpi_nm_dispatcher_br0_fallback" in c
+               and "/etc/NetworkManager/dispatcher.d/90-th-br0-fallback" in c
+               for c in calls), calls
+    assert any(c == "ip addr replace 10.42.0.2/24 dev br0" for c in calls), calls
+    # th-br0 に 10.42.0.2 が無ければ modify も reapply も呼ばない（既存の th-br0 は上げ直さない）
+    assert not any(c.startswith("nmcli con modify th-br0") for c in calls), calls
+    assert not any(c == "nmcli device reapply br0" for c in calls), calls
     assert not any(c == "nmcli con up th-br0" for c in calls), calls
     down = [i for i, c in enumerate(calls) if c == "nmcli con down th-wired"]
     up = [i for i, c in enumerate(calls) if c == "nmcli con up th-wired-br0"]
@@ -878,9 +954,12 @@ def test_rpi_wired_revert_restores_th_wired(fakebin):
     calls = _calls(log)
     _assert_no_new_nm_bridge_props(calls)
     assert any(c == "nmcli con delete th-wired-br0" for c in calls), calls
-    assert any(c == "nmcli con modify th-br0 ipv4.addresses 192.168.5.1/24" for c in calls), calls
-    # 既存の th-br0 は上げ直さず device reapply で反映する（con up th-br0 は呼ばない）
-    assert any(c == "nmcli device reapply br0" for c in calls), calls
+    # dispatcher を消し、br0 に足していた 10.42.0.2 を ip addr del で消す
+    assert any(c == "rm -f /etc/NetworkManager/dispatcher.d/90-th-br0-fallback" for c in calls), calls
+    assert any(c == "ip addr del 10.42.0.2/24 dev br0" for c in calls), calls
+    # th-br0 に 10.42.0.2 が無ければ modify も reapply も呼ばない（既存の th-br0 は上げ直さない）
+    assert not any(c.startswith("nmcli con modify th-br0") for c in calls), calls
+    assert not any(c == "nmcli device reapply br0" for c in calls), calls
     assert not any(c == "nmcli con up th-br0" for c in calls), calls
     assert any(c == "nmcli con modify th-wired connection.autoconnect yes" for c in calls), calls
     assert any(c == "nmcli con up th-wired" for c in calls), calls
@@ -900,3 +979,65 @@ def test_rpi_wired_setup_created_br0_is_brought_up(fakebin):
     calls = _calls(log)
     assert any(c == "nmcli con up th-br0" for c in calls), calls
     assert not any(c == "nmcli device reapply br0" for c in calls), calls
+    assert any(c == "ip addr replace 10.42.0.2/24 dev br0" for c in calls), calls
+
+
+def test_rpi_wired_setup_removes_old_br0_fallback_addr(fakebin):
+    # 前の版が th-br0 に 10.42.0.2 を書き込んでいた場合だけ戻して reapply する。
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    env = make_env(FAKE_EXISTING="th-br0:th-wired",
+                   FAKE_BR0_ADDRS="192.168.5.1/24,10.42.0.2/24")
+    r = subprocess.run(["bash", RPI_WIRED_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    assert any(c == "nmcli con modify th-br0 ipv4.addresses 192.168.5.1/24" for c in calls), calls
+    assert any(c == "nmcli device reapply br0" for c in calls), calls
+    assert not any(c == "nmcli con up th-br0" for c in calls), calls
+    assert any(c == "ip addr replace 10.42.0.2/24 dev br0" for c in calls), calls
+
+
+def test_rpi_wired_revert_removes_old_br0_fallback_addr(fakebin):
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    env = make_env(FAKE_EXISTING="th-br0:th-wired:th-wired-br0",
+                   FAKE_BR0_ADDRS="192.168.5.1/24,10.42.0.2/24")
+    r = subprocess.run(["bash", RPI_WIRED_REVERT_SH], capture_output=True, text=True,
+                       env=env, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    assert any(c == "nmcli con modify th-br0 ipv4.addresses 192.168.5.1/24" for c in calls), calls
+    assert any(c == "nmcli device reapply br0" for c in calls), calls
+    assert any(c == "ip addr del 10.42.0.2/24 dev br0" for c in calls), calls
+    assert any(c == "rm -f /etc/NetworkManager/dispatcher.d/90-th-br0-fallback" for c in calls), calls
+    assert not any(c == "nmcli con up th-br0" for c in calls), calls
+
+
+def test_rpi_nm_dispatcher_br0_fallback(fakebin):
+    # dispatcher 本体: br0 の up 等でだけ ip addr replace を呼び、失敗しても exit 0。
+    bin_dir, make_env, log = fakebin
+    _install_rpi_nmcli_fakes(bin_dir)
+    replace = "ip addr replace 10.42.0.2/24 dev br0"
+    for action in ("up", "reapply", "dhcp4-change", "connectivity-change"):
+        log.write_text("", encoding="utf-8")
+        r = subprocess.run(["bash", RPI_DISPATCHER, "br0", action],
+                           capture_output=True, text=True, env=make_env(),
+                           timeout=60, stdin=subprocess.DEVNULL)
+        assert r.returncode == 0, (action, r.stdout + r.stderr)
+        assert replace in _calls(log), (action, _calls(log))
+    for iface, action in (("eth0", "up"), ("br0", "down"), ("br0", "pre-up")):
+        log.write_text("", encoding="utf-8")
+        r = subprocess.run(["bash", RPI_DISPATCHER, iface, action],
+                           capture_output=True, text=True, env=make_env(),
+                           timeout=60, stdin=subprocess.DEVNULL)
+        assert r.returncode == 0, (iface, action, r.stdout + r.stderr)
+        assert replace not in _calls(log), (iface, action, _calls(log))
+    # ip が失敗しても 0 で終わる（NM を止めない）
+    log.write_text("", encoding="utf-8")
+    r = subprocess.run(["bash", RPI_DISPATCHER, "br0", "up"],
+                       capture_output=True, text=True,
+                       env=make_env(FAKE_IP_RC="1"),
+                       timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert replace in _calls(log), _calls(log)

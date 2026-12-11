@@ -166,7 +166,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
   | 機器 | IP | 役割 |
   |---|---|---|
   | ラズパイ `br0` | `192.168.5.1` | `wlan0`＝SSID `th-rpi-ap`（2.4GHz ch1。UnitV2 カメラ・昇降機 ESP32 用）／`wlx3897a478b19d`＝SSID `th-rpi-5g`（5GHz ch48・40MHz。PC 専用）。`/scan` 配信元・`pi_serial_relay`（駆動用 ESP32 はシリアル直結で無線を使わない。中継は WebSocket サーバー `:8766` で、PC の `esp32_bridge` が接続しに行く。先着 1 台で、他は 409。2026-11-19〜） |
-  | ラズパイ `eth0` | `10.42.0.2` | 有線の退路（`th-wired`）。**AP の設定を触る前に必ずつなぐ**（PC 側は USB-LAN の 10.42.0.1） |
+  | ラズパイ `eth0` | `10.42.0.2` | 有線の退路（`th-wired`）。**AP の設定を触る前に必ずつなぐ**（PC 側は USB-LAN の 10.42.0.1）。有線の導入後は eth0 は br0 のスレーブ（`th-wired-br0`）。退路 10.42.0.2 は dispatcher が br0 に足す（`ipv4.method shared` のブリッジには NM の設定で 2つ目のアドレスが載らない） |
   | PC の AIC8800 `wlx6c1ff789d5d4` | `192.168.5.50` 固定 | **屋内のロボット専用**。`th-rpi-5g-aic`（`never-default`・powersave 無効・優先度 20・`autoconnect-retries 0`）。挿せば自動接続。ラズパイの時刻源（`NTP=192.168.5.50`）なので DHCP にしない。**5GHz では内蔵より遅延が小さい**（5 分ロス 0%・平均 1.2ms、2026-10-21）が、**2.4GHz では使えない**（2026-09-02 にロス 18%・最大 970ms、10-21 も平均 38ms） |
   | PC 内蔵 Intel `wlo1` | DHCP／`192.168.5.50` | 屋内はインターネット用（保存済みの Wi-Fi に自動接続）。屋外モードでは `th-rpi-ap-wlo1`（2.4GHz）でロボット回線。予備の `th-rpi-5g-wlo1` は autoconnect no。**ロボット AP に 2 枚同時につながない**（IP が重なる）。`nmcli device connect wlo1` は autoconnect no のロボット用を選び直すので使わない |
 
