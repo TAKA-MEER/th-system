@@ -222,8 +222,17 @@ ping -c3 192.168.5.1
    `rplidar`・`rpi_speaker` の両サービスが読む）。確かめ方:
    ```bash
    ssh mirs2602@192.168.5.1 'grep -A1 "^Udp:" /proc/net/snmp'   # bringup の前後で RcvbufErrors が増えないこと
-   ssh mirs2602@192.168.5.1 'ss -uampn | grep -A1 rplidar_node' # skmem の rb が 8388608、d（捨てた数）が増えないこと
+   ssh mirs2602@192.168.5.1 'ss -uampn | grep -A1 rplidar_node' # skmem の rb が 33554432（2026-12-11 から）、d（捨てた数）が増えないこと
    ```
+   **2026-12-11 追記: 8 MB では足りなかった。**有線（100 Mbps）で bringup を 6 回起動し直して測ると、毎回
+   約 15 万件（LiDAR の相手探しの受け口 9912 番だけで 5〜7 万件）を捨てていた。6 回とも届いたが、
+   同じ日に 1 回、届かない回があった。受信バッファを 32 MB（`rmem_max` 32 MB・`receiveBufferSize` 16 MB を
+   kernel が 2 倍）に広げたが、**5 回測っても捨てる数は変わらなかった**（11 万〜16 万件・9912 番で 4.5 万〜8 万件）。
+   あふれは一時的なものではなく、`rplidar_node` の受信の処理が届く速さに追いつかないため。根本の対策は
+   ラズパイが相手にする参加者を減らすこと（未着手）。**届かないときに LiDAR のノードを `kill`・`systemctl restart` しない**
+   （LiDAR 本体が応答しなくなり `SL_RESULT_OPERATION_TIMEOUT` を繰り返した。USB の挿し直しで戻る）。
+   戻すのは `start.sh` の起動し直しか LiDAR の USB の挿し直し。測り方は bringup の前後で `/proc/net/snmp` の
+   `RcvbufErrors` と、9912 番の `skmem` の `d` の差を見る。
 
 ### `/scan` は 10Hz 出ているのに `/scan_filtered` が無音
 
