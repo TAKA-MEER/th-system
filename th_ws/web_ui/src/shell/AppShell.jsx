@@ -124,13 +124,16 @@ function AppShellInner({ screenName, screenId, children }) {
   const [jogOpen, setJogOpen] = useState(false)
   // A-15: W-6 を開いている間の心拍（スティックに触れていなくても自動ブレーキを切り替えられる）。
   useManualPanelHeartbeat(ros, jogOpen)
-  // 状態が変わったら W-6 は閉じる（心拍も止まり、機体が自動ブレーキを ON に戻す）。
-  const jogModeStateRef = useRef(null)
+  // モードが変わったら W-6 は閉じる（心拍も止まる）。状態の変化では閉じない:
+  // 試験（当日）ではスティックに触れると C-01 で PAUSE に入るので、状態で閉じると
+  // 触れた瞬間に窓が消えて手動で寄せられない（Spec-webui §4.0「自動で閉じる条件」に
+  // 状態の変化は無い。自動ブレーキを ON に戻すのは機体側が状態の変化で行う §3.5）。
+  const jogModeRef = useRef(null)
   useEffect(() => {
-    const key = `${state?.mode}/${state?.state}`
-    if (jogModeStateRef.current != null && jogModeStateRef.current !== key) setJogOpen(false)
-    jogModeStateRef.current = key
-  }, [state?.mode, state?.state])
+    const key = state?.mode
+    if (jogModeRef.current != null && jogModeRef.current !== key) setJogOpen(false)
+    jogModeRef.current = key
+  }, [state?.mode])
   const jogPanelApi = useMemo(() => ({
     isOpen: jogOpen,
     open: () => setJogOpen(true),
