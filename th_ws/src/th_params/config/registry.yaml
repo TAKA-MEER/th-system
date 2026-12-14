@@ -530,7 +530,7 @@
   class: b
   status: given
   value: 0.09
-  consumers: [venue_navigator, measure_adjuster]
+  consumers: [venue_navigator]
   spec_ref: "DetailedDesign-names.md §7.2"
   note: "venue_navigator.py の既定値（変更なし）。旧値 0.05・旧 consumers
     obstacle_limiter は未使用のままずれていた（th_safety 全体に参照なし。
@@ -1327,6 +1327,42 @@
   consumers: [measure_adjuster]
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
   note: "ADJUST の前後並進の許容差（8-g P3。新規 registry 値）。平坦な床で数十 cm の並進なら 2 cm の内側で十分。暫定値"
+
+- name: adjust_turn_tolerance_rad
+  unit: rad
+  class: b
+  status: given
+  value: 0.02
+  consumers: [measure_adjuster]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
+  note: "ADJUST の旋回の終わりの許容差（2026-12-09。新規 registry 値）。試験場内の向き合わせ align_tolerance_rad（0.09）とは別。測定機能は腕の先（機体の中心から 1760 mm）を天面の測る点へ meas.turn で向けるため、0.09 では残り 0.035〜0.09 rad の出し直しが動かずに終わってしまう。制御 20 Hz・その場旋回の速さの下限 0.40 rad/s で 1 周期 0.02 rad。fk の向きのずれ 0.035 rad の中に 1 周期分の行き過ぎを見込んで収まる"
+
+- name: adjust_turn_lead_s
+  unit: s
+  class: b
+  status: given
+  value: 0.14
+  consumers: [measure_adjuster]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
+  note: "ADJUST の旋回を odom の遅れの分だけ早く止める先読み（TH-AM-03。2026-12-09。新規 registry 値）。止める判定は 積み上げ＋指令の角速度×この値 が目標に許容差で届いたか。fk の sim で測った odom の遅れ約 0.14 s。暫定値（実機で合わせる）"
+
+- name: adjust_turn_settle_ms
+  unit: ms
+  class: b
+  status: given
+  value: 300
+  consumers: [measure_adjuster]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
+  note: "ADJUST の旋回を止めてから、指令 0 のまま積み上げを見続けて確かめるまでの待ち（TH-AM-03。新規 registry 値）。暫定値（実機で合わせる）"
+
+- name: adjust_turn_correct_max
+  unit: null
+  class: b
+  status: given
+  value: 3
+  consumers: [measure_adjuster]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
+  note: "ADJUST の旋回の確かめで残りが許容差の外のとき、同じ指示の中で回し直す回数の上限（TH-AM-03。新規 registry 値）。越えたら今の積み上げのまま DONE（fk が見て出し直す）。暫定値"
 
 - name: measure_link_timeout_ms
   unit: ms

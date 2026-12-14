@@ -23,11 +23,16 @@ import math
 # 呼び側が渡す（8-g P7）。DetailedDesign-measure.md §6.8。
 CORNER_RADIUS_M = 0.389
 
-# 角の円のコストマップ判定で数えるしきい値（OccupancyGrid の値）。
-# 致死（100＝物そのもの）だけを数え、膨らみ（99）とそれ未満は数えない
-# （§6.8。inflation_radius の分を二重に足さない）。進む先
-# (free_distance_from_grid) は従来どおり COSTMAP_BLOCKED_MIN (99) を使う。
-CORNER_LETHAL_MIN = 100
+# 角の円（circle_blocked_by_costmap・ring_bearings_from_grid）と進む先
+# (free_distance_from_grid) が共有するコストマップのしきい値
+# （OccupancyGrid の値）。致死（100＝物そのもの）だけを数え、膨らみ（99）
+# とそれ未満は数えない（§6.8・§6.4。inflation_radius の分と余裕を二重に
+# 足さない。2026-12-09 の fk の sim）。
+COSTMAP_LETHAL_MIN = 100
+
+# 角の円で数えるしきい値（COSTMAP_LETHAL_MIN と同じ。角の円と進む先が
+# 共有する）。名前の互換を残す。
+CORNER_LETHAL_MIN = COSTMAP_LETHAL_MIN
 
 # 腕が振れる範囲 (polygon_blocked_by_costmap) のしきい値。角の円と同じく
 # 致死（100）だけを数える（§6.5 の ②。2026-12-11 fk 申し送り 35。
@@ -244,7 +249,9 @@ def free_distance_from_grid(grid, center_x: float, center_y: float,
                             max_range_m: float | None = None) -> float:
     """コストマップ版。grid は占有セルを持つもの、中心 (center_x, center_y) は
     base_link 中心を grid 座標系へ変換したもの、(dir_x, dir_y) は
-    base_link の +x を grid 座標系へ変換した単位ベクトル。"""
+    base_link の +x を grid 座標系へ変換した単位ベクトル。
+    障害物として数えるのは致死（100）だけ（§6.4。内接 99 の膨らみは
+    数えない。floor_margin_m が余裕を持つ）。"""
     ang = 0.0 if forward else math.pi
     if _in_blind(ang, blind_ranges_rad):
         return 0.0
@@ -258,7 +265,7 @@ def free_distance_from_grid(grid, center_x: float, center_y: float,
     for iy in range(h):
         cy = float(grid.origin_y) + (iy + 0.5) * res
         for ix in range(w):
-            if int(data[iy * w + ix]) < COSTMAP_BLOCKED_MIN:
+            if int(data[iy * w + ix]) < COSTMAP_LETHAL_MIN:
                 continue
             cx = float(grid.origin_x) + (ix + 0.5) * res
             dx, dy = cx - center_x, cy - center_y

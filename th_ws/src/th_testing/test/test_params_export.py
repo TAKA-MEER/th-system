@@ -32,6 +32,23 @@ def test_20261110_braking_values_keep_autonomous_floor_ordering(registry_rows):
     assert v_max_stop > values["obstacle_floor_distance_m"]
 
 
+def test_adjust_turn_tolerance_is_separate_from_align(registry_rows):
+    """2026-12-09: `ADJUST` の旋回の終わりの許容差は `adjust_turn_tolerance_rad`
+    （0.02）で、試験場内の向き合わせ `align_tolerance_rad`（0.09）とは別。
+    生成物で縛る: measure_adjuster は新値を受け、`align_tolerance_rad` を受けない。
+    venue_navigator は従来どおり `align_tolerance_rad` を受ける（変えない）。"""
+    resolved = export.resolve_registry(registry_rows)
+    outputs = export.build_node_outputs(registry_rows, resolved)
+
+    adjuster = outputs["measure_adjuster"]
+    assert adjuster["adjust_turn_tolerance_rad"] == pytest.approx(0.02)
+    assert "align_tolerance_rad" not in adjuster
+
+    navigator = outputs["venue_navigator"]
+    assert navigator["align_tolerance_rad"] == pytest.approx(0.09)
+    assert "adjust_turn_tolerance_rad" not in navigator
+
+
 def test_digest_stable(registry_rows):
     """同じ registry から同じ params_digest が得られる。"""
     resolved1 = export.resolve_registry(registry_rows)

@@ -3,6 +3,9 @@
 角が描く円（半径 0.389 m）の中の障害物判定・古いスキャン・TF 無しを縛る。
 正本は docs/plan/detailed/DetailedDesign-measure.md §6.2 P5b と
 docs/plan/spec/Spec-measure.md §4.4。
+並進の進む先（free_distance_from_grid）の正本は
+docs/plan/detailed/DetailedDesign-measure.md §6.4（同 §6.4 で
+「進む先」のしきい値の行に改められた 致死（100）のみの規則を含む）。
 """
 import os
 import sys
@@ -76,14 +79,6 @@ def test_corner_threshold_only_lethal():
     assert not circle_blocked_by_costmap(g_out, 0.0, 0.0, 0.689)
 
 
-def test_forward_still_counts_99():
-    # 8-g P7 の変異警戒: 進む先は 99 のまま（§6.4）。
-    g = _Grid()
-    g.paint(0.3, 0.35, 99)
-    assert free_distance_from_grid(g, 0.0, 0.0, True, 1.0, 0.0,
-                                   floor_margin_m=0.3) < 0.1
-
-
 def test_arm_counts_only_lethal():
     # §6.5 の ②（2026-12-11 fk 申し送り 35）: 腕の範囲は致死 100 だけ。
     poly = [(0.0, -0.275), (1.0, -0.275), (1.0, 0.275), (0.0, 0.275)]
@@ -97,6 +92,42 @@ def test_arm_counts_only_lethal():
     g_out = _Grid()
     g_out.paint(1.3, 1.35, 100)
     assert not polygon_blocked_by_costmap(g_out, 0.0, 0.0, (1.0, 0.0), (0.0, 1.0), poly)
+
+
+def test_forward_counts_lethal_only():
+    # 進む先は 99 では止まらず、100 のときだけ止まる。止まる距離も確かめる（§6.4）。
+    g99 = _Grid()
+    g99.paint(0.6, 0.65, 99)
+    assert free_distance_from_grid(g99, 0.0, 0.0, True, 1.0, 0.0,
+                                   floor_margin_m=0.3) == 10.0
+    g100 = _Grid()
+    g100.paint(0.6, 0.65, 100)
+    f100 = free_distance_from_grid(g100, 0.0, 0.0, True, 1.0, 0.0,
+                                    floor_margin_m=0.3)
+    # 格子の刻み 0.05・原点 -5.0 なので、0.6〜0.65 に塗られるセルの中心は
+    # 0.625 だけ。止まる距離 = 0.625 - 機体の半分 0.275 - 床余裕 0.3 = 0.05。
+    assert abs(f100 - 0.05) < 1e-6
+
+
+def test_forward_ignores_99_band_stops_at_lethal_edge():
+    # 0.5〜0.55 に 99 の帯（中心 0.525）、0.6〜0.65 に 100（中心 0.625）。
+    # 99 の帯では止まらず、致死の手前 0.625 - 0.275 - 0.3 = 0.05 になる。
+    g = _Grid()
+    g.paint(0.5, 0.55, 99)
+    g.paint(0.6, 0.65, 100)
+    got = free_distance_from_grid(g, 0.0, 0.0, True, 1.0, 0.0,
+                                  floor_margin_m=0.3)
+    assert abs(got - (0.625 - 0.275 - 0.3)) < 1e-6
+
+
+def test_backward_ignores_99_band_stops_at_lethal_edge():
+    # 後ろ向き。-0.55〜-0.5 に 99（中心 -0.525）、-0.65〜-0.6 に 100（中心 -0.625）。
+    g = _Grid()
+    g.paint(-0.55, -0.5, 99)
+    g.paint(-0.65, -0.6, 100)
+    got = free_distance_from_grid(g, 0.0, 0.0, False, 1.0, 0.0,
+                                  floor_margin_m=0.3)
+    assert abs(got - (0.625 - 0.275 - 0.3)) < 1e-6
 
 
 def test_costmap_circle_blocked():
