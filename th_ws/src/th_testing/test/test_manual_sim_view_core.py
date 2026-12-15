@@ -182,13 +182,190 @@ def _stub_module(name, **attrs):
     return module
 
 
+# ── 実物の .msg と同じ項目だけを持つ偽型（__slots__ つき）──────────
+# 項目違い（header の参照や req.name の代入）は AttributeError で落ちる。
+
+class _Vec3:
+    __slots__ = ('x', 'y', 'z')
+
+    def __init__(self, x=0.0, y=0.0, z=0.0):
+        self.x, self.y, self.z = x, y, z
+
+
+class _Quat:
+    __slots__ = ('x', 'y', 'z', 'w')
+
+    def __init__(self, x=0.0, y=0.0, z=0.0, w=1.0):
+        self.x, self.y, self.z, self.w = x, y, z, w
+
+
+class _Pose:
+    __slots__ = ('position', 'orientation')
+
+    def __init__(self, position=None, orientation=None):
+        self.position = position or _Vec3()
+        self.orientation = orientation or _Quat()
+
+
+class _ModelStates:
+    # gazebo_msgs/ModelStates（humble）: name[], pose[], twist[] だけ。header 無し。
+    __slots__ = ('name', 'pose', 'twist')
+
+    def __init__(self, name=None, pose=None):
+        self.name = list(name or [])
+        self.pose = list(pose or [])
+        self.twist = []
+
+
+class _EntityState:
+    __slots__ = ('name', 'pose', 'reference_frame')
+
+    def __init__(self):
+        self.name = ''
+        self.pose = _Pose()
+        self.reference_frame = ''
+
+
+class _SetEntityStateRequest:
+    __slots__ = ('state',)
+
+    def __init__(self):
+        self.state = _EntityState()
+
+
+class _SetEntityState:
+    Request = _SetEntityStateRequest
+
+
+class _Twist:
+    __slots__ = ('linear', 'angular')
+
+    def __init__(self):
+        self.linear = _Vec3()
+        self.angular = _Vec3()
+
+
+class _Stamp:
+    __slots__ = ('sec', 'nanosec')
+
+    def __init__(self, sec=0, nanosec=0):
+        self.sec, self.nanosec = sec, nanosec
+
+
+class _Header:
+    __slots__ = ('stamp', 'frame_id')
+
+    def __init__(self):
+        self.stamp = _Stamp()
+        self.frame_id = ''
+
+
+class _LaserScan:
+    __slots__ = ('header', 'angle_min', 'angle_increment', 'ranges',
+                 'range_min', 'range_max')
+
+    def __init__(self):
+        self.header = _Header()
+        self.angle_min = 0.0
+        self.angle_increment = 0.0
+        self.ranges = []
+        self.range_min = 0.0
+        self.range_max = 0.0
+
+
+class _SystemState:
+    __slots__ = ('mode', 'state', 'estop_ui', 'estop_hw')
+
+    def __init__(self, mode='', state='', estop_ui=False, estop_hw=False):
+        self.mode, self.state = mode, state
+        self.estop_ui, self.estop_hw = estop_ui, estop_hw
+
+
+class _FakeClock:
+    def __init__(self):
+        self.ns = 0
+
+    def now(self):
+        return self
+
+    @property
+    def nanoseconds(self):  # rclpy の Time.nanoseconds はプロパティ。
+        return self.ns
+
+
+class _FakeLogger:
+    def __init__(self):
+        self.warnings = []
+
+    def warn(self, msg):
+        self.warnings.append(msg)
+
+    def info(self, msg):
+        pass
+
+
+class _FakeClient:
+    def __init__(self, srv_type, name):
+        self.srv_type, self.name = srv_type, name
+        self.calls = []
+
+    def service_is_ready(self):
+        return True
+
+    def call_async(self, req):
+        self.calls.append(req)
+        return None
+
+
+class _Enum:
+    RELIABLE = 'RELIABLE'
+    TRANSIENT_LOCAL = 'TRANSIENT_LOCAL'
+    KEEP_LAST = 'KEEP_LAST'
+    VOLATILE = 'VOLATILE'
+
+
+class _QoSProfile:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class _FakeNode:
+    def __init__(self, name=None):
+        self._name = name
+        self._clock = _FakeClock()
+        self._logger = _FakeLogger()
+        self.subscriptions = {}   # topic -> (msg_type, callback, qos)
+        self.timers = []
+        self.clients = []
+        self.declared = {}
+
+    def declare_parameter(self, name, value):
+        self.declared[name] = value
+
+    def create_subscription(self, msg_type, topic, callback, qos, **kwargs):
+        self.subscriptions[topic] = (msg_type, callback, qos)
+        return object()
+
+    def create_timer(self, period, callback):
+        self.timers.append((period, callback))
+        return object()
+
+    def create_client(self, srv_type, name):
+        client = _FakeClient(srv_type, name)
+        self.clients.append(client)
+        return client
+
+    def get_logger(self):
+        return self._logger
+
+    def get_clock(self):
+        return self._clock
+
+
 @contextlib.contextmanager
 def _server_module():
-    """rclpy 等をスタブして sim_view_server を import する（復元付き）。"""
-    class FakeNode:
-        def __init__(self, *args, **kwargs):
-            pass
-
+    """rclpy 等を実物の項目だけを持つ偽型でスタブし、server を import する。"""
+    FakeNode = _FakeNode
     saved = {}
 
     def install(name, module):
@@ -199,20 +376,25 @@ def _server_module():
                                   spin=lambda *a: None,
                                   shutdown=lambda *a: None))
     install('rclpy.node', _stub_module('rclpy.node', Node=FakeNode))
-    install('rclpy.qos', _stub_module('rclpy.qos',
-                                      qos_profile_sensor_data=object()))
+    install('rclpy.qos', _stub_module(
+        'rclpy.qos',
+        qos_profile_sensor_data=object(),
+        QoSProfile=_QoSProfile,
+        QoSReliabilityPolicy=_Enum,
+        QoSDurabilityPolicy=_Enum,
+        QoSHistoryPolicy=_Enum))
     install('gazebo_msgs', _stub_module('gazebo_msgs'))
     install('gazebo_msgs.msg', _stub_module('gazebo_msgs.msg',
-                                            ModelStates=object))
+                                            ModelStates=_ModelStates))
     install('gazebo_msgs.srv', _stub_module('gazebo_msgs.srv',
-                                            SetEntityState=object))
+                                            SetEntityState=_SetEntityState))
     install('geometry_msgs', _stub_module('geometry_msgs'))
-    install('geometry_msgs.msg', _stub_module('geometry_msgs.msg', Twist=object))
+    install('geometry_msgs.msg', _stub_module('geometry_msgs.msg', Twist=_Twist))
     install('sensor_msgs', _stub_module('sensor_msgs'))
-    install('sensor_msgs.msg', _stub_module('sensor_msgs.msg', LaserScan=object))
+    install('sensor_msgs.msg', _stub_module('sensor_msgs.msg', LaserScan=_LaserScan))
     install('th_system_msgs', _stub_module('th_system_msgs'))
     install('th_system_msgs.msg', _stub_module('th_system_msgs.msg',
-                                               SystemState=object))
+                                               SystemState=_SystemState))
     try:
         spec = importlib.util.spec_from_file_location(
             'manual_sim_view_server', _SERVER_PATH)
@@ -229,6 +411,212 @@ def _server_module():
                 sys.modules[name] = old
 
 
+def _model(name, x, y):
+    return _Pose(position=_Vec3(x, y, 0.0), orientation=_Quat())
+
+
+@pytest.fixture()
+def node_and_server():
+    with _server_module() as server:
+        node = server.SimViewNode('')
+        sent = []
+        node.broadcast = lambda msg: sent.append(msg)
+        yield server, node, sent
+
+
+class TestNodeWithRealMsgShapes:
+    def test_on_models_broadcasts_static_pose_but_not_duplicate_time(
+            self, node_and_server):
+        _server, node, sent = node_and_server
+        callback = node.subscriptions['/gazebo/model_states'][1]
+        msg = _ModelStates(['th_robot', 'inspector'],
+                           [_model('th_robot', 1.0, 2.0),
+                            _model('inspector', 3.0, 4.0)])
+        node._clock.ns = 1_000_000_000
+        callback(msg)  # header が無い型でも落ちない
+        assert len(sent) == 1
+        assert sent[0]['robot'] == [1.0, 2.0, 0.0]
+        assert node._latest_pose is not None
+        # 同じ sim 時刻の再送は配信しない。
+        callback(msg)
+        assert len(sent) == 1
+        # 静止したままでも時刻が進めば配信する（途切れと区別する）。
+        node._clock.ns = 1_020_000_000
+        callback(msg)
+        assert len(sent) == 2
+
+    def test_on_models_without_robot_sends_nothing(self, node_and_server):
+        _server, node, sent = node_and_server
+        callback = node.subscriptions['/gazebo/model_states'][1]
+        node._clock.ns = 2_000_000_000
+        callback(_ModelStates(['inspector'], [_model('inspector', 0.0, 0.0)]))
+        assert sent == []
+        assert node._latest_pose is None
+
+    def test_box_put_uses_state_name(self, node_and_server):
+        _server, node, _sent = node_and_server
+        callback = node.subscriptions['/gazebo/model_states'][1]
+        node._clock.ns = 1_000_000_000
+        callback(_ModelStates(['th_robot'], [_model('th_robot', 0.0, 0.0)]))
+        node.enqueue_incoming({'type': 'box_put', 'x': 2.0, 'y': 2.0})
+        node._person_timer()
+        client = node.clients[0]
+        assert len(client.calls) == 1
+        req = client.calls[0]
+        assert not hasattr(req, 'name')  # Request に name 項目は無い。
+        assert req.state.name == 'sim_box_1'
+        assert (req.state.pose.position.x, req.state.pose.position.y,
+                req.state.pose.position.z) == (2.0, 2.0, 0.3)
+        assert req.state.reference_frame == 'world'
+
+    def test_person_goto_then_walks_through_node(self, node_and_server):
+        _server, node, _sent = node_and_server
+        node.enqueue_incoming(
+            {'type': 'person_goto', 'x': 1.0, 'y': 0.0, 'speed': 1.0})
+        node._person_timer()
+        assert node._person.moving
+        node._person_timer()  # 歩行して inspector を動かす。
+        client = node.clients[0]
+        assert client.calls
+        assert client.calls[-1].state.name == 'inspector'
+        assert client.calls[-1].state.pose.position.x > 0.0
+
+    def test_state_broadcast_only_on_change_and_latched_qos(
+            self, node_and_server):
+        _server, node, sent = node_and_server
+        node._http_ready = True
+        _msg_type, callback, qos = node.subscriptions['/system/state']
+        assert qos.durability == 'TRANSIENT_LOCAL'
+        callback(_SystemState(mode='IDLE', state='NONE'))
+        callback(_SystemState(mode='IDLE', state='NONE'))
+        assert len(sent) == 1
+        callback(_SystemState(mode='MANUAL', state='NONE'))
+        assert len(sent) == 2
+        assert sent[-1]['mode'] == 'MANUAL'
+
+    def test_spin_guard_exits_when_spin_dies(self, node_and_server):
+        server, _node, _sent = node_and_server
+        import threading
+
+        class _Exit(Exception):
+            pass
+
+        def always_exit(code):
+            raise _Exit(code)
+
+        def boom():
+            raise RuntimeError('callback が死んだ')
+
+        with pytest.raises(_Exit):
+            server._spin_guard(boom, threading.Event(), exit_fn=always_exit)
+        # 通常終了中は落とさない。
+        shut = threading.Event()
+        shut.set()
+        server._spin_guard(boom, shut, exit_fn=always_exit)
+
+    def test_tcp_nodelay_helper(self, node_and_server):
+        server, _node, _sent = node_and_server
+        calls = []
+
+        class _Sock:
+            def setsockopt(self, *args):
+                calls.append(args)
+
+        class _Transport:
+            def get_extra_info(self, key):
+                return _Sock() if key == 'socket' else None
+
+        ws = types.SimpleNamespace(transport=_Transport())
+        assert server._enable_tcp_nodelay(ws) is True
+        level, optname, value = calls[0]
+        assert optname == 1 and value == 1  # TCP_NODELAY
+
+
+class _FakeWs:
+    def __init__(self, delay=0.0, fail=False):
+        self.sent = []
+        self.closed_code = None
+        self._delay = delay
+        self._fail = fail
+
+    async def send(self, text):
+        if self._delay:
+            import asyncio
+            await asyncio.sleep(self._delay)
+        if self._fail:
+            raise ConnectionError('切れた')
+        self.sent.append(text)
+
+    async def close(self, code=None, reason=None):
+        self.closed_code = code if code is not None else 1000
+
+
+class TestClientSession:
+    def test_slow_client_gets_latest_only_and_failure_closes(self):
+        import asyncio
+
+        async def scenario(server):
+            # 溜まっている間に置き換わるものは最新だけが届く。
+            ws = _FakeWs()
+            session = server.ClientSession(ws)
+            task = asyncio.create_task(session.run())
+            session.offer('pose', {'type': 'pose', 't': 1})
+            session.offer('pose', {'type': 'pose', 't': 2})
+            await asyncio.sleep(0.05)
+            assert [json.loads(s)['t'] for s in ws.sent] == [2]
+            session.request_close()
+            await task
+
+            # 送信中に置き換わったものは次に最新だけが届く。
+            ws2 = _FakeWs(delay=0.1)
+            session2 = server.ClientSession(ws2)
+            task2 = asyncio.create_task(session2.run())
+            session2.offer('pose', {'type': 'pose', 't': 1})
+            await asyncio.sleep(0.02)
+            session2.offer('pose', {'type': 'pose', 't': 2})
+            session2.offer('pose', {'type': 'pose', 't': 3})
+            await asyncio.sleep(0.3)
+            assert [json.loads(s)['t'] for s in ws2.sent] == [1, 3]
+            session2.request_close()
+            await task2
+
+            # 失敗したら接続を閉じる（画面は再接続する）。
+            ws3 = _FakeWs(fail=True)
+            session3 = server.ClientSession(ws3)
+            task3 = asyncio.create_task(session3.run())
+            session3.offer('pose', {'type': 'pose', 't': 1})
+            await asyncio.sleep(0.05)
+            assert session3.closed
+            assert ws3.closed_code == 1011
+            await task3
+
+        with _server_module() as server:
+            asyncio.run(scenario(server))
+
+    def test_add_client_sends_status_and_latest_pose(self):
+        import asyncio
+
+        async def scenario(server, node):
+            node._state = {'mode': 'IDLE', 'state': 'NONE',
+                           'estop_ui': False, 'estop_hw': False}
+            node._latest_pose = {'type': 'pose', 't': 7,
+                                 'robot': [0, 0, 0], 'person': [0, 0, 0],
+                                 'boxes': [], 'cmd': [0, 0], 'vel': [0, 0]}
+            node._loop = asyncio.get_running_loop()
+            ws = _FakeWs()
+            session = node.add_client(ws)
+            await asyncio.sleep(0.05)
+            kinds = [json.loads(s)['type'] for s in ws.sent]
+            assert 'status' in kinds and 'pose' in kinds
+            node.remove_client(ws)
+            assert session.closed
+            await asyncio.sleep(0.02)
+
+        with _server_module() as server:
+            node = server.SimViewNode('')
+            asyncio.run(scenario(server, node))
+
+
 class TestStaticServerWiring:
     def test_source_uses_websockets_asyncio_and_rclpy_thread(self):
         src = open(_SERVER_PATH, encoding='utf-8').read()
@@ -237,6 +625,13 @@ class TestStaticServerWiring:
         assert 'threading.Thread' in src
         assert '8090' in src and '8091' in src and '5173' in src
         assert 'origin_allowed' in src
+        assert '_pose_timer' not in src  # pose は受信駆動（ポーリングしない）。
+        assert 'call_soon_threadsafe' in src
+        assert 'TCP_NODELAY' in src
+        assert 'TRANSIENT_LOCAL' in src
+        assert '_spin_guard' in src
+        assert 'msg.header' not in src.split('def _on_scan')[0].split(
+            'def _on_models')[1]  # ModelStates に header は無い。
 
     def test_no_cmd_vel_publisher_created(self):
         src = open(_SERVER_PATH, encoding='utf-8').read()

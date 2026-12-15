@@ -20,6 +20,7 @@ import json
 import math
 import os
 import queue
+import socket
 import sys
 import threading
 import time
@@ -31,7 +32,10 @@ import sim_view_core as core  # noqa: E402
 
 import rclpy  # noqa: E402
 from rclpy.node import Node  # noqa: E402
-from rclpy.qos import qos_profile_sensor_data  # noqa: E402
+from rclpy.qos import (  # noqa: E402
+    QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
+    QoSReliabilityPolicy, qos_profile_sensor_data,
+)
 from gazebo_msgs.msg import ModelStates  # noqa: E402
 from gazebo_msgs.srv import SetEntityState  # noqa: E402
 from geometry_msgs.msg import Twist  # noqa: E402
@@ -142,6 +146,91 @@ def start_http_server(handler, host, port):
     return server
 
 
+def _enable_tcp_nodelay(websocket):
+    """WebSocket の TCP に TCP_NODELAY を有効にする（小さな配信の遅れを減らす）。"""
+    try:
+        transport = getattr(websocket, 'transport', None)
+        sock = transport.get_extra_info('socket') if transport is not None else None
+        if sock is None:
+            return False
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        return True
+    except Exception:
+        return False
+
+
+def _spin_guard(spin_fn, shutting_down, exit_fn=os._exit):
+    """rclpy の spin スレッドが死んだらプロセスごと終了コード 1 で終える。
+
+    コールバックの例外で spin スレッドだけが死ぬと、HTTP と画面だけが
+    固まったまま残るため、死を放置しない。通常終了中（shutting_down）の
+    終了は問題にしない。
+    """
+    try:
+        spin_fn()
+    except BaseException as e:  # noqa: BLE001 - 死因を出して落とすのが目的
+        if shutting_down.is_set():
+            return
+        print(f'ROS の spin が死にました: {e}', file=sys.stderr, flush=True)
+        exit_fn(1)
+        return
+    if not shutting_down.is_set():
+        print('ROS の spin が終了しました', file=sys.stderr, flush=True)
+        exit_fn(1)
+
+
+class ClientSession:
+    """相手ごとの送信者。種類別（pose/scan/status）に最新 1 件だけ持ち、
+    送信タスクは 1 本。溜めず、失敗・時間切れなら接続を閉じる。"""
+
+    _ORDER = ('pose', 'scan', 'status')
+
+    def __init__(self, websocket, send_timeout_s=0.5):
+        self.websocket = websocket
+        self._send_timeout_s = send_timeout_s
+        self.latest = {}
+        self.closed = False
+        self.task = None
+        self._event = asyncio.Event()
+
+    def offer(self, kind, message):
+        if self.closed:
+            return
+        self.latest[kind] = message  # 古いものは捨てる（最新値だけ）。
+        self._event.set()
+
+    def request_close(self):
+        self.closed = True
+        self._event.set()
+
+    async def _close_ws(self):
+        try:
+            await self.websocket.close(
+                code=1011, reason='送信できませんでした')
+        except Exception:
+            pass
+
+    async def run(self):
+        try:
+            while not self.closed:
+                await self._event.wait()
+                self._event.clear()
+                while self.latest and not self.closed:
+                    kind = next(k for k in self._ORDER if k in self.latest)
+                    message = self.latest.pop(kind)
+                    try:
+                        await asyncio.wait_for(
+                            self.websocket.send(
+                                json.dumps(message, ensure_ascii=False)),
+                            timeout=self._send_timeout_s)
+                    except Exception:
+                        await self._close_ws()
+                        self.request_close()
+                        return
+        finally:
+            self.request_close()
+
+
 class SimViewNode(Node):
     """ROS の購読と、ビューアへの配信・操作の配線だけを持つ。"""
 
@@ -166,24 +255,32 @@ class SimViewNode(Node):
         self._prev_robot = None
         self._prev_robot_t = None
         self._vel = [0.0, 0.0]
-        self._last_pose_msg = None
+        self._latest_pose = None     # 接続した直後に配る最新 pose
+        self._last_pose_t = None     # 最後に配信した sim 時刻
+        self._status_key = None      # 最後に配信した状態の要約
         self._incoming = queue.Queue()
         self._http_ready = False
         self._ready_printed = False
         self._loop = None
-        self._clients = set()
+        self._sessions = {}          # websocket -> ClientSession
 
         self.create_subscription(
             ModelStates, '/gazebo/model_states', self._on_models, 10)
         self.create_subscription(
             LaserScan, '/scan', self._on_scan, qos_profile_sensor_data)
         self.create_subscription(Twist, '/cmd_vel', self._on_cmd, 10)
+        # /system/state の publisher（state_manager）は transient_local で出す。
+        state_qos = QoSProfile(
+            depth=1,
+            reliability=QoSReliabilityPolicy.RELIABLE,
+            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+            history=QoSHistoryPolicy.KEEP_LAST)
         self.create_subscription(
-            SystemState, '/system/state', self._on_state, 10)
+            SystemState, '/system/state', self._on_state, state_qos)
         self._set_entity_cli = self.create_client(
             SetEntityState, '/gazebo/set_entity_state')
 
-        self.create_timer(0.02, self._pose_timer)    # 50 Hz 上限
+        # pose は _on_models の受信駆動で配信する（ポーリングはしない）。
         self.create_timer(0.1, self._scan_timer)     # 10 Hz
         self.create_timer(0.05, self._person_timer)  # 操作の処理と歩行
         self.create_timer(1.0, self._status_timer)   # 変化時＋1 Hz
@@ -193,38 +290,47 @@ class SimViewNode(Node):
         self._loop = loop
 
     def add_client(self, ws):
-        self._clients.add(ws)
+        """接続した直後に status と最新の pose を送る。"""
+        session = ClientSession(ws)
+        self._sessions[ws] = session
+        session.task = asyncio.get_running_loop().create_task(session.run())
+        session.offer('status', self._status_message())
+        with self._lock:
+            latest_pose = (dict(self._latest_pose)
+                           if self._latest_pose is not None else None)
+        if latest_pose is not None:
+            session.offer('pose', latest_pose)
+        return session
 
     def remove_client(self, ws):
-        self._clients.discard(ws)
+        session = self._sessions.pop(ws, None)
+        if session is not None:
+            session.request_close()
+        return session
+
+    def _status_message(self):
+        with self._lock:
+            state = dict(self._state)
+        return core.build_status_message(state, self._rtf.value)
 
     def broadcast(self, message):
-        if self._loop is None or not self._clients:
+        if self._loop is None or not self._sessions:
             return
-        text = json.dumps(message, ensure_ascii=False)
-        asyncio.run_coroutine_threadsafe(self._send_all(text), self._loop)
-
-    async def _send_all(self, text):
-        if not self._clients:
+        kind = message.get('type') if isinstance(message, dict) else None
+        if kind not in ClientSession._ORDER:
             return
-        clients = list(self._clients)
-
-        async def one(ws):
-            try:
-                await asyncio.wait_for(ws.send(text), timeout=0.5)
-            except Exception:
-                self._clients.discard(ws)
-
-        await asyncio.gather(*(one(ws) for ws in clients),
-                             return_exceptions=True)
+        for session in list(self._sessions.values()):
+            # rclpy スレッドから asyncio ループへ（最新値の置き場へ入れるだけ）。
+            self._loop.call_soon_threadsafe(session.offer, kind, message)
 
     def enqueue_incoming(self, message):
         self._incoming.put(message)
 
     # ── ROS の受信 ─────────────────────────────────────────────
     def _on_models(self, msg):
-        stamp = msg.header.stamp
-        t = stamp.sec + stamp.nanosec * 1e-9
+        # gazebo_msgs/ModelStates には header が無い（name/pose/twist だけ）。
+        # sim 時刻はノードの時計（use_sim_time）から取る。
+        t = self.get_clock().now().nanoseconds * 1e-9  # ナノ秒はプロパティ。
         models = {}
         for name, pose in zip(msg.name, msg.pose):
             quat = pose.orientation
@@ -239,6 +345,32 @@ class SimViewNode(Node):
                 # モデルの姿勢は [x, y, z, yaw]、PersonMotion は [x, y, yaw]。
                 self._person.set_pose([person[0], person[1], person[3]])
         self._rtf.update(float(t), time.monotonic())
+        # 機体がまだ無いときは送らない（原点に偽の機体を出さない）。
+        # sim 時刻が進んだ受信ごとに配信する（静止中も送る）。
+        if 'th_robot' not in models:
+            return
+        with self._lock:
+            if self._last_pose_t is not None and t <= self._last_pose_t:
+                return
+            self._last_pose_t = float(t)
+            cmd = list(self._cmd)
+            person_pose = list(self._person.pose)
+        robot = models['th_robot']
+        robot_pose = [robot[0], robot[1], robot[3]]
+        if self._prev_robot is not None and self._prev_robot_t is not None:
+            dt = t - self._prev_robot_t
+            if 0.0 < dt <= 1.0:
+                self._vel = core.velocity_from_poses(
+                    self._prev_robot, robot_pose, dt)
+        self._prev_robot = robot_pose
+        self._prev_robot_t = t
+        models = dict(models)
+        models['inspector'] = [person_pose[0], person_pose[1], 0.0,
+                                person_pose[2]]
+        message = core.build_pose_message(t, models, cmd, self._vel)
+        with self._lock:
+            self._latest_pose = message
+        self.broadcast(message)
 
     def _on_scan(self, msg):
         stamp = msg.header.stamp
@@ -259,46 +391,24 @@ class SimViewNode(Node):
             self._cmd = [float(msg.linear.x), float(msg.angular.z)]
 
     def _on_state(self, msg):
+        new_state = {
+            'mode': msg.mode,
+            'state': msg.state,
+            'estop_ui': bool(msg.estop_ui),
+            'estop_hw': bool(msg.estop_hw),
+        }
+        key = (new_state['mode'], new_state['state'],
+               new_state['estop_ui'], new_state['estop_hw'])
         with self._lock:
-            self._state = {
-                'mode': msg.mode,
-                'state': msg.state,
-                'estop_ui': bool(msg.estop_ui),
-                'estop_hw': bool(msg.estop_hw),
-            }
+            changed = key != self._status_key
+            self._state = new_state
+            self._status_key = key
         self._maybe_ready()
-        if self._http_ready:
-            self.broadcast(core.build_status_message(
-                self._state, self._rtf.value))
+        # 受信のたびには送らない（1 Hz の定期送信と合わせて変化時だけ）。
+        if changed and self._http_ready:
+            self.broadcast(self._status_message())
 
-    # ── 定期送信 ───────────────────────────────────────────────
-    def _pose_timer(self):
-        with self._lock:
-            models = dict(self._models)
-            t = self._sim_t
-            cmd = list(self._cmd)
-        robot = models.get('th_robot') or [0.0, 0.0, 0.0, 0.0]
-        robot_pose = [robot[0], robot[1], robot[3]]
-        if self._prev_robot is not None and self._prev_robot_t is not None:
-            dt = t - self._prev_robot_t
-            if 0.0 < dt <= 1.0:
-                self._vel = core.velocity_from_poses(
-                    self._prev_robot, robot_pose, dt)
-        self._prev_robot = robot_pose
-        self._prev_robot_t = t
-        with self._lock:
-            person_pose = list(self._person.pose)
-            models = dict(models)
-            models['inspector'] = [person_pose[0], person_pose[1], 0.0,
-                                    person_pose[2]]
-        message = core.build_pose_message(t, models, cmd, self._vel)
-        # 動いていないときは送らない（前回送った内容と比べて決める）。
-        comparable = (message['robot'], message['person'], message['boxes'],
-                      message['cmd'], message['vel'])
-        if comparable != self._last_pose_msg:
-            self._last_pose_msg = comparable
-            self.broadcast(message)
-
+    # ── 定期送信（pose は _on_models が駆動する）─────────────────
     def _scan_timer(self):
         with self._lock:
             if self._scan is None or self._scan_serial == self._sent_scan_serial:
@@ -313,9 +423,7 @@ class SimViewNode(Node):
 
     def _status_timer(self):
         self._maybe_ready()
-        with self._lock:
-            state = dict(self._state)
-        self.broadcast(core.build_status_message(state, self._rtf.value))
+        self.broadcast(self._status_message())
 
     def _maybe_ready(self):
         if self._ready_printed or not self._http_ready:
@@ -400,7 +508,9 @@ class SimViewNode(Node):
         if not self._set_entity_cli.service_is_ready():
             return
         req = SetEntityState.Request()
-        req.name = name
+        # SetEntityState.Request の項目は state（EntityState）だけ。
+        # 名前も向きもその中に入れる（person_mover.py と同じ形）。
+        req.state.name = name
         req.state.pose.position.x = float(x)
         req.state.pose.position.y = float(y)
         req.state.pose.position.z = float(z)
@@ -423,6 +533,7 @@ async def _main_async(args, node):
             await websocket.close(
                 code=1008, reason='Origin が許可されていません')
             return
+        _enable_tcp_nodelay(websocket)
         node.add_client(websocket)
         try:
             async for raw in websocket:
@@ -459,8 +570,11 @@ def main(argv=None):
 
     rclpy.init()
     node = SimViewNode(args.scene_dir, lan=args.lan)
+    shutting_down = threading.Event()
     spin_thread = threading.Thread(
-        target=lambda: rclpy.spin(node), daemon=True)
+        target=_spin_guard,
+        args=(lambda: rclpy.spin(node), shutting_down),
+        daemon=True)
     spin_thread.start()
 
     primitives = _load_primitives(args.scene_dir)
@@ -486,11 +600,13 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
+        shutting_down.set()
         viewer_server.shutdown()
         if webui_server is not None:
             webui_server.shutdown()
         node.destroy_node()
         rclpy.shutdown()
+        spin_thread.join(timeout=5.0)
     return 0
 
 
