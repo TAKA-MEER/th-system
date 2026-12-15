@@ -511,15 +511,18 @@ table.lst td.r{text-align:right}
 .win.confirm > header.s21-win-head{background:var(--panel);color:var(--tx)}
 .win.confirm > header{background:#1f2634}
 
-/* W-3 guide window: a one-line band inserted below the body. An absolutely
-   positioned overlay would cover the jog panel / release bar and make them
-   unreachable; a band only shrinks the body (DetailedDesign-webui.md §6.1). */
+/* W-3 案内の帯（#winGuide）: どの画面・向きでも #app に対して absolute で重ね、
+   出ても消えても本文・ヘッダ・右列の位置と大きさを変えない（Spec-webui §4.0・§4.2、
+   DetailedDesign-webui §6.1）。置き場は 2 通りで、下の「案内の帯」の節に書く。
+   ここは共通の見た目だけ: 白地・角 8・影（走らせる型の帯と同じ）。 */
 #winGuide{
-  flex:0 0 auto;display:none;z-index:50;position:relative;
-  background:#122033;border-top:2px solid var(--brand);padding:10px 12px;
+  display:none;position:absolute;z-index:50;box-sizing:border-box;
+  background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;box-shadow:0 6px 18px #0003;
 }
-#winGuide.show{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#winGuide .g-tx{flex:1 1 220px;font-size:calc(var(--fs) * .88);line-height:1.5;color:#cfe3fa}
+#winGuide.show{display:flex;gap:14px;align-items:center}
+#winGuide .g-tx{flex:1 1 auto;min-width:0;color:var(--tx);line-height:1.35;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+#winGuide .btn{flex:none}
 
 /* ---------- W-6 manual-operation panel ----------
    Only shown on screens that can't keep the virtual stick on screen
@@ -597,17 +600,6 @@ table.lst td.r{text-align:right}
   background:#123a2a;border:1px solid #2c7a55;color:#8fe0bb;display:none;z-index:2;
 }
 .stick.act .jogBadge{display:block}
-
-/* Bottom-to-top stacking order. The release bar never moves from the very
-   bottom (DetailedDesign-webui.md §2.1). */
-#hdr{order:0} #body{order:1} #winGuide{order:2} #release{order:3}
-/* 1b-11 (Spec-webui.md §4.2): S-20/S-21 では W-3 の帯を地図の上端（本文の直上）に
-   細く出す。下端のままだと解除バーや W-6 と並び、地図と登録ボタンを避けた位置に
-   ならない。帯の中身・寿命は変えず、並び順と区切り線の辺だけ替える。 */
-#app[data-screen="S-20"] #body, #app[data-screen="S-21"] #body{order:2}
-#app[data-screen="S-20"] #winGuide, #app[data-screen="S-21"] #winGuide{
-  order:1;padding-top:4px;padding-bottom:4px;border-top:0;border-bottom:2px solid var(--brand);
-}
 
 /* ---------- estop release bar (fixed to the bottom, away from the estop button) ----------
    z-index:70 — above #overlay's windows (50) and W-6 (60), below the header
@@ -1347,14 +1339,18 @@ table.lst td.r{text-align:right}
 .stoprun > button:only-of-type{border-radius:2px}
 
 /* ---- 案内の帯（W-3・#winGuide。モックアップ .flow／D66「帯は重ねる。地図の大きさは変えない」）:
-   走らせる型では主表示の下端に重ねる（以前は本文の下に段を足し、主表示と右列の ④ が 78 px 縮んだ）。
-   Spec-webui §4.2（S-10 は主表示の下端の帯）。右列（停止│走行・手動）と解除の帯は覆わない。
-   S-20・S-21（§4.2 は「登録の帯の場所」。いまは本文の上の段）と、手順・見る型・型の無い画面は従来どおり ---- */
-#app:not([data-screen="S-20"]):not([data-screen="S-21"]):has(.content.g-drv) #winGuide{position:absolute;z-index:50;left:26px;right:438px;bottom:24px;
-  background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;padding:12px 14px;gap:14px;
-  box-shadow:0 6px 18px #0003}
-#app:not([data-screen="S-20"]):not([data-screen="S-21"]):has(.content.g-drv) #winGuide .g-tx{color:var(--tx);font-size:16px}
-#stage[data-orientation="portrait"] #app:not([data-screen="S-20"]):not([data-screen="S-21"]):has(.content.g-drv) #winGuide{right:26px;bottom:366px}
+   本文の流れには入れず、#app に対して重ねる（以前は S-20・S-21 と型の無い画面で本文の上下に段を足し、
+   出る／消えるたびに本文が 78 px 動いた）。右列（停止│走行・手動）・ヘッダ・解除の帯は覆わない。
+   ・走らせる型（S-10〜S-14・S-20・S-21）: 主表示の下端。S-20 の登録の帯（.s20-band）・S-21 の呼び寄せの帯
+     （.s21-summon-band）と同じ場所（主表示の枠線 1 px の内側から 12 px・高さ 84）にちょうど重ねる。
+   ・それ以外（S-00・S-01・S-30・S-31・S-40・S-50）: 操作バー（高さ 68。ヘッダ 134 の直下）の空いた所。
+     左端の「戻る」と S-01 右端の「接続確認」は避ける。高さは操作バーの中（最大 2 行、あふれは省略記号） ---- */
+#winGuide{top:139px;height:58px;left:170px;right:260px;padding:0 12px}
+#winGuide .g-tx{font-size:15px}
+#stage[data-orientation="portrait"] #winGuide{right:130px}
+#app:has(.content.g-drv) #winGuide{top:auto;left:27px;right:439px;bottom:25px;height:84px;padding:12px 14px}
+#app:has(.content.g-drv) #winGuide .g-tx{font-size:16px}
+#stage[data-orientation="portrait"] #app:has(.content.g-drv) #winGuide{right:27px;bottom:367px}
 
 /* ---- S-30 始業点検のモーターの図（モックアップ .fig.mot・.arrows・.dirb・.mgs。UIR-F4） ----
    4 方向の矢印は 96 px 四方・間 10、角に方向の結果の印（0.8 倍）。右に左右の車輪のグラフ（高さ 150）。
