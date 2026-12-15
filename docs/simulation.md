@@ -65,6 +65,10 @@ python3 /root/th_ws/scripts/onsite_sim_flow.py --skip-prep --timeout 400  # 保�
 真の位置から測った値を場面ごとに出す。終了コード 0 が全場面の合格。
 **人の位置は Gazebo から直接渡すので、LiDAR での人の検出の良し悪しは確かめられない。**
 
+教示（追従）（`TEACH_FOLLOW`）の通し（手順は `th_ws/scripts/teach_follow_sim_flow.py` の冒頭。`route_recorder` は自分で起動する）:
+対象なしの拒否 → 向く → 記録しながら L 字の追従 → 見失って一時停止 → 選び直し → 再開 → 保存、を流し、
+保存した経路を機体の真の跡と比べる。
+
 実機（ESP32・RPLIDAR S1）がなくても、Gazebo Classic 上で動きを目で確かめられます。
 `scenario:=<name>` でワールド・地図・試験員の動き・スポーン位置・障害物・
 プランナパラメータを一括切替できます（下記「シナリオプリセット」参照）。
