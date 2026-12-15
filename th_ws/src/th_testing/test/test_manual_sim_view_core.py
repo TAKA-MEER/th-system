@@ -9,7 +9,9 @@ import importlib.util
 import json
 import math
 import os
+import socket
 import sys
+import time
 import types
 import urllib.error
 import urllib.request
@@ -361,6 +363,9 @@ class _FakeNode:
     def get_clock(self):
         return self._clock
 
+    def destroy_node(self):
+        pass
+
 
 @contextlib.contextmanager
 def _server_module():
@@ -372,9 +377,39 @@ def _server_module():
         saved[name] = sys.modules.get(name)
         sys.modules[name] = module
 
-    install('rclpy', _stub_module('rclpy', init=lambda *a: None,
-                                  spin=lambda *a: None,
-                                  shutdown=lambda *a: None))
+    import threading as _threading
+
+    _state = {
+        'init_args': None,
+        'queue': [],  # spin が配る [(topic, msg), ...]
+        'shutdown': _threading.Event(),
+        'delivered': _threading.Event(),
+    }
+
+    def _fake_init(args=None, **kwargs):
+        _state['init_args'] = list(args) if args is not None else None
+
+    def _fake_spin(node):
+        for topic, msg in list(_state['queue']):
+            node.subscriptions[topic][1](msg)
+        _state['delivered'].set()
+        _state['shutdown'].wait(timeout=60)
+
+    def _fake_remove_ros_args(args=None):
+        # rclpy.utilities.remove_ros_args の最小再現（--ros-args 以降を落とす）。
+        values = list(sys.argv[1:] if args is None else args)
+        out = []
+        for value in values:
+            if value == '--ros-args':
+                break
+            out.append(value)
+        return out
+
+    install('rclpy', _stub_module('rclpy', init=_fake_init, spin=_fake_spin,
+                                  shutdown=lambda: _state['shutdown'].set()))
+    sys.modules['rclpy']._state = _state
+    install('rclpy.utilities', _stub_module(
+        'rclpy.utilities', remove_ros_args=_fake_remove_ros_args))
     install('rclpy.node', _stub_module('rclpy.node', Node=FakeNode))
     install('rclpy.qos', _stub_module(
         'rclpy.qos',
@@ -615,6 +650,133 @@ class TestClientSession:
         with _server_module() as server:
             node = server.SimViewNode('')
             asyncio.run(scenario(server, node))
+
+
+class TestMainEndToEnd:
+    """main() を起動から WebSocket の pose 受信まで偽 rclpy で一度通す。
+
+    関数単体の試験では、container_entry.sh が渡す `--ros-args` のような
+    実走でしか出ない問題がすり抜けたため、entry の並びそのもので通す。
+    """
+
+    def _entry_tail_tokens(self):
+        entry_path = os.path.join(_VIEWER_DIR, 'container_entry.sh')
+        text = open(entry_path, encoding='utf-8').read()
+        import re
+        args_def = re.search(r'SERVER_ARGS=\(([^)]*)\)', text)
+        assert args_def, 'SERVER_ARGS の定義が見つからない'
+        for needle in ('--scene-dir', '--web-dir', '--webui-dist'):
+            assert needle in args_def.group(1)
+        tail = re.search(
+            r'sim_view_server\.py"\s+\"\$\{SERVER_ARGS\[@\]\}\"\s+\\\n'
+            r'\s*(--ros-args[^\n&]*)', text)
+        assert tail, 'entry の sim_view_server 起動行が見つからない'
+        return tail.group(1).split()
+
+    def test_entry_argv_shape(self):
+        assert self._entry_tail_tokens() == [
+            '--ros-args', '-p', 'use_sim_time:=true']
+
+    def test_unknown_arg_is_error_and_init_not_called(self):
+        with _server_module() as server:
+            state = server.rclpy._state
+            with pytest.raises(SystemExit) as exc:
+                server.main(['--bogus'])
+            assert exc.value.code == 2
+            assert state['init_args'] is None
+
+    def test_main_startup_to_pose_with_fake_rclpy(self, tmp_path):
+        import asyncio
+        import threading
+        import urllib.request
+
+        import websockets
+
+        # 既定ポートが空いているときだけ実走する。
+        for port in (8090, 5173, 8091):
+            probe_sock = socket.socket()
+            probe_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe_sock.bind(('127.0.0.1', port))
+            except OSError:
+                pytest.skip(f'ポート {port} が使用中のため実走試験を飛ばす')
+            finally:
+                probe_sock.close()
+
+        scene_dir = tmp_path / 'scene'
+        scene_dir.mkdir()
+        web_dir = tmp_path / 'web'
+        web_dir.mkdir()
+        (web_dir / 'index.html').write_text('<html>viewer</html>', encoding='utf-8')
+        dist_dir = tmp_path / 'dist'
+        dist_dir.mkdir()
+        (dist_dir / 'index.html').write_text('<html>webui</html>', encoding='utf-8')
+        argv = (['--scene-dir', str(scene_dir), '--web-dir', str(web_dir),
+                 '--webui-dist', str(dist_dir)]
+                + self._entry_tail_tokens())
+
+        with _server_module() as server:
+            state = server.rclpy._state
+            scan = _LaserScan()
+            scan.ranges = [1.0, 2.0]
+            state['queue'] = [
+                ('/gazebo/model_states', _ModelStates(
+                    ['th_robot', 'inspector'],
+                    [_model('th_robot', 1.0, 2.0),
+                     _model('inspector', 3.0, 4.0)])),
+                ('/system/state', _SystemState(mode='IDLE', state='NONE')),
+                ('/scan', scan),
+            ]
+            stop = threading.Event()
+            result = {}
+
+            def target():
+                try:
+                    result['code'] = server.main(argv, shutdown_event=stop)
+                except BaseException as e:  # noqa: BLE001 - 試験側で確かめる。
+                    result['error'] = e
+
+            thread = threading.Thread(target=target, daemon=True)
+            thread.start()
+            try:
+                # HTTP が上がるまで待つ（main の起動の途中を実地で見る）。
+                deadline = time.monotonic() + 10
+                while True:
+                    try:
+                        with urllib.request.urlopen(
+                                'http://127.0.0.1:8090/config.json',
+                                timeout=2) as resp:
+                            assert resp.status == 200
+                        break
+                    except Exception:
+                        if time.monotonic() > deadline:
+                            raise AssertionError(
+                                f'HTTP が上がりませんでした: {result}')
+                        time.sleep(0.1)
+                assert state['delivered'].wait(timeout=10)
+
+                async def collect_pose():
+                    async with websockets.connect(
+                            'ws://127.0.0.1:8091',
+                            additional_headers={
+                                'Origin': 'http://localhost:8090'}) as ws:
+                        while True:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=10)
+                            msg = json.loads(raw)
+                            if msg.get('type') == 'pose':
+                                return msg
+
+                pose = asyncio.run(collect_pose())
+            finally:
+                stop.set()
+                thread.join(timeout=10)
+            assert not thread.is_alive(), 'main() が止まらなかった'
+            assert 'error' not in result, result.get('error')
+            assert result.get('code') == 0
+            # rclpy.init には元の引数（--ros-args つき）が渡っている。
+            assert state['init_args'] == argv
+            assert pose['robot'] == [1.0, 2.0, 0.0]
+            assert pose['person'] == [3.0, 4.0, 0.0]
 
 
 class TestStaticServerWiring:

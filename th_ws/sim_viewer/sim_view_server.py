@@ -32,6 +32,7 @@ import sim_view_core as core  # noqa: E402
 
 import rclpy  # noqa: E402
 from rclpy.node import Node  # noqa: E402
+from rclpy.utilities import remove_ros_args  # noqa: E402
 from rclpy.qos import (  # noqa: E402
     QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
     QoSReliabilityPolicy, qos_profile_sensor_data,
@@ -521,7 +522,7 @@ class SimViewNode(Node):
         self._set_entity_cli.call_async(req)
 
 
-async def _main_async(args, node):
+async def _main_async(args, node, shutdown_event=None):
     loop = asyncio.get_running_loop()
     node.attach_loop(loop)
     host = '0.0.0.0' if args.lan else '127.0.0.1'
@@ -548,10 +549,15 @@ async def _main_async(args, node):
             node.remove_client(websocket)
 
     async with ws_serve(handler, host, WEBSOCKET_PORT):
-        await asyncio.Future()  # 終わらない（SIGINT で止まる）
+        if shutdown_event is None:
+            await asyncio.Future()  # 終わらない（SIGINT で止まる）
+        else:
+            # 試験用に外から止められるようにする（本番では渡さない）。
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, shutdown_event.wait)
 
 
-def main(argv=None):
+def main(argv=None, shutdown_event=None):
     ap = argparse.ArgumentParser(
         description='sim ビューア中継サーバ（HTTP と WebSocket）')
     ap.add_argument('--scene-dir', default='',
@@ -565,10 +571,15 @@ def main(argv=None):
     ap.add_argument('--viewer-port', type=int, default=VIEWER_HTTP_PORT)
     ap.add_argument('--lan', action='store_true',
                     help='0.0.0.0 でも待つ（既定は 127.0.0.1 だけ）')
-    args = ap.parse_args(argv)
+    # container_entry.sh は `--ros-args -p use_sim_time:=true` を付けてくる。
+    # ROS の引数は rclpy.init には元の引数を渡し（use_sim_time が効く）、
+    # 自分の argparse には remove_ros_args で除いたものだけを渡す。
+    # 知らない引数は今までどおり argparse がエラーにする。
+    original_argv = list(sys.argv[1:] if argv is None else argv)
+    args = ap.parse_args(remove_ros_args(original_argv))
     host = '0.0.0.0' if args.lan else '127.0.0.1'
 
-    rclpy.init()
+    rclpy.init(args=original_argv)
     node = SimViewNode(args.scene_dir, lan=args.lan)
     shutting_down = threading.Event()
     spin_thread = threading.Thread(
@@ -596,14 +607,16 @@ def main(argv=None):
               '（先にビルドしてください）', flush=True)
     node.set_http_ready()
     try:
-        asyncio.run(_main_async(args, node))
+        asyncio.run(_main_async(args, node, shutdown_event))
     except KeyboardInterrupt:
         pass
     finally:
         shutting_down.set()
         viewer_server.shutdown()
+        viewer_server.server_close()
         if webui_server is not None:
             webui_server.shutdown()
+            webui_server.server_close()
         node.destroy_node()
         rclpy.shutdown()
         spin_thread.join(timeout=5.0)
