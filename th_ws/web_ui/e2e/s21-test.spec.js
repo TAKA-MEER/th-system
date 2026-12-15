@@ -348,6 +348,59 @@ test('次の配電盤: 順番が次に来る盤へそのまま出発する（行
   expect(gotos[0].argJson).toMatchObject({ kind: 'PANEL' })
 })
 
+// 最後の配電盤の次は待機場所（Spec-webui §3.11「次の配電盤」。2026-12-15）。
+const ATP = { mode: 'AT_PANEL', state: 'IDLE_P' }
+const atLast = { pose: { x: 176, y: 88, yaw: 0 }, selectPin: { success: true, message: '' } }
+const nameOf = (page) => page.locator('[data-testid="s21-next-panel-name"]')
+const nextBtn = (page) => page.locator('[data-testid="s21-dest-next-panel"]')
+
+test('次の配電盤: 最後の盤の上では「次の行き先」「待機場所 へ」になり、押すと待機場所へ（select_pin なし）', async ({ page }) => {
+  await goto21(page, ATP, atLast)
+  await expect(nextBtn(page)).toContainText('次の行き先')
+  await expect(nameOf(page)).toHaveText('待機場所 へ')
+  await nextBtn(page).click()
+  const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
+  expect(gotos).toHaveLength(1)
+  expect(gotos[0].argJson).toMatchObject({ kind: 'HOME' })
+  expect((await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')).toHaveLength(0)
+})
+
+test('次の配電盤: 最後の盤の上で待機場所ピンが無ければ押せず、理由が出る', async ({ page }) => {
+  await goto21(page, ATP, { ...atLast, pins: PINS.filter((p) => p.kind !== 'HOME') })
+  await expect(nextBtn(page)).toContainText('次の行き先')
+  await expectUnpressable(nextBtn(page))
+  await nextBtn(page).click({ force: true })
+  await expect(page.locator('[data-testid="reason-s21-dest-next-panel"]')).toContainText('待機場所ピンが登録されていません')
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.goto')).toHaveLength(0)
+})
+
+test('次の配電盤: 待機場所の上では最寄りが 2 番の盤でも先頭の盤へ', async ({ page }) => {
+  const pins = [
+    pin('p1', '盤 A-1', 'PANEL', 300, 88),
+    pin('p2', '盤 A-2', 'PANEL', 70, 195),
+    pin('p3', '待機場所', 'HOME', 70, 190, 274),
+  ]
+  await goto21(page, { mode: 'AT_HOME', state: 'IDLE_H' },
+    { pins, pose: { x: 70, y: 190, yaw: 0 }, selectPin: { success: true, message: '' } })
+  await expect(nameOf(page)).toContainText('盤 A-1')
+  await expect(nextBtn(page)).toContainText('次の配電盤')
+  await nextBtn(page).click()
+  const sel = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
+  expect(sel).toHaveLength(1)
+  expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
+})
+
+test('次の配電盤: 最後の盤の上でも測定中（WORKING）は押せず、測定中の理由と「次の配電盤」', async ({ page }) => {
+  await goto21(page, { mode: 'AT_PANEL', state: 'WORKING' }, atLast)
+  await expect(nextBtn(page)).toContainText('次の配電盤')
+  await expect(nextBtn(page)).not.toContainText('次の行き先')
+  await expectUnpressable(nextBtn(page))
+  await nextBtn(page).click({ force: true })
+  await expect(page.locator('[data-testid="reason-s21-dest-next-panel"]')).toContainText('作業中は行き先を選べません')
+  await expect(nameOf(page)).toHaveText('\u00a0')
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.goto')).toHaveLength(0)
+})
+
 test('次の行き先: 待機場所→ui.goto{HOME}、呼び寄せ→ui.goto{SUMMON}', async ({ page }) => {
   await goto21(page)
   await page.locator('[data-testid="s21-dest-home"]').click()
