@@ -140,6 +140,10 @@ def generate_launch_description():
     # 試験場内デモ（FOLLOW を使わない）専用で、旧 3 ノードが各 10〜12% の CPU を
     # 食うだけだった。stub 経由の FOLLOW 検証（use_stub:=true）でのみ立てる。
     person_logic_enabled = PythonExpression(["'", use_stub, "' == 'true'"])
+    # WP-TRANSIT-03: follow_runner は /person/targets が出る構成
+    # （stage>=4 の本番検出、または use_stub）でのみ立てる。
+    follow_enabled = PythonExpression(
+        ["int('", stage, "') >= 4 or '", use_stub, "' == 'true'"])
 
     # ── 設定ファイルパス ──────────────────────────────────
     # SG-B15(2026-10-08): Nav2 の実機用 params は生成物を読む。到着許容差だけ
@@ -753,7 +757,20 @@ def generate_launch_description():
         output='screen',
     ))
 
-    # ── 13a''. map_downsampler（/map を表示用に間引いて /route/map_view へ配信。
+    # ── 13a''. follow_runner（追従走行 FOLLOW の走行。WP-TRANSIT-03）──
+    # /person/targets が出る構成（stage>=4 または use_stub）でのみ立てる。
+    # 値は生成 yaml（registry.yaml 駆動）が正。旧 follow_planner 系は
+    # person_logic_enabled のまま（廃止対象。触らない）。
+    nodes.append(Node(
+        package='th_planning',
+        executable='follow_runner.py',
+        name='follow_runner',
+        parameters=[os.path.join(GENERATED_DIR, 'follow_runner.yaml')],
+        condition=IfCondition(follow_enabled),
+        output='screen',
+    ))
+
+    # ── 13a'''. map_downsampler（/map を表示用に間引いて /route/map_view へ配信。
     #    WS-9G）──
     # N-27 の「要らないものを起動しない」方針に沿い、enable_route_slam（＝/map が
     # 出る）ときだけ起動する。それ以外で動かす意味が無い（use_map_frame が
