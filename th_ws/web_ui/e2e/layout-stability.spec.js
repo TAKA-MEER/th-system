@@ -322,18 +322,14 @@ async function openCase(page, size, [, screen, state, seeds, before]) {
   await page.locator('#body').waitFor()
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' })
   if (before) await before(page)
+  await parkMouse(page)
   await page.waitForTimeout(150)
 }
 
-// 画面が落ち着くまで待つ（読み込みで遅れて出る部品を、帯のせいと取り違えない。負荷が高いと S-50 で出る）
-async function settled(page) {
-  let prev = JSON.stringify(await snapshot(page))
-  for (let i = 0; i < 20; i++) {
-    await page.waitForTimeout(150)
-    const now = JSON.stringify(await snapshot(page))
-    if (now === prev) return
-    prev = now
-  }
+// マウスをどの部品の上でもない所へ退ける。before のクリックのあとマウスが部品（S-50 なら s50-sec-run）の上に
+// 残ると、0.7 秒後に HelpTip のヘルプの吹き出し（「×」付き）が開き、帯と関係なく対象の集合が変わる
+async function parkMouse(page) {
+  await page.mouse.move(0, 0)
 }
 
 // 帯以外の「全て」の rect: #body・#hdr・全ての [data-pos]・見えている押すもの
@@ -369,7 +365,6 @@ for (const size of SIZES) {
   for (const c of GUIDE_CASES) {
     test(`${c[0]}（${size.name}）: 案内の帯が出ても消えても画面が動かない`, async ({ page }) => {
       await openCase(page, size, c)
-      await settled(page)
       const before = await snapshot(page)
       expect(Object.keys(before).length, '比較対象が空').toBeGreaterThan(5)
       expect(Object.keys(before).some((k) => k.startsWith('push:')), '押すものが 1 つも無い').toBe(true)
@@ -380,6 +375,7 @@ for (const size of SIZES) {
       await page.waitForTimeout(100)
       sameSet(before, await snapshot(page), '帯が出ている間')
       await page.getByTestId('w3-guide-close').click()
+      await parkMouse(page)
       await expect(g).toBeHidden()
       await page.waitForTimeout(100)
       sameSet(before, await snapshot(page), '帯を閉じた後')
