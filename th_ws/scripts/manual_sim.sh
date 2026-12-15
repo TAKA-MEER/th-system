@@ -154,6 +154,49 @@ ROBOT_POSE="$(extract_robot_pose "$SCENE_DIR/scene.json")" \
 set -- $ROBOT_POSE
 ROBOT_X="${1:-0}"; ROBOT_Y="${2:-0}"; ROBOT_YAW="${3:-0}"
 
+# ── 起動前の点検 ───────────────────────────────────────────────
+# ポートは接続ではなく bind で見る。接続による確認は WSL の
+# mirrored ネットワークでは空きポートでも拒否されず長く待たされるため。
+# Windows では SO_REUSEADDR だと塞がっていても bind が通ってしまうため、
+# 排他オプション（SO_EXCLUSIVEADDRUSE）を使う。
+if [ "$DRY_RUN" -eq 0 ]; then
+    BIND_HOST="127.0.0.1"
+    [ "$LAN" -eq 1 ] && BIND_HOST="0.0.0.0"
+    OCCUPIED_PORT="$("$PYBIN" - "$BIND_HOST" <<'PY'
+import os
+import socket
+import sys
+
+host = sys.argv[1]
+for port in (9090, 5173, 8090, 8091):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if os.name == 'nt':
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        print(port)
+        sock.close()
+        sys.exit(1)
+    sock.close()
+PY
+)" || {
+        err "ポート ${OCCUPIED_PORT:-?} はすでに使われています（別の manual sim か WebUI が起動中かもしれません）。先に止めてから起動してください"
+        exit 1
+    }
+    if command -v docker >/dev/null 2>&1; then
+        if [ -n "$(docker ps -q -f name='^/th_manual_sim$' 2>/dev/null)" ]; then
+            err "コンテナ th_manual_sim はすでに起動中です（ポートの占有と同じです）。先に止めてください"
+            exit 1
+        fi
+    else
+        err "docker が見つかりません"
+        exit 1
+    fi
+fi
+
 # ── WebUI の dist（無ければ作る）──────────────────────────────
 DIST_DIR="$TH_WS_DIR/web_ui/dist"
 DIST_INDEX="$DIST_DIR/index.html"
@@ -205,26 +248,6 @@ fi
 if [ "$DRY_RUN" -eq 0 ] && [ ! -f "$DIST_INDEX" ]; then
     err "WebUI の dist がありません: $DIST_INDEX（--no-webui-build を外してビルドしてください）"
     exit 1
-fi
-
-# ── 起動前の点検 ───────────────────────────────────────────────
-if [ "$DRY_RUN" -eq 0 ]; then
-    for port in 9090 5173 8090 8091; do
-        if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-            exec 3>&- 3<&-
-            err "ポート $port はすでに使われています（別の manual sim か WebUI が起動中かもしれません）。先に止めてから起動してください"
-            exit 1
-        fi
-    done
-    if command -v docker >/dev/null 2>&1; then
-        if [ -n "$(docker ps -q -f name='^/th_manual_sim$' 2>/dev/null)" ]; then
-            err "コンテナ th_manual_sim はすでに起動中です（ポートの占有と同じです）。先に止めてください"
-            exit 1
-        fi
-    else
-        err "docker が見つかりません"
-        exit 1
-    fi
 fi
 
 # ── 像（無ければ Dockerfile から作る）──────────────────────────

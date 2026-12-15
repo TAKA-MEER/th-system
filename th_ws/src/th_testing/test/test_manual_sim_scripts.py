@@ -6,7 +6,9 @@ docker・wsl は起動しない。
 import json
 import os
 import shutil
+import socket
 import subprocess
+import time
 
 import pytest
 
@@ -177,6 +179,88 @@ class TestManualSimSh:
     def test_unknown_arg_rejected(self):
         result = _run_bash(['--nope'])
         assert result.returncode == 2
+
+    def test_real_run_port_check_with_fake_docker(self, scene_dir, tmp_path):
+        # docker は偽 shim にし、スクリプトを本当に動かす（--dry-run ではない）。
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir(exist_ok=True)
+        shim = fakebin / 'docker'
+        shim.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in\n'
+            '  ps) exit 0 ;;\n'
+            '  image) exit 0 ;;\n'
+            '  run) echo "fake docker run $*"; exit 0 ;;\n'
+            '  stop) exit 0 ;;\n'
+            'esac\n'
+            'exit 0\n', encoding='utf-8')
+        subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(shim))}'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        wrapper = tmp_path / 'run_manual_sim.sh'
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+            f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+
+        def run_script(extra_args):
+            env = dict(os.environ)
+            env['PYTHONIOENCODING'] = 'utf-8'
+            start = time.monotonic()
+            result = subprocess.run(
+                [BASH, _bash_path(str(wrapper)),
+                 '--scene', scene_dir, '--no-webui-build'] + extra_args,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=env, timeout=60)
+            return result, time.monotonic() - start
+
+        # dist が無い環境でも実走できるよう、最小の index.html を一時的に置く。
+        dist_index = os.path.join(_TH_WS, 'web_ui', 'dist', 'index.html')
+        created_index = False
+        if not os.path.exists(dist_index):
+            os.makedirs(os.path.dirname(dist_index), exist_ok=True)
+            with open(dist_index, 'w', encoding='utf-8') as f:
+                f.write('<html></html>')
+            created_index = True
+        try:
+            # 空きポートなら数秒以内に偽 docker run まで進む。
+            result, elapsed = run_script([])
+            assert result.returncode == 0, result.stderr
+            assert 'fake docker run' in result.stdout
+            assert elapsed < 10, f'空きポートなのに {elapsed:.1f} 秒かかった'
+
+            # 実際にポートを塞ぐと、その番号を出して落ちる。
+            for host, port, extra in (
+                    ('127.0.0.1', 8090, []), ('0.0.0.0', 8091, ['--lan'])):
+                blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                # 実サービス（node・docker 等）と同じく SO_REUSEADDR つきで塞ぐ。
+                blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    blocker.bind((host, port))
+                    blocker.listen(1)
+                except OSError:
+                    pytest.skip(f'ポート {port} を試験用に確保できない')
+                try:
+                    result, elapsed = run_script(extra)
+                finally:
+                    blocker.close()
+                assert result.returncode != 0
+                assert str(port) in (result.stdout + result.stderr)
+                assert 'fake docker run' not in result.stdout
+                assert elapsed < 10, f'占有ポートの検出に {elapsed:.1f} 秒かかった'
+        finally:
+            if created_index:
+                os.remove(dist_index)
+                try:
+                    os.rmdir(os.path.dirname(dist_index))
+                except OSError:
+                    pass
+
+    def test_no_dev_tcp_left_in_script(self):
+        text = open(_SH, encoding='utf-8').read()
+        assert '/dev/tcp' not in text
+        assert 'SO_REUSEADDR' in text
+        assert 'bind' in text
 
     def test_hup_stops_container(self):
         text = open(_SH, encoding='utf-8').read()
