@@ -397,10 +397,13 @@ def _server_module():
         _state['init_args'] = list(args) if args is not None else None
 
     def _fake_spin(node):
+        _state['node'] = node
+        _shutdown = _threading.Event()
+        _state['current_shutdown'] = _shutdown
         for topic, msg in list(_state['queue']):
             node.subscriptions[topic][1](msg)
         _state['delivered'].set()
-        _state['shutdown'].wait(timeout=60)
+        _shutdown.wait(timeout=60)
 
     def _fake_remove_ros_args(args=None):
         # rclpy.utilities.remove_ros_args の最小再現（--ros-args 以降を落とす）。
@@ -412,8 +415,14 @@ def _server_module():
             out.append(value)
         return out
 
+    def _fake_shutdown():
+        current = _state.get('current_shutdown')
+        if current is not None:
+            current.set()
+        _state['shutdown'].set()
+
     install('rclpy', _stub_module('rclpy', init=_fake_init, spin=_fake_spin,
-                                  shutdown=lambda: _state['shutdown'].set()))
+                                  shutdown=_fake_shutdown))
     sys.modules['rclpy']._state = _state
     install('rclpy.utilities', _stub_module(
         'rclpy.utilities', remove_ros_args=_fake_remove_ros_args))
@@ -747,18 +756,44 @@ class TestMainEndToEnd:
                 ('/system/state', _SystemState(mode='IDLE', state='NONE')),
                 ('/scan', scan),
             ]
-            stop = threading.Event()
-            result = {}
 
-            def target():
-                try:
-                    result['code'] = server.main(argv, shutdown_event=stop)
-                except BaseException as e:  # noqa: BLE001 - 試験側で確かめる。
-                    result['error'] = e
+            # 実際に bind されたアドレスを見るため、サーバ生成を捕まえる。
+            captured_http = []
+            captured_ws = []
+            _real_start_http = server.start_http_server
 
-            thread = threading.Thread(target=target, daemon=True)
-            thread.start()
-            try:
+            def _capturing_start_http(handler, host, port):
+                srv = _real_start_http(handler, host, port)
+                captured_http.append((host, port, srv.socket.getsockname()))
+                return srv
+
+            _real_ws_serve = server.ws_serve
+
+            def _capturing_ws_serve(handler, host, port):
+                captured_ws.append((host, port))
+                return _real_ws_serve(handler, host, port)
+
+            server.start_http_server = _capturing_start_http
+            server.ws_serve = _capturing_ws_serve
+
+            def start_phase(lan):
+                captured_http.clear()
+                captured_ws.clear()
+                # --lan は entry の並び（--ros-args の前）に入れる。
+                phase_argv = (argv[:-3] + (['--lan'] if lan else [])
+                              + argv[-3:])
+                stop = threading.Event()
+                result = {}
+
+                def target():
+                    try:
+                        result['code'] = server.main(
+                            phase_argv, shutdown_event=stop)
+                    except BaseException as e:  # noqa: BLE001 - 試験側で見る。
+                        result['error'] = e
+
+                thread = threading.Thread(target=target, daemon=True)
+                thread.start()
                 # HTTP が上がるまで待つ（main の起動の途中を実地で見る）。
                 deadline = time.monotonic() + 10
                 while True:
@@ -770,33 +805,95 @@ class TestMainEndToEnd:
                         break
                     except Exception:
                         if time.monotonic() > deadline:
+                            stop.set()
+                            thread.join(timeout=10)
                             raise AssertionError(
                                 f'HTTP が上がりませんでした: {result}')
                         time.sleep(0.1)
                 assert state['delivered'].wait(timeout=10)
+                return phase_argv, stop, result, thread
 
-                async def collect_pose():
-                    async with websockets.connect(
-                            f'ws://127.0.0.1:{ws_port}',
-                            additional_headers={
-                                'Origin': f'http://localhost:{viewer_port}'}) as ws:
-                        while True:
-                            raw = await asyncio.wait_for(ws.recv(), timeout=10)
-                            msg = json.loads(raw)
-                            if msg.get('type') == 'pose':
-                                return msg
-
-                pose = asyncio.run(collect_pose())
-            finally:
+            def stop_phase(stop, result, thread):
                 stop.set()
                 thread.join(timeout=10)
-            assert not thread.is_alive(), 'main() が止まらなかった'
-            assert 'error' not in result, result.get('error')
-            assert result.get('code') == 0
-            # rclpy.init には元の引数（--ros-args つき）が渡っている。
-            assert state['init_args'] == argv
-            assert pose['robot'] == [1.0, 2.0, 0.0]
-            assert pose['person'] == [3.0, 4.0, 0.0]
+                assert not thread.is_alive(), 'main() が止まらなかった'
+                assert 'error' not in result, result.get('error')
+                assert result.get('code') == 0
+
+            async def collect_pose_to(url):
+                async with websockets.connect(
+                        url,
+                        additional_headers={
+                            'Origin': f'http://localhost:{viewer_port}'}) as ws:
+                    while True:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=10)
+                        msg = json.loads(raw)
+                        if msg.get('type') == 'pose':
+                            return msg
+
+            # ── 第1相: --lan なし（127.0.0.1 だけで待ち、Origin を検査する）──
+            phase_argv, stop, result, thread = start_phase(lan=False)
+            try:
+                pose = asyncio.run(
+                    collect_pose_to(f'ws://127.0.0.1:{ws_port}'))
+                assert pose['robot'] == [1.0, 2.0, 0.0]
+                assert pose['person'] == [3.0, 4.0, 0.0]
+                # rclpy.init には元の引数（--ros-args つき）が渡っている。
+                assert state['init_args'] == phase_argv
+
+                # 許可しない Origin と Origin なしは 1008 で閉じられ、
+                # pose も操作（box_put）も効かないこと。
+                async def evil_checks():
+                    outcomes = {}
+                    for label, headers in (
+                            ('evil', {'Origin': 'http://evil.example'}),
+                            ('none', None)):
+                        try:
+                            async with websockets.connect(
+                                    f'ws://127.0.0.1:{ws_port}',
+                                    additional_headers=headers,
+                                    open_timeout=5) as ws:
+                                try:
+                                    await ws.send(json.dumps(
+                                        {'type': 'box_put', 'x': 2, 'y': 2}))
+                                except Exception:
+                                    pass
+                                raw = await asyncio.wait_for(ws.recv(), timeout=3)
+                                outcomes[label] = ('msg', raw)
+                        except websockets.exceptions.ConnectionClosed as e:
+                            code = e.rcvd.code if e.rcvd is not None else None
+                            outcomes[label] = ('closed', code)
+                    return outcomes
+
+                outcomes = asyncio.run(evil_checks())
+                assert outcomes['evil'] == ('closed', 1008), outcomes
+                assert outcomes['none'] == ('closed', 1008), outcomes
+                node = state.get('node')
+                assert node is not None
+                assert node.clients[0].calls == [], (
+                    '許可しない Origin の box_put が効いている')
+
+                # --lan なしでは HTTP 2つと ws の3つとも 127.0.0.1 で待つこと。
+                assert captured_http and all(
+                    host == '127.0.0.1' and sockname[0] == '127.0.0.1'
+                    for host, _port, sockname in captured_http), captured_http
+                assert captured_ws == [('127.0.0.1', ws_port)], captured_ws
+            finally:
+                stop_phase(stop, result, thread)
+
+            # ── 第2相: --lan（0.0.0.0 で待ち、3つとも 0.0.0.0 であること）──
+            phase_argv2, stop2, result2, thread2 = start_phase(lan=True)
+            try:
+                pose2 = asyncio.run(
+                    collect_pose_to(f'ws://127.0.0.1:{ws_port}'))
+                assert pose2['robot'] == [1.0, 2.0, 0.0]
+                assert state['init_args'] == phase_argv2
+                assert captured_http and all(
+                    host == '0.0.0.0' and sockname[0] == '0.0.0.0'
+                    for host, _port, sockname in captured_http), captured_http
+                assert captured_ws == [('0.0.0.0', ws_port)], captured_ws
+            finally:
+                stop_phase(stop2, result2, thread2)
 
 
 class TestStaticServerWiring:
