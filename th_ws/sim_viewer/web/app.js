@@ -157,7 +157,10 @@ function appendTrail(worldPose) {
 const scanGeometry = new THREE.BufferGeometry()
 scanGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 4096), 3))
 const scanPoints = new THREE.Points(scanGeometry,
-  new THREE.PointsMaterial({ color: '#b71c1c', size: 0.035 }))
+  new THREE.PointsMaterial({
+    color: '#00b7ff', size: 4, sizeAttenuation: false, depthTest: false,
+  }))
+scanPoints.renderOrder = 10
 scanPoints.visible = false
 scanPoints.frustumCulled = false
 scene.add(scanPoints)
@@ -174,20 +177,38 @@ function updateScanPoints() {
 }
 
 // ── シーンの読み込み（scene.glb があればそれ、無ければ primitives） ──
+// 読み込みは一時グループに積んでから最後に scene へ移す。途中で失敗したら
+// 一時グループごと片付けるので、読みかけの物が画面に残らない。
+function disposeObject(root) {
+  root.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose()
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material]
+    for (const material of materials) {
+      if (material) material.dispose()
+    }
+  })
+}
+
 async function loadScene() {
+  const glbGroup = new THREE.Group()
+  glbGroup.rotation.x = -Math.PI / 2 // Z 上 → Y 上（pure.worldToThree と同じ回転）
   try {
     const res = await fetch('./scene.glb', { method: 'GET' })
     if (res.ok) {
       const gltf = await new GLTFLoader().loadAsync('./scene.glb')
-      const wrapped = new THREE.Group()
-      wrapped.rotation.x = -Math.PI / 2 // Z 上 → Y 上（pure.worldToThree と同じ回転）
-      wrapped.add(gltf.scene)
-      scene.add(wrapped)
+      glbGroup.add(gltf.scene)
+      scene.add(glbGroup)
+      // glb の床と自前の床が同じ高さで重なってちらつくため、自前のは隠す。
+      // 格子（1 cm 上）は出したままにする。
+      if (floorMesh) floorMesh.visible = false
       return
     }
   } catch (_e) {
-    // glb が読めなければ primitives へ落とす。
+    // glb が読めなければ primitives へ落とす（途中の物は残さない）。
+    scene.remove(glbGroup)
+    disposeObject(glbGroup)
   }
+  const primGroup = new THREE.Group()
   try {
     const res = await fetch('./primitives.json')
     if (!res.ok) return
@@ -212,10 +233,13 @@ async function loadScene() {
       }
       mesh.position.copy(threePos(prim.pose))
       mesh.rotation.y = prim.pose[5] ?? 0
-      scene.add(mesh)
+      primGroup.add(mesh)
     }
+    scene.add(primGroup)
   } catch (_e) {
-    // primitives が無ければ床だけでも出す。
+    // primitives が無ければ床だけでも出す（途中の物は残さない）。
+    scene.remove(primGroup)
+    disposeObject(primGroup)
   }
 }
 

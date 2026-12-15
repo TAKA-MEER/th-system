@@ -17,6 +17,7 @@ import json
 import os
 
 import pytest
+import yaml
 
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 _SRC_ROOT = os.path.abspath(os.path.join(_TEST_DIR, '..', '..'))
@@ -181,6 +182,34 @@ class TestScenarioSetupOperatorBranches:
         guard_at = seg.index("if person_motion_v != 'none':")
         mover_at = seg.index("executable='person_mover.py'")
         assert guard_at < mover_at, 'person_mover が none ガードの内側にない'
+
+    def test_gazebo_params_file_only_under_operator(self, gazebo_src):
+        seg = self._scenario_setup_src(gazebo_src)
+        assert "gazebo_launch_args['params_file']" in seg
+        assert "'gazebo_clock_params.yaml'" in seg
+        guard_at = seg.index('if operator_on:')
+        params_at = seg.index("gazebo_launch_args['params_file']")
+        assert guard_at < params_at
+        # 既定では launch_arguments に params_file を入れない
+        # （辞書の初期値に params_file のキーが無いこと）。
+        dict_at = seg.index('gazebo_launch_args = {')
+        assert "'params_file'" not in seg[dict_at:guard_at]
+
+    def test_gazebo_clock_params_yaml_shape_and_types(self):
+        path = os.path.join(
+            _SRC_ROOT, 'th_bringup', 'config', 'gazebo_clock_params.yaml')
+        with open(path, encoding='utf-8') as f:
+            data = yaml.safe_load(f)
+        assert set(data.keys()) == {'/gazebo'}
+        rate = data['/gazebo']['ros__parameters']['publish_rate']
+        assert rate == 200.0
+        assert isinstance(rate, float), f'publish_rate が double でない: {rate!r}'
+
+    def test_gazebo_clock_params_yaml_is_installed(self):
+        cmake_path = os.path.join(_SRC_ROOT, 'th_bringup', 'CMakeLists.txt')
+        text = open(cmake_path, encoding='utf-8').read()
+        # install(DIRECTORY launch config ...) で config 配下ごと入る。
+        assert 'install(DIRECTORY launch config maps worlds' in text
 
     def test_occlusion_file_feeds_relay(self, gazebo_src):
         seg = self._scenario_setup_src(gazebo_src)

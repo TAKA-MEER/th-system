@@ -43,14 +43,39 @@ class TestPureHelpers:
     def test_displacement(self):
         assert probe.displacement([0, 0], [0.003, 0.004]) == pytest.approx(0.005)
 
+    def test_yaw_and_cmd_helpers(self):
+        import math
+
+        assert probe.yaw_displacement(0.0, 0.004) == pytest.approx(0.004)
+        # ±π をまたいでも最短で測る。
+        assert probe.yaw_displacement(math.pi - 0.002, -math.pi + 0.002) == \
+            pytest.approx(0.004)
+        assert probe.cmd_nonzero([0.0, 0.0]) is False
+        assert probe.cmd_nonzero([0.01, 0.0]) is True
+        assert probe.cmd_nonzero([0.0, -0.2]) is True
+        assert probe.cmd_nonzero([]) is False
+        assert probe.cmd_nonzero(None) is False
+
     def test_evaluate_goals(self):
-        ok, reasons = probe.evaluate([100.0, 150.0], 0.99, 45.0)
+        # 旋回と並進cmdの両方が目標内なら合格。
+        ok, reasons = probe.evaluate([100.0, 150.0], [120.0], 0.99, 45.0)
         assert ok and reasons == []
-        ok, reasons = probe.evaluate([300.0], 0.9, 30.0)
+        # 旋回の中央値超過 + RTF 不足 + 配信不足 = 3件。
+        ok, reasons = probe.evaluate([300.0], [100.0], 0.9, 30.0)
         assert not ok
         assert len(reasons) == 3
-        ok, _reasons = probe.evaluate([], None, None)
+        # サンプル無しも不合格。
+        ok, _reasons = probe.evaluate([], [], None, None)
         assert not ok
+        # 並進の最大超過だけでも不合格。
+        ok, reasons = probe.evaluate([100.0], [100.0, 500.0], 0.99, 45.0)
+        assert not ok
+        assert any('並進' in r for r in reasons)
+
+    def test_median_ignores_none(self):
+        # 参考値（2mm）の None が中央値を壊さない。
+        assert probe.median([None, 300.0, 400.0]) == pytest.approx(350.0)
+        assert probe.median([None, None]) is None
 
     def test_message_shapes_match_webui(self):
         screen = probe.make_active_screen('client-1', 1_700_000_000_000)
@@ -89,6 +114,8 @@ class TestFailurePath:
         payload = json.loads(lines[0])
         assert payload['ok'] is False
         assert payload['count'] == 0
+        assert payload['rotation_ms'] == []
+        assert payload['translation_cmd_ms'] == []
 
     def test_count_below_ten_rejected(self):
         with pytest.raises(SystemExit) as exc:

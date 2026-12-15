@@ -321,17 +321,24 @@ def _scenario_setup(context, *args, **kwargs):
             output='screen',
         ))
 
+    # /clock は gazebo_ros の既定で 10 Hz しか出ず、全ノードの sim 時刻が
+    # 100 ms 刻みになって制御と位置配信が遅れる。operator:=true のときだけ
+    # publish_rate 200 Hz の params_file を渡す（既定では引数を足さない）。
+    gazebo_launch_args = {
+        'world':   world_v,
+        'verbose': 'false',
+        'pause':   'false',
+        # fk 申し送り 26（2026-11-22）: gui:=false で gzclient を出さない
+        'gui':     LaunchConfiguration('gui'),
+    }
+    if operator_on:
+        gazebo_launch_args['params_file'] = os.path.join(
+            BRINGUP_DIR, 'config', 'gazebo_clock_params.yaml')
     actions.append(IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(get_package_share_directory('gazebo_ros'),
                          'launch', 'gazebo.launch.py')),
-        launch_arguments={
-            'world':   world_v,
-            'verbose': 'false',
-            'pause':   'false',
-            # fk 申し送り 26（2026-11-22）: gui:=false で gzclient を出さない
-            'gui':     LaunchConfiguration('gui'),
-        }.items(),
+        launch_arguments=gazebo_launch_args.items(),
     ))
 
     actions.append(TimerAction(

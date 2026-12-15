@@ -399,6 +399,20 @@ class TestCmdAndEntry:
         # 途切れたときは速度を出さない。
         assert "pure.formatVelocity('指令', pose.cmd, stale)" in app
         assert "pure.formatVelocity('実際', pose.vel, stale)" in app
+        # glb が読めたときは自前の床を隠す（格子は出したまま）。
+        assert 'floorMesh.visible = false' in app
+        assert app.index('scene.add(glbGroup)') < app.index(
+            'floorMesh.visible = false')
+        # 読み込みに失敗したら一時グループごと片付ける（途中の物を残さない）。
+        assert 'scene.remove(glbGroup)' in app
+        assert 'disposeObject(glbGroup)' in app
+        assert 'disposeObject(primGroup)' in app
+        assert 'scene.add(primGroup)' in app
+        # LiDAR の点は遠くでも見えるよう固定px・深度テストなし・手前描画にする。
+        assert "color: '#00b7ff'" in app
+        assert 'size: 4' in app and 'sizeAttenuation: false' in app
+        assert 'depthTest: false' in app
+        assert 'scanPoints.renderOrder = 10' in app
 
     def test_entry_launch_args(self):
         if not os.path.exists(_ENTRY):
