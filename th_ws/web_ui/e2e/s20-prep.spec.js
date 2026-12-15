@@ -569,6 +569,37 @@ test('地図シードありで s20-map-raster が描かれピンが地図座標�
   await expect(page.locator('[data-testid="s20-map-robot"]')).toBeVisible()
 })
 
+// 自律移動が終わったら経路線を消す（Spec-webui §6.1）。PREP の「待機場所へ」（RETURN）は
+// 移動中なので出し、他の状態（EDIT など）では消える。
+test('経路線: PREP/RETURN で経路と行き先の輪が見え、PREP/EDIT で消え、戻っても前の経路は出ない', async ({ page }) => {
+  const PATH_A = [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }]
+  const PATH_B = [{ x: 0.5, y: -0.5 }, { x: -0.5, y: 0.5 }]
+  await gotoScreenWithOnsite(
+    page, 'S20', { mode: 'PREP', state: 'RETURN', tracker_enabled: true },
+    {
+      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      mappingActive: true, plannedPath: PATH_A,
+    },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  const path = page.locator('[data-testid="s20-map-path"]')
+  const dest = page.locator('[data-testid="s20-map-dest"]')
+  await expect(page.locator('[data-testid="s20-map-raster"]')).toBeVisible()
+  await expect(path).toBeVisible()
+  await expect(dest).toBeVisible()
+  await setTestState(page, { mode: 'PREP', state: 'PAUSE' })
+  await expect(path).toHaveCount(1)
+  await setTestState(page, { mode: 'PREP', state: 'EDIT' })
+  await expect(path).toHaveCount(0)
+  await expect(dest).toHaveCount(0)
+  await setTestState(page, { mode: 'PREP', state: 'RETURN' })
+  await expect(path).toHaveCount(0)
+  await page.evaluate((x) => window.__thSetTestPlannedPath(x), PATH_B)
+  await expect(path).toBeVisible()
+  expect((await path.getAttribute('points')).trim().split(' ')).toHaveLength(PATH_B.length)
+})
+
 test('地図シードなしならラスタは描かれない（モックアップ部屋も描かない。F-4）', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,

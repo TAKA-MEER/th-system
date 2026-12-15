@@ -143,7 +143,7 @@ export default function S20Prep() {
   const routePose = useRoutePose(ros)
   // brief-MAP-COSTMAP: 地図に Nav2 の costmap と直近の経路を重ねる。
   const costmapData = useOnsiteCostmap(ros)
-  const plannedPath = usePlannedPath(ros)
+  const plannedPath = usePlannedPath(ros, state)
   const { twoPoint, editPin, registerPinHere, registerPinMapTap, resolvePin } = useOnsiteService()
   const pinWarn = usePinWarning(ros)
   // /slam_control/mapping_active: 地図作成中か（入口かどうかは機体の状態から導く。A-9）。
