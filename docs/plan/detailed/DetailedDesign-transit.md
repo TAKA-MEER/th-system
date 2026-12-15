@@ -33,13 +33,13 @@ class BehaviorNode(Node):
 
 ```python
 MY_MODE       = {"FOLLOW", "TEACH_FOLLOW", "PREP"}
-ACTIVE_STATES = {"CONFIRM", "RUN", "REC", "MAPPING"}
+ACTIVE_STATES = {"CONFIRM", "CONFIRM_PAUSE", "RUN", "REC", "MAPPING"}
 ```
 
 | モード | 走る状態 | 走り出す条件 |
 | --- | --- | --- |
 | `FOLLOW` | `CONFIRM`（旋回のみ）／ `RUN` | `SELECT` → `ui.confirm` → `ui.run` で対象が確定している |
-| `TEACH_FOLLOW` | `CONFIRM` ／ `REC` | 同上（記録も同時に始まる） |
+| `TEACH_FOLLOW` | `CONFIRM`・`CONFIRM_PAUSE`（旋回のみ）／ `REC` | 対象が選ばれている（`T-TEACH-01F`・`-03`）**かつ `/route/status` が届いていて `points ≥ 1`**（§3.8） |
 | **`PREP`** | **`MAPPING`** | **`PREP` に `CONFIRM` は無い**ので、代わりに**ノード側でゲートする**（下記） |
 
 **`PREP/MAPPING` で走り出す条件**（`CONFIRM` の代わり）:
@@ -128,7 +128,7 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 
 `th_planning/scripts/follow_runner.py`（コア: `th_planning/th_planning/follow_core.py`）。
 **`th_transit` は作らない**（2026-12-15。`replay_runner`・`route_recorder` も `th_planning` にあり、流用元も同じパッケージ）。
-**最初のパケット（`WP-TRANSIT-03`）の担当は `FOLLOW` だけ。**`TEACH_FOLLOW`・`PREP` は §0.0 のまま後続で足す。
+`FOLLOW` は `WP-TRANSIT-03`、`TEACH_FOLLOW` は `WP-TRANSIT-04`（§3.8）。`PREP` は §0.0 のまま後続で足す。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -295,8 +295,8 @@ S-13 の操作カードに「走行」は無い。
 
 ### 3.6 対象の取り違え防止（`DF-D-6`）
 
-`TEACH_FOLLOW` は「確認」を省くが、**記録開始前に対象を 1 度画面に提示する。**
-機体は動かさない。実装は S-12 の教示タブに対象を出すだけで、状態遷移は伴わない。
+`TEACH_FOLLOW` は「向く」を通らなくても記録を始められるが、**対象が選ばれるまで記録を始めない**
+（`T-TEACH-01F` の条件）。S-12 は入口のカードと一緒にレーダーで対象を出す。
 
 ### 3.7 記録の連続性が切れたら
 
@@ -310,6 +310,25 @@ S-13 の操作カードに「走行」は無い。
 | `/odometry/filtered` が `route_gap_timeout_ms` 以上途絶 | 経路に穴があく |
 | slam_toolbox が死んだ（`LOCALIZATION_LOST`） | 地図と経路の対応が取れない |
 | odom が不連続（`route_jump_m` を超える飛び） | 位置推定が破綻した |
+
+### 3.8 `follow_runner` の教示での動き（`WP-TRANSIT-04`・2026-12-15）
+
+状態を役割へ写し、純コア（`follow_core`）には `FOLLOW` と同じ `CONFIRM`／`RUN` を渡す。
+
+| `TEACH_FOLLOW` の状態 | 役割 | 出力 | 軌跡 |
+| --- | --- | --- | --- |
+| `CONFIRM` | 確認 | 角速度のみ | 使わない |
+| `REC` | 走行 | 軌跡追従。**記録の確認が取れない間は 0** | 記録が無いところから入ったら「機体→対象」で始める。途中からなら続きから |
+| `PAUSE` | 一時停止 | 出さない | 対象の点を足し続ける |
+| `CONFIRM_PAUSE` | 確認 | 角速度のみ | `PAUSE` と同じく足し続け、捨てない |
+| ほか（`ROUTE_SEL`・`FINISH`・`SAVING*`・`SAVED`） | — | 出さない | `FINISH` は保つ（「やめる」で `PAUSE` へ戻る）。ほかは捨てる |
+
+- **記録の確認**: `/route/status` が `follow_record_stale_ms` 以内に届き、`points ≥ 1` のときだけ `REC` で走る。
+- **選び直し**: 対象の選択が変わった（`/system/effect` の `set_target`／`clear_selection`）ら軌跡を捨て、次の `REC` は
+  「機体→対象」で始め直す。前の人の跡と新しい人の位置をつないでたどらない。
+- **見失い**: `REC`・`PAUSE`・`CONFIRM`・`CONFIRM_PAUSE` で `evt.target_lost`（出す条件は §1.5 と同じ）。
+  **走る状態（`REC`・`CONFIRM`・`CONFIRM_PAUSE`）に入り直すたびに判定し直す**。見失ったまま `REC` に入れられても
+  止まったまま「記録中」に見え続けないようにするため（`FOLLOW` は `PAUSE` でも `SELECT` へ出るので起きない）。
 
 ---
 

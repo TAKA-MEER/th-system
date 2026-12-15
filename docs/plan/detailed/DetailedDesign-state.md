@@ -478,16 +478,19 @@ class StateCore:
 
 | id | mode | state | event | guard | to_state | effects |
 | --- | --- | --- | --- | --- | --- | --- |
-| `T-TEACH-01` | 両方 | `ROUTE_SEL` | `ui.route_select` | `route_arg_valid` | `REC` | `start_record` |
+| `T-TEACH-01` | `TEACH_MANUAL` | `ROUTE_SEL` | `ui.route_select` | `route_arg_valid` | `REC` | `start_record` |
+| **`T-TEACH-01FX`** | `TEACH_FOLLOW` | `ROUTE_SEL` ／ `CONFIRM` | `ui.route_select` | `target_not_selected` | **拒否**（`no_target_selected`。`-01F` より先） | — |
+| **`T-TEACH-01F`** | `TEACH_FOLLOW` | `ROUTE_SEL` ／ `CONFIRM` | `ui.route_select` | `route_arg_valid` | `REC` | `start_record` |
 | `T-TEACH-02` | 両方 | `REC` | `ui.stop` | — | `PAUSE` | — （**終点を確定しない**） |
-| `T-TEACH-03` | `TEACH_FOLLOW` | `PAUSE` | `ui.run` | — | `REC` | `resume_record`（一時停止は記録に残さない） |
+| **`T-TEACH-03X`** | `TEACH_FOLLOW` | `PAUSE` ／ `CONFIRM_PAUSE` | `ui.run` | `target_not_selected` | **拒否**（`no_target_selected`。`-03` より先） | — |
+| `T-TEACH-03` | `TEACH_FOLLOW` | `PAUSE` ／ `CONFIRM_PAUSE` | `ui.run` | — | `REC` | `resume_record`（一時停止は記録に残さない） |
 | **`T-TEACH-03M`** | **`TEACH_MANUAL`** | `PAUSE` ／ **`REC`** | **`ui.jog.hold`** | — | `REC` | 同上。**S-13 に「走行」ボタンが無い**（`Spec-webui.md` §3.4）。**`REC` 発の自己ループを含む**（`T-MANUAL-01` と同じ理由。正本 `SM-3.1.2-015`） |
-| `T-TEACH-04` | 両方 | `REC` ／ `PAUSE` | `ui.save` | — | `SAVING` | `finalize_route` |
+| `T-TEACH-04` | 両方 | `REC` ／ `PAUSE` ／ `CONFIRM_PAUSE` | `ui.save` | — | `SAVING` | `finalize_route` |
 | **`T-TEACH-05`** | **`TEACH_FOLLOW`** | **`SAVED`** | **`ui.run`** | — | **拒否**（`reject: true`、`SAVED` のまま） | — |
 | **`T-TEACH-05J`** | **`TEACH_FOLLOW`** | **`SAVED`** | **`ui.jog.hold`** | — | **拒否**（同上。`override_common`。`C-01` が `SAVED` → `PAUSE` へ動かすのを抑える） | — |
 | **`T-TEACH-05M`** | **`TEACH_MANUAL`** | **`SAVED`** | **`ui.jog.hold`** | — | **拒否**（同上。`override_common`） | — |
 | `T-TEACH-06` | 両方 | `*` | `evt.record_broken` | — | **§4.3 参照** | `ask_save` |
-| **`T-TEACH-07`** | 両方 | `REC` ／ `PAUSE` ／ `FINISH` | `ui.finish` | — | **`FINISH`**（保存の確認待ち。`override_common`。`C-08` より先） | `ask_save_if_unsaved`（D112・`SM-3.1.1-10`。記録は止めたまま保持） |
+| **`T-TEACH-07`** | 両方 | `REC` ／ `PAUSE` ／ `CONFIRM_PAUSE` ／ `FINISH` | `ui.finish` | — | **`FINISH`**（保存の確認待ち。`override_common`。`C-08` より先） | `ask_save_if_unsaved`（D112・`SM-3.1.1-10`。記録は止めたまま保持） |
 | **`T-TEACH-08`** | 両方 | `FINISH` | `ui.save` | — | `SAVING_EXIT` | `finalize_route`（W-4「保存して終了」。`SM-3.1.2-153`） |
 | **`T-TEACH-09`** | 両方 | `FINISH` | `ui.discard` | — | `IDLE` | `discard_route`, `clear_prev`（W-4「破棄して終了」） |
 | **`T-TEACH-10`** | 両方 | `FINISH` | `ui.finish_cancel` | — | `PAUSE` | —（W-4「やめる」。記録は残り続けられる） |
@@ -501,6 +504,27 @@ class StateCore:
 | **`T-TEACH-15`** | 両方 | `SAVING` ／ `SAVING_EXIT` | `ui.finish` | — | `SAVING_EXIT` | —（`override_common`。`C-08` より先。`SM-3.1.2-153`） |
 | **`T-TEACH-16`** | 両方 | `SAVING` ／ `SAVING_EXIT` | `ui.run` ／ `ui.jog.hold` | — | **拒否**（理由 `teach_saving`。`override_common`） | —（`SM-3.1.2-154`） |
 | **`T-TEACH-17`** | 両方 | `SAVING` ／ `SAVING_EXIT` | `evt.record_broken` | — | `=`（不変） | —（`T-TEACH-06` より先に拾う。`SM-3.1.2-154`） |
+
+`TEACH_FOLLOW` だけの行（`WP-TRANSIT-04`・2026-12-15。`SM-3.1.2-156`〜`-159`）:
+
+| id | state | event | guard | to_state | effects |
+| --- | --- | --- | --- | --- | --- |
+| `T-TEACH-20` | `ROUTE_SEL` ／ `CONFIRM` ／ `PAUSE` ／ `CONFIRM_PAUSE` | `ui.select_target` | `candidate_exists` | `=` | `set_target` |
+| `T-TEACH-21` | 同上 | `evt.auto_selected` | — | `=` | `set_target` |
+| `T-TEACH-22` | `ROUTE_SEL` | `ui.confirm` | `target_selected` | `CONFIRM` | `face_target` |
+| `T-TEACH-23` | `PAUSE` | `ui.confirm` | `target_selected` | `CONFIRM_PAUSE` | `face_target` |
+| `T-TEACH-24` | `CONFIRM` | `ui.stop` | — | `ROUTE_SEL` | — |
+| `T-TEACH-24P` | `CONFIRM_PAUSE` | `ui.stop` | — | `PAUSE` | — |
+| `T-TEACH-25` | `CONFIRM` | `ui.jog.hold` | — | `ROUTE_SEL` | `set_jog on`（`override_common`。`C-01` だと記録の無い `PAUSE` に落ちる） |
+| `T-TEACH-26` | `CONFIRM` | `fault.recoverable` | `fault_stops_mode` | `ROUTE_SEL` | `open_window W-1`（`override_common`。`C-03` の代わり） |
+| `T-TEACH-27` | `REC` ／ `PAUSE` ／ `CONFIRM_PAUSE` | `evt.target_lost` | — | `PAUSE` | `clear_selection`, `guide{key:target_lost}` |
+| `T-TEACH-27C` | `CONFIRM` | `evt.target_lost` | — | `ROUTE_SEL` | 同上 |
+| `T-TEACH-28` | `PAUSE` | `ui.resume_yes` | `target_not_selected` | `PAUSE` | `close_window W-1`, `guide{key:target_lost}`（`override_common`。`C-04` だと対象なしで `REC` に入る） |
+
+非常停止・手押しの復帰: `CONFIRM` は `C-09c-teach-confirm`／`C-11-teach-confirm` で `ROUTE_SEL`
+（`-generic` より前に置く）、`CONFIRM_PAUSE` は `ESTOP_RESUME_PAUSE_EXTRA` で `PAUSE`。
+`CONFIRM` を `prep_states` に入れない（入れると、スティックや異常のあとも `CONFIRM` のままで向き続ける）。
+`route_recorder` は `CONFIRM` → `ROUTE_SEL` では地図を作り直さない。
 
 **`SAVING`／`SAVING_EXIT`（2026-12-15）**: 書き出しの成否は `route_recorder` が `/system/event` で返す
 （成功 `evt.route_saved`・地図の画像なし `evt.route_saved_no_map`・失敗 `evt.route_save_failed`）。
