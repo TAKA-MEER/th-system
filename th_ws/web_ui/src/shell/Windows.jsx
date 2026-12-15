@@ -27,10 +27,9 @@
 // W-6 (manual panel) still need screen-supplied content (a jog target); W-6's
 // panel body lives below.
 //
-// All of #overlay / #winGuide / #jogWin are direct children of #app; CSS
-// `order` (theme.css) puts them in the right stacking position regardless
-// of where in the JSX tree they're mounted, so they can all live in this
-// one Fragment.
+// All of #overlay / #winGuide / #jogWin are direct children of #app. #winGuide
+// と #jogWin は absolute で本文に重ねる（theme.css。流れに入れないので出入りで
+// 本文は動かない）ため、JSX のどこに置いても位置は変わらず、同じ Fragment に置ける。
 import { useEffect, useState } from 'react'
 import { resumeChoices } from './limits.js'
 import { faultAction, faultShortLabel } from '../i18n/faults.js'
