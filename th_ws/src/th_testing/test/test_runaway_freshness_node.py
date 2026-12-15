@@ -42,6 +42,10 @@ STARTUP_GRACE_SEC = 1
 STARTUP_DEADLINE_SEC = 1
 RUNAWAY_FEEDBACK_STALE_MS = 250
 RUNAWAY_HOLD_MS = 500
+# 各試験が publisher を作り直す。その発見の知らせが 1 回落ちると、safety_monitor に
+# 届き始めるまで約 3.0 秒かかる（2026-12-15 に実測。送る側の購読者数では分からない）。
+# 検知の待ち時間を延ばすと検知の遅れを見逃すので、つながるまでの方で待つ。
+CONNECT_SEC = 4.0
 
 CMD_LINEAR_X = 0.3
 CMD_HZ = 20.0
@@ -101,7 +105,7 @@ class TestRunawayFreshnessNode(unittest.TestCase):
 
         # 起動猶予 + 少し余裕（test_localization_lost.py と同じ考え方）。
         # この spin で溜まった edge をバッファへ流し込む。
-        self._spin(STARTUP_GRACE_SEC + 0.5)
+        self._spin(max(STARTUP_GRACE_SEC + 0.5, CONNECT_SEC))
         # blind clear はしない。setup 中に既に edge 発火している可能性があり
         # （/safety/fault は変化時だけ出る）、消すと二度と観測できない。
         # 各試験は自分の前後始末を持つ。
@@ -158,7 +162,7 @@ class TestRunawayFreshnessNode(unittest.TestCase):
         未受信の実測）。鮮度ゲートが無い実装・常時新鮮扱いの変異なら
         500ms 後に発火して赤くなる。
         """
-        # setUp の 1.5s に加えて 2.0s。cmd だけが 3.5s 以上流れている。
+        # setUp の待ちに加えて 2.0s。cmd だけが流れている。
         self._spin(2.0)
         assert self._active_faults('DRIVE_RUNAWAY') == [], (
             '実測未受信で DRIVE_RUNAWAY が出た（鮮度ゲートが効いていない）')
