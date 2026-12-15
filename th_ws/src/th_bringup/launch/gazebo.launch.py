@@ -15,8 +15,10 @@ gazebo.launch.py — Gazebo シミュレーション起動ファイル
 """
 
 import glob
+import json
 import os
 import sys
+import time
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -67,6 +69,38 @@ SAFETY_ENABLED_TARGETS_SIM = ['lidar', 'limiter',
 # sim 分岐内で行う。そのため generate_launch_description のローカル変数では
 # なくモジュールレベル定数にする。
 SAFETY_MONITOR_SIM_YAML = os.path.join(BRINGUP_DIR, 'config', 'safety_monitor_sim.yaml')
+
+def _load_occlusion_file(path: str):
+    """person_occlusion_file（world_prep の occlusion.json）を平らな線分列にする。
+
+    受け付ける形は次の3つ（`gazebo_person_relay` の `occlusion_segments`
+    パラメータは flat な `[x1,y1,x2,y2, ...]`）:
+      - flat リストそのもの
+      - `[[x1,y1,x2,y2], ...]` のリスト
+      - `{"segments": [[...], ...]}` / `{"occlusion_segments": [...]flat}` の辞書
+    読めない・壊れている場合は launch を止める（無言で遮蔽なしにしない）。
+    """
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise RuntimeError(
+            f'person_occlusion_file が読めません: {path} ({e})') from e
+    segs = data
+    if isinstance(data, dict):
+        segs = data.get('segments', data.get('occlusion_segments'))
+    flat = []
+    if isinstance(segs, list):
+        for item in segs:
+            if isinstance(item, (list, tuple)):
+                flat.extend(float(v) for v in item)
+            else:
+                flat.append(float(item))
+    if not isinstance(segs, list) or len(flat) % 4 != 0:
+        raise RuntimeError(
+            f'person_occlusion_file の形が不正です（線分は4数の倍数）: {path}')
+    return flat
+
 
 def _set_sim_time(context, *args, **kwargs):
     is_sim = LaunchConfiguration('sim').perform(context).lower() in ('true', '1', 'yes')
@@ -135,6 +169,19 @@ def _scenario_setup(context, *args, **kwargs):
     slam_v = pick('slam', scen.get('slam'), _LEGACY['slam'], sentinel='auto')
     slam_on = str(slam_v).lower() in ('true', '1', 'yes')
 
+    # ── operator（人が操作するシミュレーション。DetailedDesign-manualsim.md §6）──
+    # 既定 false では従来どおり。true のときだけ、実機 bringup と同じ
+    # 地図の凍結（map_freezer）を足す（slam_toolbox の /map を /map_live へ逃がす）。
+    operator_on = LaunchConfiguration('operator').perform(context).lower() in (
+        'true', '1', 'yes')
+    person_motion_v = LaunchConfiguration('person_motion').perform(
+        context).strip().lower()
+    if person_motion_v not in ('auto', 'none'):
+        raise RuntimeError(
+            f"person_motion は auto か none でなければなりません: {person_motion_v!r}")
+    occlusion_file_v = LaunchConfiguration(
+        'person_occlusion_file').perform(context).strip()
+
     map_v = pick('map_yaml', scen.get('map_yaml') or None, _LEGACY['map_yaml'])
     if map_v and not os.path.isabs(map_v):
         map_v = os.path.join(BRINGUP_DIR, 'maps', map_v)
@@ -196,6 +243,11 @@ def _scenario_setup(context, *args, **kwargs):
         # respawn=True も bringup と同じ理由: reload／discard_map は slam_toolbox を
         # SIGTERM して respawn で作り直す前提で、respawn が無いとプロセスが
         # 死んだまま戻らない。
+        # operator:=true のときだけ実機（bringup 16./16a.）と同じ凍結配線にする:
+        # slam_toolbox の出力は /map_live へ逃がし、map_freezer が /map を出す。
+        slam_node_kwargs = {}
+        if operator_on:
+            slam_node_kwargs['remappings'] = [('/map', '/map_live')]
         actions.append(Node(
             package='slam_toolbox',
             executable='map_and_localization_slam_toolbox_node',
@@ -204,7 +256,17 @@ def _scenario_setup(context, *args, **kwargs):
             output='screen',
             respawn=True,
             respawn_delay=2.0,
+            **slam_node_kwargs,
         ))
+        if operator_on:
+            actions.append(Node(
+                package='th_config_manager',
+                executable='map_freezer.py',
+                name='map_freezer',
+                output='screen',
+                respawn=True,
+                respawn_delay=2.0,
+            ))
     elif map_v:
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -295,7 +357,12 @@ def _scenario_setup(context, *args, **kwargs):
         # 部屋対角をカバー (デフォルト8mだと対角の試験員が圏外になる)
         'max_detect_range': float(relay.get('max_detect_range', 12.0)),
     }
-    if relay.get('occlusion_check'):
+    if occlusion_file_v:
+        # 明示指定がシナリオ設定より優先（world_prep がワールドから作った線分）。
+        segs = _load_occlusion_file(occlusion_file_v)
+        relay_params['occlusion_check'] = True
+        relay_params['occlusion_segments'] = segs
+    elif relay.get('occlusion_check'):
         segs = [float(v) for v in (relay.get('occlusion_segments') or [])]
         relay_params['occlusion_check'] = True
         relay_params['occlusion_segments'] = segs
@@ -317,13 +384,15 @@ def _scenario_setup(context, *args, **kwargs):
     wps = [float(v) for v in (person.get('waypoints') or [])]
     if wps:
         mover_params['waypoints'] = wps
-    actions.append(Node(
-        package='th_perception',
-        executable='person_mover.py',
-        name='person_mover',
-        parameters=[mover_params],
-        output='screen',
-    ))
+    # person_motion:=none のときは起動しない（ビューアの人が二重に動かないため）。
+    if person_motion_v != 'none':
+        actions.append(Node(
+            package='th_perception',
+            executable='person_mover.py',
+            name='person_mover',
+            parameters=[mover_params],
+            output='screen',
+        ))
 
     # ランダム移動障害物 wanderer
     if obst_on:
@@ -386,12 +455,29 @@ def generate_launch_description():
             description='sim の試験場内データの置き場 (pin_registrar の venue_dir と '
                         'slam_control の venue_map_dir。sim:=true のときだけ使う。'
                         '既定は実機の /root/th_data/venue と分けるため sim 配下)'),
+        DeclareLaunchArgument('operator', default_value='false',
+            description='true=人が操作するシミュレーション（実機と同じ WebUI を '
+                        '本物の経路で動かす。jog_gate・地図表示・教示再生・地図凍結を '
+                        'bringup.launch.py と同じ定義で足す。DetailedDesign-manualsim.md §6）。'
+                        '既定 false では起動するノードも引数も従来どおり'),
+        DeclareLaunchArgument('person_motion', default_value='auto',
+            description='auto=person_mover を起動（従来どおり） / '
+                        'none=起動しない（ビューアから人を動かすとき）'),
+        DeclareLaunchArgument('person_occlusion_file', default_value='',
+            description='world_prep の occlusion.json のパス。指定すると '
+                        'gazebo_person_relay の遮蔽チェックをこの線分で有効化する'),
     ]
 
     sim        = LaunchConfiguration('sim')
     slam       = LaunchConfiguration('slam')
     use_stub   = LaunchConfiguration('use_stub')
     rviz       = LaunchConfiguration('rviz')
+    operator   = LaunchConfiguration('operator')
+    # operator ノード群の条件（sim のときだけ）。use_sim_time は全体へ
+    # SetParameter で効いているため、jog_gate への追加設定は不要。
+    operator_sim_condition = IfCondition(PythonExpression(
+        ["'", sim, "' == 'true' and '", operator,
+         "'.lower() in ('true', '1', 'yes')"]))
 
     # ── URDF / robot_description ─────────────────────────────
     urdf_file = os.path.join(DESC_DIR, 'urdf', 'th_robot.urdf.xacro')
@@ -528,6 +614,9 @@ def generate_launch_description():
         # slam_control (WebUI: 地図作成 開始/停止の仲介)
         # sim のときだけ venue_map_dir を venue_dir へ向ける（実機の会場データを
         # sim から上書きしないため）。sim:=false では従来どおり実機の置き場。
+        # startup_mapping は operator:=true のときだけ true（bringup の
+        # enable_route_slam:=true と同じ扱い。start.sh の既定）。false のときは
+        # ノード側の既定 false のままで、従来の挙動は変わらない。
         Node(
             package='th_config_manager',
             executable='slam_control.py',
@@ -538,6 +627,11 @@ def generate_launch_description():
                         ["'", LaunchConfiguration('venue_dir'),
                          "' if '", sim, "' == 'true' else '/root/th_data/venue'"]),
                     value_type=str),
+                'startup_mapping': ParameterValue(
+                    PythonExpression(
+                        ["'", sim, "' == 'true' and '", operator,
+                         "'.lower() in ('true', '1', 'yes')"]),
+                    value_type=bool),
             }],
             output='screen',
         ),
@@ -549,8 +643,9 @@ def generate_launch_description():
         # 頼るものは sim に揃っている: Nav2 の FollowPath /
         # ComputePathToPose（nav2_sim）、/map（slam_toolbox）、
         # /map_session/status（slam_control が出す。start_measure_map の
-        # effect も slam_control が受ける）。map_freezer は sim に無いが
-        # /map は slam_toolbox が直接出すため不要。
+        # effect も slam_control が受ける）。通常の sim では map_freezer は
+        # 起動せず /map は slam_toolbox が直接出す（operator:=true のときは
+        # _scenario_setup が実機と同じ凍結配線にする。DetailedDesign-manualsim.md §6）。
         # 試験場内の流れ（PANEL_NAV→AT_PANEL→HOME_NAV→AT_HOME）用に
         # pin_registrar と wait_clear_gate も sim のときだけ起動する
         # （bringup.launch.py の 13d・13f と同じ生成 yaml）。venue_dir は
@@ -863,6 +958,71 @@ def generate_launch_description():
         condition=IfCondition(rviz),
     )
 
+    # ════════════════════════════════════════════════════════
+    # operator:=true（人が操作するシミュレーション）で足すノード
+    # （DetailedDesign-manualsim.md §6）。定義は bringup.launch.py の
+    # 該当ノードに合わせる。既定 false ではどれも起動しない。
+    # ════════════════════════════════════════════════════════
+    # WS-9K-B: 地図セッション ID（bringup と同じ流儀。1 回だけ生成して
+    # route_recorder / replay_runner へ同じ値を渡す）。
+    map_session_id = f'sess_{int(time.time() * 1000)}'
+    use_map_frame = ParameterValue(
+        PythonExpression(
+            ["'", operator, "'.lower() in ('true', '1', 'yes')"]),
+        value_type=bool)
+    operator_nodes = [
+        # jog_gate: 今の sim には無く、これが無いと WebUI のスティックで
+        # 機体が動かない（/cmd_vel_manual_raw → /cmd_vel_manual）。
+        Node(
+            package='th_safety',
+            executable='jog_gate',
+            name='jog_gate',
+            parameters=[os.path.join(GENERATED_DIR, 'jog_gate.yaml')],
+            output='screen',
+            condition=operator_sim_condition,
+        ),
+        # route_recorder / replay_runner: 教示・再生（今まで sim で試せなかった）。
+        Node(
+            package='th_planning',
+            executable='route_recorder.py',
+            name='route_recorder',
+            parameters=[{'use_map_frame': use_map_frame,
+                         'map_session_id': map_session_id},
+                        os.path.join(GENERATED_DIR, 'route_recorder.yaml')],
+            output='screen',
+            condition=operator_sim_condition,
+        ),
+        Node(
+            package='th_planning',
+            executable='replay_runner.py',
+            name='replay_runner',
+            parameters=[{'use_map_frame': use_map_frame,
+                         'map_session_id': map_session_id},
+                        os.path.join(GENERATED_DIR, 'replay_runner.yaml')],
+            output='screen',
+            condition=operator_sim_condition,
+        ),
+        # map_downsampler: WebUI の地図（/route/map_view）。
+        Node(
+            package='th_planning',
+            executable='map_downsampler.py',
+            name='map_downsampler',
+            parameters=[os.path.join(GENERATED_DIR, 'map_downsampler.yaml')],
+            output='screen',
+            condition=operator_sim_condition,
+        ),
+        # onsite_map_downsampler: 試験場内用の地図（/onsite/map_view）。
+        Node(
+            package='th_planning',
+            executable='map_downsampler.py',
+            name='onsite_map_downsampler',
+            parameters=[os.path.join(GENERATED_DIR, 'onsite_map_downsampler.yaml'),
+                        {'factor': 1, 'output_topic': '/onsite/map_view'}],
+            output='screen',
+            condition=operator_sim_condition,
+        ),
+    ]
+
     return LaunchDescription(
         declared_args + [
             guard_action,
@@ -900,5 +1060,8 @@ def generate_launch_description():
 
             # RViz2
             rviz_node,
+
+            # operator:=true のときだけのノード群（既定では起動しない）
+            *operator_nodes,
         ]
     )

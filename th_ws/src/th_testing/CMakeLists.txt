@@ -1226,6 +1226,12 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_working_at_home_fsm
     test/test_working_at_home_fsm.py
     TIMEOUT 120)
+  # 人が操作するシミュレーション（manual sim。DetailedDesign-manualsim.md）。
+  # ROS 不要でホストの pytest で走る。sim_viewer / scripts を参照する試験は
+  # コンテナにマウントされていない場合に skip する（本体はホストで確かめる）。
+  ament_add_pytest_test(test_manual_sim_launch
+    test/test_manual_sim_launch.py
+    TIMEOUT 120)
 endif()
 
 ament_package()
