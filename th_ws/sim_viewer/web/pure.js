@@ -1,0 +1,183 @@
+// pure.js — ビューアの純関数（DOM を使わない）。node --test で試験する。
+//
+// 座標系: ワールドは Z 上（x 前・y 左・z 上、yaw は Z 回り）、
+// three.js は Y 上。worldToThree は固有回転（行列式 +1）で写す。
+
+export const INTERP_DELAY_MS = 40
+export const STALE_MS = 500
+
+export function wrapAngle(angle) {
+  let a = (Number(angle) + Math.PI) % (2 * Math.PI)
+  if (a < 0) a += 2 * Math.PI
+  return a - Math.PI
+}
+
+export function lerp(a, b, f) {
+  return a + (b - a) * f
+}
+
+export function lerpAngle(a, b, f) {
+  return a + wrapAngle(b - a) * f
+}
+
+// ワールド [x, y, z] → three [x, z, -y]
+export function worldToThree(p) {
+  return [p[0], p[2] ?? 0, -(p[1] ?? 0)]
+}
+
+// three [x, y, z] → ワールド [x, y, z]
+export function threeToWorld(p) {
+  return [p[0], -(p[2] ?? 0), p[1] ?? 0]
+}
+
+export function interpolatePose(a, b, f) {
+  return [
+    lerp(a[0], b[0], f),
+    lerp(a[1], b[1], f),
+    lerpAngle(a[2] ?? 0, b[2] ?? 0, f),
+  ]
+}
+
+function interpolateBoxes(aBoxes, bBoxes, f) {
+  const byId = new Map()
+  for (const box of aBoxes ?? []) byId.set(box[0], box)
+  const out = []
+  const seen = new Set()
+  for (const box of bBoxes ?? []) {
+    seen.add(box[0])
+    const prev = byId.get(box[0])
+    if (prev) {
+      out.push([box[0], lerp(prev[1], box[1], f), lerp(prev[2], box[2], f)])
+    } else {
+      out.push([box[0], box[1], box[2]])
+    }
+  }
+  for (const box of aBoxes ?? []) {
+    if (!seen.has(box[0])) out.push([box[0], box[1], box[2]])
+  }
+  out.sort((x, y) => (x[0] < y[0] ? -1 : 1))
+  return out
+}
+
+// samples: [{wallMs, robot, person, boxes, cmd, vel}]（受信順）。
+// renderWallMs の姿勢を補間して返す。サンプルが無ければ null。
+// 最後より先は外挿せず最後の姿勢を返す（途切れたら止まって見せる）。
+export function interpolateSamples(samples, renderWallMs) {
+  if (!samples || samples.length === 0) return null
+  const first = samples[0]
+  if (samples.length === 1 || renderWallMs <= first.wallMs) {
+    return {
+      robot: [...first.robot], person: [...first.person],
+      boxes: (first.boxes ?? []).map((b) => [...b]),
+      cmd: [...(first.cmd ?? [0, 0])], vel: [...(first.vel ?? [0, 0])],
+    }
+  }
+  let i = samples.length - 1
+  while (i > 0 && samples[i].wallMs > renderWallMs) i -= 1
+  const a = samples[i]
+  if (i === samples.length - 1) {
+    return {
+      robot: [...a.robot], person: [...a.person],
+      boxes: (a.boxes ?? []).map((b) => [...b]),
+      cmd: [...(a.cmd ?? [0, 0])], vel: [...(a.vel ?? [0, 0])],
+    }
+  }
+  const b = samples[i + 1]
+  // （ここでは renderWallMs < b.wallMs かつ a.wallMs <= renderWallMs）
+  const span = b.wallMs - a.wallMs
+  const f = span > 0 ? Math.min(1, Math.max(0, (renderWallMs - a.wallMs) / span)) : 1
+  return {
+    robot: interpolatePose(a.robot, b.robot, f),
+    person: interpolatePose(a.person, b.person, f),
+    boxes: interpolateBoxes(a.boxes, b.boxes, f),
+    cmd: [lerp(a.cmd?.[0] ?? 0, b.cmd?.[0] ?? 0, f),
+          lerp(a.cmd?.[1] ?? 0, b.cmd?.[1] ?? 0, f)],
+    vel: [lerp(a.vel?.[0] ?? 0, b.vel?.[0] ?? 0, f),
+          lerp(a.vel?.[1] ?? 0, b.vel?.[1] ?? 0, f)],
+  }
+}
+
+export function isStale(samples, nowMs, staleMs = STALE_MS) {
+  if (!samples || samples.length === 0) return true
+  return nowMs - samples[samples.length - 1].wallMs > staleMs
+}
+
+// three 座標のレイと床（three の y=0）との交点をワールド [x, y] で返す。
+export function floorPointFromRay(originThree, dirThree) {
+  const dy = dirThree[1]
+  if (!Number.isFinite(dy) || dy >= -1e-9) return null
+  const t = -originThree[1] / dy
+  if (!Number.isFinite(t) || t < 0) return null
+  const hitThree = [
+    originThree[0] + dirThree[0] * t,
+    0,
+    originThree[2] + dirThree[2] * t,
+  ]
+  const world = threeToWorld(hitThree)
+  return [world[0], world[1]]
+}
+
+export function isInsideBounds(x, y, bounds) {
+  if (!bounds) return true
+  const [xmin, xmax, ymin, ymax] = bounds
+  return Number.isFinite(x) && Number.isFinite(y)
+    && x >= xmin && x <= xmax && y >= ymin && y <= ymax
+}
+
+export function scanToWorldPoints(scan) {
+  if (!scan || !scan.pose || !scan.r) return []
+  const [rx, ry, yaw] = scan.pose
+  const points = []
+  for (let i = 0; i < scan.r.length; i += 1) {
+    const range = scan.r[i]
+    if (range === null || range === undefined || !Number.isFinite(range)) continue
+    const angle = yaw + scan.a0 + scan.da * i
+    points.push([rx + range * Math.cos(angle), ry + range * Math.sin(angle)])
+  }
+  return points
+}
+
+// 追いかける視点: 機体の後方上。戻りは three 座標の {position, target}。
+export function followCamera(robotPose, distance = 4.2, height = 2.6) {
+  const [x, y, yaw] = robotPose
+  const behindX = x - Math.cos(yaw) * distance
+  const behindY = y - Math.sin(yaw) * distance
+  return {
+    position: worldToThree([behindX, behindY, height]),
+    target: worldToThree([x, y, 0.2]),
+  }
+}
+
+// 真上視点（少しだけずらして真下の特異点を避ける）。
+export function topCamera(robotPose, height = 14) {
+  const [x, y] = robotPose
+  return {
+    position: worldToThree([x, y - 0.8, height]),
+    target: worldToThree([x, y, 0]),
+  }
+}
+
+// 自由視点: 球面座標（azimuth / elevation はラジアン）。
+export function orbitCamera(targetPose, azimuth, elevation, distance) {
+  const [x, y] = targetPose
+  const target = worldToThree([x, y, 0.2])
+  const ce = Math.cos(elevation)
+  const offset = [
+    target[0] + distance * ce * Math.cos(azimuth),
+    target[1] + distance * Math.sin(elevation),
+    target[2] + distance * ce * Math.sin(azimuth),
+  ]
+  return { position: offset, target }
+}
+
+export function clampRightWidth(requested, totalWidth) {
+  const min = 320
+  const max = Math.max(min, totalWidth - 320)
+  const capped = Math.min(requested, 1200)
+  return Math.min(Math.max(capped, min), max)
+}
+
+export function rtfClass(rtf) {
+  if (rtf === null || rtf === undefined || !Number.isFinite(rtf)) return 'unknown'
+  return rtf >= 0.9 ? 'ok' : 'warn'
+}
