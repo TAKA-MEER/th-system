@@ -72,3 +72,15 @@ test('FINISH でなければ「やめる」の 3 択は出ない（教示の記�
   await page.goto('/')
   await expect(page.getByTestId('w4-save-ask')).toHaveCount(0)
 })
+
+test('FINISH の窓の本文に、ask_save_if_unsaved の route_id の経路名が出る', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__thTestState = { mode: 'TEACH_MANUAL', state: 'FINISH', tracker_enabled: true }
+    window.__thTestScreen = 'S13'
+    window.__thTestRouteStatus = { points: 12, saved: false, state: 'REC', recorded_m: 5.0, elapsed_sec: 30 }
+    window.__thTestSystemEffect = { name: 'ask_save_if_unsaved', dest: 'WebUI', args_json: JSON.stringify({ route_id: 'demo-route' }) }
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('w4-save-ask')).toBeVisible()
+  await expect(page.getByTestId('w4-save-body')).toHaveText('demo-route')
+})

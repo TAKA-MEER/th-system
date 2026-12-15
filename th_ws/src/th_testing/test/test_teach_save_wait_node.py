@@ -493,3 +493,108 @@ class TestTeachSaveWaitNode(unittest.TestCase):
             f'戻っても結果が届かず SAVING に閉じ込められた: {self._cur()}'
         assert self._trigger('ui.finish').accepted
         assert self._wait_state('IDLE', 'NONE')
+
+    # ── g〜j: W-4 の経路名（ask_save_if_unsaved の route_id）の出どころ ──────
+    # state_manager は教示で選んだ経路 id を持ち、ask_save_if_unsaved に route_id として添える。
+    # 保存の失敗では残し（FINISH の W-4 に経路名が出る）、保存の成功か破棄で空に戻す。
+    # 観測点は /system/effect（depth 10）。操作の直前までの件数を覚え、その操作で出た effect だけを見る。
+    def _ask_save_args(self, n0: int, timeout: float = 5.0):
+        """n0 件目以降に届いた最初の ask_save_if_unsaved の args（届かなければ試験を落とす）。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._spin(0.1)
+            for e in self._effects[n0:]:
+                if e.name == 'ask_save_if_unsaved':
+                    return json.loads(e.args_json or '{}')
+        self.fail('ask_save_if_unsaved の effect が届かない')
+
+    def test_g_failed_save_keeps_route_id_for_w4(self):
+        rid = 'save_wait_g'
+        self._to_recording(rid)
+        self._break_routes_dir()
+        try:
+            assert self._trigger('ui.save').accepted
+            assert self._wait_state('TEACH_MANUAL', 'PAUSE', timeout=10.0), self._cur()
+            n0 = len(self._effects)
+            assert self._trigger('ui.finish').accepted
+            assert self._wait_state('TEACH_MANUAL', 'FINISH')
+            args = self._ask_save_args(n0)
+            assert args.get('route_id') == rid, \
+                f'保存に失敗したのに W-4 の経路名が消えた: {args}'
+        finally:
+            self._fix_routes_dir()
+        assert self._trigger('ui.save').accepted
+        assert self._wait_state('IDLE', 'NONE', timeout=10.0), self._cur()
+        assert os.path.exists(self._route_json(rid))
+
+    def test_h_saved_clears_route_id(self):
+        rid = 'save_wait_h'
+        self._to_recording(rid)
+        assert self._trigger('ui.save').accepted
+        assert self._wait_state('TEACH_MANUAL', 'SAVED', timeout=10.0), self._cur()
+        n0 = len(self._effects)
+        assert self._trigger('ui.finish').accepted
+        args = self._ask_save_args(n0)
+        assert 'route_id' not in args, f'保存済みなのに古い経路名が出る: {args}'
+        assert self._wait_state('IDLE', 'NONE')
+
+    def test_i_saved_no_map_clears_route_id(self):
+        rid = 'save_wait_i'
+        self._to_recording(rid)
+        self.fake.write_files = False
+        assert self._trigger('ui.save').accepted
+        assert self._wait_state('TEACH_MANUAL', 'SAVED', timeout=10.0), self._cur()
+        self._spin(0.5)
+        assert self._status_history[-1].map_save_failed is True
+        n0 = len(self._effects)
+        assert self._trigger('ui.finish').accepted
+        args = self._ask_save_args(n0)
+        assert 'route_id' not in args, f'地図なしの保存済みで古い経路名が出る: {args}'
+        assert self._wait_state('IDLE', 'NONE')
+
+    def test_j_save_exit_then_next_teach_has_no_stale_route_id(self):
+        rid = 'save_wait_j'
+        self._to_recording(rid)
+        assert self._trigger('ui.finish').accepted
+        assert self._wait_state('TEACH_MANUAL', 'FINISH')
+        assert self._trigger('ui.save').accepted
+        assert self._wait_state('IDLE', 'NONE', timeout=10.0), self._cur()
+        # 次の教示に入るだけ（経路は選ばない）。ROUTE_SEL の「終了」は C-08 を通る。
+        res = self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
+        n0 = len(self._effects)
+        assert self._trigger('ui.finish').accepted
+        args = self._ask_save_args(n0)
+        assert 'route_id' not in args, f'保存して終了のあと古い経路名が出る: {args}'
+        assert self._wait_state('IDLE', 'NONE')
+
+    def test_k_record_broken_idle_save_clears_route_id(self):
+        """記録の連続性切れで IDLE へ抜けたあと、IDLE の W-4「保存」（finalize_route）。
+        route_recorder は教示系以外では結果の事象を返さないので、受理の時点で経路名を空にする。"""
+        rid = 'save_wait_k'
+        self._to_recording(rid)
+        n0 = len(self._effects)
+        self._publish_event('evt.record_broken')
+        assert self._wait_state('IDLE', 'NONE'), f'record_broken で IDLE へ抜けない: {self._cur()}'
+        deadline = time.time() + 5.0
+        asks = []
+        while time.time() < deadline and not asks:
+            self._spin(0.1)
+            asks = [e for e in self._effects[n0:] if e.name == 'ask_save']
+        assert asks, 'ask_save の effect が届かない'
+        assert json.loads(asks[0].args_json or '{}').get('route_id') == rid, \
+            f'ask_save に経路名が載らない: {asks[0].args_json}'
+        assert self._trigger('ui.save').accepted      # T-IDLE-01（IDLE の W-4「保存」）
+        deadline = time.time() + 10.0
+        while time.time() < deadline and not os.path.exists(self._route_json(rid)):
+            self._spin(0.2)
+        assert os.path.exists(self._route_json(rid)), 'IDLE の「保存」で経路ファイルができない'
+        res = self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
+        n1 = len(self._effects)
+        assert self._trigger('ui.finish').accepted
+        args = self._ask_save_args(n1)
+        assert 'route_id' not in args, f'IDLE で保存したのに古い経路名が出る: {args}'
+        assert self._wait_state('IDLE', 'NONE')

@@ -716,6 +716,23 @@ class StateManager(Node):
                 and self.state == "PAUSE"):
             self._measure_prev_state = ""
 
+        # 1b-7 SG-B3: ask_save／ask_save_if_unsaved に教示の経路 id を添える
+        # （C-09c-localize の route 補完と同じ作法。送り手の値は優先しない——
+        # この 2 effect の args は遷移表では空で、ここで決めるのが唯一の出どころ）。
+        # W-4 に「どの経路か」を出すため。latch が空（教示を選んでいない）なら
+        # 何も付けない。**_apply_effects の前に行う**（/system/effect に出る args に載せるため。
+        # 後ろだと戻り値の decision にしか載らず、WebUI の W-4 に経路名が出なかった）。
+        # 下の _teach_route を空にする処理より前でなければならない。
+        if decision.accepted and self._teach_route.get("id") and any(
+                e.name in ("ask_save", "ask_save_if_unsaved") for e in decision.effects):
+            decision = _dc_replace(
+                decision,
+                effects=tuple(
+                    _dc_replace(e, args={**(e.args or {}),
+                                         "route_id": self._teach_route["id"]})
+                    if e.name in ("ask_save", "ask_save_if_unsaved") else e
+                    for e in decision.effects))
+
         self._apply_effects(decision.effects, requester)
 
         self._last_reject_reason = "" if decision.accepted else decision.reject_reason_key
@@ -861,9 +878,14 @@ class StateManager(Node):
         # 2026-12-15: finalize_route の受理では空にしない（書き出しに失敗して FINISH／PAUSE
         # へ戻ったとき、W-4 に経路名が出る）。保存の成功（evt.route_saved／_no_map の受理）
         # か破棄（discard_route）で空に戻す。
+        # IDLE の W-4「保存」（T-IDLE-01。記録の連続性切れで抜けたあと）の finalize_route は、
+        # 結果の事象を教示系モードでしか返さない（route_recorder）ので、行き先が教示系でない
+        # ときは受理の時点で空にする。教示系に留まる（SAVING／SAVING_EXIT）ときは残す。
         if decision.accepted and (
                 event in ("evt.route_saved", "evt.route_saved_no_map")
-                or any(e.name == "discard_route" for e in decision.effects)):
+                or any(e.name == "discard_route" for e in decision.effects)
+                or (self.mode not in TEACH_MODES
+                    and any(e.name == "finalize_route" for e in decision.effects))):
             self._teach_route = {}
 
         # brief-tracker-default-off §3.1: 「動かさない」モードへ遷移したら
@@ -885,21 +907,6 @@ class StateManager(Node):
             self._estop_from_ui = True
         elif decision.accepted and event == "fault.critical":
             self._estop_from_ui = False
-
-        # 1b-7 SG-B3: ask_save／ask_save_if_unsaved に教示の経路 id を添える
-        # （C-09c-localize の route 補完と同じ作法。送り手の値は優先しない——
-        # この 2 effect の args は遷移表では空で、ここで決めるのが唯一の出どころ）。
-        # W-4 に「どの経路か」を出すため。latch が空（教示を選んでいない）なら
-        # 何も付けない。
-        if decision.accepted and self._teach_route.get("id") and any(
-                e.name in ("ask_save", "ask_save_if_unsaved") for e in decision.effects):
-            decision = _dc_replace(
-                decision,
-                effects=tuple(
-                    _dc_replace(e, args={**(e.args or {}),
-                                         "route_id": self._teach_route["id"]})
-                    if e.name in ("ask_save", "ask_save_if_unsaved") else e
-                    for e in decision.effects))
 
         return decision
 
