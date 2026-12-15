@@ -133,6 +133,12 @@ REGISTRY_NODES: tuple[str, ...] = (
     # registry 値と、旋回の終わりの許容差（adjust_turn_tolerance_rad。
     # 2026-12-09 に向き合わせ align_tolerance_rad から分けた）を生成 yaml に載せる。
     "measure_adjuster",
+    # WP-TRANSIT-03: follow_runner は registry.yaml の follow_* 行と共用行
+    # （scan_stale_ms / state_stale_ms / obstacle_cone_half_width_rad /
+    # obstacle_min_points）を生成 yaml に載せる。tracker_lost_grace_ms は
+    # blocking_from_stage: 5 の placeholder のままなので stage:=4 以下では
+    # armed にならず起動は止まらない（値も段も変えない。試験で縛る）。
+    "follow_runner",
 )
 
 # ---------------------------------------------------------------------------

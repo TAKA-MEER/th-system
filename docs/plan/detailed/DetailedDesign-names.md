@@ -526,6 +526,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`v_jog_max`** | m/s | (b) | **手動ジョグの前進上限**。`jog_gate` が `/cmd_vel_manual_raw` の比率に掛ける（W-07） |
 | **`w_jog_max`** | rad/s | (b) | **手動ジョグの旋回上限**。`jog_gate` が `/cmd_vel_manual_raw` の比率に掛ける（W-07） |
 | **`w_align_max`** | rad/s | (b) | **`d_floor` を割っている間の角速度上限**（safety L3。2026-11-10 に 0.45） |
+| **`follow_cruise_mps`** | m/s | (b) | **追従の巡航速度**（実効は `min(follow_cruise_mps, v_max)`。WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_yaw_rate_rps`** | rad/s | (b) | **追従の旋回上限**（実効は `min(follow_yaw_rate_rps, w_max)`。WP-TRANSIT-03。暫定値・実機未確認） |
 | **`turn_in_place_w_min_rps`** | rad/s | (b) | **その場旋回の速さの下限**（向き合わせ・校正。2026-11-10。`venue_navigator`／`calib_runner` が同じ値を使う） |
 | **`calib_rotation_w_rps`** | rad/s | (b) | **校正 `ROTATION` の旋回の速さ（一定）**。終わりぎわも `turn_in_place_w_min_rps` を下回らない |
 | `speed_preset_low` ／ `_mid` ／ `_high` | 比率 | given | UI プリセット。**上限に対する割合**。`consumers: [web_ui]` |
@@ -557,6 +559,14 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `nav_tolerance_m` ／ `nav_tolerance_deg` | m / deg | given（Nav2 の現行設定値） |
 | `person_position_sigma_m` | m | **(c)**（`O-c3`） |
 | `blocked_lookahead_m` | m | (b) |
+| **`follow_lookahead_m`** | m | (b) | **軌跡に沿った先読み距離**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_decel_mps2`** | m/s² | (b) | **残り距離から速度を決める減速度**（リミッタの通常ランプより小さく取る。WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_linear_accel_mps2`** | m/s² | (b) | **追従の前進ランプ**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_angular_accel_rps2`** | rad/s² | (b) | **追従の旋回ランプ**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_yaw_gain`** | 1/s | (b) | **方位差への角速度ゲイン**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_face_tolerance_rad`** | rad | (b) | **CONFIRM で対象を向いたとみなす許容角**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_resume_band_m`** | m | (b) | **近づいて止まったあと再開するまでの帯**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_trail_sample_interval_m`** | m | (b) | **対象の軌跡に点を足す最小間隔**（WP-TRANSIT-03。暫定値・実機未確認） |
 | `align_tolerance_rad` | rad | (b) |
 | `route_sample_interval_m` ／ `route_jump_m` | m | (b) |
 | `replay_drift_m_per_100m` | m | **(c)**（`O-c4`） |
@@ -650,6 +660,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`link_wait_timeout_ms`** | ms | (b)。`sys.link_timeout` の契機 |
 | `restart_max_count` ／ `restart_wait_ms` | — / ms | (c)。**`O-d4`。マニュアル側で決める**ので registry.yaml に placeholder として置く（`WP-STATE-03`） |
 | `blocked_hold_ms` ／ `unblocked_hold_ms` | ms | (b) |
+| **`follow_target_stale_ms`** | ms | (b) | **有効な対象データの途絶判定**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_control_period_ms`** | ms | (b) | **`follow_runner` の制御周期（20 Hz）**（WP-TRANSIT-03。暫定値・実機未確認） |
 | `route_gap_timeout_ms` | ms | (b) |
 | `calib_linear_distance_m` | m | (b)。校正 LINEAR の指定距離（SG-B21） |
 | `calib_rotation_deg` | deg | (b)。校正 ROTATION の指定角度（SG-B21） |

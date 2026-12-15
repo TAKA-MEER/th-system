@@ -3,7 +3,21 @@ follow_runner:
     blocked_hold_ms: 500
     blocked_lookahead_m: 1.0
     brake_accel_mps2: 1.0
+    follow_angular_accel_rps2: 1.5
+    follow_control_period_ms: 50
+    follow_cruise_mps: 0.45
+    follow_decel_mps2: 0.3
+    follow_face_tolerance_rad: 0.1
+    follow_linear_accel_mps2: 0.5
+    follow_lookahead_m: 0.6
+    follow_resume_band_m: 0.3
     follow_stop_distance_m: 0.674912
+    follow_target_stale_ms: 1500
+    follow_trail_sample_interval_m: 0.05
+    follow_yaw_gain: 2.0
+    follow_yaw_rate_rps: 0.9
+    obstacle_cone_half_width_rad: 0.5
+    obstacle_min_points: 3
     obstacle_stop_distance_m:
       v_calib: 0.49125
       v_check: 0.46125
@@ -11,6 +25,8 @@ follow_runner:
       v_max: 0.724912
       v_reverse: null
       v_slow: null
+    scan_stale_ms: 300
+    state_stale_ms: 1500
     unblocked_hold_ms: 500
     v_max: 0.568
     w_max: 1.2
