@@ -258,6 +258,16 @@ class TestTrailManagement:
         assert core.index >= 0
 
 
+class TestRamp:
+    def test_ramp_snaps_near_zero_target_to_exact_zero(self):
+        core = FollowCore(_params())
+        core._prev_v = 1e-7
+        core._prev_w = -1e-7
+        out = core._ramp(0.0, 0.0, DT, 'stop')
+        assert out.v == 0.0
+        assert out.w == 0.0
+
+
 class TestInvalidInputs:
     def test_no_pose_no_target_no_scan_stop(self):
         core = FollowCore(_params())

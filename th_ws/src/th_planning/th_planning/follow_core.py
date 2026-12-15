@@ -234,6 +234,10 @@ class FollowCore:
         dt = dt_s if _finite(dt_s) and dt_s > 0.0 else 0.0
         v = ramp_toward(self._prev_v, target_v, self.params.linear_accel_mps2 * dt)
         w = ramp_toward(self._prev_w, target_w, self.params.angular_accel_rps2 * dt)
+        if target_v == 0.0 and abs(v) < 1e-6:
+            v = 0.0
+        if target_w == 0.0 and abs(w) < 1e-6:
+            w = 0.0
         if not math.isfinite(v):
             v = 0.0
         if not math.isfinite(w):

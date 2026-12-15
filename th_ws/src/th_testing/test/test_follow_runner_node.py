@@ -21,6 +21,8 @@ import unittest
 
 import pytest
 import rclpy
+from rcl_interfaces.srv import SetParameters
+from rclpy.parameter import Parameter
 from geometry_msgs.msg import Point, Quaternion, Twist
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
@@ -79,7 +81,7 @@ def generate_test_description():
         parameters=[_generated_yaml('follow_runner.yaml'), {
             'follow_target_stale_ms': 800,
             'state_stale_ms': 800,
-            'obstacle_stop_distance_m': 0.9,
+            'obstacle_stop_distance_m.v_max': 0.9,
         }],
         output='screen',
     )
@@ -124,10 +126,12 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._person_xy = (2.0, 0.0)
         self._stamp_seq = 0
         self._fixed_stamp = None
+        self._odom_pose = (0.0, 0.0, 0.0)
         self._state_timer = self.node.create_timer(0.1, self._publish_state)
         self._odom_timer = self.node.create_timer(0.05, self._publish_odom)
         self._scan_timer = self.node.create_timer(0.05, self._publish_scan)
         self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
+        self._targets_override = None
         self._spin(0.8)
 
     def tearDown(self):
@@ -156,7 +160,11 @@ class TestFollowRunnerNode(unittest.TestCase):
         msg = Odometry()
         msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.header.frame_id = 'odom'
-        msg.pose.pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0)
+        x, y, yaw = self._odom_pose
+        msg.pose.pose.position.x = x
+        msg.pose.pose.position.y = y
+        msg.pose.pose.orientation = Quaternion(
+            x=0.0, y=0.0, z=math.sin(yaw / 2.0), w=math.cos(yaw / 2.0))
         self.pub_odom.publish(msg)
 
     def _publish_scan(self):
@@ -173,8 +181,7 @@ class TestFollowRunnerNode(unittest.TestCase):
         msg.ranges = list(self._scan_ranges)
         self.pub_scan.publish(msg)
 
-    def _publish_targets(self, is_lost=False):
-        self._stamp_seq += 1
+    def _target_message(self, selected_index=0, is_lost=False):
         msg = PersonTargets()
         stamp = self._fixed_stamp or self.node.get_clock().now().to_msg()
         msg.header.stamp = stamp
@@ -182,11 +189,19 @@ class TestFollowRunnerNode(unittest.TestCase):
         p = Point()
         p.x, p.y = self._person_xy
         msg.candidates.append(p)
-        msg.selected_index = -1 if is_lost else 0
+        msg.selected_index = selected_index
         msg.confidence = 0.0 if is_lost else 0.9
         msg.is_lost = is_lost
         msg.lost_reason = 'DETECTION_LOST' if is_lost else ''
-        self.pub_targets.publish(msg)
+        return msg
+
+    def _publish_targets(self, is_lost=False):
+        self._stamp_seq += 1
+        if self._targets_override is not None:
+            self._targets_override()
+            return
+        self.pub_targets.publish(self._target_message(
+            selected_index=-1 if is_lost else 0, is_lost=is_lost))
 
     def _set_state(self, mode, state):
         self._mode_state = (mode, state)
@@ -230,6 +245,24 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._cmds.clear()
         self._spin(1.0)
         assert self._cmds == [], f'PAUSE で指令が出続けた: {self._cmds}'
+
+    def test_a2_other_modes_are_silent(self):
+        # 状態名が同じでも FOLLOW 以外では指令も evt も出さない。
+        for mode, state in (('MANUAL', 'RUN'), ('MANUAL', 'PAUSE'),
+                            ('TEACH_FOLLOW', 'RUN')):
+            self._set_state(mode, state)
+            self._cmds.clear()
+            self._spin(0.8)
+            assert self._cmds == [], f'{mode}/{state} で指令が出た'
+
+    def test_c2_run_uses_robot_pose(self):
+        # 機体が原点に居ないとき（位置・向きとも）、正面の対象へまっすぐ進む。
+        self._odom_pose = (5.0, 3.0, math.pi / 2.0)
+        self._spin(0.5)
+        self._to_running((2.0, 0.0))
+        self._spin(1.0)
+        assert all(abs(c.angular.z) < 0.05 for c in self._cmds), \
+            '正面の対象なのに旋回した（odom 座標への変換が誤り）'
 
     def test_b_confirm_rotates_only(self):
         self._person_xy = (1.0, 1.0)
@@ -283,6 +316,51 @@ class TestFollowRunnerNode(unittest.TestCase):
             '同じ stamp の再送で鮮度が更新された（evt が出ない）'
         last = self._cmds[-1] if self._cmds else None
         assert last is not None and last.linear.x == 0.0 and last.angular.z == 0.0
+
+    def test_i_same_stamp_is_lost_stops_run(self):
+        self._to_running((2.0, 0.0))
+        self._targets_timer.cancel()
+        self._fixed_stamp = self.node.get_clock().now().to_msg()
+        self.pub_targets.publish(self._target_message(is_lost=False))
+        self._spin(0.3)
+        self.pub_targets.publish(self._target_message(is_lost=True))
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
+                       5.0, '同一 stamp の is_lost 停止')
+        self.pub_targets.publish(self._target_message(is_lost=False))
+        self._spin(0.3)
+        assert not any(c.linear.x > 0.02 for c in self._cmds[-6:]), \
+            '同一 stamp の is_lost=False が is_lost=True を解除した'
+        self._fixed_stamp = None
+        self._targets_timer.reset()
+
+    def test_j_older_stamp_is_lost_still_stops(self):
+        self._to_running((2.0, 0.0))
+        self._targets_timer.cancel()
+        self.pub_targets.publish(self._target_message())
+        self._spin(0.2)
+        lost = self._target_message(is_lost=True)
+        lost.header.stamp.sec = 1
+        lost.header.stamp.nanosec = 0
+        self.pub_targets.publish(lost)
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
+                       3.0, '古い stamp の is_lost 停止')
+
+    def test_j_same_stamp_invalid_then_valid_refreshes_once(self):
+        self._to_running((2.0, 0.0))
+        def publish_invalid_then_valid():
+            stamp = self.node.get_clock().now().to_msg()
+            first = self._target_message(selected_index=-1)
+            first.header.stamp = stamp
+            self.pub_targets.publish(first)
+            second = self._target_message(selected_index=0)
+            second.header.stamp = stamp
+            self.pub_targets.publish(second)
+        self._targets_override = publish_invalid_then_valid
+        self._spin(1.5)  # 同 stamp の invalid→valid を繰り返し、鮮度が保たれる
+        self._targets_override = None
+        self._targets_timer.reset()
+        self._wait_cmd(lambda c: c.linear.x > 0.02, 2.0,
+                       '同一 stamp の2通目有効対象で走行継続')
 
     def test_i_pause_outage_emits_once(self):
         self._to_running((2.0, 0.0))
@@ -339,6 +417,33 @@ class TestFollowRunnerNode(unittest.TestCase):
         assert len(self._lost_events()) == 1, \
             f'入室時の evt が {len(self._lost_events())} 回（1 回だけのはず）'
 
+    def _set_stop_distance(self, value):
+        cli = self.node.create_client(SetParameters, '/follow_runner/set_parameters')
+        assert cli.wait_for_service(timeout_sec=5.0)
+        req = SetParameters.Request(parameters=[Parameter(
+            'obstacle_stop_distance_m.v_max', value=float(value)).to_parameter_msg()])
+        fut = cli.call_async(req)
+        deadline = time.time() + 3.0
+        while time.time() < deadline and not fut.done():
+            self._spin(0.05)
+        assert fut.done() and fut.result().results[0].successful
+        self.node.destroy_client(cli)
+
+    def test_n_invalid_obstacle_stop_distance_stops_and_is_silent(self):
+        try:
+            for bad in (float('nan'), 0.0):
+                self._set_stop_distance(0.9)
+                self._to_running((2.0, 0.0))
+                self._set_stop_distance(bad)
+                self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
+                               5.0, f'停止距離 {bad} で停止')
+                self._cmds.clear()
+                self._spin(0.5)
+                # 0 を出し続けると Nav2（優先度が低い側）をふさぐ
+                assert self._cmds == [], f'停止距離 {bad} で指令が出続けた'
+        finally:
+            self._set_stop_distance(0.9)
+
     def test_m_scan_tf_conversion_and_leg_exclusion(self):
         # laser→base: 転回 + 0.25m 前方平行移動の TF がある。
         # 人の脚（変換後 range=2.0m・person と同位置）では止まらない。
@@ -350,7 +455,8 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._cmds.clear()
         self._spin(1.0)
         assert any(c.linear.x > 0.02 for c in self._cmds), '人の脚で止まった'
-        # 手前の障害物（変換後 range 約 0.75m < 0.9）では止まる。
+        # 手前の障害物（変換後 0.75m）では止まる。生成値 0.7249m では止まらない
+        # 距離なので、'.v_max' の上書き 0.9m が届いていることも縛る。
         ranges = [math.inf] * _N_BEAMS
         for idx in (89, 90, 91):
             ranges[idx] = 0.5

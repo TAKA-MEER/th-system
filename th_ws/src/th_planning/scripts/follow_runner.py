@@ -29,7 +29,6 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy, qos_profile_sensor_data)
-from rcl_interfaces.msg import ParameterDescriptor
 from sensor_msgs.msg import LaserScan
 
 import tf2_ros
@@ -86,11 +85,8 @@ class FollowRunner(Node):
         self.declare_parameter('obstacle_cone_half_width_rad', 0.5)
         self.declare_parameter('obstacle_min_points', 3)
         self.declare_parameter('unblocked_hold_ms', 500)
-        # obstacle_stop_distance_m は生成物では速度軸ごとの dict（value_by）。
-        # dynamic_typing で受け、dict なら speed_limit の軸・無ければ v_max の軸を解決する。
-        self.declare_parameter(
-            'obstacle_stop_distance_m', 0.725,
-            ParameterDescriptor(dynamic_typing=True))
+        # 追従は v_max 軸の停止距離を使う。生成 YAML の null 軸は宣言しない。
+        self.declare_parameter('obstacle_stop_distance_m.v_max', 0.725)
         self.declare_parameter('odom_topic', '/odom')
         self.declare_parameter('odom_filtered_topic', '/odometry/filtered')
         self.declare_parameter('base_frame', 'base_link')
@@ -105,12 +101,12 @@ class FollowRunner(Node):
         period_ms = int(self.get_parameter('follow_control_period_ms').value)
         self._period_s = max(1, period_ms) / 1000.0
 
-        self._core = FollowCore(self._make_params("v_max"))
+        self._params_valid = self._obstacle_stop_distance_valid()
+        self._core = FollowCore(self._make_params())
 
         # ── 状態 ────────────────────────────────────────────
         self._mode = ""
         self._state = ""
-        self._speed_limit = "v_max"
         self._state_rx_ms: int | None = None
         self._prev_trio = False           # 直前ティックに CONFIRM/RUN/PAUSE だったか
         self._prev_mode_state = ("", "")
@@ -127,6 +123,7 @@ class FollowRunner(Node):
         self._snap_stamp_s = None
         self._last_valid_rx_ms: int | None = None
         self._last_seen_stamp = None      # (sec, nanosec) で再送判定
+        self._same_stamp_valid_seen = False
         self._last_is_lost = False
         self._has_targets_msg = False
         self._targets_any_rx_ms: int | None = None
@@ -140,6 +137,7 @@ class FollowRunner(Node):
 
         # odom 履歴（header.stamp の時刻の姿勢補間用。2 秒ほど保持）
         self._hist: deque = deque()
+        self._hist_source = None
         self._raw_sample = None
         self._filtered_sample = None
 
@@ -168,18 +166,13 @@ class FollowRunner(Node):
 
     # ── パラメータ解決 ────────────────────────────────────
     def _obstacle_stop_distance(self) -> float:
-        val = self.get_parameter('obstacle_stop_distance_m').value
-        if isinstance(val, dict):
-            for key in (self._speed_limit, 'v_max'):
-                v = val.get(key)
-                if isinstance(v, (int, float)) and math.isfinite(float(v)) and float(v) > 0.0:
-                    return float(v)
-            return 0.725
-        if isinstance(val, (int, float)) and math.isfinite(float(val)) and float(val) > 0.0:
-            return float(val)
-        return 0.725
+        return float(self.get_parameter('obstacle_stop_distance_m.v_max').value)
 
-    def _make_params(self, _unused=None) -> FollowParams:
+    def _obstacle_stop_distance_valid(self) -> bool:
+        value = self._obstacle_stop_distance()
+        return math.isfinite(value) and value > 0.0
+
+    def _make_params(self) -> FollowParams:
         def f(name):
             return float(self.get_parameter(name).value)
         v_max = f('v_max')
@@ -214,19 +207,24 @@ class FollowRunner(Node):
     def _on_state(self, msg: SystemState):
         self._mode = msg.mode
         self._state = msg.state
-        self._speed_limit = msg.speed_limit or 'v_max'
         self._state_rx_ms = self._now_ms()
 
     def _on_targets(self, msg: PersonTargets):
         now_ms = self._now_ms()
         stamp = (int(msg.header.stamp.sec), int(msg.header.stamp.nanosec))
+        # is_lost は stamp の新旧に関係なく直ちに反映する。False の再送
+        # では既に受けた True を解除しない。
+        if msg.is_lost:
+            self._last_is_lost = True
+        if self._last_seen_stamp is not None and stamp < self._last_seen_stamp:
+            return
         self._has_targets_msg = True
         self._targets_any_rx_ms = now_ms
-        # 同じ stamp の再送は新しいデータと数えない（鮮度を更新しない）。
-        if stamp == self._last_seen_stamp:
-            return
-        self._last_seen_stamp = stamp
-        self._last_is_lost = bool(msg.is_lost)
+        same_stamp = stamp == self._last_seen_stamp
+        if not same_stamp:
+            self._last_seen_stamp = stamp
+            self._last_is_lost = bool(msg.is_lost)
+            self._same_stamp_valid_seen = False
         idx = int(msg.selected_index)
         if msg.is_lost or idx < 0 or idx >= len(msg.candidates):
             return
@@ -234,12 +232,20 @@ class FollowRunner(Node):
         if not (math.isfinite(float(cand.x)) and math.isfinite(float(cand.y))):
             return
         # 有効な対象: 絶対座標は header.stamp の時刻の odom 姿勢で補間する。
-        self._snap_rel = (float(cand.x), float(cand.y))
-        self._snap_stamp_s = _stamp_s(msg.header.stamp)
-        self._snap_abs = self._abs_at(self._snap_rel, self._snap_stamp_s)
-        if self._snap_abs is not None:
+        rel = (float(cand.x), float(cand.y))
+        stamp_s = _stamp_s(msg.header.stamp)
+        abs_pos = self._abs_at(rel, stamp_s)
+        if abs_pos is None:
+            return
+        self._snap_rel = rel
+        self._snap_stamp_s = stamp_s
+        self._snap_abs = abs_pos
+        if self._last_is_lost:
+            return
+        if not same_stamp or not self._same_stamp_valid_seen:
             self._last_valid_rx_ms = now_ms
             self._lost_emitted = False
+        self._same_stamp_valid_seen = True
 
     def _on_scan(self, msg: LaserScan):
         self._scan = (list(msg.ranges), float(msg.angle_min),
@@ -251,20 +257,23 @@ class FollowRunner(Node):
         self._raw_sample = (
             (float(p.x), float(p.y), _yaw_from_quat(msg.pose.pose.orientation)),
             self._now_ms())
-        self._append_hist(msg)
+        self._append_hist(msg, 'raw')
 
     def _on_odom_filtered(self, msg: Odometry):
         p = msg.pose.pose.position
         self._filtered_sample = (
             (float(p.x), float(p.y), _yaw_from_quat(msg.pose.pose.orientation)),
             self._now_ms())
-        self._append_hist(msg)
+        self._append_hist(msg, 'filtered')
 
-    def _append_hist(self, msg: Odometry):
-        pose, _src = pick_odom_source(
+    def _append_hist(self, msg: Odometry, arrived_src: str):
+        pose, src = pick_odom_source(
             self._filtered_sample, self._raw_sample, self._now_ms(), self._odom_stale_ms)
-        if pose is None:
+        if pose is None or src is None or arrived_src != src:
             return
+        if self._hist_source is not None and src != self._hist_source:
+            self._hist.clear()
+        self._hist_source = src
         stamp_s = _stamp_s(msg.header.stamp)
         self._hist.append((stamp_s, pose))
         # 2 秒ほど保持（古いものから捨てる）。
@@ -394,6 +403,12 @@ class FollowRunner(Node):
                 dt_s = self._period_s
         self._last_tick_ms = now_ms
         self._core.params = self._make_params()
+        self._params_valid = self._obstacle_stop_distance_valid()
+        if not self._params_valid:
+            # 走っていれば 0 まで落として黙る。0 を出し続けると、ほかのモードで
+            # 優先度の低い /cmd_vel_nav（Nav2）までふさいでしまう。
+            self._ramp_down(dt_s)
+            return
 
         state_fresh = (self._state_rx_ms is not None
                        and now_ms - self._state_rx_ms <= self._state_stale_ms)
@@ -431,7 +446,8 @@ class FollowRunner(Node):
 
         # ── 対象の鮮度（この trio の間ずっと見る。PAUSE でも evt を出す）──
         # スナップショットの絶対座標が未計算なら、履歴が揃った時点で計算し直す。
-        if self._snap_rel is not None and self._snap_abs is None and self._snap_stamp_s is not None:
+        if (not self._last_is_lost and self._snap_rel is not None
+                and self._snap_abs is None and self._snap_stamp_s is not None):
             self._snap_abs = self._abs_at(self._snap_rel, self._snap_stamp_s)
             if self._snap_abs is not None:
                 self._last_valid_rx_ms = now_ms
