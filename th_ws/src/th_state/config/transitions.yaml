@@ -1049,7 +1049,10 @@
 - id: T-FOLLOW-06
   layer: 10
   mode: FOLLOW
-  state: RUN
+  state:
+  - RUN
+  - CONFIRM
+  - PAUSE
   event: evt.target_lost
   guard: null
   to_mode: '='
