@@ -237,6 +237,15 @@ PREP で地図作成・待機場所（機体姿勢）・配電盤（地図タッ
 代役が使うのは WebUI（S-20／S-21）と同じ口だけ（新しいサービスや近道は作らない）。
 正本は `DetailedDesign-onsite.md` §9.1、使い方は [simulation.md](simulation.md)。
 
+**人が操作するシミュレーション（manual sim）**: `manual_sim.sh` / `manual_sim.cmd` が
+専用コンテナ `th_manual_sim`（`ROS_DOMAIN_ID=81`、名前付きボリューム）で
+`gazebo.launch.py operator:=true` と 3D ビューア中継サーバ
+（`th_ws/sim_viewer/sim_view_server.py`、HTTP 8090/5173・WebSocket 8091）を起こす。
+`operator:=true` のときだけ実機と同じ定義で `jog_gate`・教示再生・地図表示・
+地図凍結（`map_freezer` と `/map_live`）が足され、既定では起動ノードも引数も変わらない。
+操作は実機と同じ WebUI で、ジョグは `jog_gate` を通る。使い方は [simulation.md](simulation.md)
+「人が操作するシミュレーション」、正本は `DetailedDesign-manualsim.md`。
+
 ### 遷移ルールの実装（旧 FSM）
 
 `mode_manager` は `isTransitionAllowed()` 関数で遷移の許可・拒否を判定します。新しいモードを追加する場合はこの関数に遷移元/遷移先のペアを追加するだけで対応できます。
