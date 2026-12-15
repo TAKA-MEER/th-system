@@ -80,3 +80,6 @@ th_ws/data/vibe/
 docs/manual/*.pdf
 # 実装管理担当の Docker 試験スクリプト（ビルド・試験のログ）の出力
 th_ws/data/vt-*
+# th_ws/data 直下に置いた使い捨ての調査スクリプト（rosbridge の覗き見など。コンテナから
+# /root/th_data で触れるので置かれがち）。計測用で残すものはサブディレクトリに置く
+th_ws/data/*.py

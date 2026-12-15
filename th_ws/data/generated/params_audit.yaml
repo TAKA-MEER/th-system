@@ -1,10 +1,14 @@
 params_audit:
   ros__parameters:
+    arm_clearance_blind_near_m: 0.65
+    arm_clearance_scan_max_age_ms: 500
     body_half_length_m: 0.275
     body_length_m: 0.55
     body_width_m: 0.55
     brake_delay_s: 0.2
     clear_margin_m: 0.3
+    corner_clear_radius_m: 0.689
+    corner_inner_radius_m: 0.589
     drivetrain_ceiling_mps: 0.71
     floor_margin_m: 0.3
     hysteresis_ratio: 0.2
@@ -16,6 +20,8 @@ params_audit:
     motor_follow_min_ratio: 0.5
     nav_tolerance_deg: 5.0
     nav_tolerance_m: 0.1
+    no_return_free_enabled: true
+    no_return_free_range_m: 12.5
     normal_accel_mps2: 0.4
     normal_angular_accel_rps2: 0.0
     normal_jerk_mps3: 0.5
@@ -35,7 +41,6 @@ params_audit:
     v_calib: 0.15
     v_check: 0.05
     v_jog_max: 0.55
-    v_leash: 0.5
     v_max: 0.568
     v_max_headroom_ratio: 0.8
     w_align_max: 0.45

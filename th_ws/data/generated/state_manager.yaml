@@ -1,5 +1,6 @@
 state_manager:
   ros__parameters:
+    adjust_timeout_ms: 20000
     auto_brake_default_indoor: 'on'
     auto_brake_default_outdoor: 'on'
     esp32_alive_timeout_ms: 3000

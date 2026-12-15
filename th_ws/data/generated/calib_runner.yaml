@@ -1,14 +1,14 @@
 calib_runner:
   ros__parameters:
     blind_angle_ranges:
-    - 41.3
-    - 54.2
+    - 34.2
+    - 52.0
     - 132.8
     - 144.2
     - -136.7
     - -125.4
-    - -50.1
-    - -36.4
+    - -55.0
+    - -39.0
     blind_max_sector_deg: 30.0
     blind_max_sectors: 8
     blind_max_total_deg: 90.0

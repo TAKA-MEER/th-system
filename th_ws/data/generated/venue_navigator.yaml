@@ -8,11 +8,11 @@ venue_navigator:
     brake_accel_mps2: 1.0
     collision_retry_factor: 2.0
     collision_retry_max_s: 10.0
+    corner_clear_radius_m: 0.689
     obstacle_stop_distance_m:
       v_calib: 0.49125
       v_check: 0.46125
       v_jog_panel: null
-      v_leash: 0.675
       v_max: 0.724912
       v_reverse: null
       v_slow: null

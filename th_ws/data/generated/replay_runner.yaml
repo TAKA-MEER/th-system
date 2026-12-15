@@ -13,7 +13,6 @@ replay_runner:
       v_calib: 0.49125
       v_check: 0.46125
       v_jog_panel: null
-      v_leash: 0.675
       v_max: 0.724912
       v_reverse: null
       v_slow: null
@@ -24,6 +23,7 @@ replay_runner:
     replay_lookahead_min_m: 0.4
     replay_speed_default_ratio: 0.6
     replay_yaw_min_rps: 0.4
+    resume_tie_m: 0.3
     search_radius_m: 5.0
     status_period_ms: 500
     v_max: 0.568

@@ -8,7 +8,6 @@ follow_runner:
       v_calib: 0.49125
       v_check: 0.46125
       v_jog_panel: null
-      v_leash: 0.675
       v_max: 0.724912
       v_reverse: null
       v_slow: null

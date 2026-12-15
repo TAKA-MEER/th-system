@@ -2,7 +2,9 @@ web_ui:
   ros__parameters:
     battery_critical_v: 22.4
     battery_warn_v: 24.0
+    camera_ui_url: http://192.168.5.129/
     estop_ui_repeat_hz: 5.0
+    measure_ui_port: 8091
     speed_preset_high: 1.0
     speed_preset_low: 0.27
     speed_preset_mid: 0.55
