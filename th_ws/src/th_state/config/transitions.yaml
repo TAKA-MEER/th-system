@@ -462,6 +462,24 @@
       route_id: $arg.id
       reverse: $arg.reverse
   spec_ref: SM-3.1.1-11
+# C-09c-teach-confirm: TEACH_FOLLOW/CONFIRM へは戻さず ROUTE_SEL へ戻す
+# （戻っただけで向き直さない。face_target は出さない。SM-3.1.2-158）。
+# -generic より前に置く（戻り先が押下前の状態ではないため）。
+- id: C-09c-teach-confirm
+  layer: 0
+  mode: ESTOP
+  state: NONE
+  event: ui.resume_yes
+  guard: estop_prev_is_teach_follow_confirm
+  to_mode: TEACH_FOLLOW
+  to_state: ROUTE_SEL
+  effects:
+  - name: clear_prev
+    args: {}
+  - name: close_window
+    args:
+      id: W-1
+  spec_ref: SM-3.1.1-11
 # C-09c-generic: 上のいずれにも当たらない止まっている状態は、押下前の状態へ
 # そのまま戻す（PAUSE を持たないモードに PAUSE を作らない。SG-A3）。
 # 通常の入口の effect が無い状態（SELECT / ROUTE_SEL / READY / SETUP / PLANNED /
@@ -750,6 +768,23 @@
     args:
       route_id: $arg.id
       reverse: $arg.reverse
+  spec_ref: SM-3.1.1-14
+# C-11-teach-confirm: TEACH_FOLLOW/CONFIRM からの復帰は ROUTE_SEL へ
+# （face_target は出さない。C-09c-teach-confirm と同じ。SM-3.1.2-158）。
+- id: C-11-teach-confirm
+  layer: 0
+  mode: CARRY
+  state: NONE
+  event: ui.carry_resume
+  guard: carry_prev_is_teach_follow_confirm
+  to_mode: TEACH_FOLLOW
+  to_state: ROUTE_SEL
+  effects:
+  - name: clear_prev
+    args: {}
+  - name: close_window
+    args:
+      id: W-2
   spec_ref: SM-3.1.1-14
 # C-11-generic: 上のいずれにも当たらない止まっている状態は、押下前の状態へ
 # そのまま戻す。押下前が IDLE なら IDLE（C-09c-generic と違い IDLE を復帰不能と
@@ -1102,10 +1137,38 @@
   override_common: false
 - id: T-TEACH-01
   layer: 10
-  mode:
-  - TEACH_FOLLOW
-  - TEACH_MANUAL
+  mode: TEACH_MANUAL
   state: ROUTE_SEL
+  event: ui.route_select
+  guard: route_arg_valid
+  to_mode: '='
+  to_state: REC
+  effects:
+  - name: start_record
+    args:
+      route_id: $arg.id
+  spec_ref: SM-3.1.2-012
+# T-TEACH-01FX: 教示（追従）は対象を選ぶまで記録を始めない（-01F より先）。
+- id: T-TEACH-01FX
+  layer: 10
+  mode: TEACH_FOLLOW
+  state:
+  - ROUTE_SEL
+  - CONFIRM
+  event: ui.route_select
+  guard: target_not_selected
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-012
+  reject: true
+  reject_reason_key: no_target_selected
+- id: T-TEACH-01F
+  layer: 10
+  mode: TEACH_FOLLOW
+  state:
+  - ROUTE_SEL
+  - CONFIRM
   event: ui.route_select
   guard: route_arg_valid
   to_mode: '='
@@ -1127,10 +1190,27 @@
   to_state: PAUSE
   effects: []
   spec_ref: SM-3.1.2-013
+# T-TEACH-03X: 見失い等で対象なしのまま「再開する」は拒否（-03 より先）。
+- id: T-TEACH-03X
+  layer: 10
+  mode: TEACH_FOLLOW
+  state:
+  - PAUSE
+  - CONFIRM_PAUSE
+  event: ui.run
+  guard: target_not_selected
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-014
+  reject: true
+  reject_reason_key: no_target_selected
 - id: T-TEACH-03
   layer: 10
   mode: TEACH_FOLLOW
-  state: PAUSE
+  state:
+  - PAUSE
+  - CONFIRM_PAUSE
   event: ui.run
   guard: null
   to_mode: '='
@@ -1162,6 +1242,7 @@
   state:
   - REC
   - PAUSE
+  - CONFIRM_PAUSE
   event: ui.save
   guard: null
   to_mode: '='
@@ -1262,6 +1343,7 @@
   state:
   - REC
   - PAUSE
+  - CONFIRM_PAUSE
   - FINISH
   event: ui.finish
   guard: null
@@ -1441,6 +1523,164 @@
   override_common: true
   reject: true
   reject_reason_key: teach_saving
+# T-TEACH-20〜-28: TEACH_FOLLOW の対象選択・向く・見失い
+# （SM-3.1.2-156〜-159。2026-12-15）。記録中（REC）は選び替えられない。
+- id: T-TEACH-20
+  layer: 10
+  mode: TEACH_FOLLOW
+  state:
+  - ROUTE_SEL
+  - CONFIRM
+  - PAUSE
+  - CONFIRM_PAUSE
+  event: ui.select_target
+  guard: candidate_exists
+  to_mode: '='
+  to_state: '='
+  effects:
+  - name: set_target
+    args:
+      index: $arg.index
+  spec_ref: SM-3.1.2-156
+- id: T-TEACH-21
+  layer: 10
+  mode: TEACH_FOLLOW
+  state:
+  - ROUTE_SEL
+  - CONFIRM
+  - PAUSE
+  - CONFIRM_PAUSE
+  event: evt.auto_selected
+  guard: null
+  to_mode: '='
+  to_state: '='
+  effects:
+  - name: set_target
+    args:
+      index: $arg.index
+  spec_ref: SM-3.1.2-156
+- id: T-TEACH-22
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: ROUTE_SEL
+  event: ui.confirm
+  guard: target_selected
+  to_mode: '='
+  to_state: CONFIRM
+  effects:
+  - name: face_target
+    args: {}
+  spec_ref: SM-3.1.2-157
+- id: T-TEACH-23
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: PAUSE
+  event: ui.confirm
+  guard: target_selected
+  to_mode: '='
+  to_state: CONFIRM_PAUSE
+  effects:
+  - name: face_target
+    args: {}
+  spec_ref: SM-3.1.2-157
+- id: T-TEACH-24
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: CONFIRM
+  event: ui.stop
+  guard: null
+  to_mode: '='
+  to_state: ROUTE_SEL
+  effects: []
+  spec_ref: SM-3.1.2-158
+- id: T-TEACH-24P
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: CONFIRM_PAUSE
+  event: ui.stop
+  guard: null
+  to_mode: '='
+  to_state: PAUSE
+  effects: []
+  spec_ref: SM-3.1.2-158
+- id: T-TEACH-25
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: CONFIRM
+  event: ui.jog.hold
+  guard: null
+  to_mode: '='
+  to_state: ROUTE_SEL
+  effects:
+  - name: set_jog
+    args:
+      'on': true
+  spec_ref: SM-3.1.2-158
+  override_common: true
+- id: T-TEACH-26
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: CONFIRM
+  event: fault.recoverable
+  guard: fault_stops_mode
+  to_mode: '='
+  to_state: ROUTE_SEL
+  effects:
+  - name: open_window
+    args:
+      id: W-1
+  spec_ref: SM-3.1.2-158
+  override_common: true
+- id: T-TEACH-27
+  layer: 10
+  mode: TEACH_FOLLOW
+  state:
+  - REC
+  - PAUSE
+  - CONFIRM_PAUSE
+  event: evt.target_lost
+  guard: null
+  to_mode: '='
+  to_state: PAUSE
+  effects:
+  - name: clear_selection
+    args: {}
+  - name: guide
+    args:
+      key: target_lost
+  spec_ref: SM-3.1.2-159
+- id: T-TEACH-27C
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: CONFIRM
+  event: evt.target_lost
+  guard: null
+  to_mode: '='
+  to_state: ROUTE_SEL
+  effects:
+  - name: clear_selection
+    args: {}
+  - name: guide
+    args:
+      key: target_lost
+  spec_ref: SM-3.1.2-159
+- id: T-TEACH-28
+  layer: 10
+  mode: TEACH_FOLLOW
+  state: PAUSE
+  event: ui.resume_yes
+  guard: target_not_selected
+  to_mode: '='
+  to_state: PAUSE
+  effects:
+  - name: close_window
+    args:
+      id: W-1
+  - name: guide
+    args:
+      key: target_lost
+  spec_ref: SM-3.1.2-159
+  override_common: true
 - id: T-REPLAY-01
   layer: 10
   mode: REPLAY

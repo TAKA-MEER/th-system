@@ -31,7 +31,7 @@ MODE_STATES: Dict[str, Set[str]] = {
     "CARRY": {"NONE"},
     "FOLLOW": {"SELECT", "CONFIRM", "RUN", "PAUSE"},
     "MANUAL": {"RUN", "PAUSE"},
-    "TEACH_FOLLOW": {"ROUTE_SEL", "REC", "PAUSE", "FINISH", "SAVING", "SAVING_EXIT", "SAVED"},
+    "TEACH_FOLLOW": {"ROUTE_SEL", "CONFIRM", "REC", "PAUSE", "CONFIRM_PAUSE", "FINISH", "SAVING", "SAVING_EXIT", "SAVED"},
     "TEACH_MANUAL": {"ROUTE_SEL", "REC", "PAUSE", "FINISH", "SAVING", "SAVING_EXIT", "SAVED"},
     "REPLAY": {"ROUTE_SEL", "LOCALIZE", "READY", "RUN", "PAUSE", "SAVED"},
     "PREP": {"MAPPING", "REGISTER", "RETURN", "EDIT", "SAVED", "PAUSE"},
@@ -171,6 +171,8 @@ ESTOP_RESUME_PAUSE_EXTRA: Set[Tuple[str, str]] = {
     ("PANEL_NAV", "BLOCKED"), ("HOME_NAV", "BLOCKED"), ("PANEL_NAV", "ALIGN"),
     # D112: 教示の「終了」の保存確認待ち。非常停止のあとは記録を残したまま PAUSE へ。
     ("TEACH_FOLLOW", "FINISH"), ("TEACH_MANUAL", "FINISH"),
+    # WP-TRANSIT-04: 向き直しの途中（CONFIRM_PAUSE）からの復帰は同モードの PAUSE。
+    ("TEACH_FOLLOW", "CONFIRM_PAUSE"),
     # 8-g P5b: 自律測定の BLOCKED（空けば自動で走り直す）・ALIGN（その場旋回する）も
     # 「走行中」と同じく同モードの PAUSE へ戻す（SM-3.1.1-11 の 2026-10-22 変更と同じ理由）。
     ("AUTO_MEASURE", "BLOCKED"), ("AUTO_MEASURE", "ALIGN"),
@@ -217,6 +219,7 @@ ESTOP_PREV_MODES: Dict[str, Set[str]] = {
     "estop_prev_was_running": set(ESTOP_RESUME_RUN.keys())
     | {m for m, _ in ESTOP_RESUME_PAUSE_EXTRA},
     "estop_prev_is_follow_confirm": {"FOLLOW"},
+    "estop_prev_is_teach_follow_confirm": {"TEACH_FOLLOW"},
     "estop_prev_is_replay_localize": {"REPLAY"},
     "estop_resume_prev": set(MODES) - {"INIT", "IDLE", "ESTOP", "CARRY"},
     "carry_prev_is_summon": {"SUMMON"},
@@ -231,6 +234,7 @@ ESTOP_PREV_MODES: Dict[str, Set[str]] = {
     "carry_prev_was_running": set(ESTOP_RESUME_RUN.keys())
     | {m for m, _ in ESTOP_RESUME_PAUSE_EXTRA},
     "carry_prev_is_follow_confirm": {"FOLLOW"},
+    "carry_prev_is_teach_follow_confirm": {"TEACH_FOLLOW"},
     "carry_prev_is_replay_localize": {"REPLAY"},
     "carry_resume_prev": set(MODES) - {"ESTOP", "CARRY"},
 }

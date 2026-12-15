@@ -11,17 +11,22 @@ const ROUTES = [
   { id: 'route_a', name: '廊下の往復', length_m: 12.3, point_count: 40, start_yaw: 0, recorded_at: 0 },
 ]
 
-async function openS12(page, state, { routes = ROUTES, status } = {}) {
-  await page.addInitScript(({ s, r, st }) => {
+const NO_TARGET = {
+  candidates: [{ x: 1.2, y: 0.4 }],
+  selected_index: -1, confidence: 0, is_lost: false, lost_reason: '',
+}
+
+async function openS12(page, state, { routes = ROUTES, status, targets } = {}) {
+  await page.addInitScript(({ s, r, st, tg }) => {
     window.__thTestState = s
     window.__thTestScreen = 'S12'
-    window.__thTestPersonTargets = {
+    window.__thTestPersonTargets = tg ?? {
       candidates: [{ x: 1.2, y: 0.4 }, { x: -0.8, y: 0.6 }],
       selected_index: 0, confidence: 0.87, is_lost: false, lost_reason: '',
     }
     window.__thTestRouteCatalog = r
     if (st) window.__thTestRouteStatus = st
-  }, { s: state, r: routes, st: status ?? null })
+  }, { s: state, r: routes, st: status ?? null, tg: targets ?? null })
   await page.goto('/')
   await page.locator('#s12').waitFor()
 }
@@ -108,6 +113,48 @@ test('S-12: レーダーのタップが ui.select_target を送る', async ({ pa
   await page.locator('[data-testid="radar-cand-0"]').click()
   const calls = await triggers(page)
   expect(calls.map((c) => c.trigger), 'レーダーのタップが ui.select_target を送っていない').toContain('ui.select_target')
+})
+
+// WP-TRANSIT-04: 対象なしでは開始できない（押せない見た目＋理由）・再開もできない。
+test('S-12: 対象なしでは新しい経路も録り直すも押せず、理由が出る', async ({ page }) => {
+  await openS12(page, { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, { targets: NO_TARGET })
+  await expect(page.getByTestId('s12-entry-reason')).toContainText('押せません')
+  await expect(page.getByTestId('s12-entry-reason')).toContainText('対象を選んでから')
+  await expect(page.locator('[data-testid="s12-new-start"] button')).toBeDisabled()
+  await expect(page.getByTestId('s12-route-row')).toBeDisabled()
+  const calls = await triggers(page)
+  expect(calls.map((c) => c.trigger)).not.toContain('ui.route_select')
+})
+
+test('S-12: 対象なしの PAUSE では再開できず理由が出る', async ({ page }) => {
+  await openS12(page, { mode: 'TEACH_FOLLOW', state: 'PAUSE', tracker_enabled: true }, { targets: NO_TARGET })
+  await expect(page.getByTestId('s12-stop-run-run')).toBeDisabled()
+  await page.getByTestId('s12-stop-run-run-why').click()
+  await expect(page.getByTestId('s12-stop-run-run-reason')).toContainText('対象を選んでから')
+  const calls = await triggers(page)
+  expect(calls.map((c) => c.trigger)).not.toContain('ui.run')
+})
+
+// WP-TRANSIT-04: CONFIRM でも入口のカードが出て「停止する」が使える。
+// CONFIRM_PAUSE は PAUSE と同じ（再開・保存が押せる）。
+test('S-12: CONFIRM で入口のカードと停止、CONFIRM_PAUSE で再開と保存が使える', async ({ page }) => {
+  await openS12(page, { mode: 'TEACH_FOLLOW', state: 'CONFIRM', tracker_enabled: true })
+  await expect(page.getByTestId('s12-route-name')).toBeVisible()
+  await expect(page.getByTestId('s12-stop-run-stop')).toBeEnabled()
+  await page.locator('[data-testid="s12-stop-run-stop"]').click()
+  let calls = await triggers(page)
+  expect(calls.map((c) => c.trigger)).toContain('ui.stop')
+
+  await page.evaluate(() => window.__thSetTestState({ mode: 'TEACH_FOLLOW', state: 'CONFIRM_PAUSE' }))
+  await expect(page.getByTestId('s12-stop-run-run')).toHaveText('再開する')
+  await expect(page.getByTestId('s12-stop-run-run')).toBeEnabled()
+  await expect(page.getByTestId('s12-stop-run-stop')).toBeEnabled()
+  await expect(page.getByTestId('s12-save')).toBeEnabled()
+  await page.locator('[data-testid="s12-stop-run-run"]').click()
+  await page.locator('[data-testid="s12-save"]').click()
+  calls = await triggers(page)
+  expect(calls.map((c) => c.trigger)).toContain('ui.run')
+  expect(calls.map((c) => c.trigger)).toContain('ui.save')
 })
 
 test('S-12: 状態を変えても右列の位置が動かない', async ({ page }) => {

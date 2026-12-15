@@ -204,6 +204,11 @@ def _estop_prev_is_follow_confirm(mode, state, ctx) -> bool:
             and ctx.prev_state == "CONFIRM")
 
 
+def _estop_prev_is_teach_follow_confirm(mode, state, ctx) -> bool:
+    return (_estop_base_ok(ctx) and ctx.prev_mode == "TEACH_FOLLOW"
+            and ctx.prev_state == "CONFIRM")
+
+
 def _estop_prev_is_replay_localize(mode, state, ctx) -> bool:
     return (_estop_base_ok(ctx) and ctx.prev_mode == "REPLAY"
             and ctx.prev_state == "LOCALIZE")
@@ -279,6 +284,11 @@ def _carry_prev_was_running(mode, state, ctx) -> bool:
 
 def _carry_prev_is_follow_confirm(mode, state, ctx) -> bool:
     return (_carry_base_ok(ctx) and ctx.prev_mode == "FOLLOW"
+            and ctx.prev_state == "CONFIRM")
+
+
+def _carry_prev_is_teach_follow_confirm(mode, state, ctx) -> bool:
+    return (_carry_base_ok(ctx) and ctx.prev_mode == "TEACH_FOLLOW"
             and ctx.prev_state == "CONFIRM")
 
 
@@ -504,6 +514,10 @@ def _target_selected(mode, state, ctx) -> bool:
     return ctx.target_selected
 
 
+def _target_not_selected(mode, state, ctx) -> bool:
+    return not ctx.target_selected
+
+
 def _target_confident(mode, state, ctx) -> bool:
     return ctx.target_selected and ctx.target_confident
 
@@ -603,6 +617,7 @@ GUARDS: Dict[str, Callable] = {
     "recoverable_fault_active": _recoverable_fault_active,
     "candidate_exists": _candidate_exists,
     "target_selected": _target_selected,
+    "target_not_selected": _target_not_selected,
     "target_confident": _target_confident,
     "route_arg_valid": _route_arg_valid,
     "route_exists": _route_exists,
@@ -628,6 +643,7 @@ GUARDS: Dict[str, Callable] = {
     "estop_prev_is_prep": _estop_prev_is_prep,
     "estop_prev_was_running": _estop_prev_was_running,
     "estop_prev_is_follow_confirm": _estop_prev_is_follow_confirm,
+    "estop_prev_is_teach_follow_confirm": _estop_prev_is_teach_follow_confirm,
     "estop_prev_is_replay_localize": _estop_prev_is_replay_localize,
     "carry_resume_prev": _carry_resume_prev,
     "carry_prev_is_summon": _carry_prev_is_summon,
@@ -641,13 +657,14 @@ GUARDS: Dict[str, Callable] = {
     "carry_prev_is_prep": _carry_prev_is_prep,
     "carry_prev_was_running": _carry_prev_was_running,
     "carry_prev_is_follow_confirm": _carry_prev_is_follow_confirm,
+    "carry_prev_is_teach_follow_confirm": _carry_prev_is_teach_follow_confirm,
     "carry_prev_is_replay_localize": _carry_prev_is_replay_localize,
     "resume_run_available": _resume_run_available,
     "resume_state_available": _resume_state_available,
     "presence_stops_mode": _presence_stops_mode,
 }
 
-assert len(GUARDS) == 73, len(GUARDS)
+assert len(GUARDS) == 76, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

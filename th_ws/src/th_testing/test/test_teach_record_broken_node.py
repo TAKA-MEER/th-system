@@ -87,7 +87,7 @@ class TestTeachRecordBrokenNode(unittest.TestCase):
         self.pub_effect = self.node.create_publisher(
             StateEffect, '/system/effect', 10)
         self.pub_odom = self.node.create_publisher(Odometry, '/odom', 10)
-        self._spin(1.0)  # discovery 待ち
+        self._spin(4.0)  # discovery 待ち（作り直した publisher は約 3 秒届かないことがある）
         self._x = 0.0
 
     def tearDown(self):
@@ -132,7 +132,9 @@ class TestTeachRecordBrokenNode(unittest.TestCase):
         self._spin(0.5)
         self._events.clear()
 
-    def _feed_odom(self, steps: int, dx: float = 0.15, rate_hz: float = 20.0):
+    # dx は 1 m/s 相当。3 m/s で送ると、サンプル（100 ms）が 1 回遅れただけで
+    # route_jump_m（0.5 m）を超え、正常な走行が飛びと判定される。
+    def _feed_odom(self, steps: int, dx: float = 0.05, rate_hz: float = 20.0):
         period = 1.0 / rate_hz
         for _ in range(steps):
             self._x += dx

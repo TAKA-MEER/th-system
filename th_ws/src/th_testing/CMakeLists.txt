@@ -329,6 +329,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_follow_params_generation
     test/test_follow_params_generation.py
     TIMEOUT 120)
+  # WP-TRANSIT-04 C: (モード, 状態) → 役割の表（follow_roles 純コア。ROS2 不要）
+  ament_add_pytest_test(test_follow_roles
+    test/test_follow_roles.py
+    TIMEOUT 60)
 
   # 地図更新 ON の拒否判定（2026-10-22。ON は当面使えない。純ロジック・ROS2 不要）
   ament_add_pytest_test(test_map_update_policy
@@ -1027,6 +1031,14 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_teach_save_wait_node
     test/test_teach_save_wait_node.py
     TIMEOUT 240)
+  # 2026-12-15（WP-TRANSIT-04）: 教示（追従）TEACH_FOLLOW の一連の流れ。
+  # 本物の state_manager＋follow_runner＋route_recorder＋twist_mux＋
+  # obstacle_limiter と /map_session/open の代役（reset の遅延）・TF。
+  # 対象必須・CONFIRM の旋回だけ・地図リセット中の停止・見失い→選び直し・保存。
+  # rclpy 要＝ホスト除外
+  ament_add_pytest_test(test_teach_follow_chain_node
+    test/test_teach_follow_chain_node.py
+    TIMEOUT 300)
   # 同（route_recorder を起動しない構成の締め切り teach_save_timeout_ms）。rclpy 要＝ホスト除外
   ament_add_pytest_test(test_teach_save_timeout_node
     test/test_teach_save_timeout_node.py

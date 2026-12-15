@@ -39,7 +39,7 @@ _SPEC_ID_RE = re.compile(r"SM-3\.1\.[12]-\d+[a-z]?")
 # SM-3.1.1-14 = 12。2026-10-22 に C-11-blocked を廃して 11。
 SPEC_FANOUT = {
     "SM-3.1.1-03": 2, "SM-3.1.1-04": 2, "SM-3.1.1-05": 2,
-    "SM-3.1.1-10": 8, "SM-3.1.1-11": 17, "SM-3.1.1-14": 13, "SM-3.1.2-004": 2,
+    "SM-3.1.1-10": 8, "SM-3.1.1-11": 18, "SM-3.1.1-14": 14, "SM-3.1.2-004": 2,
     "SM-3.1.2-043": 2,     "SM-3.1.2-069": 3, "SM-3.1.2-094": 4,
     # 1b-7 SG-B11: SM-3.1.2-017 は T-TEACH-05（ui.run 拒否）と T-TEACH-05J
     # （ui.jog.hold 拒否。C-01 が SAVED を抜ける穴塞ぎ）の 2 行。
@@ -56,6 +56,12 @@ SPEC_FANOUT = {
     # （-10 は 8 行）。-152 は T-TEACH-14／-14X、-153 は -08／-13／-13N／-15、
     # -154 は T-TEACH-16／-17 の各複数行。
     "SM-3.1.2-152": 2, "SM-3.1.2-153": 4, "SM-3.1.2-154": 2,
+    # WP-TRANSIT-04: -012 = T-TEACH-01（手動）・-01FX（対象なし拒否）・-01F、
+    # -014 = -03X（対象なし拒否）・-03、-156 = -20・-21、-157 = -22・-23、
+    # -158 = -24・-24P・-25・-26、-159 = -27・-27C・-28。
+    # -11 は C-09c-teach-confirm、-14 は C-11-teach-confirm を足して各 +1。
+    "SM-3.1.2-012": 3, "SM-3.1.2-014": 2,
+    "SM-3.1.2-156": 2, "SM-3.1.2-157": 2, "SM-3.1.2-158": 4, "SM-3.1.2-159": 3,
     # 1b-9 SG-A9: SM-3.1.2-066（作業中は行き先を拒否）は、IDLE_P からの遷移行 T-ATP-05 と、
     # WORKING の拒否行 T-ATP-05-working（拒否理由 working_in_progress を返す）の 2 行。
     "SM-3.1.2-066": 2,
@@ -203,6 +209,7 @@ _STATIC_GUARD_OVERRIDES = {
     "working": {},
     "candidate_exists": {"candidate_count": 1},
     "target_selected": {"target_selected": True},
+    "target_not_selected": {"target_selected": False},
     "target_confident": {"target_selected": True, "target_confident": True},
     "route_arg_valid": {"arg": {"new": True}},
     "route_exists": {"route_ids": ("R1",), "arg": {"id": "R1"}},
@@ -259,6 +266,9 @@ _STATIC_GUARD_OVERRIDES = {
     "estop_prev_is_follow_confirm": {"fault_active": False, "fault_severity": "",
                                      "hw_estop": False, "prev_mode": "FOLLOW",
                                      "prev_state": "CONFIRM"},
+    "estop_prev_is_teach_follow_confirm": {"fault_active": False, "fault_severity": "",
+                                           "hw_estop": False, "prev_mode": "TEACH_FOLLOW",
+                                           "prev_state": "CONFIRM"},
     "estop_prev_is_replay_localize": {"fault_active": False, "fault_severity": "",
                                       "hw_estop": False, "prev_mode": "REPLAY",
                                       "prev_state": "LOCALIZE"},
@@ -290,6 +300,9 @@ _STATIC_GUARD_OVERRIDES = {
     "carry_prev_is_follow_confirm": {"hw_estop": False, "fault_severity": "",
                                      "prev_mode": "FOLLOW",
                                      "prev_state": "CONFIRM"},
+    "carry_prev_is_teach_follow_confirm": {"hw_estop": False, "fault_severity": "",
+                                           "prev_mode": "TEACH_FOLLOW",
+                                           "prev_state": "CONFIRM"},
     "carry_prev_is_replay_localize": {"hw_estop": False, "fault_severity": "",
                                       "prev_mode": "REPLAY",
                                       "prev_state": "LOCALIZE"},
@@ -409,6 +422,10 @@ def _scenario_for(row):
                 kwargs[key] = merged
             else:
                 kwargs[key] = val
+    # WP-TRANSIT-04: T-TEACH-01F/-03 は対象なし拒否行（-01FX/-03X）の後ろにあるため、
+    # 対象ありでないと拒否行に吸われる。
+    if row["id"] in ("T-TEACH-01F", "T-TEACH-03"):
+        kwargs["target_selected"] = True
     if event == "meas.translate":
         # 並進の受理行は進む先が開いている前提で発火させる（距離を超える
         # 値の拒否行はガード上書きで arg / free_*_m が勝つ）。
