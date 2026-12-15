@@ -132,7 +132,11 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._scan_timer = self.node.create_timer(0.05, self._publish_scan)
         self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
         self._targets_override = None
-        self._spin(0.8)
+        # 前の試験が送信をやめたあと、対象の途絶で正しく出た evt が遅れて届く
+        # ことがある（stale 800ms）。SELECT が行き渡ってから捨てる。
+        self._spin(1.2)
+        self._events.clear()
+        self._cmds.clear()
 
     def tearDown(self):
         for tname in ('_state_timer', '_odom_timer', '_scan_timer', '_targets_timer'):
