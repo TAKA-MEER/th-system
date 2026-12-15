@@ -5,8 +5,9 @@
 #                               [--no-webui-build] [--dry-run]
 #
 # --scene DIR は world.world と scene.json（robot.pose = [x, y, yaw]）と
-# 任意の scene.glb を持つフォルダ。無ければ環境変数 TH_SIM_SCENE_DIR、
-# それも無ければ th の panel_room_no_actor.world（機体 -4,-3,0）。
+# 任意の scene.glb を持つフォルダ。--scene default で panel_room を強制する。
+# 無ければ環境変数 TH_SIM_SCENE_DIR、それも無ければ本体リポジトリの隣の
+# fk-simulation の既定シーン（あれば）、最後に panel_room（機体 -4,-3,0）。
 # コンテナ th_manual_sim（ROS_DOMAIN_ID=81）の中で launch とビューアを
 # 起こす。詳しい使い方は docs/simulation.md「人が操作するシミュレーション」。
 
@@ -25,6 +26,7 @@ usage() {
 使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run]
 
   --scene DIR        シーンのフォルダ（world.world / scene.json / 任意で scene.glb）
+                     default で既定の panel_room を強制する
   --lan              ビューアと WebUI を LAN にも出す（既定は localhost だけ）
   --image NAME       像の名前（既定 th-manual-sim:latest。無ければ Dockerfile から作る）
   --no-webui-build   WebUI の dist を作らない（Windows では cmd 側で作る）
@@ -63,12 +65,33 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [ -n "$SCENE_ARG" ]; then
+FORCE_PANEL=0
+FK_SCENE_DIR=""
+if [ "$SCENE_ARG" = "default" ]; then
+    FORCE_PANEL=1
+    SCENE_DIR=""
+elif [ -n "$SCENE_ARG" ]; then
     SCENE_DIR="$SCENE_ARG"
 elif [ -n "${TH_SIM_SCENE_DIR:-}" ]; then
     SCENE_DIR="$TH_SIM_SCENE_DIR"
 else
     SCENE_DIR=""
+    # 既定の現場シーン: 本体リポジトリの隣の fk-simulation 配下にあれば使う
+    # （フォルダの存在だけ確かめ、中身はここでは読まない）。
+    GIT_COMMON_DIR="$(git -C "$REPO_ROOT" rev-parse \
+        --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [ -n "$GIT_COMMON_DIR" ]; then
+        MAIN_REPO_ROOT="$(dirname "$GIT_COMMON_DIR")"
+        REPO_PARENT="$(dirname "$MAIN_REPO_ROOT")"
+        FK_CANDIDATE="$REPO_PARENT/fk-simulation/scenes/site/out/site"
+        if [ -d "$FK_CANDIDATE" ]; then
+            FK_SCENE_DIR="$FK_CANDIDATE"
+            SCENE_DIR="$FK_CANDIDATE"
+        fi
+    fi
+fi
+if [ -n "$FK_SCENE_DIR" ]; then
+    echo "シーン: $FK_SCENE_DIR（既定の現場シーン）"
 fi
 
 if [ -z "$SCENE_DIR" ]; then
@@ -82,7 +105,7 @@ if [ -z "$SCENE_DIR" ]; then
     SCENE_DIR="$STAGING_DIR"
 else
     case "$SCENE_DIR" in
-        /*) ;;
+        /*|[A-Za-z]:/*) ;;
         *) SCENE_DIR="$(pwd -P)/$SCENE_DIR" ;;
     esac
     [ -d "$SCENE_DIR" ] || { err "シーンのフォルダがありません: $SCENE_DIR"; exit 1; }
@@ -139,6 +162,17 @@ if [ ! -f "$DIST_INDEX" ]; then
     needs_build=1
 elif [ -n "$(find "$TH_WS_DIR/web_ui/src" -type f -newer "$DIST_INDEX" -print -quit 2>/dev/null)" ]; then
     needs_build=1
+elif [ -f "$TH_WS_DIR/web_ui/package-lock.json" ] \
+        && [ "$TH_WS_DIR/web_ui/package-lock.json" -nt "$DIST_INDEX" ]; then
+    needs_build=1
+fi
+# node_modules が無いか、package-lock.json より古ければ npm ci が要る。
+needs_ci=0
+if [ ! -d "$TH_WS_DIR/web_ui/node_modules" ]; then
+    needs_ci=1
+elif [ -f "$TH_WS_DIR/web_ui/package-lock.json" ] \
+        && [ "$TH_WS_DIR/web_ui/package-lock.json" -nt "$TH_WS_DIR/web_ui/node_modules" ]; then
+    needs_ci=1
 fi
 
 print_cmd() {
@@ -149,10 +183,18 @@ print_cmd() {
 
 if [ "$needs_build" -eq 1 ] && [ "$NO_WEBUI_BUILD" -eq 0 ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
+        if [ "$needs_ci" -eq 1 ]; then
+            echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm ci)  # node_modules を用意する"
+        fi
         echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm run build)  # WebUI の dist を作る"
     else
         command -v npm >/dev/null 2>&1 \
             || { err "npm が見つかりません（WebUI をビルドできません）"; exit 1; }
+        if [ "$needs_ci" -eq 1 ]; then
+            echo "依存関係を入れ直します（npm ci）…"
+            (cd "$TH_WS_DIR/web_ui" && npm ci) \
+                || { err "npm ci が失敗しました"; exit 1; }
+        fi
         echo "WebUI をビルドします…"
         (cd "$TH_WS_DIR/web_ui" && npm run build) \
             || { err "WebUI のビルドが失敗しました"; exit 1; }
@@ -199,7 +241,7 @@ fi
 LAN_FLAG=0
 [ "$LAN" -eq 1 ] && LAN_FLAG=1
 DOCKER_RUN=(
-    docker run --rm --name th_manual_sim --network host --ipc host
+    docker run --rm --name th_manual_sim --network host --shm-size 1g
     -e ROS_DOMAIN_ID=81
     -e FASTDDS_BUILTIN_TRANSPORTS=SHM
     -e GAZEBO_MODEL_DATABASE_URI=

@@ -18,24 +18,40 @@ if "%WSL_ROOT%"=="" (
 )
 set "WSL_SCRIPT=%WSL_ROOT%/scripts/manual_sim.sh"
 
-rem WebUI の dist が無いか src より古ければ Windows の npm で作る。
-powershell -NoProfile -Command "$dist = Join-Path $env:WIN_ROOT 'web_ui\dist\index.html'; $src = Join-Path $env:WIN_ROOT 'web_ui\src'; $old = $true; if (Test-Path -LiteralPath $dist) { $dt = (Get-Item -LiteralPath $dist).LastWriteTime; $newest = Get-ChildItem -LiteralPath $src -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($newest -and $newest.LastWriteTime -le $dt) { $old = $false } }; if ($old) { exit 10 } else { exit 0 }"
-if errorlevel 10 (
-    echo WebUI をビルドします…
-    pushd "%WIN_ROOT%\web_ui"
-    call npm run build
-    if errorlevel 1 (
-        echo エラー: WebUI のビルドが失敗しました。
-        popd
-        exit /b 1
-    )
+rem WebUI の dist が無いか src / package-lock.json より古ければ Windows の npm で作る。
+powershell -NoProfile -Command "$dist = Join-Path $env:WIN_ROOT 'web_ui\dist\index.html'; $src = Join-Path $env:WIN_ROOT 'web_ui\src'; $lock = Join-Path $env:WIN_ROOT 'web_ui\package-lock.json'; $old = $true; if (Test-Path -LiteralPath $dist) { $dt = (Get-Item -LiteralPath $dist).LastWriteTime; $newest = Get-ChildItem -LiteralPath $src -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($newest -and $newest.LastWriteTime -le $dt) { $old = $false }; if ((Test-Path -LiteralPath $lock) -and ((Get-Item -LiteralPath $lock).LastWriteTime -gt $dt)) { $old = $true } }; if ($old) { exit 10 } else { exit 0 }"
+if not errorlevel 10 goto :args_start
+echo WebUI をビルドします…
+pushd "%WIN_ROOT%\web_ui"
+if exist node_modules goto :ci_check_lock
+goto :do_npm_ci
+:ci_check_lock
+powershell -NoProfile -Command "$lock = Join-Path $env:WIN_ROOT 'web_ui\package-lock.json'; $nm = Join-Path $env:WIN_ROOT 'web_ui\node_modules'; if ((Test-Path -LiteralPath $lock) -and ((Get-Item -LiteralPath $lock).LastWriteTime -gt (Get-Item -LiteralPath $nm).LastWriteTime)) { exit 10 } else { exit 0 }"
+if not errorlevel 10 goto :do_build
+:do_npm_ci
+echo 依存関係を入れ直します（npm ci）…
+call npm ci
+if errorlevel 1 (
+    echo エラー: npm ci が失敗しました。
     popd
+    exit /b 1
 )
+:do_build
+call npm run build
+if errorlevel 1 (
+    echo エラー: WebUI のビルドが失敗しました。
+    popd
+    exit /b 1
+)
+popd
+
+:args_start
 
 rem 引数を組み立てる（--scene の値だけ Windows パス → WSL パスへ変換し、
 rem それ以外はそのまま .sh へ渡す。--no-webui-build は必ず付ける）。
 set "WSL_ARGS="
 set "NEED_VALUE="
+set "SCENE_GIVEN="
 
 :loop
 if "%~1"=="" goto :run
@@ -46,6 +62,7 @@ shift
 goto :loop
 
 :scene_flag
+set "SCENE_GIVEN=1"
 set "NEED_VALUE=scene"
 shift
 goto :loop
@@ -64,6 +81,28 @@ shift
 goto :loop
 
 :run
+rem --scene が無ければ TH_SIM_SCENE_DIR（Windows のパス）を変換して渡し、
+rem それも無ければ Windows の git で本体リポジトリの隣の既定シーンを探す
+rem （存在だけ確かめ、中身は読まない）。どちらも無ければ .sh の panel_room。
+if defined SCENE_GIVEN goto :exec
+if not "%TH_SIM_SCENE_DIR%"=="" goto :env_scene
+set "WIN_FK="
+for /F "usebackq delims=" %%P in (`powershell -NoProfile -Command "$cd = git -C $env:WIN_ROOT rev-parse --path-format=absolute --git-common-dir 2>$null; if ($LASTEXITCODE -eq 0 -and $cd) { $main = Split-Path $cd -Parent; $sib = Split-Path $main -Parent; $cand = Join-Path $sib 'fk-simulation\scenes\site\out\site'; if (Test-Path -LiteralPath $cand -PathType Container) { $cand } }"`) do set "WIN_FK=%%P"
+if "%WIN_FK%"=="" goto :exec
+echo 既定の現場シーンを使います: %WIN_FK%
+set "WIN_SCENE=%WIN_FK%"
+goto :convert_fallback
+:env_scene
+set "WIN_SCENE=%TH_SIM_SCENE_DIR%"
+:convert_fallback
+set "WSL_SCENE="
+for /F "usebackq delims=" %%P in (`wsl -d %TH_WSL_DISTRO% -- wslpath -a "%WIN_SCENE%" 2^>nul`) do set "WSL_SCENE=%%P"
+if "%WSL_SCENE%"=="" (
+    echo エラー: シーンのパス変換に失敗しました: %WIN_SCENE%
+    exit /b 1
+)
+set "WSL_ARGS=--scene "%WSL_SCENE%" %WSL_ARGS%"
+:exec
 rem 変数が空に展開されないよう、WSL へは引数を直接渡す（bash -lc の文字列にはしない）。
 wsl -d %TH_WSL_DISTRO% -- bash "%WSL_SCRIPT%" --no-webui-build %WSL_ARGS%
 exit /b %ERRORLEVEL%

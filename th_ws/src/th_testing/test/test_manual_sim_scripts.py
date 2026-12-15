@@ -72,7 +72,7 @@ class TestManualSimSh:
         out = result.stdout
         for needle in (
             'docker run --rm --name th_manual_sim',
-            '--network host --ipc host',
+            '--network host --shm-size 1g',
             'ROS_DOMAIN_ID=81',
             'FASTDDS_BUILTIN_TRANSPORTS=SHM',
             'GAZEBO_MODEL_DATABASE_URI=',
@@ -90,9 +90,13 @@ class TestManualSimSh:
             'container_entry.sh',
         ):
             assert needle in out, f'dry-run の出力に {needle} が無い: {out}'
+        assert '--ipc' not in out
 
     def test_dry_run_default_scene_and_image(self, scene_dir):
-        result = _run_bash(['--dry-run', '--lan', '--image', 'example/sim:v1'])
+        # --scene default で panel_room を強制する（既定シーンの有無に寄らない）。
+        result = _run_bash(
+            ['--scene', 'default', '--dry-run', '--lan',
+             '--image', 'example/sim:v1'])
         assert result.returncode == 0, result.stderr
         out = result.stdout
         assert 'MANUAL_SIM_ROBOT_X=-4.0' in out
@@ -100,6 +104,56 @@ class TestManualSimSh:
         assert 'MANUAL_SIM_LAN=1' in out
         assert 'docker build --network host -t example/sim:v1 -' in out
         assert '/Dockerfile' in out
+        # node_modules が無い環境では、ビルドの前に npm ci が出る。
+        if not os.path.isdir(os.path.join(_TH_WS, 'web_ui', 'node_modules')):
+            assert 'npm run build' in out and 'npm ci' in out
+            assert out.index('npm ci') < out.index('npm run build')
+
+    def test_fk_default_scene_via_fake_git(self, tmp_path):
+        # 本体リポジトリの隣に fk-simulation の既定シーンがある場合に使うこと。
+        # git は偽物に差し替え、シーンは一時フォルダの偽構成で作る（中身は読まない）。
+        main_repo = tmp_path / 'mainrepo'
+        (main_repo / '.git').mkdir(parents=True)
+        fk = tmp_path / 'fk-simulation' / 'scenes' / 'site' / 'out' / 'site'
+        fk.mkdir(parents=True)
+        (fk / 'world.world').write_text('<sdf/>', encoding='utf-8')
+        (fk / 'scene.json').write_text(
+            json.dumps({'robot': {'pose': [9, 8, 0.0]}}), encoding='utf-8')
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir()
+        common = _bash_path(str(main_repo / '.git'))
+        shim = fakebin / 'git'
+        shim.write_text(f"#!/bin/sh\necho '{common}'\n", encoding='utf-8')
+        # Windows の git-bash では実行権限の付与に bash の chmod が要る。
+        subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(shim))}'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        # PATH の差し替えは bash の中で行うラッパー経由にする
+        # （Windows の環境変数 PATH では順序が保証されないため）。
+        wrapper = tmp_path / 'run_manual_sim.sh'
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+            f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+
+        def run_wrapped(args):
+            full_env = dict(os.environ)
+            full_env['PYTHONIOENCODING'] = 'utf-8'
+            return subprocess.run(
+                [BASH, _bash_path(str(wrapper))] + args,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=full_env, timeout=60)
+
+        result = run_wrapped(['--dry-run'])
+        assert result.returncode == 0, result.stderr
+        out = result.stdout
+        assert 'fk-simulation/scenes/site/out/site' in out
+        assert 'MANUAL_SIM_ROBOT_X=9.0' in out
+        # --scene default で panel_room を強制できる。
+        forced = run_wrapped(['--scene', 'default', '--dry-run'])
+        assert forced.returncode == 0, forced.stderr
+        assert 'MANUAL_SIM_ROBOT_X=-4.0' in forced.stdout
+        assert 'fk-simulation/scenes/site/out/site' not in forced.stdout
 
     def test_dry_run_env_scene(self, scene_dir):
         result = _run_bash(['--dry-run'], env={'TH_SIM_SCENE_DIR': scene_dir})
@@ -133,9 +187,38 @@ class TestCmdAndEntry:
         assert 'TH_WSL_DISTRO' in text
         assert '%~dp0' in text
         assert 'npm run build' in text
+        assert 'npm ci' in text  # node_modules が無い/古いときは先に ci する。
         # bash -lc の文字列へ変数を埋め込む形にしない（空展開を防ぐ）。
         assert '-- bash -lc' not in text
         assert 'bash "%WSL_SCRIPT%"' in text
+        # TH_SIM_SCENE_DIR（Windows パス）があれば変換して渡す。
+        assert 'goto :env_scene' in text
+        assert 'WIN_SCENE=%TH_SIM_SCENE_DIR%' in text
+        # 既定シーンは Windows の git で探す（存在だけ確かめる）。
+        assert 'rev-parse --path-format=absolute --git-common-dir' in text
+        assert "fk-simulation\\scenes\\site\\out\\site" in text
+        assert 'Test-Path -LiteralPath $cand -PathType Container' in text
+
+    def test_sh_has_npm_ci_and_fk_default(self):
+        text = open(_SH, encoding='utf-8').read()
+        assert 'npm ci' in text
+        assert 'needs_ci' in text
+        assert 'rev-parse' in text and '--git-common-dir' in text
+        assert 'fk-simulation/scenes/site/out/site' in text
+        assert 'FORCE_PANEL' in text
+
+    def test_cmd_file_is_crlf_and_gitattributes_says_crlf(self):
+        data = open(_CMD, 'rb').read()
+        assert data.count(b'\r\n') > 0
+        assert data.count(b'\n') == data.count(b'\r\n')  # 裸の LF が無い。
+        git = shutil.which('git')
+        if git:
+            result = subprocess.run(
+                [git, 'check-attr', 'eol', '--', 'th_ws/manual_sim.cmd'],
+                cwd=os.path.dirname(_TH_WS),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace', timeout=30)
+            assert 'th_ws/manual_sim.cmd: eol: crlf' in result.stdout
 
     def test_entry_launch_args(self):
         if not os.path.exists(_ENTRY):
