@@ -482,19 +482,37 @@ class StateCore:
 | `T-TEACH-02` | 両方 | `REC` | `ui.stop` | — | `PAUSE` | — （**終点を確定しない**） |
 | `T-TEACH-03` | `TEACH_FOLLOW` | `PAUSE` | `ui.run` | — | `REC` | `resume_record`（一時停止は記録に残さない） |
 | **`T-TEACH-03M`** | **`TEACH_MANUAL`** | `PAUSE` ／ **`REC`** | **`ui.jog.hold`** | — | `REC` | 同上。**S-13 に「走行」ボタンが無い**（`Spec-webui.md` §3.4）。**`REC` 発の自己ループを含む**（`T-MANUAL-01` と同じ理由。正本 `SM-3.1.2-015`） |
-| `T-TEACH-04` | 両方 | `REC` ／ `PAUSE` | `ui.save` | — | `SAVED` | `finalize_route` |
+| `T-TEACH-04` | 両方 | `REC` ／ `PAUSE` | `ui.save` | — | `SAVING` | `finalize_route` |
 | **`T-TEACH-05`** | **`TEACH_FOLLOW`** | **`SAVED`** | **`ui.run`** | — | **拒否**（`reject: true`、`SAVED` のまま） | — |
 | **`T-TEACH-05J`** | **`TEACH_FOLLOW`** | **`SAVED`** | **`ui.jog.hold`** | — | **拒否**（同上。`override_common`。`C-01` が `SAVED` → `PAUSE` へ動かすのを抑える） | — |
 | **`T-TEACH-05M`** | **`TEACH_MANUAL`** | **`SAVED`** | **`ui.jog.hold`** | — | **拒否**（同上。`override_common`） | — |
 | `T-TEACH-06` | 両方 | `*` | `evt.record_broken` | — | **§4.3 参照** | `ask_save` |
 | **`T-TEACH-07`** | 両方 | `REC` ／ `PAUSE` ／ `FINISH` | `ui.finish` | — | **`FINISH`**（保存の確認待ち。`override_common`。`C-08` より先） | `ask_save_if_unsaved`（D112・`SM-3.1.1-10`。記録は止めたまま保持） |
-| **`T-TEACH-08`** | 両方 | `FINISH` | `ui.save` | — | `IDLE` | `finalize_route`, `clear_prev`（W-4「保存して終了」） |
+| **`T-TEACH-08`** | 両方 | `FINISH` | `ui.save` | — | `SAVING_EXIT` | `finalize_route`（W-4「保存して終了」。`SM-3.1.2-153`） |
 | **`T-TEACH-09`** | 両方 | `FINISH` | `ui.discard` | — | `IDLE` | `discard_route`, `clear_prev`（W-4「破棄して終了」） |
 | **`T-TEACH-10`** | 両方 | `FINISH` | `ui.finish_cancel` | — | `PAUSE` | —（W-4「やめる」。記録は残り続けられる） |
 | **`T-TEACH-11`** | 両方 | `FINISH` | `ui.jog.hold` | — | **拒否**（`override_common`。理由 `teach_finish_pending`） | — |
 
+| **`T-TEACH-12`** | 両方 | `SAVING` | `evt.route_saved`／`evt.route_saved_no_map` | — | `SAVED` | —（`SM-3.1.2-151`） |
+| **`T-TEACH-13`** | 両方 | `SAVING_EXIT` | `evt.route_saved` | — | `IDLE` | `clear_prev`（`SM-3.1.2-153`） |
+| **`T-TEACH-13N`** | 両方 | `SAVING_EXIT` | `evt.route_saved_no_map` | — | `SAVED` | —（地図の画像を残せなかった警告を見せる。`SM-3.1.2-153`） |
+| **`T-TEACH-14`** | 両方 | `SAVING` | `evt.route_save_failed`／`sys.teach_save_timeout` | — | `PAUSE` | `guide{key:teach_save_failed}`（`SM-3.1.2-152`） |
+| **`T-TEACH-14X`** | 両方 | `SAVING_EXIT` | 同上 | — | `FINISH` | 同上（W-4 は状態から出る） |
+| **`T-TEACH-15`** | 両方 | `SAVING` ／ `SAVING_EXIT` | `ui.finish` | — | `SAVING_EXIT` | —（`override_common`。`C-08` より先。`SM-3.1.2-153`） |
+| **`T-TEACH-16`** | 両方 | `SAVING` ／ `SAVING_EXIT` | `ui.run` ／ `ui.jog.hold` | — | **拒否**（理由 `teach_saving`。`override_common`） | —（`SM-3.1.2-154`） |
+| **`T-TEACH-17`** | 両方 | `SAVING` ／ `SAVING_EXIT` | `evt.record_broken` | — | `=`（不変） | —（`T-TEACH-06` より先に拾う。`SM-3.1.2-154`） |
+
+**`SAVING`／`SAVING_EXIT`（2026-12-15）**: 書き出しの成否は `route_recorder` が `/system/event` で返す
+（成功 `evt.route_saved`・地図の画像なし `evt.route_saved_no_map`・失敗 `evt.route_save_failed`）。
+**取りこぼしと非常停止・手押し中の完了に備え、`/system/state` が `SAVING*` の間は最後の結果を出し直す**
+（`evt.record_broken` と同じ流儀）。`route_recorder` が落ちて何も返らないときは `state_manager` が
+`teach_save_timeout_ms`（registry）で `sys.teach_save_timeout` を流す。回復フォルトは `fault_stops_mode` が
+`SAVED` と同じく弾き、非常停止・手押しの復帰は `-generic` の行で押下前の状態へ戻る。
+書き出し中の `route_recorder` は、次の教示の開始・地図の作り直し・破棄を書き出しの完了まで待たせるか無視する
+（書き出し途中の記録を閉じたり、保存中の地図を消したりしない）。
+
 **`FINISH`（D112・2026-11-30）**: 教示で記録（`REC`／`PAUSE`）があるときの「終了」は `C-08` の「先に `IDLE`」を通らず、
-`FINISH` で W-4 の答えを待つ。`ROUTE_SEL`／`SAVED`（未保存の記録が無い）は従来どおり `C-08` で即 `IDLE`。
+`FINISH` で W-4 の答えを待つ。`ROUTE_SEL`／`SAVED`（未保存の記録が無い。`SAVED` は書き出し完了後）は従来どおり `C-08` で即 `IDLE`。
 `FINISH` 中の回復フォルトは `C-03` で `PAUSE`（`FINISH` は `prep_states` に無い）、非常停止の「戻る」は
 `ESTOP_RESUME_PAUSE_EXTRA` で `PAUSE`（どちらも記録は残る）。`safety_monitor` の状態集合（`kModeStates`）にも載せる。
 
@@ -817,7 +835,7 @@ fan-out は 12 行**（`SPEC_FANOUT` が機械的に縛る）。
 | `INIT` | `T-INIT-01`→001 ／ `-02`→002 ／ `-03`→003 |
 | `FOLLOW` | `T-FOLLOW-01`→**004** ／ `-02`→**004** ／ `-03`→005 ／ `-04`→006 ／ `-05`→007 ／ `-06`→008 ／ `-07`→009 |
 | `MANUAL` | `T-MANUAL-01`→010 ／ `-02`→011 |
-| `TEACH_*` | `T-TEACH-01`→012 ／ `-02`→013 ／ `-03`→014 ／ `-03M`→015 ／ `-04`→016 ／ `-05`→017 ／ `-05M`→018 ／ `-06`→019 |
+| `TEACH_*` | `T-TEACH-01`→012 ／ `-02`→013 ／ `-03`→014 ／ `-03M`→015 ／ `-04`→016 ／ `-05`→017 ／ `-05M`→018 ／ `-06`→019 ／ `-12`→151 ／ `-14`・`-14X`→152 ／ `-08`・`-13`・`-13N`・`-15`→153 ／ `-16`・`-17`→154 |
 | `REPLAY` | `T-REPLAY-01`→020 ／ `-02`→021 ／ `-03`→022 ／ `-04`→023 ／ `-05`→024 ／ `-06`→025 ／ `-07`→026 ／ **`-08`→028** ／ **`-09`→027** ／ `-10`→029 |
 | `LINE` | `T-LINE-01`→030 ／ `-02`→031 ／ `-03`→032 ／ `-04`→033 ／ `-05`→034 ／ `-06`→035 |
 | `LEASH` | `T-LEASH-01`→036 ／ **`-07`→037** ／ `-02`→**038** ／ `-03`→**038** ／ `-04`→039 ／ `-05`→040 ／ `-06`→041 |
@@ -1117,6 +1135,7 @@ jog_lease_ms  ≥  /cmd_vel_manual の twist_mux timeout (1.0 s)
 | **`blind_mask_uncalibrated`** | 死角マスクが未校正のまま自律走行を始めようとした（[safety](DetailedDesign-safety.md) §4.4） |
 | **`unsaved_remains`** | 未保存が残ったまま `/shutdown/execute` を呼んだ（§12.5） |
 | **`teach_saved_finalized`** | 保存済みの教示に記録を続けようとした（`T-TEACH-05`／`-05J`／`-05M`。保存＝確定のため拒否） |
+| **`teach_saving`** | 教示の保存中に走行・スティックを操作した（`T-TEACH-16`。書き出しが終わるまで受けない） |
 
 ---
 

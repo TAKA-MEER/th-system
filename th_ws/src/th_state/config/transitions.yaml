@@ -1162,7 +1162,7 @@
   event: ui.save
   guard: null
   to_mode: '='
-  to_state: SAVED
+  to_state: SAVING
   effects:
   - name: finalize_route
     args: {}
@@ -1213,6 +1213,23 @@
   override_common: true
   reject: true
   reject_reason_key: teach_saved_finalized
+# T-TEACH-17: 保存中（SAVING／SAVING_EXIT）の記録の連続性切れは状態を変えない。
+# 終点はもう確定していて機体も止まっている（SAVED と同じ）。T-TEACH-06（state '*'）より
+# 先に当たらないと、書き出しの途中で IDLE へ抜けてしまう（SM-3.1.2-154）。
+- id: T-TEACH-17
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state:
+  - SAVING
+  - SAVING_EXIT
+  event: evt.record_broken
+  guard: null
+  to_mode: '='
+  to_state: '='
+  effects: []
+  spec_ref: SM-3.1.2-154
 - id: T-TEACH-06
   layer: 10
   mode:
@@ -1229,7 +1246,7 @@
   spec_ref: SM-3.1.2-019
 # T-TEACH-07〜-11: 教示の「終了」（SM-3.1.1-10・2026-11-30 D112）。記録（REC／PAUSE）が
 # あるときの ui.finish は IDLE へ移らず、保存の確認待ち FINISH に入る（記録は止めたまま保持）。
-# W-4 の答えで初めて終わる: 「保存して終了」ui.save → IDLE（finalize_route）／
+# W-4 の答えで初めて終わる: 「保存して終了」ui.save → SAVING_EXIT（finalize_route。書き出しが終わったら IDLE。T-TEACH-13）／
 # 「破棄して終了」ui.discard → IDLE（discard_route）／「やめる」ui.finish_cancel → PAUSE
 # （記録を続けられる）。ROUTE_SEL／SAVED では未保存の記録が無いので C-08 のまま IDLE。
 # FINISH 中のスティックは拒否する（記録を黙って再開しない）。FINISH 中の回復フォルトは
@@ -1260,14 +1277,12 @@
   state: FINISH
   event: ui.save
   guard: null
-  to_mode: IDLE
-  to_state: NONE
+  to_mode: '='
+  to_state: SAVING_EXIT
   effects:
   - name: finalize_route
     args: {}
-  - name: clear_prev
-    args: {}
-  spec_ref: SM-3.1.1-10
+  spec_ref: SM-3.1.2-153
 - id: T-TEACH-09
   layer: 10
   mode:
@@ -1311,6 +1326,118 @@
   override_common: true
   reject: true
   reject_reason_key: teach_finish_pending
+# T-TEACH-12〜-16: 教示の保存の書き出し（SAVING／SAVING_EXIT。2026-12-15。SM-3.1.2-151〜-155）。
+# 書き出しの成否は route_recorder が evt.route_saved／_no_map／route_save_failed で返す
+# （SAVING* の間は出し直す）。返らないときは state_manager が sys.teach_save_timeout を流す。
+# 保存できていないのに SAVED／IDLE にしない。-15 -16 は C-08・C-01 より先（override_common）。
+- id: T-TEACH-12
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: SAVING
+  event:
+  - evt.route_saved
+  - evt.route_saved_no_map
+  guard: null
+  to_mode: '='
+  to_state: SAVED
+  effects: []
+  spec_ref: SM-3.1.2-151
+- id: T-TEACH-13
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: SAVING_EXIT
+  event: evt.route_saved
+  guard: null
+  to_mode: IDLE
+  to_state: NONE
+  effects:
+  - name: clear_prev
+    args: {}
+  spec_ref: SM-3.1.2-153
+- id: T-TEACH-13N
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: SAVING_EXIT
+  event: evt.route_saved_no_map
+  guard: null
+  to_mode: '='
+  to_state: SAVED
+  effects: []
+  spec_ref: SM-3.1.2-153
+- id: T-TEACH-14
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: SAVING
+  event:
+  - evt.route_save_failed
+  - sys.teach_save_timeout
+  guard: null
+  to_mode: '='
+  to_state: PAUSE
+  effects:
+  - name: guide
+    args:
+      key: teach_save_failed
+  spec_ref: SM-3.1.2-152
+- id: T-TEACH-14X
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state: SAVING_EXIT
+  event:
+  - evt.route_save_failed
+  - sys.teach_save_timeout
+  guard: null
+  to_mode: '='
+  to_state: FINISH
+  effects:
+  - name: guide
+    args:
+      key: teach_save_failed
+  spec_ref: SM-3.1.2-152
+- id: T-TEACH-15
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state:
+  - SAVING
+  - SAVING_EXIT
+  event: ui.finish
+  guard: null
+  to_mode: '='
+  to_state: SAVING_EXIT
+  effects: []
+  spec_ref: SM-3.1.2-153
+  override_common: true
+- id: T-TEACH-16
+  layer: 10
+  mode:
+  - TEACH_FOLLOW
+  - TEACH_MANUAL
+  state:
+  - SAVING
+  - SAVING_EXIT
+  event:
+  - ui.run
+  - ui.jog.hold
+  guard: null
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-154
+  override_common: true
+  reject: true
+  reject_reason_key: teach_saving
 - id: T-REPLAY-01
   layer: 10
   mode: REPLAY

@@ -51,6 +51,10 @@ export const REJECT_REASONS = {
   // ときの理由キー（T-TEACH-05/-05J/-05M。Spec-modes.md SM-3.1.2-017/-018）。
   // S-13 が state.last_reject_reason から出す。
   teach_saved_finalized: '保存済みのため記録を続けられません',
+  // 2026-12-15（SM-3.1.2-154）: 保存の書き出し中に走行・スティックを操作した（T-TEACH-16）。
+  teach_saving: '保存中です。終わるまでお待ちください',
+  // D112（T-TEACH-11）: 「終了」の保存の確認待ちの間にスティックを操作した。
+  teach_finish_pending: '保存の確認中です。窓で答えてください',
   target_lost: '対象を見失っています',
   low_confidence: '追跡信頼度が不足しています',
   no_map_tf: '自己位置（地図座標）が取得できません',

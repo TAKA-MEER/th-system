@@ -8,4 +8,5 @@ state_manager:
     link_wait_timeout_ms: 30000
     screen_stale_ms: 3000
     target_confidence_min: 0.5
+    teach_save_timeout_ms: 60000
     ui_active_window_s: 30

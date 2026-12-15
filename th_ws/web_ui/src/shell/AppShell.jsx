@@ -164,9 +164,11 @@ function AppShellInner({ screenName, screenId, children }) {
   // 保存確認に出す。「はい」→ ui.save（保存）、「いいえ」→ ui.discard（破棄）。
   // D112: 教示の「終了」は機体が FINISH（保存の確認待ち）で止まる。その間は W-4 を状態から出す。
   const finishPending = stateName === 'FINISH'
+  // 2026-12-15: 「保存して終了」の書き出しを待っている間は W-4 を「保存しています」で出す（SM-3.1.2-153）。
+  const savingExit = stateName === 'SAVING_EXIT'
   const { saveAsk, saveBusy, saveError, closeSaveAsk, saveYes: handleSaveYes, saveNo: handleSaveNo,
     saveCancel: handleSaveCancel } =
-    useSaveConfirm(ros, state?.unsaved, sendTrigger, finishPending)
+    useSaveConfirm(ros, state?.unsaved, sendTrigger, finishPending, stampToMs(state?.since), savingExit)
 
   // W-6 bottom edge floats above the estop release bar: --dock-h feeds
   // #jogWin's `bottom: calc(var(--dock-h, 0px) + 10px)` (theme.css, ported

@@ -6,7 +6,8 @@
 // 計器とガイド線は S-13 に入れない。終了で未保存があれば W-4（シェル側）。
 //
 // FSM: TEACH_MANUAL: ROUTE_SEL --ui.route_select--> REC、REC --ui.stop--> PAUSE、
-// PAUSE --スティック--> REC、REC/PAUSE --ui.save--> SAVED、* --ui.finish--> IDLE
+// PAUSE --スティック--> REC、REC/PAUSE --ui.save--> SAVING --> SAVED、* --ui.finish--> IDLE
+// （SAVING 中の終了は SAVING_EXIT で書き出しを待ってから IDLE。SM-3.1.2-153）
 import { useState, useEffect } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
@@ -30,7 +31,7 @@ import { mapSaveWarningVisible } from './routeMapWarning.js'
 import attributes from '../generated/attributes.json'
 import {
   S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING, S13_START_YAW_LABEL, S13_DEG,
-  S12_REC_LABEL, S12_REC_M, S12_REC_TIME, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED,
+  S12_REC_LABEL, S12_REC_M, S12_REC_TIME, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
   S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND,
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
@@ -46,6 +47,8 @@ function useAutoBrake(state) {
 }
 
 const TEACH_SAVED_FINALIZED = 'teach_saved_finalized'
+// 保存の書き出し中に拒否された（T-TEACH-16）。保存済みの拒否と同じ場所に出す。
+const TEACH_SAVING = 'teach_saving'
 
 export default function S13TeachManual({ onFinish }) {
   const { ros, state, stale } = useSystemState()
@@ -66,6 +69,8 @@ export default function S13TeachManual({ onFinish }) {
   const recording = isTeach && stateName === 'REC'
   const paused = isTeach && stateName === 'PAUSE'
   const savedState = isTeach && stateName === 'SAVED'
+  // 保存の書き出し中（SM-3.1.2-016）。SAVING_EXIT は W-4 が前面に出るので主表示は出さない。
+  const savingState = isTeach && stateName === 'SAVING'
   const selecting = stateName === 'ROUTE_SEL'
 
   const [brake] = useAutoBrake(state)
@@ -151,16 +156,19 @@ export default function S13TeachManual({ onFinish }) {
               <span className="drv-cap">{S13_START_YAW_LABEL} <b data-testid="s13-start-yaw">{S13_DEG((st.start_yaw * 180 / Math.PI).toFixed(0))}</b></span>
             )}
             {/* 近い障害物（モックアップの .nearlab）・保存の結果・拒否の理由: 主表示の上端の中央 */}
-            {(approachText || savedState || rejectKey === TEACH_SAVED_FINALIZED) && (
+            {(approachText || savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
               <div className="drv-notes">
                 {approachText && <span className="nearlab" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
+                {savingState && (
+                  <span className="note" data-testid="s13-saving">{S12_SAVING}</span>
+                )}
                 {savedState && (saved
                   ? <span className="note" data-testid="s13-saved">{S13_SAVED}</span>
                   : <span className="note warn" data-testid="s13-save-failed">{S13_SAVE_FAILED}</span>)}
                 {savedState && mapSaveWarning && (
                   <span className="note warn" role="alert" data-testid="s13-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
                 )}
-                {rejectKey === TEACH_SAVED_FINALIZED && (
+                {(rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING) && (
                   <span className="note" data-testid="s13-reject-reason">{reasonLabel(rejectKey)}</span>
                 )}
               </div>
@@ -201,7 +209,7 @@ export default function S13TeachManual({ onFinish }) {
               <ReasonButton
                 className="btn save wide"
                 data-testid="s13-save"
-                reason={savedState ? S12_SAVE_DENY_SAVED : S12_SAVE_DENY_EMPTY}
+                reason={savingState ? S12_SAVE_DENY_SAVING : (savedState ? S12_SAVE_DENY_SAVED : S12_SAVE_DENY_EMPTY)}
                 reasonTestId="s13-save-reason"
                 disabled={disabledAll || !(recording || paused)}
                 onClick={() => sendTrigger('ui.save')}

@@ -185,7 +185,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `CARRY` | `NONE` |
 | `FOLLOW` | `SELECT` / `CONFIRM` / `RUN` / `PAUSE` |
 | `MANUAL` | `RUN` / `PAUSE` |
-| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `FINISH` / `SAVED` |
+| `TEACH_FOLLOW` ／ `TEACH_MANUAL` | `ROUTE_SEL` / `REC` / `PAUSE` / `FINISH` / `SAVING` / `SAVING_EXIT` / `SAVED` |
 | `REPLAY` | `ROUTE_SEL` / `LOCALIZE` / `READY` / `RUN` / `PAUSE` / `SAVED` |
 | `PREP` | `MAPPING` / `REGISTER` / `RETURN` / `EDIT` / `SAVED` |
 | `PANEL_NAV` | `NAV` / `BLOCKED` / `PAUSE` / `ALIGN` |
@@ -597,6 +597,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`no_return_free_enabled`** | — | given bool。`/scan_slam` で跳ね返りの無い光線を空きとして書くか（8-g P11。§6.9）。`consumers: [params_audit, lidar_filter]` |
 | **`no_return_free_range_m`** | m | (b)。`/scan_slam` で跳ね返りの無い光線を置き換える値。`slam_toolbox` の `max_laser_range`（実機 12.0・sim 10.0）より長い値で、端点を塞がりにせず空きだけを書かせる（8-g P11。§6.9）。`consumers: [params_audit, lidar_filter]` |
 | **`adjust_timeout_ms`** | ms | (b)。`ADJUST` に入ってからこれで締め切る（8-g P3。§6.4。`state_manager` がタイマで `sys.adjust_timeout` を流す）。3000 以上 | 
+| **`teach_save_timeout_ms`** | ms | (b)。教示の保存（`SAVING`／`SAVING_EXIT`）をこれで締め切る（`state_manager` がタイマで `sys.teach_save_timeout` を流す）。地図の保存の待ち（接続 1 秒＋応答 30 秒）より十分長くする。`consumers: [state_manager]` |
 | **`adjust_translate_v_mps`** | m/s | (b)。`ADJUST` の前後並進の速さ（8-g P3。§6.4。新規 registry 値）。`consumers: [measure_adjuster]` | 
 | **`adjust_translate_tolerance_m`** | m | (b)。`ADJUST` の前後並進の許容差（8-g P3。§6.4。新規 registry 値）。`consumers: [measure_adjuster]` |
 | **`adjust_turn_tolerance_rad`** | rad | (b)。`ADJUST` の旋回の終わりの許容差（2026-12-09。§6.4。新規 registry 値。試験場内の向き合わせ `align_tolerance_rad` とは別）。`consumers: [measure_adjuster]` |
@@ -819,6 +820,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`evt.adjust_failed`** | **`measure_adjuster`**（進まないと分かったとき。`arg_json` に `command_id`・`reason`。8-g P3。§6.4） |
 | **`sys.adjust_timeout`** | **`state_manager`**（`ADJUST` が `adjust_timeout_ms` を超えたときにタイマで生成。8-g P3。§6.4） |
 | `evt.record_broken` | `route_recorder`（記録の連続性が切れた → `IDLE` へ） |
+| **`evt.route_saved`** ／ **`evt.route_saved_no_map`** ／ **`evt.route_save_failed`** | `route_recorder`（教示の保存の書き出しの結果。`_no_map` は経路は保存できたが地図の画像が揃わない。`_failed` は `arg_json` に `reason`。`SAVING*` の間は出し直す） |
+| **`sys.teach_save_timeout`** | `state_manager`（`SAVING*` が `teach_save_timeout_ms` を超えたときにタイマで生成） |
 | `evt.check_result` | `opcheck_runner`。`{"item":..., "result":...}` |
 | `evt.nav_tf_stall` | `venue_navigator`（Nav2 TF 停滞の検知・記録だけ。follow_path の打ち切りの 3 回連続＋位置不動（20 cm 未満）＋`/tf` 新で発火。`/rosout` の進捗失敗は届けば arg の `progress_count` に載るだけで条件ではない。止める・再起動しない。FSM は無視） |
 | `evt.calib_step_done` ／ `evt.calib_verify_ng` | `calib_runner` |

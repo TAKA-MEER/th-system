@@ -1310,6 +1310,15 @@
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
   note: "ADJUST の締め切り（8-g P3）。3.5 rad の旋回を向き合わせの速さ（下限 0.40 rad/s）で回すと約 9 秒かかるため、それを十分に超える 20 秒にした（measure_adjuster が落ちても ADJUST に閉じ込められない。詳細設計 §6.4）"
 
+- name: teach_save_timeout_ms
+  unit: ms
+  class: b
+  status: given
+  value: 60000
+  consumers: [state_manager]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-modes.md SM-3.1.2-152"
+  note: "教示の保存（SAVING／SAVING_EXIT）の締め切り。地図の保存の待ち（接続 1 秒＋応答 30 秒）より十分長い 1 分にした（route_recorder が落ちても SAVING に閉じ込めない）。暫定値"
+
 - name: adjust_translate_v_mps
   unit: m/s
   class: b

@@ -44,7 +44,9 @@ def _jog_allowed(mode, state, ctx) -> bool:
 def _fault_stops_mode(mode, state, ctx) -> bool:
     if mode in _NO_PAUSE_MODES:
         return False
-    if mode in TEACH_MODES and state == "SAVED":
+    if mode in TEACH_MODES and state in ("SAVED", "SAVING", "SAVING_EXIT"):
+        # 2026-12-15（SM-3.1.2-154）: 保存中（書き出し中）も SAVED と同じ。機体は止まっていて
+        # 終点は確定済み。PAUSE に落とすと書き出しの結果（SAVED／IDLE）を受けられなくなる。
         # 1b-7 SG-B11: 保存済みは終端なので回復フォルトでも PAUSE に落とさない。
         # 落とすと「はい」で REC に入るが recorder は保存時に閉じたままで、
         # 記録していないのに記録中になる（項目 2「記録中と記録の一致」）。

@@ -189,6 +189,17 @@ class RouteRecorder(Node):
         self._broken = False
         self._odom_resync = False
 
+        # 2026-12-15（SM-3.1.2-151〜-155）: 保存の書き出し中フラグと最後の結果。
+        # finalize_route は地図の保存で最長 30 秒ほどかかる。その間 _saving を立て、
+        # 点の追加・破棄・二重の保存・.wip の自動保存・連続性切れの判定を止め、
+        # start_record と地図のリセットは書き出しの完了を待つ。結果は /system/event に
+        # 出し、/system/state が SAVING／SAVING_EXIT の間は出し直す（取りこぼし・
+        # 非常停止中に終わった場合の保険）。_save_lock は _saving と add_pose を
+        # 原子的にするための短いロック（書き出し自体はロックの外）。
+        self._saving = False
+        self._save_lock = threading.Lock()
+        self._last_save_result: "tuple[str, dict] | None" = None
+
         # 教示の入口で地図をまっさらに戻す作業（_reset_map_worker）。start_record は
         # これが終わるまで待つ（再起動中に記録を始めると map TF が無く odom 記録になる）。
         self._reset_thread: "threading.Thread | None" = None
@@ -385,6 +396,7 @@ class RouteRecorder(Node):
     def _on_effect(self, msg: StateEffect):
         name = msg.name
         if name == 'start_record':
+            self._await_save_done()
             self._await_map_reset()
             args = json.loads(msg.args_json or '{}')
             route_id = args.get('route_id') or ''
@@ -440,32 +452,14 @@ class RouteRecorder(Node):
                 return
             self._recorder.resume()
         elif name == 'finalize_route':
-            if self._recorder is None:
-                self.get_logger().warn('finalize_route を受けたが記録中でない（無視）')
-                return
-            # WS-9H: 旧版退避(.prev)・原子的書き込み・途中経過(.wip)の後始末を
-            # finalize_route_file が一括で担う（EXCEPTION-LEDGER W-04 を CLOSED に）。
-            # 1b-7 SG-B1: 保存したら必ず記録を閉じる（_finalize_and_close が
-            # self._recorder を None にする）。閉じないと SAVED 後にスティックへ
-            # 触れた resume_record で保存済みの記録が再開してしまう。
-            # 1b-7 SG-B1 追補: モードを出ただけでは保存も閉鎖もしない（_on_state は
-            # 見るだけ）。非常停止・手押しから戻って続きから記録するため、記録は
-            # 明示の finalize_route（保存）か discard_route（破棄）でのみ閉じる。
-            dest, route = self._finalize_and_close()
-            if os.path.exists(previous_path(self._routes_dir, self._route_id)):
-                prev_name = os.path.basename(
-                    previous_path(self._routes_dir, self._route_id))
-                self.get_logger().warn(
-                    f'同名の経路があったため {prev_name} として退避しました')
-            # RouteData は point_count / length_m を持たない（route_to_dict の出力だけが持つ）
-            self.get_logger().info(
-                f'保存: {dest} ({len(route.points)} 点, '
-                f'{polyline_length(route.points):.2f} m)')
-            self._publish_routes_list()
+            self._handle_finalize_route()
         elif name == 'discard_route':
             # 1b-7 SG-B3: W-4「いいえ」（破棄）。開いている記録をファイルに書かず
             # 捨てる。同名の既存 .json（あれば）・.prev には触らない。途中経過
             # .wip は消す（捨てた記録の残骸を残さない）。
+            if self._saving:
+                self.get_logger().warn('保存の書き出し中に discard_route を受けた（無視）')
+                return
             if self._recorder is None:
                 self.get_logger().warn('discard_route を受けたが記録中でない（無視）')
                 return
@@ -474,6 +468,86 @@ class RouteRecorder(Node):
             self.get_logger().info(f'記録を破棄した（保存しない）: route_id={route_id}')
         else:
             self.get_logger().debug(f"無視する effect: {name}")
+
+    # ── 教示の保存（SAVING／SAVING_EXIT。SM-3.1.2-151〜-155） ──────────
+    def _handle_finalize_route(self):
+        """finalize_route の本体。結果を必ず /system/event に返す（FSM を待たせない）。
+
+        - 書き出し中の二重の finalize_route は無視する（warn）。
+        - 記録が無ければ evt.route_save_failed（reason=no_record）。
+        - 書き出しの例外（ディスク満杯など）は捕まえ、記録を閉じずに
+          evt.route_save_failed を返す（保存し直す・破棄するを選べるように）。
+        - 成功は evt.route_saved、地図の画像が揃わなければ evt.route_saved_no_map。
+          /route/status（saved=true）を先に出してから事象を出す。
+        """
+        with self._save_lock:
+            if self._saving:
+                self.get_logger().warn('保存の書き出し中に finalize_route を受けた（無視）')
+                return
+            self._saving = True
+            self._last_save_result = None   # 前の保存の結果を流用しない
+        result = None
+        try:
+            if self._recorder is None:
+                self.get_logger().warn('finalize_route を受けたが記録中でない')
+                result = ('evt.route_save_failed', {'reason': 'no_record'})
+            else:
+                try:
+                    # WS-9H: 旧版退避(.prev)・原子的書き込み・途中経過(.wip)の後始末を
+                    # finalize_route_file が一括で担う（EXCEPTION-LEDGER W-04 を CLOSED に）。
+                    # 1b-7 SG-B1: 保存できたら必ず記録を閉じる（_finalize_and_close が
+                    # self._recorder を None にする）。閉じないと SAVED 後にスティックへ
+                    # 触れた resume_record で保存済みの記録が再開してしまう。
+                    # 1b-7 SG-B1 追補: モードを出ただけでは保存も閉鎖もしない（_on_state は
+                    # 見るだけ）。記録は明示の finalize_route（保存）か discard_route（破棄）
+                    # でのみ閉じる。**失敗したときは閉じない**（保存し直せるように）。
+                    dest, route = self._finalize_and_close()
+                except Exception as e:   # noqa: BLE001
+                    self.get_logger().error(f'教示の保存に失敗しました（記録は残します）: {e!r}')
+                    self._saved = False
+                    # 書き出しにかかった時間を「途絶」と誤検知しないよう基準の時刻を更新する
+                    # （位置の飛びの検知 _last_pose は残す）。
+                    if self._last_pose_ms is not None:
+                        self._last_pose_ms = self._now_ms()
+                    result = ('evt.route_save_failed', {'reason': str(e)[:200]})
+                else:
+                    if os.path.exists(previous_path(self._routes_dir, self._route_id)):
+                        prev_name = os.path.basename(
+                            previous_path(self._routes_dir, self._route_id))
+                        self.get_logger().warn(
+                            f'同名の経路があったため {prev_name} として退避しました')
+                    # RouteData は point_count / length_m を持たない（route_to_dict の出力だけが持つ）
+                    self.get_logger().info(
+                        f'保存: {dest} ({len(route.points)} 点, '
+                        f'{polyline_length(route.points):.2f} m)')
+                    self._publish_routes_list()
+                    result = (('evt.route_saved_no_map' if self._map_save_failed
+                               else 'evt.route_saved'), {})
+        finally:
+            if result is None:   # 想定外（BaseException）でも FSM を待たせない
+                result = ('evt.route_save_failed', {'reason': 'internal_error'})
+            self._last_save_result = result
+            self._saving = False
+        # 教示系のモードにいるときだけ出す（IDLE の W-4「保存」や ESTOP 中は FSM に行が無く
+        # 拒否の理由が残るだけ。ESTOP 中に終わった分は _status_timer の出し直しが届ける）。
+        if owns_route_status(self._mode, recorder=True):
+            self._publish_save_result(*result)
+
+    def _publish_save_result(self, event: str, arg: dict):
+        msg = StateEvent()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.event = event
+        msg.source_node = 'route_recorder'
+        msg.arg_json = json.dumps(arg)
+        self._pub_event.publish(msg)
+
+    def _await_save_done(self, timeout_sec: float = 120.0):
+        """書き出し中なら終わるのを待つ（次の教示の開始・地図のリセットの前に呼ぶ）。"""
+        deadline = time.monotonic() + timeout_sec
+        while self._saving and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if self._saving:
+            self.get_logger().warn('保存の書き出しが終わらないまま続けます')
 
     def _on_state(self, msg: SystemState):
         entered_teach_sel = (
@@ -491,6 +565,12 @@ class RouteRecorder(Node):
         # （戻ってから T-TEACH-06 が拾う）。
         if not owns_route_status(self._mode, recorder=True):
             self._broken = False
+        # 最後の保存の結果は SAVING／SAVING_EXIT の間（と、その間に挟まる ESTOP・CARRY）
+        # だけ持つ。ほかの状態を見たら捨てる（次の保存に前の失敗を流用しない）。
+        if (self._last_save_result is not None and not self._saving
+                and msg.state not in ('SAVING', 'SAVING_EXIT')
+                and msg.mode not in ('ESTOP', 'CARRY')):
+            self._last_save_result = None
 
     # ── 教示の入口での地図リセット ────────────────────────
     def _start_map_reset(self):
@@ -532,6 +612,8 @@ class RouteRecorder(Node):
         return age <= max_age_s
 
     def _reset_map_worker(self):
+        # 保存の書き出し中に地図を作り直すと、保存しようとしている地図を消す。
+        self._await_save_done()
         if not self._map_session_client.wait_for_service(timeout_sec=2.0):
             self.get_logger().warn(
                 '地図をまっさらに戻せません: /map_session/open に接続できません'
@@ -702,8 +784,8 @@ class RouteRecorder(Node):
     def _sample_timer(self):
         # 記録が開いている間は FSM の状態によらず連続性を見る（ESTOP・手押し・
         # PAUSE 中の移動も掴む）。点の追加は REC の間だけ（PAUSE 中は積まない）。
-        if self._recorder is None:
-            return
+        if self._recorder is None or self._saving:
+            return   # 書き出し中は点の追加も連続性の判定も止める
         # 記録フレームに合わせて pose を取る。map フレーム記録中に TF が
         # 一時的に切れたらそのサンプルは飛ばす（フレームを混ぜない）。
         if self._frame_id == self._map_frame:
@@ -716,7 +798,10 @@ class RouteRecorder(Node):
         # 混ぜない。切れ目までの点列は保存・破棄の判断に残す）。
         if pose is None or self._state != 'REC' or self._broken:
             return
-        self._recorder.add_pose(*pose)
+        with self._save_lock:
+            if self._saving or self._recorder is None:
+                return
+            self._recorder.add_pose(*pose)
 
     def _update_continuity(self, pose, now_ms):
         """自己位置の連続性を更新し、切れたら evt.record_broken を出す（SG-B18）。
@@ -831,9 +916,17 @@ class RouteRecorder(Node):
         # 1b-7 SG-B18: 連続性切れのラッチ中は、教示系にいる間出し続ける。
         # ESTOP・手押し中に切れた場合、FSM はその場では拾えない（T-TEACH-06 は
         # 教示系モードの行）。戻ってから拾って IDLE へ抜ける。
-        if (self._broken and self._recorder is not None
+        if (self._broken and self._recorder is not None and not self._saving
                 and owns_route_status(self._mode, recorder=True)):
             self._publish_record_broken()
+        # 保存の結果の出し直し（SM-3.1.2-151〜-155）。FSM が SAVING／SAVING_EXIT の間だけ。
+        # 書き出し中は出さない。取りこぼしや、非常停止・手押しの間に終わった分を、
+        # 戻ってきた SAVING* で届ける。
+        result = self._last_save_result
+        if (result is not None and not self._saving
+                and owns_route_status(self._mode, recorder=True)
+                and self._state in ('SAVING', 'SAVING_EXIT')):
+            self._publish_save_result(*result)
 
     def _reset_autosave_state(self):
         """自動保存の間引き用の記録をまっさらに戻す。
@@ -853,7 +946,7 @@ class RouteRecorder(Node):
         中から前回時刻と比べて間隔が来たときだけ書く。点が増えていない間は同じ内容を
         書き直さない。ログは最初の 1 回だけ出す（毎回出さない。ログで CPU を食う前科）。
         """
-        if self._recorder is None or self._autosave_period_s <= 0:
+        if self._recorder is None or self._saving or self._autosave_period_s <= 0:
             return
         if self._recorder.point_count <= self._last_autosaved_points:
             return   # 点が増えていないときは書かない
