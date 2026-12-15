@@ -130,6 +130,55 @@ class TestStopAndResume:
         assert vs[-1] == 0.0 and core.stopped_close
 
 
+class TestHeldNearPerson:
+    """obstacle_limiter が対象の脚で先に止めたときも、停止→再開の帯が効く。"""
+
+    def _hold(self, core, robot, target, ms, now=0):
+        out = None
+        for now in range(now, now + ms, 50):
+            out = _run(core, robot, target, now)
+        return out, now + 50
+
+    def test_held_short_of_stop_distance_latches(self):
+        core = FollowCore(_params())
+        robot = (0.0, 0.0, 0.0)
+        core.begin_run(robot, (1.08, 0.0))
+        out, now = self._hold(core, robot, (1.08, 0.0), 800)
+        assert out.reason == 'tracking'          # 1 秒たつまでは決めつけない
+        out, now = self._hold(core, robot, (1.08, 0.0), 600, now)
+        assert out.reason == 'person_close'
+        out, now = self._hold(core, robot, (1.25, 0.0), 1500, now)
+        assert (out.v, out.w) == (0.0, 0.0)      # 帯（1.3）の内側では動かない
+        out, now = self._hold(core, robot, (1.35, 0.0), 500, now)
+        assert out.v > 0.0                       # 越えたら再開
+
+    def test_far_held_does_not_latch(self):
+        """遠くで動けないだけ（別の障害物など）なら「近い」とはみなさない。"""
+        core = FollowCore(_params())
+        robot = (0.0, 0.0, 0.0)
+        core.begin_run(robot, (1.5, 0.0))
+        out, _ = self._hold(core, robot, (1.5, 0.0), 3000)
+        assert out.reason == 'tracking' and not core.stopped_close
+
+    def test_slow_start_inside_band_is_not_held(self):
+        """加加速度 0.5 m/s³ のゆっくりした発進を、動けないと取り違えない。"""
+        core = FollowCore(_params())
+        x = v = 0.0
+        core.begin_run((x, 0.0, 0.0), (1.25, 0.0))
+        for i in range(60):
+            out = _run(core, (x, 0.0, 0.0), (1.25, 0.0), i * 50)
+            v = min(out.v, 0.25 * (i * DT) ** 2)
+            x += v * DT
+        assert x > 0.1
+
+    def test_turning_in_place_is_not_held(self):
+        core = FollowCore(_params())
+        robot = (0.0, 0.0, math.pi)              # 対象は真後ろ。旋回だけで 1 秒以上
+        core.begin_run(robot, (1.2, 0.0))
+        out, _ = self._hold(core, robot, (1.2, 0.0), 3000)
+        assert not core.stopped_close and abs(out.w) > 0.1
+
+
 class TestObstacle:
     def test_person_legs_do_not_stop(self):
         core = FollowCore(_params(obstacle_stop_distance_m=2.5))

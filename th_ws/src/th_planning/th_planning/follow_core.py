@@ -55,6 +55,11 @@ class FollowParams:
     trail_max_points: int = 2000             # 軌跡の上限（古い点から捨てる）
     arrive_dist_m: float = 0.20              # advance_index の「次の点に近い」判定
     person_exclude_tolerance_m: float = 0.3  # 対象の脚とみなす距離の近さ（mapless と同値）
+    # 進もうとしても動けないまま帯の内側に居たら「近づいて止まった」とみなす
+    # （obstacle_limiter が対象の脚で先に止めるため。DetailedDesign-transit §1.4-4）。
+    # 発進の加加速度制限（0.5 m/s³）でも 1 秒で 0.08 m 進むので、発進とは区別できる。
+    held_ms: int = 1000
+    held_move_m: float = 0.02
 
 
 @dataclass
@@ -115,6 +120,7 @@ class FollowCore:
         self.stopped_close = False
         self._blocked = False
         self._clear_since_ms: Optional[float] = None
+        self._held_ref: Optional[Tuple[float, float, float]] = None   # (x, y, 時刻 ms)
         self._prev_v = 0.0
         self._prev_w = 0.0
 
@@ -126,6 +132,7 @@ class FollowCore:
         self.stopped_close = False
         self._blocked = False
         self._clear_since_ms = None
+        self._held_ref = None
         self._prev_v = 0.0
         self._prev_w = 0.0
 
@@ -136,6 +143,7 @@ class FollowCore:
         self.index = 0
         self._blocked = False
         self._clear_since_ms = None
+        self._held_ref = None
 
     def add_point(self, target_abs: Point2D) -> None:
         """対象の絶対位置を軌跡に足す（間隔未満なら足さない）。"""
@@ -156,6 +164,7 @@ class FollowCore:
 
     def resume_from_pause(self, robot_pose: Pose2D) -> None:
         """PAUSE→RUN: 今の添字以降で機体に一番近い点から続ける（同じ近さなら手前）。"""
+        self._held_ref = None
         if not self.trail:
             return
         rx, ry = float(robot_pose[0]), float(robot_pose[1])
@@ -227,6 +236,23 @@ class FollowCore:
                 break
             acc += seg
         return remaining_along, goal
+
+    def _held_near(self, rx: float, ry: float, remaining: float, pushing: bool,
+                   now_ms: float) -> bool:
+        """対象の近くで、進もうとしているのに動けないままか（なら停止をラッチする）。"""
+        p = self.params
+        if not pushing or remaining >= p.stop_distance_m + p.resume_band_m:
+            self._held_ref = None
+            return False
+        ref = self._held_ref
+        if ref is None or math.hypot(rx - ref[0], ry - ref[1]) > p.held_move_m:
+            self._held_ref = (rx, ry, float(now_ms))
+            return False
+        if float(now_ms) - ref[2] < p.held_ms:
+            return False
+        self.stopped_close = True
+        self._held_ref = None
+        return True
 
     # ── ランプ ──────────────────────────────────────────
     def _ramp(self, target_v: float, target_w: float, dt_s: float, reason: str,
@@ -322,6 +348,8 @@ class FollowCore:
         if blocked_now:
             self._blocked = True
             self._clear_since_ms = None
+            if self._held_near(rx, ry, remaining, True, now_ms):
+                return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
             return self._ramp(0.0, 0.0, dt_s, "obstacle", remaining)
         if self._blocked:
             if self._clear_since_ms is None:
@@ -339,4 +367,7 @@ class FollowCore:
         cos_a = math.cos(alpha)
         target_v = base_v * cos_a if cos_a > 0.0 else 0.0
         target_w = max(-p.yaw_rate_rps, min(p.yaw_rate_rps, p.yaw_gain * alpha))
+        # その場旋回の間（前進の指令が小さい）は、動けないのではなく進まないだけ。
+        if self._held_near(rx, ry, remaining, target_v > 0.05, now_ms):
+            return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
         return self._ramp(max(0.0, target_v), target_w, dt_s, "tracking", remaining)

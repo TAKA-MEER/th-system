@@ -159,6 +159,9 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 4. 残り = min(対象との直線距離, 軌跡に沿った残り)
      残り < follow_stop_distance_m          → 停止（退避しない）
      残り ≥ follow_stop_distance_m + 帯      → 再開。近づいて止まったあとは軌跡を始め直す
+     残り < follow_stop_distance_m + 帯 で、進もうとしても 1 秒動けない → 近づいて止まったとみなす
+       （obstacle_limiter は対象の脚も障害物として数え、停止距離の少し手前で先に止める。
+         みなさないと帯が効かず、人が少し動くだけで動き出す。2026-12-15 に sim で確認）
 5. 進む方向の障害物（追従対象は除く）が obstacle_stop_distance_m 以内 → 停止
 6. 速度 = min(巡航速度, √(2・減速度・(残り − 停止距離)))×max(0, cos(方位差))
    減速度は obstacle_limiter の通常ランプ（normal_accel_mps2）より小さく取る

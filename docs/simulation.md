@@ -60,6 +60,11 @@ python3 /root/th_ws/scripts/onsite_sim_flow.py --skip-prep --timeout 400  # 保�
 `AT_HOME` まで流す。最後に JSON 1 行（モードの列・`/onsite/panel_goal` の panel_id の列・
 `/cmd_vel` の最大値）を出す。終了コード 0 が完走。
 
+追従走行（`FOLLOW`）の通し（画面と人物トラッカーの代役。手順は `th_ws/scripts/follow_sim_flow.py` の冒頭）:
+向く → L 字の追従 → 接近停止と再開 → 箱の手前で停止 → 走行中と一時停止中の見失い、を順に流し、
+真の位置から測った値を場面ごとに出す。終了コード 0 が全場面の合格。
+**人の位置は Gazebo から直接渡すので、LiDAR での人の検出の良し悪しは確かめられない。**
+
 実機（ESP32・RPLIDAR S1）がなくても、Gazebo Classic 上で動きを目で確かめられます。
 `scenario:=<name>` でワールド・地図・試験員の動き・スポーン位置・障害物・
 プランナパラメータを一括切替できます（下記「シナリオプリセット」参照）。
