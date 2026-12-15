@@ -178,6 +178,11 @@ class TestManualSimSh:
         result = _run_bash(['--nope'])
         assert result.returncode == 2
 
+    def test_hup_stops_container(self):
+        text = open(_SH, encoding='utf-8').read()
+        assert 'trap forward_stop INT TERM HUP' in text
+        assert 'docker stop th_manual_sim' in text
+
 
 class TestCmdAndEntry:
     def test_cmd_converts_paths_and_passes_no_webui_build(self):
@@ -234,5 +239,54 @@ class TestCmdAndEntry:
             'colcon build --symlink-install',
             'kill -INT',
             'kill -TERM',
+            'trap cleanup INT TERM HUP',
+            'sync_tree',
+            'sllidar_ros2,2d_lidar_person_detection',
+            'st_mtime_ns',
+            'shutil.copy2',
+            'ビューアサーバが先に落ちたので launch を止めます',
         ):
             assert needle in text, f'container_entry.sh に {needle} が無い'
+
+    def test_entry_sync_tree_behaviour(self, tmp_path):
+        if BASH is None or not os.path.exists(_ENTRY):
+            pytest.skip('bash か container_entry.sh が無い')
+        import re
+
+        src_text = open(_ENTRY, encoding='utf-8').read()
+        match = re.search(r'sync_tree\(\) \{.*?\n\}\n', src_text, re.S)
+        assert match, 'sync_tree 関数が見つからない'
+        src = tmp_path / 'src'
+        dest = tmp_path / 'dest'
+        (src / 'pkg').mkdir(parents=True)
+        (dest / 'pkg').mkdir(parents=True)
+        (dest / 'sllidar_ros2').mkdir(parents=True)
+        (src / 'pkg' / 'a.txt').write_text('新しい内容', encoding='utf-8')
+        (src / 'pkg' / 'same.txt').write_text('同じ', encoding='utf-8')
+        (dest / 'pkg' / 'same.txt').write_text('同じ', encoding='utf-8')
+        # dest 側だけの古いファイルは消え、外部パッケージは残る。
+        (dest / 'pkg' / 'gone.txt').write_text('消える', encoding='utf-8')
+        (dest / 'sllidar_ros2' / 'keep.txt').write_text('残る', encoding='utf-8')
+        (dest / 'pkg' / 'a.txt').write_text('古い', encoding='utf-8')
+        same_mtime = os.stat(dest / 'pkg' / 'same.txt').st_mtime_ns
+        func_file = tmp_path / 'func.sh'
+        func_file.write_text(match.group(0), encoding='utf-8')
+        driver = tmp_path / 'driver.sh'
+        driver.write_text(
+            '#!/usr/bin/env bash\n'
+            f'source {_bash_path(str(func_file))}\n'
+            f'sync_tree {_bash_path(str(src))} {_bash_path(str(dest))} '
+            '"sllidar_ros2,2d_lidar_person_detection"\n', encoding='utf-8')
+        result = subprocess.run(
+            [BASH, _bash_path(str(driver))], stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding='utf-8',
+            errors='replace', timeout=60)
+        assert result.returncode == 0, result.stderr
+        assert not (dest / 'pkg' / 'gone.txt').exists()
+        assert (dest / 'sllidar_ros2' / 'keep.txt').read_text(
+            encoding='utf-8') == '残る'
+        assert (dest / 'pkg' / 'a.txt').read_text(encoding='utf-8') == '新しい内容'
+        # mtime を保つ写し（copy2）と、変わっていない物の skip（mtime 不変）。
+        assert os.stat(dest / 'pkg' / 'a.txt').st_mtime_ns == \
+            os.stat(src / 'pkg' / 'a.txt').st_mtime_ns
+        assert os.stat(dest / 'pkg' / 'same.txt').st_mtime_ns == same_mtime

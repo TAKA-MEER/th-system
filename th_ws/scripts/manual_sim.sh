@@ -270,7 +270,7 @@ echo "起動します（Ctrl-C で止まります）…"
 DOCKER_PID=$!
 
 forward_stop() {
-    trap - INT TERM
+    trap - INT TERM HUP
     kill -INT "$DOCKER_PID" 2>/dev/null
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         kill -0 "$DOCKER_PID" 2>/dev/null || break
@@ -278,11 +278,16 @@ forward_stop() {
     done
     kill -TERM "$DOCKER_PID" 2>/dev/null
     wait "$DOCKER_PID" 2>/dev/null
+    # まだ残っていればコンテナを止める（端末の窓を閉じたときの SIGHUP を含む）。
+    if command -v docker >/dev/null 2>&1 \
+            && [ -n "$(docker ps -q -f name='^/th_manual_sim$' 2>/dev/null)" ]; then
+        docker stop th_manual_sim >/dev/null 2>&1 || true
+    fi
     exit 130
 }
-trap forward_stop INT TERM
+trap forward_stop INT TERM HUP
 
 wait "$DOCKER_PID"
 STATUS=$?
-trap - INT TERM
+trap - INT TERM HUP
 exit "$STATUS"
