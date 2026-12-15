@@ -155,37 +155,18 @@ set -- $ROBOT_POSE
 ROBOT_X="${1:-0}"; ROBOT_Y="${2:-0}"; ROBOT_YAW="${3:-0}"
 
 # ── 起動前の点検 ───────────────────────────────────────────────
+# コンテナ th_manual_sim が起動中かどうかをポートより先に見る。
 # ポートは接続ではなく bind で見る。接続による確認は WSL の
 # mirrored ネットワークでは空きポートでも拒否されず長く待たされるため。
 # Windows では SO_REUSEADDR だと塞がっていても bind が通ってしまうため、
 # 排他オプション（SO_EXCLUSIVEADDRUSE）を使う。
+# bind できないときは、Windows 側に残った TIME_WAIT の可能性があるため
+# 最大150秒（5秒おきに）待つ。ただし 127.0.0.1 へ接続できたら本当に
+# 使用中なので待たずに止まる。
+# 点検ポートと待ち時間は環境変数で差し替えられる（試験用）:
+#   TH_MANUAL_SIM_PORTS / TH_MANUAL_SIM_PORT_WAIT_SEC /
+#   TH_MANUAL_SIM_PORT_WAIT_INTERVAL_SEC（既定 9090 5173 8090 8091 / 150 / 5）
 if [ "$DRY_RUN" -eq 0 ]; then
-    BIND_HOST="127.0.0.1"
-    [ "$LAN" -eq 1 ] && BIND_HOST="0.0.0.0"
-    OCCUPIED_PORT="$("$PYBIN" - "$BIND_HOST" <<'PY'
-import os
-import socket
-import sys
-
-host = sys.argv[1]
-for port in (9090, 5173, 8090, 8091):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    if os.name == 'nt':
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-    else:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
-        sock.bind((host, port))
-    except OSError:
-        print(port)
-        sock.close()
-        sys.exit(1)
-    sock.close()
-PY
-)" || {
-        err "ポート ${OCCUPIED_PORT:-?} はすでに使われています（別の manual sim か WebUI が起動中かもしれません）。先に止めてから起動してください"
-        exit 1
-    }
     if command -v docker >/dev/null 2>&1; then
         if [ -n "$(docker ps -q -f name='^/th_manual_sim$' 2>/dev/null)" ]; then
             err "コンテナ th_manual_sim はすでに起動中です（ポートの占有と同じです）。先に止めてください"
@@ -195,6 +176,85 @@ PY
         err "docker が見つかりません"
         exit 1
     fi
+    BIND_HOST="127.0.0.1"
+    [ "$LAN" -eq 1 ] && BIND_HOST="0.0.0.0"
+    OCCUPIED_PORT="$("$PYBIN" - "$BIND_HOST" <<'PY'
+import os
+import socket
+import sys
+import time
+
+host = sys.argv[1]
+try:
+    ports = [int(v) for v in os.environ.get(
+        'TH_MANUAL_SIM_PORTS', '9090 5173 8090 8091').split()]
+    if not ports:
+        ports = [9090, 5173, 8090, 8091]
+except ValueError:
+    ports = [9090, 5173, 8090, 8091]
+try:
+    wait_total = float(os.environ.get('TH_MANUAL_SIM_PORT_WAIT_SEC', '150'))
+except ValueError:
+    wait_total = 150.0
+try:
+    interval = float(os.environ.get(
+        'TH_MANUAL_SIM_PORT_WAIT_INTERVAL_SEC', '5'))
+except ValueError:
+    interval = 5.0
+
+
+def try_bind(port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if os.name == 'nt':
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def connectable(port):
+    try:
+        conn = socket.create_connection(('127.0.0.1', port), timeout=1)
+        conn.close()
+        return True
+    except OSError:
+        return False
+
+
+for port in ports:
+    if try_bind(port):
+        continue
+    if connectable(port):
+        print(port)
+        sys.exit(1)
+    print(f'前回の接続の後片付けを待っています（ポート {port}）',
+          file=sys.stderr, flush=True)
+    deadline = time.monotonic() + wait_total
+    bound = False
+    while time.monotonic() < deadline:
+        time.sleep(min(interval, max(0.0, deadline - time.monotonic())))
+        if try_bind(port):
+            bound = True
+            break
+        if connectable(port):
+            print(port)
+            sys.exit(1)
+    if not bound and try_bind(port):
+        bound = True
+    if not bound:
+        print(port)
+        sys.exit(1)
+PY
+)" || {
+        err "ポート ${OCCUPIED_PORT:-?} はすでに使われています（別の manual sim か WebUI が起動中かもしれません）。先に止めてから起動してください"
+        exit 1
+    }
 fi
 
 # ── WebUI の dist（無ければ作る）──────────────────────────────

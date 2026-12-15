@@ -7,6 +7,7 @@
 import importlib.util
 import json
 import os
+import socket
 import subprocess
 import sys
 
@@ -62,14 +63,22 @@ class TestPureHelpers:
         assert twist['angular'] == {'x': 0.0, 'y': 0.0, 'z': 0.0}
 
 
+def _free_closed_port():
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
 class TestFailurePath:
     def test_unreachable_rosbridge_prints_one_json_line(self):
         env = dict(os.environ)
         env['PYTHONIOENCODING'] = 'utf-8'
         result = subprocess.run(
             [sys.executable, _PROBE_PATH,
-             '--rosbridge-url', 'ws://127.0.0.1:59999',
-             '--viewer-url', 'ws://127.0.0.1:59998',
+             '--rosbridge-url', f'ws://127.0.0.1:{_free_closed_port()}',
+             '--viewer-url', f'ws://127.0.0.1:{_free_closed_port()}',
              '--timeout', '2', '--count', '10'],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8', errors='replace',

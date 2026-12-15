@@ -188,7 +188,8 @@ class TestManualSimSh:
         shim.write_text(
             '#!/bin/sh\n'
             'case "$1" in\n'
-            '  ps) exit 0 ;;\n'
+            '  ps) if [ -n "${FAKE_DOCKER_PS_OUTPUT:-}" ]; then '
+            'echo "$FAKE_DOCKER_PS_OUTPUT"; fi; exit 0 ;;\n'
             '  image) exit 0 ;;\n'
             '  run) echo "fake docker run $*"; exit 0 ;;\n'
             '  stop) exit 0 ;;\n'
@@ -202,9 +203,25 @@ class TestManualSimSh:
             f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
             f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
 
-        def run_script(extra_args):
+        def free_ports(count):
+            held = []
+            ports = []
+            try:
+                for _i in range(count):
+                    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    sock.bind(('127.0.0.1', 0))
+                    held.append(sock)
+                    ports.append(sock.getsockname()[1])
+                return ports
+            finally:
+                for sock in held:
+                    sock.close()
+
+        def run_script(extra_args, env_extra=None):
             env = dict(os.environ)
             env['PYTHONIOENCODING'] = 'utf-8'
+            if env_extra:
+                env.update(env_extra)
             start = time.monotonic()
             result = subprocess.run(
                 [BASH, _bash_path(str(wrapper)),
@@ -222,32 +239,93 @@ class TestManualSimSh:
             with open(dist_index, 'w', encoding='utf-8') as f:
                 f.write('<html></html>')
             created_index = True
+        def listening_blocker(host, port):
+            blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            # 実サービス（node・docker 等）と同じく SO_REUSEADDR つきで塞ぐ。
+            blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            blocker.bind((host, port))
+            blocker.listen(1)
+            return blocker
+
         try:
-            # 空きポートなら数秒以内に偽 docker run まで進む。
-            result, elapsed = run_script([])
+            # 空きポートなら数秒以内に偽 docker run まで進む（空き番号を使う）。
+            ports = free_ports(2)
+            ports_env = {'TH_MANUAL_SIM_PORTS': ' '.join(map(str, ports))}
+            result, elapsed = run_script([], ports_env)
             assert result.returncode == 0, result.stderr
             assert 'fake docker run' in result.stdout
             assert elapsed < 10, f'空きポートなのに {elapsed:.1f} 秒かかった'
 
-            # 実際にポートを塞ぐと、その番号を出して落ちる。
+            # 実際にポートを塞ぐと、その番号を出して落ちる（--lan 含む）。
             for host, port, extra in (
-                    ('127.0.0.1', 8090, []), ('0.0.0.0', 8091, ['--lan'])):
-                blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                # 実サービス（node・docker 等）と同じく SO_REUSEADDR つきで塞ぐ。
-                blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    ('127.0.0.1', ports[0], []),
+                    ('0.0.0.0', ports[1], ['--lan'])):
+                blocker = listening_blocker(host, port)
                 try:
-                    blocker.bind((host, port))
-                    blocker.listen(1)
-                except OSError:
-                    pytest.skip(f'ポート {port} を試験用に確保できない')
-                try:
-                    result, elapsed = run_script(extra)
+                    result, elapsed = run_script(extra, ports_env)
                 finally:
                     blocker.close()
                 assert result.returncode != 0
                 assert str(port) in (result.stdout + result.stderr)
                 assert 'fake docker run' not in result.stdout
                 assert elapsed < 10, f'占有ポートの検出に {elapsed:.1f} 秒かかった'
+
+            # コンテナ点検はポート点検より先（両方当たってもコンテナのエラー）。
+            blocker = listening_blocker('127.0.0.1', ports[0])
+            try:
+                result, _elapsed = run_script(
+                    [], {**ports_env, 'FAKE_DOCKER_PS_OUTPUT': 'abc123'})
+            finally:
+                blocker.close()
+            assert result.returncode != 0
+            assert 'コンテナ th_manual_sim はすでに起動中' in (
+                result.stdout + result.stderr)
+            assert 'fake docker run' not in result.stdout
+
+            # bind できず接続もできない間は「後片付けを待っています」を
+            # 1 回だけ出し、塞ぎが解けたら進む（待ち時間は試験用に短くする）。
+            import threading
+
+            port_wait, = free_ports(1)
+            bound_only = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            bound_only.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            bound_only.bind(('127.0.0.1', port_wait))  # listen しない。
+            releaser = threading.Timer(2.5, bound_only.close)
+            releaser.start()
+            try:
+                result, elapsed = run_script([], {
+                    'TH_MANUAL_SIM_PORTS': str(port_wait),
+                    'TH_MANUAL_SIM_PORT_WAIT_SEC': '30',
+                    'TH_MANUAL_SIM_PORT_WAIT_INTERVAL_SEC': '1',
+                })
+            finally:
+                releaser.cancel()
+                bound_only.close()
+            assert result.returncode == 0, result.stderr
+            assert 'fake docker run' in result.stdout
+            assert result.stderr.count(
+                '前回の接続の後片付けを待っています') == 1
+            assert elapsed < 10
+
+            # 待ち切っても塞ぎが解けなければ、そのポート番号で落ちる。
+            port_stuck, = free_ports(1)
+            stuck = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            stuck.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            stuck.bind(('127.0.0.1', port_stuck))
+            try:
+                result, elapsed = run_script([], {
+                    'TH_MANUAL_SIM_PORTS': str(port_stuck),
+                    'TH_MANUAL_SIM_PORT_WAIT_SEC': '2',
+                    'TH_MANUAL_SIM_PORT_WAIT_INTERVAL_SEC': '1',
+                })
+            finally:
+                stuck.close()
+            assert result.returncode != 0
+            assert str(port_stuck) in (result.stdout + result.stderr)
+            assert result.stderr.count(
+                '前回の接続の後片付けを待っています') == 1
+            assert 'fake docker run' not in result.stdout
+            assert elapsed < 10
         finally:
             if created_index:
                 os.remove(dist_index)

@@ -237,7 +237,8 @@ class SimViewNode(Node):
 
     def __init__(self, scene_dir, lan=False):
         super().__init__('sim_view_server')
-        self.declare_parameter('use_sim_time', False)
+        # use_sim_time は Node が自分で宣言済みのため、ここでは宣言しない
+        # （二重宣言で ParameterAlreadyDeclaredException になる）。
         self._scene_dir = scene_dir
         self._lan = lan
         self._primitives = _load_primitives(scene_dir)
@@ -548,7 +549,7 @@ async def _main_async(args, node, shutdown_event=None):
         finally:
             node.remove_client(websocket)
 
-    async with ws_serve(handler, host, WEBSOCKET_PORT):
+    async with ws_serve(handler, host, getattr(args, 'ws_port', WEBSOCKET_PORT)):
         if shutdown_event is None:
             await asyncio.Future()  # 終わらない（SIGINT で止まる）
         else:
@@ -569,6 +570,7 @@ def main(argv=None, shutdown_event=None):
                     help='WebUI の dist の置き場')
     ap.add_argument('--webui-port', type=int, default=WEBUI_HTTP_PORT)
     ap.add_argument('--viewer-port', type=int, default=VIEWER_HTTP_PORT)
+    ap.add_argument('--ws-port', type=int, default=WEBSOCKET_PORT)
     ap.add_argument('--lan', action='store_true',
                     help='0.0.0.0 でも待つ（既定は 127.0.0.1 だけ）')
     # container_entry.sh は `--ros-args -p use_sim_time:=true` を付けてくる。

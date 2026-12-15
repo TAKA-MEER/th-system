@@ -145,15 +145,15 @@ class TestMessages:
 
 class TestOriginAndPaths:
     def test_origin_allowed_localhost_only_by_default(self):
-        assert core.origin_allowed('http://localhost:8090', 'localhost:8091', False)
-        assert core.origin_allowed('http://127.0.0.1:8090', '127.0.0.1:8091', False)
-        assert not core.origin_allowed('http://example.com:8090', 'localhost:8091', False)
-        assert not core.origin_allowed(None, 'localhost:8091', False)
-        assert not core.origin_allowed('not-a-url', 'localhost:8091', False)
+        assert core.origin_allowed('http://localhost:30000', 'localhost:30001', False)
+        assert core.origin_allowed('http://127.0.0.1:30000', '127.0.0.1:30001', False)
+        assert not core.origin_allowed('http://example.com:30000', 'localhost:30001', False)
+        assert not core.origin_allowed(None, 'localhost:30001', False)
+        assert not core.origin_allowed('not-a-url', 'localhost:30001', False)
 
     def test_origin_allowed_lan_matches_host(self):
-        assert core.origin_allowed('http://192.168.1.5:8090', '192.168.1.5:8091', True)
-        assert not core.origin_allowed('http://10.0.0.9:8090', '192.168.1.5:8091', True)
+        assert core.origin_allowed('http://192.168.1.5:30000', '192.168.1.5:30001', True)
+        assert not core.origin_allowed('http://10.0.0.9:30000', '192.168.1.5:30001', True)
 
     def test_safe_join_stays_inside_root(self, tmp_path):
         root = str(tmp_path)
@@ -331,6 +331,10 @@ class _QoSProfile:
         self.__dict__.update(kwargs)
 
 
+class _ParameterAlreadyDeclared(Exception):
+    pass
+
+
 class _FakeNode:
     def __init__(self, name=None):
         self._name = name
@@ -339,9 +343,12 @@ class _FakeNode:
         self.subscriptions = {}   # topic -> (msg_type, callback, qos)
         self.timers = []
         self.clients = []
-        self.declared = {}
+        # 実物の Node は use_sim_time を自分で宣言済み。
+        self.declared = {'use_sim_time': False}
 
     def declare_parameter(self, name, value):
+        if name in self.declared:
+            raise _ParameterAlreadyDeclared(name)
         self.declared[name] = value
 
     def create_subscription(self, msg_type, topic, callback, qos, **kwargs):
@@ -460,6 +467,13 @@ def node_and_server():
 
 
 class TestNodeWithRealMsgShapes:
+    def test_fake_node_rejects_redeclaring_use_sim_time(self):
+        # 実物の Node と同じく二重宣言で落ちる（サーバ側は宣言しないことの対）。
+        node = _FakeNode('test')
+        with pytest.raises(_ParameterAlreadyDeclared):
+            node.declare_parameter('use_sim_time', True)
+        node.declare_parameter('something_else', 1)
+
     def test_on_models_broadcasts_static_pose_but_not_duplicate_time(
             self, node_and_server):
         _server, node, sent = node_and_server
@@ -692,16 +706,19 @@ class TestMainEndToEnd:
 
         import websockets
 
-        # 既定ポートが空いているときだけ実走する。
-        for port in (8090, 5173, 8091):
-            probe_sock = socket.socket()
-            probe_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                probe_sock.bind(('127.0.0.1', port))
-            except OSError:
-                pytest.skip(f'ポート {port} が使用中のため実走試験を飛ばす')
-            finally:
-                probe_sock.close()
+        # 空きポートを3つ確保してから使う（実走中の既定ポートには触らない）。
+        _socks = []
+        _ports = []
+        try:
+            for _i in range(3):
+                _sock = socket.socket()
+                _sock.bind(('127.0.0.1', 0))
+                _socks.append(_sock)
+                _ports.append(_sock.getsockname()[1])
+        finally:
+            for _sock in _socks:
+                _sock.close()
+        viewer_port, webui_port, ws_port = _ports
 
         scene_dir = tmp_path / 'scene'
         scene_dir.mkdir()
@@ -712,7 +729,10 @@ class TestMainEndToEnd:
         dist_dir.mkdir()
         (dist_dir / 'index.html').write_text('<html>webui</html>', encoding='utf-8')
         argv = (['--scene-dir', str(scene_dir), '--web-dir', str(web_dir),
-                 '--webui-dist', str(dist_dir)]
+                 '--webui-dist', str(dist_dir),
+                 '--viewer-port', str(viewer_port),
+                 '--webui-port', str(webui_port),
+                 '--ws-port', str(ws_port)]
                 + self._entry_tail_tokens())
 
         with _server_module() as server:
@@ -744,7 +764,7 @@ class TestMainEndToEnd:
                 while True:
                     try:
                         with urllib.request.urlopen(
-                                'http://127.0.0.1:8090/config.json',
+                                f'http://127.0.0.1:{viewer_port}/config.json',
                                 timeout=2) as resp:
                             assert resp.status == 200
                         break
@@ -757,9 +777,9 @@ class TestMainEndToEnd:
 
                 async def collect_pose():
                     async with websockets.connect(
-                            'ws://127.0.0.1:8091',
+                            f'ws://127.0.0.1:{ws_port}',
                             additional_headers={
-                                'Origin': 'http://localhost:8090'}) as ws:
+                                'Origin': f'http://localhost:{viewer_port}'}) as ws:
                         while True:
                             raw = await asyncio.wait_for(ws.recv(), timeout=10)
                             msg = json.loads(raw)
@@ -785,7 +805,12 @@ class TestStaticServerWiring:
         assert 'from websockets.asyncio.server import serve' in src
         assert 'rclpy.spin' in src
         assert 'threading.Thread' in src
-        assert '8090' in src and '8091' in src and '5173' in src
+        assert 'declare_parameter' not in src  # use_sim_time を二重宣言しない。
+        with _server_module() as server:
+            defaults = {server.VIEWER_HTTP_PORT, server.WEBSOCKET_PORT,
+                        server.WEBUI_HTTP_PORT}
+            assert len(defaults) == 3
+            assert all(0 < p < 65536 for p in defaults)
         assert 'origin_allowed' in src
         assert '_pose_timer' not in src  # pose は受信駆動（ポーリングしない）。
         assert 'call_soon_threadsafe' in src
