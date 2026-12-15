@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 # ============================================================
-# follow_runner — 追従走行（FOLLOW）の走行ノード（WP-TRANSIT-03）
+# follow_runner — 追従走行（FOLLOW）と教示（追従）（TEACH_FOLLOW）の走行ノード
 # ============================================================
 # /person/targets の選択中候補を軌跡追従し、/cmd_vel_behavior（priority 20）
-# へ出す。担当は FOLLOW のみ（モード名はここにだけ書く）。
-#   SELECT : 何も出さない
-#   CONFIRM: 角速度だけ（v=0。対象を向く）
-#   RUN    : 軌跡追従（純コア follow_core。DetailedDesign-transit §1.4）
-#   PAUSE  : 出さない。ただし軌跡へ対象の点を足し続け、途絶したら evt を出す
+# へ出す。（モード, 状態）→ 役割の表は th_planning.follow_roles が唯一の定義。
+#   confirm（FOLLOW/CONFIRM・TEACH_FOLLOW/CONFIRM・CONFIRM_PAUSE）:
+#     角速度だけ（v=0。対象を向く）
+#   run（FOLLOW/RUN・TEACH_FOLLOW/REC）: 軌跡追従（純コア follow_core。
+#     DetailedDesign-transit §1.4・§3.8）。TEACH_FOLLOW は記録の確認が
+#     取れる間（/route/status が新鮮で points ≥ 1）だけ v を出す。
+#   pause: 出さない。軌跡へ対象の点を足し続け、途絶したら evt を出す
+#   hold（TEACH_FOLLOW/FINISH）: 出さない。軌跡は保つ
+#   none: 出さない。軌跡は捨てる
 # 離れたら（モード・状態が外れたら）0 までランプしてから沈黙する
 # （replay_runner と同じ作法）。/cmd_vel へは出さない。
 #
@@ -35,16 +39,24 @@ import tf2_ros
 
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-from th_system_msgs.msg import PersonTargets, StateEvent, SystemState
+from th_system_msgs.msg import (PersonTargets, RouteStatus, StateEffect,
+                                StateEvent, SystemState)
 
 from th_planning.follow_core import FollowCore, FollowParams
+from th_planning.follow_roles import (CONFIRM as ROLE_CONFIRM, NONE as ROLE_NONE,
+                                      PAUSE as ROLE_PAUSE, RUN as ROLE_RUN,
+                                      adds_trail_points, follow_role,
+                                      is_lost_recheck)
 from th_planning.odom_source import pick_odom_source
 from th_planning.route_replay_core import normalize_angle
 
 MY_MODE = "FOLLOW"
+TEACH_MODE = "TEACH_FOLLOW"
 ACTIVE_STATES = {"CONFIRM", "RUN"}
-# ロスト判定（evt）を出す状態。PAUSE も含む（SM-3.1.2-008）。
+# ロスト判定（evt）を出す状態。FOLLOW 用の旧表記（役割は follow_roles が正）。
 LOST_EVT_STATES = {"CONFIRM", "RUN", "PAUSE"}
+# 役割 → 純コアへ渡す状態名。
+_CORE_STATE = {ROLE_CONFIRM: "CONFIRM", ROLE_RUN: "RUN"}
 
 
 def _yaw_from_quat(q) -> float:
@@ -75,6 +87,7 @@ class FollowRunner(Node):
         self.declare_parameter('follow_resume_band_m', 0.3)
         self.declare_parameter('follow_trail_sample_interval_m', 0.05)
         self.declare_parameter('follow_target_stale_ms', 1500)
+        self.declare_parameter('follow_record_stale_ms', 1500)
         self.declare_parameter('follow_control_period_ms', 50)
         self.declare_parameter('follow_stop_distance_m', 0.675)
         self.declare_parameter('v_max', 0.568)
@@ -96,6 +109,7 @@ class FollowRunner(Node):
         self._odom_filtered_topic = self.get_parameter('odom_filtered_topic').value
         self._odom_stale_ms = int(self.get_parameter('odom_stale_ms').value)
         self._target_stale_ms = int(self.get_parameter('follow_target_stale_ms').value)
+        self._record_stale_ms = int(self.get_parameter('follow_record_stale_ms').value)
         self._scan_stale_ms = int(self.get_parameter('scan_stale_ms').value)
         self._state_stale_ms = int(self.get_parameter('state_stale_ms').value)
         period_ms = int(self.get_parameter('follow_control_period_ms').value)
@@ -116,6 +130,9 @@ class FollowRunner(Node):
         self._was_moving = False
         self._last_reason = ""
         self._last_tick_ms: int | None = None
+        # TEACH_FOLLOW の記録確認（/route/status。受信時刻と points）。
+        self._route_status_rx_ms: int | None = None
+        self._route_points = 0
 
         # 対象スナップショット（最後に有効だったもの。絶対座標と相対座標）。
         self._snap_rel = None             # (x, y) base_link
@@ -148,6 +165,13 @@ class FollowRunner(Node):
             history=QoSHistoryPolicy.KEEP_LAST)
         self.create_subscription(SystemState, '/system/state', self._on_state, state_qos)
         self.create_subscription(PersonTargets, '/person/targets', self._on_targets, 10)
+        # 記録の確認用。QoS は route_recorder の /route/status publisher に合わせる
+        # （RELIABLE・depth 10・durable なし）。FOLLOW では使わない。
+        _route_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
+                                history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(RouteStatus, '/route/status', self._on_route_status,
+                                 _route_qos)
+        self.create_subscription(StateEffect, '/system/effect', self._on_effect, 10)
         self.create_subscription(
             LaserScan, '/scan_filtered', self._on_scan, qos_profile_sensor_data)
         odom_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
@@ -208,6 +232,34 @@ class FollowRunner(Node):
         self._mode = msg.mode
         self._state = msg.state
         self._state_rx_ms = self._now_ms()
+
+    def _on_route_status(self, msg: RouteStatus):
+        self._route_status_rx_ms = self._now_ms()
+        self._route_points = int(msg.points)
+
+    def _record_ok(self, now_ms: int) -> bool:
+        """TEACH_FOLLOW/REC で実際に記録が始まっているか（§3.8）。
+        最後の /route/status から follow_record_stale_ms 以内で points ≥ 1 のときだけ。"""
+        return (self._route_status_rx_ms is not None
+                and now_ms - self._route_status_rx_ms <= self._record_stale_ms
+                and self._route_points >= 1)
+
+    def _on_effect(self, msg: StateEffect):
+        # TEACH_FOLLOW の選び直し（dest は person_tracker の set_target /
+        # clear_selection）: 前の人の軌跡を捨て、次の REC は begin_run で
+        # 「機体→対象」から始め直す（記録自体は route_recorder が保つ）。
+        if self._mode != TEACH_MODE:
+            return
+        if getattr(msg, 'dest', '') != 'person_tracker':
+            return
+        if msg.name not in ('set_target', 'clear_selection'):
+            return
+        self._core.reset()
+        self._need_begin_run = True
+        # 前の対象のスナップショットも捨てる（選び直すまで古い点を足さない）。
+        self._snap_rel = None
+        self._snap_abs = None
+        self._last_valid_rx_ms = None
 
     def _on_targets(self, msg: PersonTargets):
         now_ms = self._now_ms()
@@ -414,24 +466,32 @@ class FollowRunner(Node):
                        and now_ms - self._state_rx_ms <= self._state_stale_ms)
         mode, state = (self._mode, self._state) if state_fresh else ('', '')
         prev_ms_, prev_state = self._prev_mode_state
-        trio = (mode == MY_MODE and state in LOST_EVT_STATES)
+        role = follow_role(mode, state)
+        trio = role in (ROLE_CONFIRM, ROLE_RUN, ROLE_PAUSE)
+        changed = state_fresh and (mode, state) != (prev_ms_, prev_state)
 
         # ── 入室・遷移の検出（軌跡の捨て/始め直し・入った時点のロスト判定）──
-        if trio and not self._prev_trio:
+        # TEACH_FOLLOW は走る状態（REC・CONFIRM・CONFIRM_PAUSE）に入り直すたびに
+        # 見失いを判定し直す。PAUSE に居る間は判定し直さない（1 回だけ出す）。
+        recheck = changed and is_lost_recheck(mode, state)
+        if (trio and not self._prev_trio) or recheck:
             self._entry_ms = now_ms
             self._lost_emitted = False
             if self._last_is_lost and self._has_targets_msg:
                 # 入った時点で既に is_lost（bridge の evt は ESTOP/CARRY の間で捨てられた）
                 self._emit_lost()
-        if state_fresh and (mode, state) != (prev_ms_, prev_state):
-            if mode != MY_MODE or state == 'SELECT':
+        if changed:
+            if role == ROLE_NONE:
+                # SELECT／ROUTE_SEL／SAVING*／SAVED／モードを抜けたときは軌跡を捨てる。
+                # （FINISH は hold なのでここに入らない＝軌跡を保つ。）
                 self._core.reset()
                 self._need_begin_run = False
                 self._snap_rel = None
                 self._snap_abs = None
                 self._last_valid_rx_ms = None
-            if mode == MY_MODE and state == 'RUN':
-                if prev_state == 'PAUSE' and prev_ms_ == MY_MODE and self._core.trail:
+            if role == ROLE_RUN:
+                pauseish = prev_ms_ == mode and prev_state in ('PAUSE', 'CONFIRM_PAUSE')
+                if pauseish and self._core.trail and not self._need_begin_run:
                     pose = self._current_pose()
                     if pose is not None:
                         self._core.resume_from_pause(pose)
@@ -440,7 +500,7 @@ class FollowRunner(Node):
         self._prev_mode_state = (mode, state) if state_fresh else self._prev_mode_state
         self._prev_trio = trio
 
-        if mode != MY_MODE or state not in LOST_EVT_STATES:
+        if role not in (ROLE_CONFIRM, ROLE_RUN, ROLE_PAUSE):
             self._ramp_down(dt_s)
             return
 
@@ -469,20 +529,29 @@ class FollowRunner(Node):
         pose = self._current_pose()
 
         # PAUSE の間も対象の点を足し続ける（出さない）。
-        if state == 'PAUSE':
+        if role == ROLE_PAUSE:
             if pose is not None and self._snap_abs is not None and valid_fresh:
                 self._core.add_point(self._snap_abs)
             self._ramp_down(dt_s)
             return
 
-        # SELECT は trio に入らないのでここには来ない。
-        if state not in ACTIVE_STATES:
-            self._ramp_down(dt_s)
-            return
+        # CONFIRM_PAUSE は旋回だけだが、軌跡へは点を足し続ける（§3.8）。
+        if role == ROLE_CONFIRM and adds_trail_points(mode, state):
+            if self._snap_abs is not None and valid_fresh:
+                self._core.add_point(self._snap_abs)
 
-        if self._need_begin_run and pose is not None and self._snap_abs is not None:
+        if role == ROLE_RUN and self._need_begin_run \
+                and pose is not None and self._snap_abs is not None:
             self._core.begin_run(pose, self._snap_abs)
             self._need_begin_run = False
+
+        # TEACH_FOLLOW/REC の記録確認: 取れない間は v=0（指令は出し続けるため
+        # 純コアのランプだけ進めて出力は 0 に固定する）。FOLLOW には影響しない。
+        if role == ROLE_RUN and mode == TEACH_MODE and not self._record_ok(now_ms):
+            self._core.update('RUN', None, None, None, None, None, dt_s, now_ms)
+            self._publish(0.0, 0.0)
+            self._note_reason('record_waiting')
+            return
 
         scan = self._scan_base()
         scan_angles, scan_ranges = scan if scan is not None else (None, None)
@@ -490,7 +559,7 @@ class FollowRunner(Node):
             target_abs, target_rel = None, None
         else:
             target_abs, target_rel = self._snap_abs, self._snap_rel
-        out = self._core.update(state, pose, target_abs, target_rel,
+        out = self._core.update(_CORE_STATE[role], pose, target_abs, target_rel,
                                 scan_angles, scan_ranges, dt_s, now_ms)
         self._publish(out.v, out.w)
         self._note_reason(out.reason)

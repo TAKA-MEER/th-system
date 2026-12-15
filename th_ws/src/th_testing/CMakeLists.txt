@@ -329,6 +329,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_follow_params_generation
     test/test_follow_params_generation.py
     TIMEOUT 120)
+  # WP-TRANSIT-04 C: (モード, 状態) → 役割の表（follow_roles 純コア。ROS2 不要）
+  ament_add_pytest_test(test_follow_roles
+    test/test_follow_roles.py
+    TIMEOUT 60)
 
   # 地図更新 ON の拒否判定（2026-10-22。ON は当面使えない。純ロジック・ROS2 不要）
   ament_add_pytest_test(test_map_update_policy

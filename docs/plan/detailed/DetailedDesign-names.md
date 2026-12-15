@@ -662,6 +662,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `restart_max_count` ／ `restart_wait_ms` | — / ms | (c)。**`O-d4`。マニュアル側で決める**ので registry.yaml に placeholder として置く（`WP-STATE-03`） |
 | `blocked_hold_ms` ／ `unblocked_hold_ms` | ms | (b) |
 | **`follow_target_stale_ms`** | ms | (b) | **有効な対象データの途絶判定**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_record_stale_ms`** | ms | (b) | **`/route/status` の途絶判定**（WP-TRANSIT-04。教示（追従）の REC で、最後の受信からこの時間以内かつ `points ≥ 1` のときだけ前進する。暫定値・実機未確認） |
 | **`follow_control_period_ms`** | ms | (b) | **`follow_runner` の制御周期（20 Hz）**（WP-TRANSIT-03。暫定値・実機未確認） |
 | `route_gap_timeout_ms` | ms | (b) |
 | `calib_linear_distance_m` | m | (b)。校正 LINEAR の指定距離（SG-B21） |

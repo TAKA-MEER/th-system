@@ -30,6 +30,7 @@ NEW_ROWS = {
     'follow_yaw_gain': 2.0, 'follow_face_tolerance_rad': 0.1,
     'follow_resume_band_m': 0.3, 'follow_trail_sample_interval_m': 0.05,
     'follow_target_stale_ms': 1500, 'follow_control_period_ms': 50,
+    'follow_record_stale_ms': 1500,
 }
 SHARED_ROWS = ('scan_stale_ms', 'state_stale_ms', 'obstacle_cone_half_width_rad',
                'obstacle_min_points', 'odom_stale_ms')

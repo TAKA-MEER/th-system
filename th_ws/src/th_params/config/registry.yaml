@@ -490,6 +490,15 @@
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-transit.md §1.5"
   note: "有効な対象データの途絶判定。is_lost でないのにこの時間来なければ停止し evt.target_lost を出す。暫定値。実機未確認"
 
+- name: follow_record_stale_ms
+  unit: ms
+  class: b
+  status: given
+  value: 1500
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-transit.md §3.8"
+  note: "教示（追従）で /route/status の途絶判定。この時間内に届き points >= 1 のときだけ REC で前進する。暫定値。実機未確認"
+
 - name: follow_control_period_ms
   unit: ms
   class: b
