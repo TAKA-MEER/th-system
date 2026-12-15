@@ -1232,6 +1232,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_manual_sim_launch
     test/test_manual_sim_launch.py
     TIMEOUT 120)
+  ament_add_pytest_test(test_manual_sim_world_prep
+    test/test_manual_sim_world_prep.py
+    TIMEOUT 120)
 endif()
 
 ament_package()
