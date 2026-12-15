@@ -326,6 +326,10 @@ class TestFollowRunnerNode(unittest.TestCase):
         self.pub_targets.publish(self._target_message(is_lost=True))
         self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
                        5.0, '同一 stamp の is_lost 停止')
+        # 途絶の判定（800ms）で遅れて止まったのではないこと。is_lost を
+        # 読み捨てると、ここで follow_runner の evt.target_lost が出る。
+        self._spin(1.2)
+        assert self._lost_events() == [], '同一 stamp の is_lost を読み捨てた'
         self.pub_targets.publish(self._target_message(is_lost=False))
         self._spin(0.3)
         assert not any(c.linear.x > 0.02 for c in self._cmds[-6:]), \
@@ -344,6 +348,8 @@ class TestFollowRunnerNode(unittest.TestCase):
         self.pub_targets.publish(lost)
         self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
                        3.0, '古い stamp の is_lost 停止')
+        self._spin(1.2)
+        assert self._lost_events() == [], '古い stamp の is_lost を読み捨てた'
 
     def test_j_same_stamp_invalid_then_valid_refreshes_once(self):
         self._to_running((2.0, 0.0))
@@ -361,6 +367,25 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._targets_timer.reset()
         self._wait_cmd(lambda c: c.linear.x > 0.02, 2.0,
                        '同一 stamp の2通目有効対象で走行継続')
+
+    def test_i2_pause_keeps_recording_trail(self):
+        # 一時停止中に対象が角を曲がっても、再開後は通った跡をたどる（近道しない）。
+        self._to_running((1.2, 0.0))
+        self._set_state('FOLLOW', 'PAUSE')
+        self._odom_pose = (1.2, 0.0, 0.0)
+        self._person_xy = (0.1, 0.0)
+        self._spin(0.5)
+        # odom 座標で (1.2,0) → (3.2,0) → (3.2,2.0) と歩く
+        walk = [(0.2 * i, 0.0) for i in range(1, 11)]
+        walk += [(2.0, 0.2 * i) for i in range(1, 11)]
+        for xy in walk:
+            self._person_xy = xy
+            self._spin(0.15)
+        self._set_state('FOLLOW', 'RUN')
+        self._cmds.clear()
+        self._wait_cmd(lambda c: c.linear.x > 0.1, 5.0, '再開後の前進')
+        assert all(abs(c.angular.z) < 0.1 for c in self._cmds), \
+            '一時停止中の軌跡が記録されず、対象へ斜めに近道した'
 
     def test_i_pause_outage_emits_once(self):
         self._to_running((2.0, 0.0))
