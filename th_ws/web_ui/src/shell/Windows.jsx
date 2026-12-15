@@ -54,7 +54,7 @@ import { IconEstopKnob } from '../parts/icons.jsx'
 import {
   WIN_HIDE_LABEL, WIN_RESUME_ACK, WIN_RESUME_YES, WIN_RESUME_NO,
   WIN_ESTOP_RESUME_PREV, WIN_ESTOP_TO_MENU,
-  WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED, WIN_FINISH_CANCEL, WIN_FINISH_NO_IDLE, WIN_FINISH_NO_ARMED, WIN_FINISH_YES,
+  WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED, WIN_FINISH_CANCEL, WIN_FINISH_NO_IDLE, WIN_FINISH_NO_ARMED, WIN_FINISH_YES, WIN_SAVING_TITLE, WIN_SAVING_BODY,
   WIN_ESTOP_TITLE, WIN_FAULT_TITLE, WIN_ESTOP_RESOLVED_TITLE, WIN_FAULT_RESOLVED_TITLE,
   WIN_PRESENCE_TITLE, WIN_PRESENCE_BODY, WIN_PREP_PAUSE_TITLE, WIN_PREP_PAUSE_BODY,
   WIN_CARRY_TITLE, WIN_CARRY_HINT, WIN_CARRY_ESP32_LOST,
@@ -333,7 +333,12 @@ export default function Windows({
             「いいえ」→ ui.discard（破棄。二段階アーム式。Spec-webui.md §6）。
             画面の portal ではなくシェルが直接描く（「終了」後は画面が S-01 に
             変わっているため）。 */}
-        {saveOpen && (
+        {saveOpen && saveAsk.saving && (
+          <WindowShell className="confirm" testId="w4-saving" title={WIN_SAVING_TITLE}>
+            <p className="wl" data-testid="w4-saving-body">{WIN_SAVING_BODY}</p>
+          </WindowShell>
+        )}
+        {saveOpen && !saveAsk.saving && (
           <WindowShell className="confirm" testId="w4-save-ask"
             title={saveAsk.venueMap ? (saveAsk.route ? WIN_SAVE_TITLE_BOTH : WIN_SAVE_TITLE_MAP) : WIN_SAVE_TITLE}
             footer={<>

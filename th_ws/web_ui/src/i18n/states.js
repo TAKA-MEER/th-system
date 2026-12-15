@@ -33,6 +33,9 @@ export const STATE_NAMES = {
   // stateLabel(state) のフォールバック（生トークン表示）を避けるために足す。
   REGISTER: '登録中',
   SAVED: '保存済み',
+  // 2026-12-15（SM-3.1.2-016・-153）: 経路と地図の書き出し中（終わったら SAVED／IDLE）
+  SAVING: '保存中',
+  SAVING_EXIT: '保存中',
   // D112: 教示の「終了」で保存の確認を待っている間（W-4 が前面に出る）
   FINISH: '保存の確認中',
   RETURN: '待機場所へ移動中',
@@ -73,7 +76,7 @@ export const STATE_CHIP_TONE = {
   NONE: 'none',
   RUN: 'go', NAV: 'go', RETURN: 'go', ALIGN: 'go', ADJUST: 'go',
   PAUSE: 'neutral', REC: 'neutral', CHECK: 'neutral', SETUP: 'neutral',
-  LIST: 'neutral', IDLE_P: 'neutral', IDLE_H: 'neutral', SAVED: 'neutral', FINISH: 'neutral', WORKING: 'neutral',
+  LIST: 'neutral', IDLE_P: 'neutral', IDLE_H: 'neutral', SAVED: 'neutral', FINISH: 'neutral', SAVING: 'neutral', SAVING_EXIT: 'neutral', WORKING: 'neutral',
   MAPPING: 'neutral', // 地図作成中は中立の札。緑は機体が自分で動く（進む）ときだけ（§3.3.1）。
   // UIR-F1: 経路待ち・退避待ちは中立の札（モックアップ S-21 blocked・waitclear。注意の黄は地図の
   // 塞いでいる所と W-5 の窓が受け持つ。Spec-webui §3.3.1）
@@ -204,6 +207,9 @@ export const WIN_FINISH_CANCEL = 'やめる'
 export const WIN_FINISH_NO_IDLE = '破棄して終了'
 export const WIN_FINISH_NO_ARMED = 'もう一度押すと破棄'
 export const WIN_FINISH_YES = '保存して終了'
+// 2026-12-15（SM-3.1.2-153）: 「保存して終了」・保存中の「終了」で書き出しを待つ間の W-4。ボタン無し。
+export const WIN_SAVING_TITLE = '保存しています'
+export const WIN_SAVING_BODY = '経路と地図を保存しています。終わったらメインメニューに戻ります'
 export const WIN_CARRY_HINT = '機体後部の赤いボタンを右へひねって戻す'
 export const WIN_CARRY_RELEASED = '解除されました'
 // SM-3.1.1-14（2026-10-14）: 再開先は押下前のモードの §6 復帰先（走行中なら

@@ -357,6 +357,9 @@ export const S10_FACE_DENY_FACED = '向いています'
 export const S10_FACE_DENY_STOPPED = '止まっています'
 export const S12_SAVE_DENY_EMPTY = '記録がまだありません'
 export const S12_SAVE_DENY_SAVED = '保存しました'
+// 2026-12-15（SM-3.1.2-016）: 保存の書き出し中。終わるまで「保存」は押せない。
+export const S12_SAVE_DENY_SAVING = '保存中です'
+export const S12_SAVING = '保存しています…'
 
 // ---------------------------------------------------------------- S-13 (教示（手動）) ----
 // P5 / demo-teach-replay. Spec-transit.md §0.5 / U-5: 教示（手動）＝手動走行画面＋

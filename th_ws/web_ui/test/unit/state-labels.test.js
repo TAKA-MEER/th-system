@@ -51,3 +51,17 @@ test('経路選択・一覧・故障診断は札を出さない。位置合わ�
   for (const state of ['ROUTE_SEL', 'LIST', 'REPAIR']) assert.equal(stateLabel(state), '', `${state} は札なし`)
   assert.equal(stateLabel('LOCALIZE'), '位置合わせ中')
 })
+
+// 2026-12-15（SM-3.1.2-016・-153）: 教示の保存の書き出し中。札は「保存中」・中立の色。
+test('SAVING／SAVING_EXIT は「保存中」の札（中立）', async () => {
+  const { stateLabel, STATE_CHIP_TONE } = await import('../../src/i18n/states.js')
+  const { reasonLabel } = await import('../../src/i18n/reasons.js')
+  const { guideLabel } = await import('../../src/i18n/guides.js')
+  assert.equal(stateLabel('SAVING'), '保存中')
+  assert.equal(stateLabel('SAVING_EXIT'), '保存中')
+  assert.equal(STATE_CHIP_TONE.SAVING, 'neutral')
+  assert.equal(STATE_CHIP_TONE.SAVING_EXIT, 'neutral')
+  assert.equal(reasonLabel('teach_saving'), '保存中です。終わるまでお待ちください')
+  assert.ok(reasonLabel('teach_finish_pending'))
+  assert.equal(guideLabel('teach_save_failed'), '教示を保存できませんでした。記録は残っています')
+})
