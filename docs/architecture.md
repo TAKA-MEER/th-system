@@ -815,10 +815,10 @@ DR-SPAAM は CPU 推論の負荷が大きい（活性中は CPU 約 300%）た�
   - `tracker_autostop(mode)`: Spec-modes.md §9「動かさない」モード群（INIT/IDLE/MANUAL/
     TEACH_MANUAL/REPLAY/LINE/LEASH/OPCHECK/CALIB）へ遷移したら自動で `false` にする。
     `ESTOP`/`CARRY` は対象外（直前の値を継続）。
-  - `tracker_off_denied(mode, state)`: SUMMON（全状態）・PREP/REGISTER では
+  - `tracker_autoon(mode)`: FOLLOW/TEACH_FOLLOW へ遷移したら自動で `true` にする。
+  - `tracker_off_denied(mode, state)`: SUMMON・FOLLOW・TEACH_FOLLOW（全状態）と PREP/REGISTER では
     `/system/set_flag tracker_enabled=false` を拒否する（Spec-modes.md §5.1。
-    理由キー `tracker_required`）。追従（FOLLOW/TEACH_FOLLOW）の自動起動は未実装のため
-    このゲートには含まれていない。
+    理由キー `tracker_required`）。
 - **止まっている間は「見失った」扱いにしない**: `person_tracker_bridge.py` は
   `tracker_enabled=false` の間 `/person/status` と `/person/targets` を強制的に
   `is_lost=true` / `lost_reason="disabled"`（`PersonStatus.msg` コメントが値の正本）/

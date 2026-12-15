@@ -565,12 +565,8 @@ sim の配信元は stub（`use_stub:=true`）。故障注入 09 は OFF／ON �
 | `MANUAL` を含むその他 | 継続（人物データを使わない） | 同上 |
 | `IDLE` | 表示のみ | `Spec-modes.md` §5 |
 
-> **申し送り（spec 側の判断事項。spec は書換えない）**:
-> `Spec-modes.md` §5.1-2 は「人物追跡を要するモードではそもそも OFF にできない」と書くが、
-> 実装の OFF 拒否は `(SUMMON,*)`・`(PREP,REGISTER)` のみ
-> （`tracker_policy.py:21-24`、`state_manager.py:600-604`）で
-> `FOLLOW`／`TEACH_FOLLOW` を含まない。自動起動自体が未実装（第 4 群 #12）のため現状実害は無い。
-> FOLLOW 系の自動起動を実装するときに拒否範囲を spec 通りに広げるか決めること。
+> **解消（2026-12-15・WP-TRANSIT-03）**: 人物検出の OFF 拒否は `FOLLOW`／`TEACH_FOLLOW` の全状態にも
+> 広げ、`Spec-modes.md` §5.1-2 と一致した（`tracker_policy.py`）。この 2 モードに入ると自動で起動する。
 
 ### 5.5.5 実機の挙動変化と log-only の段取り（Q5）
 
