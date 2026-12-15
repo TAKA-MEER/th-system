@@ -26,9 +26,14 @@ function guideKeysFromTransitions() {
 test('遷移表から guide キーが読める (読み取り自体の壊れを検出)', () => {
   const keys = guideKeysFromTransitions()
   assert.ok(keys.length > 0, 'guide キーが 0 件。YAML の書式か正規表現が壊れている')
-  // 同じ guide を 2 行が出すことはある（teach_save_failed は T-TEACH-14／-14X。SAVING と
-  // SAVING_EXIT で戻り先の状態が違うので行が分かれる）。重複は文言があれば足りる。
-  assert.ok(new Set(keys).size >= keys.length - 1, 'guide キーの重複が増えている。行を足したなら理由を確かめる')
+  // 同じ guide を複数行が出すことはある（teach_save_failed は T-TEACH-14／-14X。SAVING と
+  // SAVING_EXIT で戻り先の状態が違うので行が分かれる。target_lost は T-FOLLOW-06 と
+  // T-TEACH-27／-27C／-28（戻り先が PAUSE と ROUTE_SEL で違う）。重複は文言があれば足りる。
+  const counts = new Map()
+  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1)
+  const duplicated = [...counts.entries()].filter(([, n]) => n > 1).map(([k]) => k).sort()
+  assert.deepEqual(duplicated, ['target_lost', 'teach_save_failed'],
+    'guide キーの重複が増えている。行を足したなら理由を確かめる')
 })
 
 test('遷移表の全 guide キーに文言がある', () => {

@@ -15,7 +15,11 @@ import {
 
 export default function RouteEntryCard({
   prefix, routes = [], name, onNameChange, newCollides = false, onNew, onReselect, disabled = false,
+  // 開始を押せない理由（S-12 の対象なし等）。渡された間は開始ボタンを使えなくし、
+  // 理由をカードに出す。渡さなければ従来どおり（S-13 は変えない）。
+  denyReason = null,
 }) {
+  const startDisabled = disabled || !!denyReason
   const rowLabel = (head, tail) => (
     <>
       <span>{head}　{tail}</span>
@@ -24,6 +28,9 @@ export default function RouteEntryCard({
   return (
     <div className={`center drv-entry ${prefix}-entry`}>
       <div className="card wide" data-mc="entry-card">
+        {denyReason && (
+          <div className="note" data-testid={`${prefix}-entry-reason`}>押せません　{denyReason}</div>
+        )}
         {/* D120: 「新しい経路」はスクロールの外に固定（カードの上）。一覧だけが下でスクロールする。 */}
         <div className="rt rt-new" data-mc="entry-new" data-testid={`${prefix}-new-start`}>
             <HelpTip helpKey={newCollides ? `${prefix}-reselect` : `${prefix}-new-start`}>
@@ -33,10 +40,10 @@ export default function RouteEntryCard({
                   idleLabel={rowLabel(S13_RESELECT, name.trim())}
                   armedLabel={rowLabel(S13_RESELECT_ARMED, name.trim())}
                   onConfirm={onNew}
-                  disabled={disabled}
+                  disabled={startDisabled}
                 />
               ) : (
-                <button type="button" className="btn rt-go" disabled={disabled} onClick={onNew}>
+                <button type="button" className="btn rt-go" disabled={startDisabled} onClick={onNew}>
                   <span>{S13_NEW_START}</span>
                 </button>
               )}
@@ -65,7 +72,7 @@ export default function RouteEntryCard({
                 idleLabel={<>{rowLabel(S13_RESELECT, r.name)}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
                 armedLabel={<>{rowLabel(S13_RESELECT_ARMED, r.name)}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
                 onConfirm={() => onReselect(r.id)}
-                disabled={disabled}
+                disabled={startDisabled}
               />
             </HelpTip>
           ))}

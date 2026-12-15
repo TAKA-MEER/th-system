@@ -52,6 +52,14 @@ test('経路選択・一覧・故障診断は札を出さない。位置合わ�
   assert.equal(stateLabel('LOCALIZE'), '位置合わせ中')
 })
 
+// WP-TRANSIT-04: 教示（追従）の一時停止中の「向く」は PAUSE と同じ札・色。
+// FOLLOW の CONFIRM の扱いは変えない（表に無いまま札なし）。
+test('CONFIRM_PAUSE は PAUSE と同じ「一時停止中」・中立', () => {
+  assert.equal(stateLabel('CONFIRM_PAUSE'), '一時停止中')
+  assert.equal(stateChipTone('CONFIRM_PAUSE'), 'neutral')
+  assert.equal(stateLabel('CONFIRM'), '')
+})
+
 // 2026-12-15（SM-3.1.2-016・-153）: 教示の保存の書き出し中。札は「保存中」・中立の色。
 test('SAVING／SAVING_EXIT は「保存中」の札（中立）', async () => {
   const { stateLabel, STATE_CHIP_TONE } = await import('../../src/i18n/states.js')
