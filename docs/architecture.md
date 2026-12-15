@@ -311,7 +311,11 @@ person_tracker_bridge ─→ /person/targets ─→ follow_runner ← follow_cor
 - 対象の通った跡を odom 座標で記録し、機体がどこまで進んだかを基準に先読みの点を追う
   （対象から一定距離遡る方式は、角を近道するため使わない）。
 - 動くのは `FOLLOW` の `CONFIRM`（その場で向くだけ）と `RUN` だけ。ほかのモード・状態では何も出さない。
-  `TEACH_FOLLOW` と `PREP` の追従はまだ無い。
+  `TEACH_FOLLOW` は追従で記録する（WP-TRANSIT-04。`follow_runner` の役割は `follow_roles.py` の
+  モード×状態の表で定義する）: `CONFIRM` は旋回だけ・記録なし（席に着く「向く」）、`REC` は追従＋記録、
+  `PAUSE`／`CONFIRM_PAUSE` は保持（止まる）。`REC` の前進は `/route/status`（記録が始まっていて点が 1 つ以上・
+  鮮度 `follow_record_stale_ms` 以内）を門とし、地図のリセット中は走らない。対象を見失うと止まって
+  `PAUSE` になり、選択解除の effect と軌跡の破棄が起きる（記録は残る）。`PREP` の追従はまだ無い。
 - 対象を見失うと止まる。`evt.target_lost` は通常 `person_tracker_bridge` が出し、`follow_runner` は
   データが途絶えたときと、入った時点ですでに見失っていたときに出す。
 - 値は `registry.yaml` の `follow_*`（いずれも暫定値・実機未確認）。
