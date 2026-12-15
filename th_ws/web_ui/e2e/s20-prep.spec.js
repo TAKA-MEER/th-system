@@ -320,19 +320,106 @@ test('REG-2: 機体姿勢で登録（HOME）は registerPin{method:ROBOT_POSE} �
   await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toContainText('待機場所')
 })
 
-// H1-6: 「現在の機体の姿勢で登録しました」の表示は数秒で消え、閉じることもできる。
-test('H1-6: 登録の成功表示は数秒で消える（Playwright clock）', async ({ page }) => {
+// Spec-webui §3.10「登録の結果」: 成功は 3 秒で消え、失敗・警告は自動で消えない。
+// page.clock は install 後も実時間で進むので、pauseAt で止めてから runFor で進める。
+const MSG = '[data-testid="s20-reg-here-msg"]'
+async function pauseClock(page) {
+  const t0 = new Date('2030-01-01T00:00:00Z')
+  await page.clock.install({ time: t0 })
+  await page.clock.pauseAt(new Date(t0.getTime() + 1000))
+}
+async function openPose(page, stub) {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
-  await page.evaluate(() => {
-    window.__thTestRegisterPinHere = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
-  })
-  await page.clock.install()
+  await page.evaluate((r) => { window.__thTestRegisterPinHere = r }, stub)
+  await pauseClock(page)
   await page.locator('[data-testid="s20-method-pose"]').click()
+}
+const OK_STUB = { success: true, pin: {}, message: '機体の現在姿勢で登録しました' }
+const NG_STUB = { success: false, pin: {}, message: '自己位置（地図座標）が取得できません' }
+
+test('H1-6: いまの姿勢の成功表示は 3 秒で消える（2.9 秒は見えている）', async ({ page }) => {
+  await openPose(page, OK_STUB)
   await page.locator('[data-testid="s20-reg-home"]').click()
-  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toBeVisible()
-  await page.clock.fastForward(5000)
-  await expect(page.locator('[data-testid="s20-reg-here-msg"]')).toHaveCount(0)
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.clock.runFor(2900)
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.clock.runFor(200)
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 地図タップの成功表示も 3 秒で消える', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true,
+  })
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: '地図タップで登録しました' }
+  })
+  await pauseClock(page)
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4, { steps: 5 })
+  await page.mouse.up()
+  await page.locator('[data-testid="s20-maptap-confirm"]').click()
+  await expect(page.locator(MSG)).toHaveText('地図タップで登録しました')
+  await page.clock.runFor(2900)
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.clock.runFor(200)
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 続けて登録した 2 回目の知らせは前のタイマーで早く消えない', async ({ page }) => {
+  await openPose(page, OK_STUB)
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.clock.runFor(2000)
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.clock.runFor(2000) // 1 回目からは 4 秒、2 回目からは 2 秒
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.clock.runFor(1100)
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 失敗の表示は 30 秒以上たっても残り、閉じるボタンで消える', async ({ page }) => {
+  await openPose(page, NG_STUB)
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toHaveText('自己位置（地図座標）が取得できません')
+  await page.clock.runFor(35000)
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.locator('[data-testid="s20-reg-here-msg-close"]').click()
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 失敗の表示は次の登録の開始（人の位置で）で消える', async ({ page }) => {
+  await openPose(page, NG_STUB)
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.locator('[data-testid="s20-method-person"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 失敗の表示は次の登録の開始（地図をタップして）でも消える', async ({ page }) => {
+  await openPose(page, NG_STUB)
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toBeVisible()
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 失敗で機体の message が空でも日本語の既定文言が出て、残る', async ({ page }) => {
+  await openPose(page, { success: false, pin: {}, message: '' })
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toHaveText('登録できませんでした')
+  await page.clock.runFor(35000)
+  await expect(page.locator(MSG)).toHaveText('登録できませんでした')
 })
 
 test('H1-6: 登録の成功表示は閉じるボタンでも消せる', async ({ page }) => {

@@ -516,6 +516,8 @@ export const S20_REG_HERE_NOTE =
   '「待機場所/配電盤を登録」は 2 点指示（人が立つ場所）、「いまの姿勢で登録」は機体の現在位置で登録します'
 export const S20_REG_HERE_OK = (kind) =>
   `${kind === 'HOME' ? '待機場所' : '配電盤'}を機体のいまの姿勢で登録しました`
+// 失敗で機体の message が空のときの既定文言（失敗の知らせは自動で消えず残るため）。
+export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
 // brief-MAPTAP-FRONTEND: 地図タップ登録（方式C）。Spec-onsite.md §3.7。
 export const S20_REG_HOME_MAPTAP = '地図タップで待機場所を登録'
 export const S20_REG_PANEL_MAPTAP = '地図タップで配電盤を登録'
