@@ -185,6 +185,9 @@ class StateManager(Node):
         self.declare_parameter('screen_stale_ms', Parameter.Type.INTEGER)
         # 8-g P3: ADJUST の締め切り（adjust_timeout_ms。registry 由来。生成 yaml が上書きする）。
         self.declare_parameter('adjust_timeout_ms', Parameter.Type.INTEGER)
+        # 2026-12-15（SM-3.1.2-152）: 教示の保存（SAVING／SAVING_EXIT）の締め切り。
+        # route_recorder が落ちても保存中に閉じ込めない。registry 由来（生成 yaml が上書き）。
+        self.declare_parameter('teach_save_timeout_ms', Parameter.Type.INTEGER)
         # SG-C14: S-50 で変える自動ブレーキの既定（registry 由来。生成 yaml が
         # 上書きする）。既定は Spec-safety §2.1 と同じ on / on。/params/set で
         # 変えた値は overrides.yaml に残り、再起動後も維持される（次の起動から効く）。
@@ -337,6 +340,9 @@ class StateManager(Node):
         self._measure_free_backward_m = 0.0
         # 8-g P3: ADJUST に入った時刻（締め切りタイマの起点）。ADJUST を出たら None。
         self._adjust_enter_ms = None
+        # 教示の保存の締め切りの起点（SAVING／SAVING_EXIT に入った時刻。SAVING→
+        # SAVING_EXIT では計り直さない。非常停止から戻ったら計り直す）。
+        self._teach_save_enter_ms = None
         # 8-g P8（§6.9）: 塞がれた理由（evt.blocked の arg_json の reason の
         # ラッチ。/measure/command_state 経由で /measure/status.blocked_reason
         # に出す。理由が無い evt.blocked（試験場内など）は path_blocked）。
@@ -726,6 +732,15 @@ class StateManager(Node):
                        and _old_state == "ADJUST")
         _now_adjust = (self.mode in (AUTO_MEASURE_MODE, AT_PANEL_MODE, AT_HOME_MODE)
                        and self.state == "ADJUST")
+        # 2026-12-15: 教示の保存中（書き出し中）の入り・出。SAVING→SAVING_EXIT は
+        # 保存中のままなので計り直さない。モード名リテラルは書かない（N-1）。
+        _save_states = ("SAVING", "SAVING_EXIT")
+        _was_save = old_mode in TEACH_MODES and _old_state in _save_states
+        _now_save = self.mode in TEACH_MODES and self.state in _save_states
+        if _now_save and not _was_save:
+            self._teach_save_enter_ms = self._now_ms()
+        elif _was_save and not _now_save:
+            self._teach_save_enter_ms = None
         if _now_adjust and not _was_adjust:
             self._adjust_enter_ms = self._now_ms()
         if _was_adjust and not _now_adjust:
@@ -842,8 +857,12 @@ class StateManager(Node):
         # モード名リテラルは書かない（N-1）。state_core.TEACH_MODES を参照する。
         if event == "ui.route_select" and decision.accepted and self.mode in TEACH_MODES:
             self._teach_route = {"id": (arg or {}).get("id")}
-        if decision.accepted and any(
-                e.name in ("finalize_route", "discard_route") for e in decision.effects):
+        # 2026-12-15: finalize_route の受理では空にしない（書き出しに失敗して FINISH／PAUSE
+        # へ戻ったとき、W-4 に経路名が出る）。保存の成功（evt.route_saved／_no_map の受理）
+        # か破棄（discard_route）で空に戻す。
+        if decision.accepted and (
+                event in ("evt.route_saved", "evt.route_saved_no_map")
+                or any(e.name == "discard_route" for e in decision.effects)):
             self._teach_route = {}
 
         # brief-tracker-default-off §3.1: 「動かさない」モードへ遷移したら
@@ -1485,6 +1504,13 @@ class StateManager(Node):
             _timeout_ms = int(self.get_parameter('adjust_timeout_ms').value)
             if now - self._adjust_enter_ms >= _timeout_ms:
                 self._process("sys.adjust_timeout", {}, "")
+        # 2026-12-15（SM-3.1.2-152）: 教示の保存の締め切り。route_recorder が落ちて
+        # 結果が返らなくても SAVING／SAVING_EXIT に閉じ込めない。
+        if self._teach_save_enter_ms is not None and self.mode in TEACH_MODES:
+            _save_ms = int(self.get_parameter('teach_save_timeout_ms').value)
+            if now - self._teach_save_enter_ms >= _save_ms:
+                self._teach_save_enter_ms = None
+                self._process("sys.teach_save_timeout", {}, "")
         # 8-g P3: corner_status が古ければ free_*_m も 0 に倒す（障害物あり扱い）。
         if (self._measure_corner_recv_ms is not None
                 and now - self._measure_corner_recv_ms >= _MEASURE_CORNER_STALE_MS):

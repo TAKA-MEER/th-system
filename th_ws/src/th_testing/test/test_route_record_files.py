@@ -493,9 +493,13 @@ def test_route_recorder_closes_recording_on_finalize():
     # finalize_route 分岐と _finalize_and_close が閉じる経路を持つこと。
     assert _method_calls(tree, '_finalize_and_close', '_close_recording') is True, (
         '_finalize_and_close が _close_recording を呼ばない')
+    # 2026-12-15: finalize_route 分岐は _handle_finalize_route（結果を事象で返す）に
+    # 委ね、そこが _finalize_and_close を呼ぶ。
     assert _effect_branch_calls_method(
-        tree, 'finalize_route', '_finalize_and_close') is True, (
-        'finalize_route 分岐が _finalize_and_close を呼ばない')
+        tree, 'finalize_route', '_handle_finalize_route') is True, (
+        'finalize_route 分岐が _handle_finalize_route を呼ばない')
+    assert _method_calls(tree, '_handle_finalize_route', '_finalize_and_close') is True, (
+        '_handle_finalize_route が _finalize_and_close を呼ばない')
 
 
 def test_discard_route_branch_discards_without_saving():
