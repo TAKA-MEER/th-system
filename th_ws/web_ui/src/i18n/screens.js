@@ -357,6 +357,9 @@ export const S10_FACE_DENY_FACED = '向いています'
 export const S10_FACE_DENY_STOPPED = '止まっています'
 export const S12_SAVE_DENY_EMPTY = '記録がまだありません'
 export const S12_SAVE_DENY_SAVED = '保存しました'
+// 2026-12-15（SM-3.1.2-016）: 保存の書き出し中。終わるまで「保存」は押せない。
+export const S12_SAVE_DENY_SAVING = '保存中です'
+export const S12_SAVING = '保存しています…'
 
 // ---------------------------------------------------------------- S-13 (教示（手動）) ----
 // P5 / demo-teach-replay. Spec-transit.md §0.5 / U-5: 教示（手動）＝手動走行画面＋
@@ -516,6 +519,8 @@ export const S20_REG_HERE_NOTE =
   '「待機場所/配電盤を登録」は 2 点指示（人が立つ場所）、「いまの姿勢で登録」は機体の現在位置で登録します'
 export const S20_REG_HERE_OK = (kind) =>
   `${kind === 'HOME' ? '待機場所' : '配電盤'}を機体のいまの姿勢で登録しました`
+// 失敗で機体の message が空のときの既定文言（失敗の知らせは自動で消えず残るため）。
+export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
 // brief-MAPTAP-FRONTEND: 地図タップ登録（方式C）。Spec-onsite.md §3.7。
 export const S20_REG_HOME_MAPTAP = '地図タップで待機場所を登録'
 export const S20_REG_PANEL_MAPTAP = '地図タップで配電盤を登録'
@@ -690,6 +695,8 @@ export const S21_PIN_MOVE = '移動'
 export const S21_NEXT_DEST_TITLE = '次の行き先'
 export const S21_DEST_HOME = '待機場所'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
+// 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
+export const S21_DEST_NEXT_DEST = '次の行き先'
 export const S21_DEST_SUMMON_HERE = '呼び寄せ'
 export const S21_PICK_PANEL_HINT = '移動したいピンを押してください'
 // UX-7: ピンが 1 件も無いときの空表示。以前はカード見出し（S21_PREP_TITLE）を

@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, jogAllowedForMode, nextPanelPin, onsiteReasons,
+  GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, jogAllowedForMode, nextDest, nextPanelPin, onsiteReasons,
   prepSteps, remainingToDest, runBlockedByVenue, testSteps,
 } from '../../src/screens/onsiteSteps.js'
 import { OP_BUTTON_KINDS } from '../../src/parts/opKinds.js'
@@ -423,6 +423,40 @@ test('nextPanelPin: 近い盤の前ならその盤、盤の上に居れば次、
   // p3 の上に居る: 次は無い
   assert.equal(nextPanelPin(pins, { x: 19.9, y: 0 }), null)
   assert.equal(nextPanelPin([], { x: 0, y: 0 }), null)
+})
+
+test('nextDest: 最後の盤の次は待機場所、待機場所からは先頭の盤（最寄りではない）', () => {
+  const P = (id, x) => ({ id, kind: 'PANEL', pose: { position: { x, y: 0 } } })
+  const H = (x) => ({ id: 'h1', kind: 'HOME', pose: { position: { x, y: 0 } } })
+  const pins = [P('p1', 0), P('p2', 10), P('p3', 20), H(30)]
+  // 位置不明 → 先頭の盤
+  assert.deepEqual(nextDest(pins, null), { kind: 'PANEL', pin: pins[0] })
+  // 盤の上 → 次の盤
+  assert.equal(nextDest(pins, { x: 0.1, y: 0 }).pin.id, 'p2')
+  // 最後の盤の上 → 待機場所
+  const last = nextDest(pins, { x: 19.9, y: 0 })
+  assert.equal(last.kind, 'HOME')
+  assert.equal(last.pin.id, 'h1')
+  // 待機場所が無い → pin null
+  assert.deepEqual(nextDest([P('p1', 0), P('p2', 10)], { x: 10, y: 0 }), { kind: 'HOME', pin: null })
+  // 待機場所の上で最寄りが 2 番以降の盤でも先頭
+  const pins2 = [P('p1', 100), P('p2', 1), H(0)]
+  assert.equal(nextDest(pins2, { x: 0, y: 0 }).kind, 'PANEL')
+  assert.equal(nextDest(pins2, { x: 0, y: 0 }).pin.id, 'p1')
+  // 待機場所と最後の盤が近接していて盤のほうが近い → 盤の上扱いで HOME
+  const pins3 = [P('p1', 100), P('p2', 0.2), H(0)]
+  const near = nextDest(pins3, { x: 0.2, y: 0 })
+  assert.equal(near.kind, 'HOME')
+  // 同距離なら盤を優先（待機場所の規則を適用しない）
+  const pins4 = [P('p1', 100), { id: 'h1', kind: 'HOME', pose: { position: { x: 0.2, y: 0 } } }, P('p2', -0.2)]
+  assert.equal(nextDest(pins4, { x: 0, y: 0 }).kind, 'HOME')
+  // 盤 1 つだけ: 手前では盤、その上では待機場所
+  const one = [P('p1', 0), H(30)]
+  assert.equal(nextDest(one, { x: 5, y: 0 }).pin.id, 'p1')
+  assert.equal(nextDest(one, { x: 0, y: 0 }).kind, 'HOME')
+  // 盤なし → null
+  assert.equal(nextDest([H(0)], { x: 0, y: 0 }), null)
+  assert.equal(nextDest([], null), null)
 })
 
 // ── SM-3.1.2-119: 会場地図を持たない間は行き先と「走行」を塞ぐ ───────────────

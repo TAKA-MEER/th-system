@@ -1415,14 +1415,122 @@ def test_teach_finish_without_record_goes_idle(state_core_bundle, mode, state):
 
 @pytest.mark.rule("T-TEACH-08")
 @pytest.mark.parametrize("mode", _TEACH_MODES_D112)
-def test_teach_finish_save_goes_idle_and_finalizes(state_core_bundle, mode):
+def test_teach_finish_save_goes_saving_exit_and_finalizes(state_core_bundle, mode):
+    """「保存して終了」は IDLE へ直行せず、書き出しが終わるまで SAVING_EXIT で待つ
+    （2026-12-15 SM-3.1.2-153）。clear_prev は T-TEACH-13 が持つ。"""
     core = state_core_bundle[0]
     d = core.step(mode, "FINISH", "ui.save", _mk_ctx())
     assert d.accepted is True, d.reject_reason_key
     assert d.rule_id == "T-TEACH-08"
+    assert (d.to_mode, d.to_state) == (mode, "SAVING_EXIT")
+    assert [e.name for e in d.effects] == ["finalize_route"]
+
+
+@pytest.mark.rule("T-TEACH-04")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["REC", "PAUSE"])
+def test_teach_save_goes_saving(state_core_bundle, mode, state):
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.save", _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-04"
+    assert (d.to_mode, d.to_state) == (mode, "SAVING")
+    assert [e.name for e in d.effects] == ["finalize_route"]
+
+
+@pytest.mark.rule("T-TEACH-12")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("event", ["evt.route_saved", "evt.route_saved_no_map"])
+def test_teach_saving_result_goes_saved(state_core_bundle, mode, event):
+    d = state_core_bundle[0].step(mode, "SAVING", event, _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-12"
+    assert (d.to_mode, d.to_state) == (mode, "SAVED")
+
+
+@pytest.mark.rule("T-TEACH-13")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_saving_exit_saved_goes_idle(state_core_bundle, mode):
+    d = state_core_bundle[0].step(mode, "SAVING_EXIT", "evt.route_saved", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-13"
     assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
-    assert "finalize_route" in [e.name for e in d.effects]
+    assert [e.name for e in d.effects] == ["clear_prev"]
+
+
+@pytest.mark.rule("T-TEACH-13N")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+def test_teach_saving_exit_no_map_stays_saved(state_core_bundle, mode):
+    """地図の画像を残せなかったときは抜けずに SAVED で止まって知らせる。"""
+    d = state_core_bundle[0].step(mode, "SAVING_EXIT", "evt.route_saved_no_map", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-13N"
+    assert (d.to_mode, d.to_state) == (mode, "SAVED")
+
+
+@pytest.mark.rule("T-TEACH-14")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("event", ["evt.route_save_failed", "sys.teach_save_timeout"])
+@pytest.mark.parametrize("state,rule,to_state", [
+    ("SAVING", "T-TEACH-14", "PAUSE"), ("SAVING_EXIT", "T-TEACH-14X", "FINISH")])
+def test_teach_save_failure_returns_with_record(state_core_bundle, mode, event, state, rule, to_state):
+    d = state_core_bundle[0].step(mode, state, event, _mk_ctx())
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == rule
+    assert (d.to_mode, d.to_state) == (mode, to_state)
+    assert [(e.name, e.args) for e in d.effects] == [("guide", {"key": "teach_save_failed"})]
     assert "discard_route" not in [e.name for e in d.effects]
+
+
+@pytest.mark.rule("T-TEACH-15")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["SAVING", "SAVING_EXIT"])
+def test_teach_saving_finish_waits(state_core_bundle, mode, state):
+    """保存中の「終了」は C-08（IDLE）に落ちず、SAVING_EXIT で待つ。"""
+    d = state_core_bundle[0].step(mode, state, "ui.finish", _mk_ctx())
+    assert d.accepted is True
+    assert d.rule_id == "T-TEACH-15"
+    assert (d.to_mode, d.to_state) == (mode, "SAVING_EXIT")
+    assert d.effects == ()
+
+
+@pytest.mark.rule("T-TEACH-16")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["SAVING", "SAVING_EXIT"])
+@pytest.mark.parametrize("event", ["ui.run", "ui.jog.hold"])
+def test_teach_saving_rejects_run_and_jog(state_core_bundle, mode, state, event):
+    d = state_core_bundle[0].step(mode, state, event, _mk_ctx())
+    assert d.accepted is False
+    assert d.reject_reason_key == "teach_saving"
+    assert (d.to_mode, d.to_state) == (mode, state)
+
+
+@pytest.mark.rule("T-TEACH-17")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["SAVING", "SAVING_EXIT"])
+def test_teach_saving_ignores_record_broken(state_core_bundle, mode, state):
+    """T-TEACH-06（state *）より先に当たり、書き出しの途中で IDLE へ抜けない。"""
+    d = state_core_bundle[0].step(mode, state, "evt.record_broken", _mk_ctx())
+    assert d.rule_id == "T-TEACH-17"
+    assert (d.to_mode, d.to_state) == (mode, state)
+    assert d.effects == ()
+
+
+@pytest.mark.rule("C-03")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["SAVING", "SAVING_EXIT"])
+def test_teach_saving_holds_on_recoverable_fault(state_core_bundle, mode, state):
+    d = state_core_bundle[0].step(
+        mode, state, "fault.recoverable",
+        _mk_ctx(fault_active=True, fault_severity="MINOR", fault_type="LIDAR_LOST"))
+    assert d.accepted is False
+    assert (d.to_mode, d.to_state) == (mode, state)
+
+
+@pytest.mark.rule("C-09c-generic")
+@pytest.mark.parametrize("mode", _TEACH_MODES_D112)
+@pytest.mark.parametrize("state", ["SAVING", "SAVING_EXIT"])
+def test_teach_saving_estop_resume_returns_to_saving(state_core_bundle, mode, state):
+    d = state_core_bundle[0].step("ESTOP", "NONE", "ui.resume_yes", _resume_ctx(mode, state))
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == (mode, state)
 
 
 @pytest.mark.rule("T-TEACH-09")

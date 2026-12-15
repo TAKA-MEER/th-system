@@ -193,6 +193,39 @@ export function nextPanelPin(pins = [], robotPose = null) {
   return panels[nearest + 1] ?? null
 }
 
+function distTo(pin, robotPose) {
+  const pos = pin?.pose?.position
+  if (!pos) return Infinity
+  return Math.hypot(pos.x - robotPose.x, pos.y - robotPose.y)
+}
+
+/**
+ * 「次の配電盤」ボタンの行き先（Spec-webui §3.11「次の配電盤」の行。2026-12-15）。
+ * - 位置不明 → 先頭の盤。
+ * - 待機場所の上（到着半径未満）で、待機場所がどの盤よりも近い → 先頭の盤
+ *   （最寄りの盤ではない。2 周目も 1 番から回る。同距離なら盤を優先）。
+ * - それ以外は nextPanelPin の決め方。最後の盤の上なら待機場所（HOME ピンが無ければ pin: null）。
+ * @param {Array} pins 配電盤ピン（順番昇順）を含むピン一覧
+ * @param {{x: number, y: number}|null} robotPose
+ * @returns {{kind: 'PANEL', pin: Object}|{kind: 'HOME', pin: Object|null}|null}
+ *   配電盤が 1 つも無いとき null。
+ */
+export function nextDest(pins = [], robotPose = null) {
+  const panels = pins.filter((p) => p?.kind === 'PANEL')
+  if (panels.length === 0) return null
+  if (!robotPose) return { kind: 'PANEL', pin: panels[0] }
+  const home = pins.find((p) => p?.kind === 'HOME') ?? null
+  if (home) {
+    const dHome = distTo(home, robotPose)
+    if (dHome < ARRIVED_M && dHome < Math.min(...panels.map((p) => distTo(p, robotPose)))) {
+      return { kind: 'PANEL', pin: panels[0] }
+    }
+  }
+  const next = nextPanelPin(pins, robotPose)
+  if (next) return { kind: 'PANEL', pin: next }
+  return { kind: 'HOME', pin: home }
+}
+
 function currentIndexOf(done) {
   const i = done.findIndex((d) => !d)
   return i === -1 ? done.length - 1 : i

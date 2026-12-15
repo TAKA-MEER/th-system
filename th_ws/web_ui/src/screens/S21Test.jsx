@@ -54,7 +54,7 @@ import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import attributes from '../generated/attributes.json'
 import {
-  NAV_MODES, measureOpenableFor, nextPanelPin, onsiteReasons, abortAvailable,
+  NAV_MODES, measureOpenableFor, nextDest, nextPanelPin, onsiteReasons, abortAvailable,
   pinNearestToPoint, remainingToDest, runBlockedByVenue,
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
@@ -71,7 +71,7 @@ import {
   S21_MAP_LOADING,
   S21_RETRY, S21_OPEN_VENUE_FAIL,
   S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT,
-  S21_DEST_HOME, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
+  S21_DEST_HOME, S21_DEST_NEXT_DEST, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
   S21_PIN_GO, S21_MEASURE, S21_UNSTOP,
   S21_UNSTOP_TITLE, S21_UNSTOP_BODY, S21_UNSTOP_YES, S21_UNSTOP_NO,
   S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
@@ -135,7 +135,7 @@ export default function S21Test({ onExit }) {
   const routeMap = useOnsiteMapView(ros)
   const routePose = useRoutePose(ros)
   const costmapData = useOnsiteCostmap(ros)
-  const plannedPath = usePlannedPath(ros)
+  const plannedPath = usePlannedPath(ros, state)
   const mapSession = useMapSessionStatus(ros)
   const wait = useWaitClearStatus(ros)
   const { twoPoint, selectPin, openVenueMap } = useOnsiteService()
@@ -256,13 +256,19 @@ export default function S21Test({ onExit }) {
 
   // 「次の配電盤」→ 順番が次に来る盤へそのまま出発。
   async function handleNextPanel() {
-    const next = nextPanelPin(pins, routePose)
-    if (!next) return
+    const dest = nextDest(pins, routePose)
+    if (!dest) return
     setGoErr(null)
     if (destMoveReason) {
       setGoErr(destMoveReason)
       return
     }
+    if (dest.kind === 'HOME') {
+      // 最後の配電盤の次は待機場所。「待機場所」ボタンと同じ経路（select_pin は呼ばない）
+      if (dest.pin) gotoDest('HOME')
+      return
+    }
+    const next = dest.pin
     const res = await selectPin({ panel_id: next.id })
     if (res?.success) {
       setDestPinId(next.id)
@@ -730,9 +736,14 @@ export default function S21Test({ onExit }) {
     return null
   }
 
-  const nextPin = nextPanelPin(pins, routePose)
+  const nextD = nextDest(pins, routePose)
+  const nextIsHome = nextD?.kind === 'HOME' && !destNextPanelReason
+  const nextHomeMissing = nextIsHome && !nextD.pin
+  const nextPin = nextD?.pin ?? null
+  // 移動中・測定中・会場地図なし（destNextPanelReason）が優先。HOME で待機場所ピン無しは no_home_pin
+  const nextReason = destNextPanelReason ?? (nextHomeMissing ? (ONSITE_BADGE_TEXT.no_home_pin ?? BADGE_NO_HOME_PIN) : null)
   // 行き先の名前は押せる（押せばそのまま出発する）ときだけ出す。押せない間も 2 行ぶんの高さは保つ（D14・R2）
-  const nextPanelOk = !!nextPin && !disabledAll && !destNextPanelReason
+  const nextPanelOk = !!nextPin && !disabledAll && !nextReason
   // ②の下: 「手動」（W-6）と「中断」を並べる（§3.11・D99）
   const ops = (
     <div className="row">
@@ -770,16 +781,16 @@ export default function S21Test({ onExit }) {
       <h3>{S21_HEAD_DEST}</h3>
       <HelpTip helpKey="nextPanel">
         <ReasonButton
-          className={`${nextPin && !disabledAll && !destNextPanelReason ? "go go-paint wide" : "go wide"}`}
+          className={`${nextPanelOk ? "go go-paint wide" : "go wide"}`}
           data-testid="s21-dest-next-panel"
-          disabled={disabledAll || !!destNextPanelReason || !nextPin}
-          reason={destNextPanelReason}
+          disabled={disabledAll || !!nextReason || !nextPin}
+          reason={nextReason}
           reasonTestId="reason-s21-dest-next-panel"
           onClick={handleNextPanel}
         >
           <span>
-            {S21_DEST_NEXT_PANEL}
-            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? `${nextPin.name || nextPin.id} へ` : '\u00a0'}</small>
+            {nextIsHome ? S21_DEST_NEXT_DEST : S21_DEST_NEXT_PANEL}
+            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? `${nextIsHome ? S21_DEST_HOME : (nextPin.name || nextPin.id)} へ` : '\u00a0'}</small>
           </span>
         </ReasonButton>
       </HelpTip>

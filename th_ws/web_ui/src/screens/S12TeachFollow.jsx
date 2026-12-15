@@ -7,7 +7,8 @@
 //
 // FSM（th_state/config/transitions.yaml）:
 //   TEACH_FOLLOW: ROUTE_SEL --ui.route_select--> REC、REC --ui.stop--> PAUSE
-//           PAUSE --ui.run--> REC、REC/PAUSE --ui.save--> SAVED
+//           PAUSE --ui.run--> REC、REC/PAUSE --ui.save--> SAVING（書き出し中）--> SAVED
+//           （書き出しに失敗したら PAUSE へ戻る。SM-3.1.2-151・-152）
 //           SAVED からの ui.run／スティックは拒否（記録の確定）
 // 対象提示（DF-D-6）：記録開始前に対象をレーダーで提示する（機体は動かさない）。
 import { useState } from 'react'
@@ -33,7 +34,7 @@ import { mapSaveWarningVisible } from './routeMapWarning.js'
 import { S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING } from '../i18n/screens.js'
 import {
   S12_MAP_CAPTION, S12_MAP_SWAP, S12_RUN_DENY_ROUTE, S12_REC_M, S12_REC_TIME, S12_REC_LABEL,
-  S10_RUN_DENY_TARGET, S10_FACE_DENY_RUNNING, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED,
+  S10_RUN_DENY_TARGET, S10_FACE_DENY_RUNNING, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
   S10_NO_TARGET, S10_RADAR_CAP,
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
@@ -41,6 +42,8 @@ import './follow.css'
 import './drive.css'
 
 const TEACH_SAVED_FINALIZED = 'teach_saved_finalized'
+// 保存の書き出し中に拒否された（T-TEACH-16）。保存済みの拒否と同じ場所に出す。
+const TEACH_SAVING = 'teach_saving'
 
 export default function S12TeachFollow({ onFinish }) {
   const { ros, state, stale } = useSystemState()
@@ -59,6 +62,8 @@ export default function S12TeachFollow({ onFinish }) {
 
   const paused = stateName === 'PAUSE'
   const savedState = stateName === 'SAVED'
+  // 保存の書き出し中（SM-3.1.2-016）。SAVING_EXIT は W-4 が前面に出るので主表示は出さない。
+  const savingState = stateName === 'SAVING'
   const selecting = stateName === 'ROUTE_SEL'
 
   const candidates = personTargets?.candidates ?? []
@@ -172,15 +177,18 @@ export default function S12TeachFollow({ onFinish }) {
             {/* モックアップでは入口では小地図を出さない。地図は経路選択で作り直すため。 */}
             {!selecting && mapPanel}
             {/* 保存の結果・拒否の理由は主表示の上端の中央に重ねる（右列 ① は記録の量だけ） */}
-            {(savedState || rejectKey === TEACH_SAVED_FINALIZED) && (
+            {(savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
               <div className="drv-notes">
+                {savingState && (
+                  <span className="note" data-testid="s12-saving">{S12_SAVING}</span>
+                )}
                 {savedState && (saved
                   ? <span className="note" data-testid="s12-saved">{S13_SAVED}</span>
                   : <span className="note warn" data-testid="s12-save-failed">{S13_SAVE_FAILED}</span>)}
                 {savedState && mapSaveWarning && (
                   <span className="note warn" role="alert" data-testid="s12-map-save-failed">{S13_MAP_SAVE_WARNING}</span>
                 )}
-                {rejectKey === TEACH_SAVED_FINALIZED && (
+                {(rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING) && (
                   <span className="note" data-testid="s12-reject-reason">{reasonLabel(rejectKey)}</span>
                 )}
               </div>
@@ -203,7 +211,7 @@ export default function S12TeachFollow({ onFinish }) {
             runLabel={paused ? '再開する' : '走行する'}
             stopEnabled={!disabledAll && stateName === 'REC'}
             runEnabled={!disabledAll && stateName === 'PAUSE'}
-            runDenyReason={selecting ? S12_RUN_DENY_ROUTE : null}
+            runDenyReason={savingState ? S12_SAVE_DENY_SAVING : (selecting ? S12_RUN_DENY_ROUTE : null)}
             onStop={() => sendTrigger('ui.stop')}
             onRun={() => sendTrigger('ui.run')}
           />
@@ -216,7 +224,9 @@ export default function S12TeachFollow({ onFinish }) {
                 data-testid="s12-face"
                 disabled={disabledAll || !(hasTarget && (selecting || paused))}
                 reason={
-                  stateName === 'REC'
+                  savingState
+                    ? S12_SAVE_DENY_SAVING
+                    : stateName === 'REC'
                     ? S10_FACE_DENY_RUNNING
                     : (!hasTarget ? S10_RUN_DENY_TARGET : null)
                 }
@@ -231,7 +241,7 @@ export default function S12TeachFollow({ onFinish }) {
                 className="btn save wide"
                 data-testid="s12-save"
                 disabled={disabledAll || !(stateName === 'REC' || stateName === 'PAUSE')}
-                reason={savedState ? S12_SAVE_DENY_SAVED : (selecting ? S12_SAVE_DENY_EMPTY : null)}
+                reason={savingState ? S12_SAVE_DENY_SAVING : (savedState ? S12_SAVE_DENY_SAVED : (selecting ? S12_SAVE_DENY_EMPTY : null))}
                 reasonTestId="s12-save-reason"
                 onClick={() => sendTrigger('ui.save')}
               >

@@ -81,7 +81,7 @@ import {
   S20_PIN_REREGISTER_HERE, S20_PIN_REREGISTER_MAPTAP, S20_PIN_REREGISTER_NO_POSE,
   S20_PIN_REREGISTER_PERSON, S20_PIN_YAW,
   S20_PINWARN_CANCEL, S20_PINWARN_MSG, S20_PINWARN_PLACE, S20_PINWARN_RETREAT,
-  S20_REG_HERE_OK, S20_REGISTER_TITLE,
+  S20_REG_HERE_OK, S20_REG_FAILED_DEFAULT, S20_REGISTER_TITLE,
   S20_RESET_ARMED, S20_RESET_BUSY, S20_RESET_FAIL, S20_RESET_IDLE,
   S20_MAP_LOADING, S20_RETRY,
   S20_WIZ_MSG_STEP1, S20_WIZ_MSG_STEP2, S20_WIZ_REGISTER,
@@ -102,6 +102,9 @@ import {
   TRACKER_OFF,
 } from '../i18n/screens.js'
 import './S20Prep.css'
+
+// 登録成功の知らせを自動で消すまでの時間（Spec-webui §3.10）。
+const REG_OK_AUTOCLOSE_MS = 3000
 
 function yawDeg(pin) {
   if (!pin?.pose?.orientation) return 0
@@ -143,7 +146,7 @@ export default function S20Prep() {
   const routePose = useRoutePose(ros)
   // brief-MAP-COSTMAP: 地図に Nav2 の costmap と直近の経路を重ねる。
   const costmapData = useOnsiteCostmap(ros)
-  const plannedPath = usePlannedPath(ros)
+  const plannedPath = usePlannedPath(ros, state)
   const { twoPoint, editPin, registerPinHere, registerPinMapTap, resolvePin } = useOnsiteService()
   const pinWarn = usePinWarning(ros)
   // /slam_control/mapping_active: 地図作成中か（入口かどうかは機体の状態から導く。A-9）。
@@ -204,12 +207,13 @@ export default function S20Prep() {
   const [wizErr, setWizErr] = useState(null)
   const [wizYaw, setWizYaw] = useState(null)
   // 機体姿勢での登録（REG-2）の結果メッセージ。
-  // H1-6: 一時的な案内なので数秒で自動で消える（W-3 と同じく条件解消で自動クローズ）。
-  // 閉じるボタンでも消せる。
+  // 成功の知らせだけ 3 秒で自動で消える（Spec-webui §3.10）。失敗・警告は自動で
+  // 消さず、閉じるボタン・次の登録の開始・壁の 3 択の成功で消える。
+  // 新しい知らせは別のオブジェクトなので、タイマーは知らせごとに 3 秒を測り直す。
   const [hereMsg, setHereMsg] = useState(null)
   useEffect(() => {
-    if (!hereMsg) return undefined
-    const t = setTimeout(() => setHereMsg(null), 5000)
+    if (!hereMsg?.ok) return undefined
+    const t = setTimeout(() => setHereMsg(null), REG_OK_AUTOCLOSE_MS)
     return () => clearTimeout(t)
   }, [hereMsg])
   // 地図タップ登録（方式 tap）。押してドラッグ（押した所＝位置、離した所＝向き）。
@@ -355,6 +359,7 @@ export default function S20Prep() {
 
   // 登録（MAPPING で受理されると FSM が REGISTER にする）。方式で送り方が変わる。
   async function handleRegister(kind) {
+    setHereMsg(null)
     setRegisterKind(kind)
     if (method === 'person') {
       await sendTrigger('ui.register', { kind })
@@ -369,7 +374,7 @@ export default function S20Prep() {
   async function handleRegisterHere(kind) {
     setHereMsg(null)
     const res = await registerPinHere(kind)
-    setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_REG_HERE_OK(kind) : '') })
+    setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_REG_HERE_OK(kind) : S20_REG_FAILED_DEFAULT) })
   }
 
   // brief-MAPTAP-FRONTEND: 地図タップのジェスチャー完了。確定ボタンを待つ。
@@ -427,7 +432,7 @@ export default function S20Prep() {
     } else {
       res = await registerPinMapTap({ kind: registerKind, tap1, tap2 })
     }
-    setHereMsg({ ok: !!res?.success, text: res?.message || '' })
+    setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? '' : S20_REG_FAILED_DEFAULT) })
     cancelTap()
   }
 
@@ -468,7 +473,7 @@ export default function S20Prep() {
   async function handlePinWarnResolve(action) {
     const res = await resolvePin(action)
     if (res?.success === false) {
-      setHereMsg({ ok: false, text: res?.message || '' })
+      setHereMsg({ ok: false, text: res?.message || S20_REG_FAILED_DEFAULT })
     } else {
       setHereMsg(null)
     }
@@ -527,6 +532,7 @@ export default function S20Prep() {
   async function doPinReregister() {
     if (selectedPinId == null || !reregPose) return
     setReregMsg(null)
+    setHereMsg(null)
     const res = await editPin({
       id: selectedPinId, new_name: '', is_delete: false, update_pose: true,
       x: reregPose.x, y: reregPose.y, yaw: reregPose.yaw,
@@ -776,6 +782,7 @@ export default function S20Prep() {
               data-testid="s20-pin-reregister-maptap"
               disabled={disabledAll || isRegister || pinWarn.active}
               onClick={() => {
+                setHereMsg(null)
                 setReregTargetId(selectedPin.id)
                 setSelectedPinId(null)
                 setTapMode(true)

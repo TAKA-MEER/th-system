@@ -10,6 +10,7 @@
 //   揺らす前後の両方にあるものだけ比べる（現れる・消える部品は、ほかを動かさなければよい）。
 // 今の時点で動いてしまう画面は FIXME に理由を書いて test.fixme にする（画面ごとの段で外す）。
 import { test, expect } from '@playwright/test'
+import { GUIDES } from '../src/i18n/guides.js'
 
 const PIN = (id, name, kind, x, y) => ({
   id, name, kind, registered_at: '',
@@ -290,6 +291,139 @@ for (const size of SIZES) {
         for (const m of diff(base, now)) moved.push(`${vn}: ${m}`)
       }
       expect(moved, `${name}（${size.name}）で動いたもの`).toEqual([])
+    })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// W-3 案内の帯は重ねて出す（Spec-webui §4.0・§4.2、DetailedDesign-webui §6.1）。
+// 出ても消えても、本文・ヘッダ・全ての枠・見えている押すものが 0.5 px も動かない。
+// 以前の「帯あり」は S-20・S-21・S-00・S-01・S-30・S-31・S-40・S-50 に無く、S-20/S-21 と
+// 型の無い画面で帯が本文を押し下げていたのを見逃した。
+// ---------------------------------------------------------------------------
+const HOME_ARRIVED = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'home_arrived' }) }
+const LONGEST_KEY = Object.keys(GUIDES).reduce((a, k) => (GUIDES[k].length > GUIDES[a].length ? k : a))
+const LONG_DETAIL = '保存先 /home/robot/th_ws/data/venue/maps/第二実験棟の東側配電盤まわり_2026-12-15 が書き込み不可です'
+const LONGEST = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: LONGEST_KEY, detail: LONG_DETAIL }) }
+const GUIDE_CASES = [
+  ...CASES.map(([name, screen, state, seeds, , before]) => [name, screen, state, seeds, before]),
+  ['S-20 試験準備（登録中）', 'S20', { mode: 'PREP', state: 'REGISTER', tracker_enabled: true }, { ...ONSITE, __thTestMappingActive: true }],
+  ['S-21 試験（呼び寄せ）', 'S21', { mode: 'SUMMON', state: 'POINT', tracker_enabled: true }, ONSITE],
+]
+
+async function openCase(page, size, [, screen, state, seeds, before]) {
+  await page.setViewportSize({ width: size.width, height: size.height })
+  await page.addInitScript(({ s, scr, sd }) => {
+    window.__thTestState = s
+    window.__thTestScreen = scr
+    for (const k of Object.keys(sd)) window[k] = sd[k]
+  }, { s: state, scr: screen, sd: seeds })
+  await page.goto('/')
+  await page.locator('#body').waitFor()
+  await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' })
+  if (before) await before(page)
+  await parkMouse(page)
+  await page.waitForTimeout(150)
+}
+
+// マウスをどの部品の上でもない所へ退ける。before のクリックのあとマウスが部品（S-50 なら s50-sec-run）の上に
+// 残ると、0.7 秒後に HelpTip のヘルプの吹き出し（「×」付き）が開き、帯と関係なく対象の集合が変わる
+async function parkMouse(page) {
+  await page.mouse.move(0, 0)
+}
+
+// 帯以外の「全て」の rect: #body・#hdr・全ての [data-pos]・見えている押すもの
+async function snapshot(page) {
+  return page.evaluate(() => {
+    const app = document.getElementById('app').getBoundingClientRect()
+    const r = (e) => { const b = e.getBoundingClientRect(); return [b.left - app.left, b.top - app.top, b.width, b.height] }
+    const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
+    const guide = document.getElementById('winGuide')
+    const out = {}
+    const add = (k, e) => { let key = k, n = 1; while (key in out) key = `${k}~${++n}`; out[key] = r(e) }
+    for (const id of ['body', 'hdr']) add(`#${id}`, document.getElementById(id))
+    document.querySelectorAll('[data-pos]').forEach((e) => { if (!guide.contains(e)) add(`[${e.dataset.pos}]`, e) })
+    document.querySelectorAll('button, [role="tab"], input, select, a[href], .stoprun').forEach((e) => {
+      if (guide.contains(e) || !shown(e)) return
+      add(`push:${e.dataset.testid || `${e.tagName.toLowerCase()}:${(e.textContent || '').trim().slice(0, 12)}`}`, e)
+    })
+    return out
+  })
+}
+
+function sameSet(a, b, label) {
+  const ka = Object.keys(a).sort().join('\n'), kb = Object.keys(b).sort().join('\n')
+  expect(kb, `${label}: 対象の集合が変わった`).toEqual(ka)
+  const moved = []
+  for (const k of Object.keys(a)) {
+    if (a[k].some((v, i) => Math.abs(v - b[k][i]) > 0.5)) moved.push(`${k} ${JSON.stringify(a[k].map((v) => Math.round(v * 10) / 10))}→${JSON.stringify(b[k].map((v) => Math.round(v * 10) / 10))}`)
+  }
+  expect(moved, `${label}: 動いたもの`).toEqual([])
+}
+
+for (const size of SIZES) {
+  for (const c of GUIDE_CASES) {
+    test(`${c[0]}（${size.name}）: 案内の帯が出ても消えても画面が動かない`, async ({ page }) => {
+      await openCase(page, size, c)
+      const before = await snapshot(page)
+      expect(Object.keys(before).length, '比較対象が空').toBeGreaterThan(5)
+      expect(Object.keys(before).some((k) => k.startsWith('push:')), '押すものが 1 つも無い').toBe(true)
+      await page.evaluate((m) => window.__thSetTestSystemEffect(m), HOME_ARRIVED)
+      const g = page.getByTestId('w3-guide')
+      await expect(g).toBeVisible()
+      await expect(g).toHaveText(GUIDES.home_arrived)
+      await page.waitForTimeout(100)
+      sameSet(before, await snapshot(page), '帯が出ている間')
+      await page.getByTestId('w3-guide-close').click()
+      await parkMouse(page)
+      await expect(g).toBeHidden()
+      await page.waitForTimeout(100)
+      sameSet(before, await snapshot(page), '帯を閉じた後')
+    })
+
+    test(`${c[0]}（${size.name}）: 案内の帯の置き場（最長の文でも）`, async ({ page }) => {
+      await openCase(page, size, c)
+      for (const effect of [HOME_ARRIVED, LONGEST]) {
+        await page.evaluate((m) => window.__thSetTestSystemEffect(m), effect)
+        await expect(page.getByTestId('w3-guide')).toBeVisible()
+        await page.waitForTimeout(100)
+        const r = await page.evaluate(() => {
+          const app = document.getElementById('app').getBoundingClientRect()
+          const R = (e) => { const b = e.getBoundingClientRect(); return { l: b.left - app.left, t: b.top - app.top, r: b.right - app.left, b: b.bottom - app.top } }
+          const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
+          const guide = document.getElementById('winGuide')
+          const tx = guide.querySelector('.g-tx')
+          const drv = !!document.querySelector('.content.g-drv')
+          const q = (sel) => [...document.querySelectorAll(sel)].filter(shown).map(R)
+          const main = document.querySelector('#body [data-pos="main"]')
+          const opbar = document.querySelector('#body [data-pos="opbar"]')
+          return {
+            drv, g: R(guide), clipped: tx.scrollHeight > tx.clientHeight + 1 && getComputedStyle(tx).webkitLineClamp === 'none',
+            lines: Math.round(tx.getBoundingClientRect().height / parseFloat(getComputedStyle(tx).lineHeight)),
+            main: main ? R(main) : null, opbar: opbar ? R(opbar) : null,
+            bands: q('.s20-band, .s21-summon-band'),
+            btns: q('#body [data-pos="opbar"] button, #body [data-pos="opbar"] input, #body [data-pos="opbar"] [role="tab"]'),
+            avoid: [...document.querySelectorAll('#hdr, [data-pos="where"], [data-pos="toggle"], [data-pos="ops"], [data-pos="jog"], #release')]
+              .filter(shown).map((e) => ({ id: e.id || e.dataset.pos, ...R(e) })),
+          }
+        })
+        const inside = (a, o, tol = 0.5) => a.l >= o.l - tol && a.r <= o.r + tol && a.t >= o.t - tol && a.b <= o.b + tol
+        const hit = (a, o) => a.l < o.r && o.l < a.r && a.t < o.b && o.t < a.b
+        const label = `${effect === LONGEST ? '最長' : '通常'}`
+        expect(r.lines, `${label}: 2 行まで`).toBeLessThanOrEqual(2)
+        if (r.drv) {
+          expect(r.main, '主表示が無い').not.toBeNull()
+          expect(inside(r.g, r.main), `${label}: 帯が主表示の中に収まる ${JSON.stringify([r.g, r.main])}`).toBe(true)
+          for (const b of r.bands) {
+            expect(inside(b, r.g, 0.6) && inside(r.g, b, 0.6), `${label}: 下の帯をちょうど覆う ${JSON.stringify([r.g, b])}`).toBe(true)
+          }
+        } else {
+          expect(r.opbar, '操作バーが無い').not.toBeNull()
+          expect(inside(r.g, r.opbar), `${label}: 帯が操作バーの中に収まる ${JSON.stringify([r.g, r.opbar])}`).toBe(true)
+          for (const b of r.btns) expect(hit(r.g, b), `${label}: 操作バーのボタンと重ならない ${JSON.stringify([r.g, b])}`).toBe(false)
+        }
+        for (const a of r.avoid) expect(hit(r.g, a), `${label}: ${a.id} と重ならない ${JSON.stringify([r.g, a])}`).toBe(false)
+      }
     })
   }
 }

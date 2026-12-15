@@ -18,6 +18,11 @@
 // W-4 は機体の状態から出す（effect の取りこぼし・再読込でも出る）。3 つの答え:
 // 保存して終了 ui.save → IDLE ／ 破棄して終了 ui.discard → IDLE ／ やめる ui.finish_cancel → PAUSE。
 // 窓は機体が FINISH を出るまで残る（出る＝答えが通った）。送って拒否されたら窓を残して理由を出す。
+//
+// 2026-12-15（SM-3.1.2-152・-153）: 「保存して終了」は書き出しが終わるまで機体が SAVING_EXIT で
+// 待つ（終わったら IDLE）。この間の W-4 も機体の状態から出す（再読込でも出る）。題「保存しています」・
+// ボタン無し。保存に失敗すると機体は FINISH に戻る。そのとき 3 つのボタンと失敗の文を出し直す
+// （答えた FINISH と「入り直した」FINISH を state.since で区別する）。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSystemEffect } from '../ros/useSystemEffect.js'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
@@ -26,7 +31,8 @@ import { useStdTrigger } from '../ros/useStdTrigger.js'
 import { dispatchEffect, saveAskItems } from './effectDispatch.js'
 import { SAVE_ASK_FAILED } from '../i18n/states.js'
 
-export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false) {
+export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false,
+  finishSince = null, savingExit = false) {
   const effect = useSystemEffect(ros)
   const routeStatus = useRouteStatus(ros)
   const onsite = useOnsiteService()
@@ -35,14 +41,39 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   // FINISH の窓: 機体の状態から出す。答えを送ったあとは FINISH を出るまで隠す。
-  const [finishAnswered, setFinishAnswered] = useState(false)
+  // 答えたときの FINISH の入った時刻を覚える。保存に失敗して FINISH に入り直せば時刻が変わるので、
+  // 古い「答えた」が残って窓が出ない、にならない（SAVING_EXIT が一瞬で戻って FINISH が
+  // 続けて見えても、時刻の違いで分かる）。
+  const finishKey = finishSince ?? 'finish'
+  const [finishAnsweredAt, setFinishAnsweredAt] = useState(null)
+  const finishAnswered = finishAnsweredAt !== null && finishAnsweredAt === finishKey
   const [finishRouteId, setFinishRouteId] = useState(null)
-  useEffect(() => { if (!finishPending) setFinishAnswered(false) }, [finishPending])
+  useEffect(() => { if (!finishPending && !savingExit) setFinishAnsweredAt(null) }, [finishPending, savingExit])
   // FINISH の間は状態から出す窓が正。effect 由来の窓が残っていると、答えて IDLE になった途端に
   // 古い 2 択の窓が出直すので、FINISH に入ったら捨てて、FINISH 中の effect は取り込まない。
   const finishPendingRef = useRef(false)
   finishPendingRef.current = finishPending
   useEffect(() => { if (finishPending) { setAsk(null); setError(null) } }, [finishPending])
+  // 保存して終了（SAVING_EXIT）→ 失敗で FINISH に戻ったら、失敗の文を添えて 3 つのボタンを出し直す。
+  const savingExitRef = useRef(false)
+  savingExitRef.current = savingExit
+  const sawSavingExitRef = useRef(false)
+  // 「保存して終了」と答えたときの FINISH の入った時刻。SAVING_EXIT は書き出しがすぐ失敗すると一瞬で、
+  // 状態の購読（depth 1）が取りこぼす。見なくても、since の違う FINISH が来たら失敗とみなす。
+  // 「やめる」「破棄」の答えでは持たない（やめる→PAUSE→FINISH の入り直しで失敗の文を出さない）。
+  const saveAnsweredAtRef = useRef(null)
+  useEffect(() => {
+    if (!finishPending && !savingExit) { saveAnsweredAtRef.current = null; return }
+    if (finishPending && saveAnsweredAtRef.current !== null && saveAnsweredAtRef.current !== finishKey) {
+      saveAnsweredAtRef.current = null
+      setError(SAVE_ASK_FAILED)
+    }
+  }, [finishPending, savingExit, finishKey])
+  useEffect(() => {
+    if (savingExit) { sawSavingExitRef.current = true; setAsk(null); setError(null); return }
+    if (finishPending && sawSavingExitRef.current) setError(SAVE_ASK_FAILED)
+    sawSavingExitRef.current = false
+  }, [savingExit, finishPending])
 
   // effect 到着時の判定に使う最新値。state 変数だと effect 到着 effect（deps [effect]）の
   // クロージャが古くなるため ref で持つ。
@@ -56,7 +87,7 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false)
     const decided = dispatchEffect(effect)
     if (decided.kind !== 'ask_save' && decided.kind !== 'ask_save_if_unsaved') return
     if (decided.routeId) setFinishRouteId(decided.routeId)
-    if (finishPendingRef.current) return
+    if (finishPendingRef.current || savingExitRef.current) return
     const items = saveAskItems(decided, statusRef.current, unsavedRef.current)
     if (items.route || items.venueMap) {
       setError(null)
@@ -69,10 +100,14 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false)
   const finishAsk = finishPending && !finishAnswered
     ? { kind: 'finish', finish: true, route: true, venueMap: false, routeId: finishRouteId }
     : null
-  const shown = finishAsk ?? ask
+  // 保存の書き出しを待っている間（SAVING_EXIT）。ボタン無しの「保存しています」。
+  const savingAsk = savingExit
+    ? { kind: 'saving', saving: true, route: true, venueMap: false, routeId: finishRouteId }
+    : null
+  const shown = savingAsk ?? finishAsk ?? ask
 
   const run = useCallback(async (kind) => {
-    if (!shown || busy) return
+    if (!shown || busy || shown.saving) return
     if (shown.finish) {
       setBusy(true)
       setError(null)
@@ -80,7 +115,8 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false)
         const trigger = kind === 'save' ? 'ui.save' : kind === 'discard' ? 'ui.discard' : 'ui.finish_cancel'
         const res = await sendTrigger(trigger)
         if (!res || res.accepted === false) { setError(SAVE_ASK_FAILED); return }
-        setFinishAnswered(true)
+        setFinishAnsweredAt(finishKey)
+        saveAnsweredAtRef.current = kind === 'save' ? finishKey : null
       } catch {
         setError(SAVE_ASK_FAILED)
       } finally {
@@ -107,7 +143,7 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false)
     } finally {
       setBusy(false)
     }
-  }, [shown, busy, onsite, discardMap, sendTrigger])
+  }, [shown, busy, onsite, discardMap, sendTrigger, finishKey])
 
   return {
     saveAsk: shown,

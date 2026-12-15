@@ -105,24 +105,28 @@ test('estop_held_at_boot は押下を見るまでは閉じない', async ({ page
 })
 
 
-// 1b-11 (Spec-webui.md §4.2): S-20/S-21 では帯が地図（本文）の上端に出る。
-// 他の画面（S-01 など）は従来どおり本文の下。
+// Spec-webui.md §4.2: W-3 の帯は重ねて出す。S-20/S-21 は主表示の下端（登録・呼び寄せの帯の場所）、
+// 他の画面（S-01 など）は操作バーの空いた所。どちらも本文の高さは変えない（置き場の細かい検査は
+// layout-stability.spec.js）。
 for (const [scr, id, st] of [
   ['S20', 'S-20', { mode: 'PREP', state: 'MAPPING' }], ['S21', 'S-21', { mode: 'IDLE', state: 'NONE' }]]) {
-  test(`${id}: W-3 の帯は本文の上に出る`, async ({ page }) => {
+  test(`${id}: W-3 の帯は主表示の下端に重なる`, async ({ page }) => {
     await gotoScreenWithEffect(page, scr, st, guide('summon_clear_timeout'))
     await expect(page.locator('#app')).toHaveAttribute('data-screen', id)
     await expect(page.getByTestId('w3-guide')).toBeVisible()
     const g = await page.locator('#winGuide').boundingBox()
-    const b = await page.locator('#body').boundingBox()
-    expect(g.y + g.height, '帯が本文より下にある').toBeLessThanOrEqual(b.y + 1)
+    const m = await page.locator('#body [data-pos="main"]').boundingBox()
+    expect(g.y, '帯が主表示の中').toBeGreaterThanOrEqual(m.y)
+    expect(g.y + g.height, '帯が主表示の中').toBeLessThanOrEqual(m.y + m.height + 0.5)
+    expect(g.y, '帯が主表示の下半分').toBeGreaterThan(m.y + m.height / 2)
   })
 }
 
-test('S-01: W-3 の帯は従来どおり本文の下', async ({ page }) => {
+test('S-01: W-3 の帯は操作バーに重なる', async ({ page }) => {
   await gotoScreenWithEffect(page, 'S01', { mode: 'IDLE', state: 'NONE' }, guide('summon_clear_timeout'))
   await expect(page.locator('#app')).toHaveAttribute('data-screen', 'S-01')
   const g = await page.locator('#winGuide').boundingBox()
-  const b = await page.locator('#body').boundingBox()
-  expect(g.y).toBeGreaterThanOrEqual(b.y + b.height - 1)
+  const o = await page.locator('#body [data-pos="opbar"]').boundingBox()
+  expect(g.y).toBeGreaterThanOrEqual(o.y - 0.5)
+  expect(g.y + g.height).toBeLessThanOrEqual(o.y + o.height + 0.5)
 })
