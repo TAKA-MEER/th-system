@@ -29,7 +29,8 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallb
 
 from gazebo_msgs.srv import GetEntityState
 from gazebo_msgs.msg import ModelStates, LinkStates
-from th_system_msgs.msg import PersonStatus
+from geometry_msgs.msg import Point
+from th_system_msgs.msg import PersonStatus, PersonTargets
 
 
 class GazeboPersonRelay(Node):
@@ -74,6 +75,9 @@ class GazeboPersonRelay(Node):
 
         # ── Publisher ───────────────────────────────────────
         self._pub = self.create_publisher(PersonStatus, '/person/status', 10)
+        # WP-TRANSIT-03: /person/targets も出す（候補 1 人・選択中。stub と同じ形）。
+        # 既存の /person/status の出力は変えない。
+        self._pub_targets = self.create_publisher(PersonTargets, '/person/targets', 10)
 
         # ── Callback Groups ─────────────────────────────────
         self._srv_cb_group = MutuallyExclusiveCallbackGroup()
@@ -298,6 +302,7 @@ class GazeboPersonRelay(Node):
             msg.lost_reason = 'DETECTION_LOST'
             msg.confidence  = 0.0
             self._pub.publish(msg)
+            self._publish_targets(msg, None)
             return
 
         rel_x = self._rel_x
@@ -317,6 +322,22 @@ class GazeboPersonRelay(Node):
             msg.lost_reason = ''
 
         self._pub.publish(msg)
+        self._publish_targets(msg, None if msg.is_lost else (rel_x, rel_y))
+
+    def _publish_targets(self, status_msg, rel_pos):
+        """/person/targets を出す（候補 1 人・選択中。stub と同じ形）。"""
+        tg = PersonTargets()
+        tg.header.stamp    = status_msg.header.stamp
+        tg.header.frame_id = status_msg.header.frame_id
+        if rel_pos is not None:
+            p = Point()
+            p.x, p.y = float(rel_pos[0]), float(rel_pos[1])
+            tg.candidates.append(p)
+        tg.selected_index = 0 if rel_pos is not None else -1
+        tg.confidence     = status_msg.confidence
+        tg.is_lost        = status_msg.is_lost
+        tg.lost_reason    = status_msg.lost_reason
+        self._pub_targets.publish(tg)
 
 
 def main(args=None):

@@ -48,7 +48,8 @@ from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE,
 from th_state.map_update_policy import (MAP_UPDATE_ON_DENIED_REASON,
                                          map_update_on_denied)
 from th_state.tracker_policy import (TRACKER_OFF_DENIED_REASON,
-                                      tracker_autostop, tracker_off_denied)
+                                      tracker_autoon, tracker_autostop,
+                                      tracker_off_denied)
 from th_state.auto_brake import (AUTO_BRAKE_LOCKED_REASON, DEV_ITEM_AUTO_BRAKE,
                                   dev_item_effective, effective_auto_brake,
                                   override_allowed)
@@ -897,6 +898,16 @@ class StateManager(Node):
             self._flags["tracker_enabled"] = False
             self.get_logger().info(
                 '「動かさない」モードへ遷移したため tracker_enabled=false に自動停止した')
+
+        # WP-TRANSIT-03（Spec-modes.md §9）: 「入ると起動」のモードへ遷移したら
+        # tracker_enabled を自動で true に起こす（自動停止と対。ESTOP / CARRY を
+        # 挟んでも値は変わらない。判定は tracker_policy.py に集約。N-1）。
+        if (decision.accepted and self.mode != old_mode
+                and not self._flags["tracker_enabled"]
+                and tracker_autoon(decision.to_mode)):
+            self._flags["tracker_enabled"] = True
+            self.get_logger().info(
+                '人物追跡が要るモードへ遷移したため tracker_enabled=true に自動起動した')
 
         # ESTOP が UI ボタン起因かどうかのラッチ（SM-3.1.1-11。guards._estop_resume_prev が読む）。
         # ESTOP を離れたらクリア。UI ボタンで ESTOP に入ったら True、重大フォルトで入ったら False。

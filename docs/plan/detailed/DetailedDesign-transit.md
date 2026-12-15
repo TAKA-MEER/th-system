@@ -126,14 +126,16 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 
 ### 1.2 ノード
 
-`th_transit/scripts/follow_runner.py`（コア: `th_transit/th_transit/follow_core.py`）
+`th_planning/scripts/follow_runner.py`（コア: `th_planning/th_planning/follow_core.py`）。
+**`th_transit` は作らない**（2026-12-15。`replay_runner`・`route_recorder` も `th_planning` にあり、流用元も同じパッケージ）。
+**最初のパケット（`WP-TRANSIT-03`）の担当は `FOLLOW` だけ。**`TEACH_FOLLOW`・`PREP` は §0.0 のまま後続で足す。
 
 | 項目 | 内容 |
 | --- | --- |
-| sub | `/system/state` / `/person/targets` / `/scan_filtered` / TF `odom→base_link` |
+| sub | `/system/state` / `/person/targets` / `/scan_filtered` / `/odometry/filtered`（途絶時は `/odom`。`odom_source.py`） |
 | pub | `/cmd_vel_behavior` / `/system/event` |
-| `ACTIVE_STATES` | §0.0 が正。`CONFIRM` でも動く（その場で対象の方を向く） |
-| レート | `update_rate_hz`（10 Hz） |
+| 走る状態 | `CONFIRM`（旋回のみ）／ `RUN`。ほかの状態では 0 まで減速してから黙る（`replay_runner` と同じ） |
+| レート | 20 Hz |
 
 ### 1.3 状態別の出力
 
@@ -144,20 +146,25 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 | `RUN` | 軌跡追従。`pure_pursuit_control` で (v, ω) |
 | `PAUSE` | 何も出さない |
 
-### 1.4 追従アルゴリズム
+### 1.4 追従アルゴリズム（2026-12-15 改定）
+
+**`get_trail_goal()` は使わない。**「対象から一定距離だけ遡った点」を狙うので、対象との距離が
+その値より開くと角をショートカットする（spec §1 に反する）。**機体側の進み具合から**目標点を取る。
 
 ```
-1. /person/targets の選択中の位置を、受信時刻の odom 姿勢で絶対座標へ凍結
-   （DR-SPAAM は約 2 Hz。自機が回ると見かけ位置が流れる）
-2. update_trail() で軌跡に追加（trail_sample_interval_m ごと・絶対座標系で保持）
-3. get_trail_goal() で lookback_distance だけ遡った点を目標にする
-   → 「直角に曲がってもショートカットしない」の実体
-4. 対象との距離 d で停止判定:
-     d < follow_stop_distance_m         → 停止（退避しない）
-     d ≥ follow_stop_distance_m + 帯    → 再開
-5. is_path_blocked() で進路上の障害物を確認 → 塞がれていれば停止
-6. mapless_target_speed() で制動距離から速度を決め、rate_limit() で加減速を鈍らせる
-7. pure_pursuit_control() で (v, ω)
+1. 選択中の候補の位置を、検出の時刻（header.stamp）の odom 姿勢で絶対座標へ直す
+2. 軌跡（odom 座標）に足す。RUN に入った時点で軌跡を「機体位置 → 対象位置」から始め直す
+   （CONFIRM で左右に動いた分はなぞらない）。PAUSE の間は足し続ける
+3. 機体が通り過ぎた点まで添字を進め、そこから先読み距離だけ先の点を目標にする
+4. 残り = min(対象との直線距離, 軌跡に沿った残り)
+     残り < follow_stop_distance_m          → 停止（退避しない）
+     残り ≥ follow_stop_distance_m + 帯      → 再開。近づいて止まったあとは軌跡を始め直す
+     残り < follow_stop_distance_m + 帯 で、進もうとしても 1 秒動けない → 近づいて止まったとみなす
+       （obstacle_limiter は対象の脚も障害物として数え、停止距離の少し手前で先に止める。
+         みなさないと帯が効かず、人が少し動くだけで動き出す。2026-12-15 に sim で確認）
+5. 進む方向の障害物（追従対象は除く）が obstacle_stop_distance_m 以内 → 停止
+6. 速度 = min(巡航速度, √(2・減速度・(残り − 停止距離)))×max(0, cos(方位差))
+   減速度は obstacle_limiter の通常ランプ（normal_accel_mps2）より小さく取る
 ```
 
 **フェイルセーフ**: TF が未確立、または `/scan_filtered` を一度も受信していない場合は**停止する**
@@ -169,6 +176,10 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 | --- | --- |
 | `< tracker_lost_grace_ms` | **停止しない。**最後の位置へ向かって軌跡追従を続ける |
 | `≥ tracker_lost_grace_ms` | 停止し、`evt.target_lost` を出す → `SELECT` へ（選択解除・案内 W-3） |
+
+**猶予の判定は `person_tracker_bridge` の 1 か所で行う**（`is_lost` は猶予を過ぎてから立つ。現在の既定 1500 ms。
+検出が約 2 Hz で、歩行中に一瞬抜けるため。spec の暫定 500 ms との差は実測 `R-85` で詰める）。`follow_runner` は
+`is_lost` で直ちに止まる。検出データそのものが途絶したときは `follow_runner` が止めて `evt.target_lost` を出す。
 
 **捜索旋回（`person_predictor` の `SEARCHING`）は作らない。**
 `Spec-transit.md` §1.2 は「選択を解除して停止し、案内ウィンドウを出す」であり、

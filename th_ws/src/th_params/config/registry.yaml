@@ -390,6 +390,115 @@
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-params.md §3.1"
   note: "v_max を用いて計算する（value_by なし）。obstacle_floor_distance_m より必ず大きい（A2b）"
 
+# --- follow_runner（WP-TRANSIT-03。DetailedDesign-transit §1.4。いずれも暫定値・実機未確認）---
+- name: follow_cruise_mps
+  unit: m/s
+  class: b
+  status: given
+  value: 0.45
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.1 / DetailedDesign-transit.md §1.4"
+  note: "追従の巡航速度（実効は min(follow_cruise_mps, v_max)）。暫定値。実機未確認"
+
+- name: follow_lookahead_m
+  unit: m
+  class: b
+  status: given
+  value: 0.6
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "軌跡に沿った先読み距離。暫定値。実機未確認"
+
+- name: follow_decel_mps2
+  unit: m/s2
+  class: b
+  status: given
+  value: 0.3
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "残り距離から速度を決める減速度。リミッタの通常ランプ（normal_accel_mps2）より小さく取る。暫定値。実機未確認"
+
+- name: follow_linear_accel_mps2
+  unit: m/s2
+  class: b
+  status: given
+  value: 0.5
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "前進指令のランプ。暫定値。実機未確認"
+
+- name: follow_yaw_rate_rps
+  unit: rad/s
+  class: b
+  status: given
+  value: 0.9
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.1 / DetailedDesign-transit.md §1.4"
+  note: "追従の旋回上限（実効は min(follow_yaw_rate_rps, w_max)）。暫定値。実機未確認"
+
+- name: follow_angular_accel_rps2
+  unit: rad/s2
+  class: b
+  status: given
+  value: 1.5
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "旋回指令のランプ。暫定値。実機未確認"
+
+- name: follow_yaw_gain
+  unit: 1/s
+  class: b
+  status: given
+  value: 2.0
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "方位差への角速度ゲイン。暫定値。実機未確認"
+
+- name: follow_face_tolerance_rad
+  unit: rad
+  class: b
+  status: given
+  value: 0.1
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "CONFIRM で対象を向いたとみなす許容角。暫定値。実機未確認"
+
+- name: follow_resume_band_m
+  unit: m
+  class: b
+  status: given
+  value: 0.3
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "近づいて止まったあと再開するまでの帯（停止距離に足す）。暫定値。実機未確認"
+
+- name: follow_trail_sample_interval_m
+  unit: m
+  class: b
+  status: given
+  value: 0.05
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "対象の軌跡に点を足す最小間隔。暫定値。実機未確認"
+
+- name: follow_target_stale_ms
+  unit: ms
+  class: b
+  status: given
+  value: 1500
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-transit.md §1.5"
+  note: "有効な対象データの途絶判定。is_lost でないのにこの時間来なければ停止し evt.target_lost を出す。暫定値。実機未確認"
+
+- name: follow_control_period_ms
+  unit: ms
+  class: b
+  status: given
+  value: 50
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-transit.md §1.2"
+  note: "follow_runner の制御周期（20Hz）。暫定値。実機未確認"
+
 - name: clear_distance_m
   unit: m
   class: b
@@ -623,16 +732,16 @@
   class: b
   status: given
   value: 0.5
-  consumers: [obstacle_limiter]
+  consumers: [obstacle_limiter, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.2"
-  note: "前方のリミッタ判定コーン半幅。暫定値"
+  note: "前方のリミッタ判定コーン半幅。暫定値（follow_runner は進む方向の扇の判定に共用する）"
 
 - name: obstacle_min_points
   unit: count
   class: b
   status: given
   value: 3
-  consumers: [obstacle_limiter]
+  consumers: [obstacle_limiter, follow_runner]
   spec_ref: "Spec-safety.md §2.5"
   note: "障害物とみなすのに必要な点数。円錐内の n 番目に小さい距離を最近傍とする。
     1 だと最小値そのもの＝スキャン 1 枚のノイズ 1 点で停止し、次のスキャンで消えるので
@@ -798,9 +907,9 @@
   class: b
   status: given
   value: 300
-  consumers: [obstacle_limiter, opcheck_runner, opcheck_auto]
+  consumers: [obstacle_limiter, opcheck_runner, opcheck_auto, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.3"
-  note: "リミッタが /scan の途絶を判定する。超えたら action=STOP。OPCHECK は LiDAR の死活・周期をこれで判定する"
+  note: "リミッタが /scan の途絶を判定する。超えたら action=STOP。OPCHECK は LiDAR の死活・周期をこれで判定する。follow_runner は /scan_filtered の鮮度に共用する"
 
 - name: jog_lease_ms
   unit: ms
@@ -848,7 +957,7 @@
   # 1b-5: config_manager / slam_control / params_audit も /system/state の鮮度に
   # 同じ値を使う（各ノードが既定 1500 を宣言。旧アーキテクチャのため生成 yaml は
   # 経由しない。params_generation.py REGISTRY_NODES の除外と同じ扱い）。
-  consumers: [obstacle_limiter, jog_gate, safety_monitor, config_manager, slam_control, params_audit]
+  consumers: [obstacle_limiter, jog_gate, safety_monitor, config_manager, slam_control, params_audit, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-safety.md §3.2 / DetailedDesign-wp2.md WP-SAFE-01 §4.1"
   note: "リミッタ／jog_gate が /system/state の途絶を判定する。途絶したらゾーン最低・auto_brake=ON に倒す"
 
@@ -1514,9 +1623,9 @@
   class: b
   status: given
   value: 500
-  consumers: [route_recorder, replay_runner]
+  consumers: [route_recorder, replay_runner, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.3"
-  note: "両ノードで同名・同既定値（変更なし）。暫定値"
+  note: "各ノードで同名・同既定値（変更なし）。暫定値。follow_runner の自己位置源の鮮度（WP-TRANSIT-03）"
 
 - name: control_period_ms
   unit: ms

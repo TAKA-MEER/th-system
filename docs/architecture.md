@@ -29,7 +29,7 @@
 `obstacle_limiter` だけが `/cmd_vel` を publish します**（`WP-SAFE-03`・2026-08-27）。
 
 ```txt
-挙動系（th_planning の replay_runner 等）─→ /cmd_vel_behavior (priority 20) ─┐
+挙動系（th_planning の follow_runner / replay_runner 等）─→ /cmd_vel_behavior (priority 20) ─┐
 Nav2 controller_server              ─→ /cmd_vel_nav      (priority 10) ─┤
 WebUI の手動ジョグ（jog_gate 経由） ─→ /cmd_vel_manual   (priority 30) ─┤ twist_mux
                                                                         │
@@ -48,7 +48,7 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
 | lock 255 | `/safety/estop` | E-Stop 発動中は全入力を無視してゼロ出力 |
 | lock 254 | `/safety/fault_lock` | `LIDAR_LOST` / `ESP32_DISCONNECTED` / 重大フォルト（`PERSON_TRACKER_LOST` は含めない。走行の物理安全とは無関係なため） |
 | 30 | `/cmd_vel_manual` | 手動ジョグ（`jog_gate` が通した分だけ） |
-| 20 | `/cmd_vel_behavior` | 挙動系ノード（教示再生の `replay_runner` など） |
+| 20 | `/cmd_vel_behavior` | 挙動系ノード（追従走行の `follow_runner`、教示再生の `replay_runner` など） |
 | 10 | `/cmd_vel_nav` | Nav2 controller_server の通常出力 |
 
 > **不変ルール**: `/cmd_vel` に直接 publish するノードを追加してはいけません。
@@ -300,6 +300,23 @@ case RobotMode::IDLE:
   `/cmd_vel_behavior` を 0 にする。
 
 ---
+
+## 追従走行（follow_runner）
+
+```txt
+person_tracker_bridge ─→ /person/targets ─→ follow_runner ← follow_core（純粋コア）
+                                              └─→ /cmd_vel_behavior (priority 20)
+```
+
+- 対象の通った跡を odom 座標で記録し、機体がどこまで進んだかを基準に先読みの点を追う
+  （対象から一定距離遡る方式は、角を近道するため使わない）。
+- 動くのは `FOLLOW` の `CONFIRM`（その場で向くだけ）と `RUN` だけ。ほかのモード・状態では何も出さない。
+  `TEACH_FOLLOW` と `PREP` の追従はまだ無い。
+- 対象を見失うと止まる。`evt.target_lost` は通常 `person_tracker_bridge` が出し、`follow_runner` は
+  データが途絶えたときと、入った時点ですでに見失っていたときに出す。
+- 値は `registry.yaml` の `follow_*`（いずれも暫定値・実機未確認）。
+- `bringup.launch.py` では `stage>=4` か `use_stub` のときだけ起動する。
+- 旧設計の `follow_planner` / `follow_planner_mapless` とは別物。
 
 ## 教示再生（route_recorder / replay_runner）★現行デモの主機能
 
@@ -798,10 +815,10 @@ DR-SPAAM は CPU 推論の負荷が大きい（活性中は CPU 約 300%）た�
   - `tracker_autostop(mode)`: Spec-modes.md §9「動かさない」モード群（INIT/IDLE/MANUAL/
     TEACH_MANUAL/REPLAY/LINE/LEASH/OPCHECK/CALIB）へ遷移したら自動で `false` にする。
     `ESTOP`/`CARRY` は対象外（直前の値を継続）。
-  - `tracker_off_denied(mode, state)`: SUMMON（全状態）・PREP/REGISTER では
+  - `tracker_autoon(mode)`: FOLLOW/TEACH_FOLLOW へ遷移したら自動で `true` にする。
+  - `tracker_off_denied(mode, state)`: SUMMON・FOLLOW・TEACH_FOLLOW（全状態）と PREP/REGISTER では
     `/system/set_flag tracker_enabled=false` を拒否する（Spec-modes.md §5.1。
-    理由キー `tracker_required`）。追従（FOLLOW/TEACH_FOLLOW）の自動起動は未実装のため
-    このゲートには含まれていない。
+    理由キー `tracker_required`）。
 - **止まっている間は「見失った」扱いにしない**: `person_tracker_bridge.py` は
   `tracker_enabled=false` の間 `/person/status` と `/person/targets` を強制的に
   `is_lost=true` / `lost_reason="disabled"`（`PersonStatus.msg` コメントが値の正本）/

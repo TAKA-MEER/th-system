@@ -601,6 +601,15 @@ def generate_launch_description():
             parameters=[os.path.join(GENERATED_DIR, 'state_manager.yaml')],
             output='screen',
         ),
+        # WP-TRANSIT-03: follow_runner（追従走行 FOLLOW の走行）。生成 yaml を渡す。
+        # /person/targets は gazebo_person_relay が出す（候補 1 人・選択中）。
+        Node(
+            package='th_planning',
+            executable='follow_runner.py',
+            name='follow_runner',
+            parameters=[os.path.join(GENERATED_DIR, 'follow_runner.yaml')],
+            output='screen',
+        ),
         # 8-g P1（DetailedDesign-measure.md §6.1）: measure_link。測定機能の
         # 生存確認と /measure/status。state_manager の近くに置く。
         Node(
