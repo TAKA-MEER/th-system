@@ -75,7 +75,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | **`localization_health`** | **`th_state`** | **`scripts/localization_health.py`** | **自己位置推定の健全性（WP-SAFE-05。`map→odom` の鮮度＋推定ノードの有無）** |
 | **`fault_recorder`** | **`th_state`** | **`scripts/fault_recorder.py`** | **フォルト履歴の記録（Spec-safety.md §3.5.5）。`/safety/active_faults` と `/system/state` を購読し `/system/fault_history` とファイルへ書くだけ。純コアは `th_state/fault_history_core.py`。挙動に影響しない** |
 | **`speaker_announcer`** | **`th_state`** | **`scripts/speaker_announcer.py`** | **機体スピーカーの報知判定（Spec-safety.md §11）。`/system/state` と `/safety/limiter_status` を見て `/speaker/cue`（`std_msgs/String` の JSON）へ 2 Hz。純コアは `th_state/speaker_announce_core.py`。報知は安全装置ではない** |
-| `follow_runner` | `th_transit` | `scripts/follow_runner.py` | `FOLLOW` / `TEACH_FOLLOW` / `PREP` の走行 |
+| `follow_runner` | `th_planning` | `scripts/follow_runner.py` | `FOLLOW` / `TEACH_FOLLOW` / `PREP` の走行 |
 | `route_recorder` | `th_route` | `scripts/route_recorder.py` | 教示の記録 |
 | `replay_runner` | `th_route` | `scripts/replay_runner.py` | 教示再生 |
 | `map_session` | `th_route` | `scripts/map_session.py` | 地図スロット |
