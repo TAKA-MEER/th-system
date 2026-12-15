@@ -130,8 +130,11 @@ ROBOT_Y="${MANUAL_SIM_ROBOT_Y:-0}"
 ROBOT_YAW="${MANUAL_SIM_ROBOT_YAW:-0}"
 
 # ── 起動（launch とビューアサーバ）────────────────────────────
+# コンテナ内はブリッジ公開を受けるため 0.0.0.0 で待ち、公開範囲は
+# manual_sim.sh の -p（--lan のときだけ 0.0.0.0）が決める。--lan は
+# Origin 検査と config.json の lan にだけ効く（--bind では緩めない）。
 SERVER_ARGS=(--scene-dir "$PREP_DIR" --web-dir "$WS/sim_viewer/web"
-             --webui-dist "$WS/web_ui/dist")
+             --webui-dist "$WS/web_ui/dist" --bind 0.0.0.0)
 if [ "${MANUAL_SIM_LAN:-0}" = "1" ]; then
     SERVER_ARGS+=(--lan)
 fi

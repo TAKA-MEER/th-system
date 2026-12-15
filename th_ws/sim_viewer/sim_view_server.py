@@ -526,7 +526,9 @@ class SimViewNode(Node):
 async def _main_async(args, node, shutdown_event=None):
     loop = asyncio.get_running_loop()
     node.attach_loop(loop)
-    host = '0.0.0.0' if args.lan else '127.0.0.1'
+    # 待ち受けアドレスは --bind で決める（--lan は Origin 検査と
+    # config.json の lan にだけ効く。ブリッジ公開時は --bind 0.0.0.0）。
+    host = getattr(args, 'bind', '127.0.0.1')
 
     async def handler(websocket):
         origin = websocket.request.headers.get('Origin')
@@ -572,14 +574,16 @@ def main(argv=None, shutdown_event=None):
     ap.add_argument('--viewer-port', type=int, default=VIEWER_HTTP_PORT)
     ap.add_argument('--ws-port', type=int, default=WEBSOCKET_PORT)
     ap.add_argument('--lan', action='store_true',
-                    help='0.0.0.0 でも待つ（既定は 127.0.0.1 だけ）')
+                    help='LAN からの Origin を許可する（待ち受けとは別。--bind 参照）')
+    ap.add_argument('--bind', default='127.0.0.1',
+                    help='待ち受けアドレス（既定 127.0.0.1。コンテナ内では 0.0.0.0）')
     # container_entry.sh は `--ros-args -p use_sim_time:=true` を付けてくる。
     # ROS の引数は rclpy.init には元の引数を渡し（use_sim_time が効く）、
     # 自分の argparse には remove_ros_args で除いたものだけを渡す。
     # 知らない引数は今までどおり argparse がエラーにする。
     original_argv = list(sys.argv[1:] if argv is None else argv)
     args = ap.parse_args(remove_ros_args(original_argv))
-    host = '0.0.0.0' if args.lan else '127.0.0.1'
+    host = args.bind
 
     rclpy.init(args=original_argv)
     node = SimViewNode(args.scene_dir, lan=args.lan)

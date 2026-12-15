@@ -744,6 +744,19 @@ class TestMainEndToEnd:
                  '--ws-port', str(ws_port)]
                 + self._entry_tail_tokens())
 
+        # LAN 側の自IP（--bind 0.0.0.0 のとき LAN Origin が拒否される確認に使う）。
+        lan_ip = None
+        try:
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp.connect(('8.8.8.8', 80))
+            lan_ip = udp.getsockname()[0]
+            udp.close()
+            if lan_ip.startswith('127.'):
+                lan_ip = None
+        except OSError:
+            lan_ip = None
+        assert lan_ip, 'LAN IP を特定できないため --bind の確認ができない'
+
         with _server_module() as server:
             state = server.rclpy._state
             scan = _LaserScan()
@@ -776,12 +789,13 @@ class TestMainEndToEnd:
             server.start_http_server = _capturing_start_http
             server.ws_serve = _capturing_ws_serve
 
-            def start_phase(lan):
+            def start_phase(lan, bind=None):
                 captured_http.clear()
                 captured_ws.clear()
-                # --lan は entry の並び（--ros-args の前）に入れる。
-                phase_argv = (argv[:-3] + (['--lan'] if lan else [])
-                              + argv[-3:])
+                # --lan / --bind は entry の並び（--ros-args の前）に入れる。
+                extra = (['--lan'] if lan else []) \
+                    + (['--bind', bind] if bind else [])
+                phase_argv = argv[:-3] + extra + argv[-3:]
                 stop = threading.Event()
                 result = {}
 
@@ -881,7 +895,9 @@ class TestMainEndToEnd:
             finally:
                 stop_phase(stop, result, thread)
 
-            # ── 第2相: --lan（0.0.0.0 で待ち、3つとも 0.0.0.0 であること）──
+            # ── 第2相: --lan のみ（待ち受けは変わらず 127.0.0.1 のまま）──
+            # --lan は Origin 検査と config.json の lan にだけ効き、
+            # bind アドレスは --bind が決める。
             phase_argv2, stop2, result2, thread2 = start_phase(lan=True)
             try:
                 pose2 = asyncio.run(
@@ -889,11 +905,46 @@ class TestMainEndToEnd:
                 assert pose2['robot'] == [1.0, 2.0, 0.0]
                 assert state['init_args'] == phase_argv2
                 assert captured_http and all(
+                    host == '127.0.0.1' and sockname[0] == '127.0.0.1'
+                    for host, _port, sockname in captured_http), captured_http
+                assert captured_ws == [('127.0.0.1', ws_port)], captured_ws
+            finally:
+                stop_phase(stop2, result2, thread2)
+
+            # ── 第3相: --bind 0.0.0.0（--lan なし）──
+            # 待ち受けは広がるが、LAN の Origin は拒否され（--bind では緩めない）、
+            # config.json の lan も False のままであること。
+            _argv3, stop3, result3, thread3 = start_phase(
+                lan=False, bind='0.0.0.0')
+            try:
+                assert captured_http and all(
                     host == '0.0.0.0' and sockname[0] == '0.0.0.0'
                     for host, _port, sockname in captured_http), captured_http
                 assert captured_ws == [('0.0.0.0', ws_port)], captured_ws
+                with urllib.request.urlopen(
+                        f'http://127.0.0.1:{viewer_port}/config.json',
+                        timeout=3) as resp:
+                    assert json.loads(resp.read())['lan'] is False
+
+                async def lan_origin_check():
+                    # Host（接続先の LAN IP）と Origin の LAN ホストが一致する形で
+                    # 接続する（--lan なら通ってしまう条件をそのまま作る）。
+                    try:
+                        async with websockets.connect(
+                                f'ws://{lan_ip}:{ws_port}',
+                                additional_headers={
+                                    'Origin': f'http://{lan_ip}:'
+                                              f'{viewer_port}'},
+                                open_timeout=5) as ws:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=3)
+                            return ('msg', raw)
+                    except websockets.exceptions.ConnectionClosed as e:
+                        return ('closed',
+                                e.rcvd.code if e.rcvd is not None else None)
+
+                assert asyncio.run(lan_origin_check()) == ('closed', 1008)
             finally:
-                stop_phase(stop2, result2, thread2)
+                stop_phase(stop3, result3, thread3)
 
 
 class TestStaticServerWiring:

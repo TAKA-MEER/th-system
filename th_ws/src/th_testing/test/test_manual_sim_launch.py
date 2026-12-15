@@ -202,7 +202,7 @@ class TestScenarioSetupOperatorBranches:
             data = yaml.safe_load(f)
         assert set(data.keys()) == {'/gazebo'}
         rate = data['/gazebo']['ros__parameters']['publish_rate']
-        assert rate == 200.0
+        assert rate == 50.0
         assert isinstance(rate, float), f'publish_rate が double でない: {rate!r}'
 
     def test_gazebo_clock_params_yaml_is_installed(self):

@@ -74,9 +74,8 @@ class TestManualSimSh:
         out = result.stdout
         for needle in (
             'docker run --rm --name th_manual_sim',
-            '--network host --shm-size 1g',
+            '--shm-size 1g',
             'ROS_DOMAIN_ID=81',
-            'FASTDDS_BUILTIN_TRANSPORTS=SHM',
             'GAZEBO_MODEL_DATABASE_URI=',
             'MANUAL_SIM_ROBOT_X=1.5',
             'MANUAL_SIM_ROBOT_Y=-2.0',
@@ -93,6 +92,20 @@ class TestManualSimSh:
         ):
             assert needle in out, f'dry-run の出力に {needle} が無い: {out}'
         assert '--ipc' not in out
+        # run は既定ブリッジで、公開は 127.0.0.1 だけ（--lan なし）。
+        # 旧方式（ホストネットワーク・SHM だけの DDS）は無いこと。
+        import re
+
+        run_lines = [line for line in out.splitlines()
+                     if line.startswith('+ docker run')]
+        assert len(run_lines) == 1
+        run_line = run_lines[0]
+        assert '--network' not in run_line
+        assert 'FASTDDS_BUILTIN_TRANSPORTS' not in run_line
+        specs = re.findall(r'-p (\S+):(\d+):(\d+)', run_line)
+        assert len(specs) == 4, specs
+        assert all(host == '127.0.0.1' and left == right
+                   for host, left, right in specs), specs
 
     def test_dry_run_default_scene_and_image(self, scene_dir):
         # --scene default で panel_room を強制する（既定シーンの有無に寄らない）。
@@ -104,6 +117,15 @@ class TestManualSimSh:
         assert 'MANUAL_SIM_ROBOT_X=-4.0' in out
         assert 'MANUAL_SIM_ROBOT_Y=-3.0' in out
         assert 'MANUAL_SIM_LAN=1' in out
+        # --lan のときだけ公開を 0.0.0.0 にする。
+        import re
+
+        run_line = [line for line in out.splitlines()
+                    if line.startswith('+ docker run')][0]
+        specs = re.findall(r'-p (\S+):(\d+):(\d+)', run_line)
+        assert len(specs) == 4
+        assert all(host == '0.0.0.0' and left == right
+                   for host, left, right in specs), specs
         assert 'docker build --network host -t example/sim:v1 -' in out
         assert '/Dockerfile' in out
         # node_modules が無い環境では、ビルドの前に npm ci が出る。
@@ -254,6 +276,9 @@ class TestManualSimSh:
             result, elapsed = run_script([], ports_env)
             assert result.returncode == 0, result.stderr
             assert 'fake docker run' in result.stdout
+            # 偽 docker に渡った引数でも、公開は 127.0.0.1 だけ（--lan なし）。
+            assert result.stdout.count('-p 127.0.0.1:') == 4, result.stdout
+            assert '--network host' not in result.stdout
             assert elapsed < 10, f'空きポートなのに {elapsed:.1f} 秒かかった'
 
             # 実際にポートを塞ぐと、その番号を出して落ちる（--lan 含む）。
@@ -507,6 +532,7 @@ class TestCmdAndEntry:
             'gui:=false',
             'person_motion:=none',
             'person_occlusion_file:=',
+            '--bind 0.0.0.0',
             'world_prep.py',
             'sim_view_server.py',
             'colcon build --symlink-install',

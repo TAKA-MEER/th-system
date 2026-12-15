@@ -60,7 +60,7 @@
 ## 4. 中継サーバ
 
 - HTTP: 8090（ビューアと `primitives.json`・`scene.glb`・`config.json`）・5173（WebUI の `dist`）。WebSocket: 8091。
-- **待ち受けは既定で 127.0.0.1 だけ**（現場の形を LAN に出さないため）。`--lan` のときだけ 0.0.0.0。
+- **待ち受けは `--bind` で決める**（既定 127.0.0.1。コンテナ内ではブリッジ公開を受けるため 0.0.0.0）。公開の範囲は `manual_sim.sh` の `-p` が決め、`--lan` なしでは 127.0.0.1 だけに公開する。`--lan` は Origin の検査と `config.json` の lan にだけ効き、`--bind` では緩めない（ホストネットワーク＋SHM だけの DDS では slam_toolbox 再起動後に deserialize_map が返らなかった実測のため）。
 - WebSocket は `Origin` のホストがページと同じもの（localhost／127.0.0.1、`--lan` のときは自分の Host）だけを受ける。
 - 送信は最新値だけ。遅い相手には溜めずに捨てる（溜めると遅れが積もる）。
 
@@ -95,6 +95,7 @@
 | `route_recorder`・`replay_runner`（`use_map_frame`・同じ `map_session_id`） | 教示・再生。**今まで sim で試せなかった** |
 | `map_freezer` と slam_toolbox の `/map` → `/map_live` | 実機と同じ地図の凍結 |
 | `slam_control` の `startup_mapping: true` | `start.sh`（`enable_route_slam:=true`）と同じ |
+| gazebo_ros へ `params_file`（`publish_rate: 50.0`） | /clock を既定 10 Hz から上げて sim 時刻の刻みを細かくする。200 Hz は Python ノードの CPU が上がるだけで反応は同じだった（実測）ため 50 Hz |
 
 ほかに `person_motion:=auto|none`（`none` で `person_mover` を起動しない。二重に動かさない）、
 `person_occlusion_file:=<path>`（§3 の線分を `gazebo_person_relay` へ渡す）。

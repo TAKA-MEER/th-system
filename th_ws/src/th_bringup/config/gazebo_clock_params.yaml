@@ -1,6 +1,8 @@
 # gazebo_ros_state の /clock 配信レート（operator:=true のときだけ渡す）。
 # 既定の 10 Hz では全ノードの sim 時刻が 100 ms 刻みになり、制御と
-# 位置配信が遅れるため 200 Hz にする。値は double で書くこと。
+# 位置配信が遅れるため 50 Hz にする。200 Hz は避ける: 実測で Python
+# ノードの CPU が全体 34% に上がり、50 Hz（12〜22%）と反応が同じだった
+# （旋回の中央値 88 ms）。値は double で書くこと。
 /gazebo:
   ros__parameters:
-    publish_rate: 200.0
+    publish_rate: 50.0

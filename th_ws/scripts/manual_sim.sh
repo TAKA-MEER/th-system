@@ -321,12 +321,21 @@ elif ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
 fi
 
 # ── コンテナの起動 ─────────────────────────────────────────────
+# ネットワークは既定のブリッジでポートだけ公開する（--network host と
+# SHM だけの DDS では slam_toolbox の再起動後に deserialize_map が
+# 返らなくなり会場地図が開けなかった。実測。fix6-1）。
 LAN_FLAG=0
 [ "$LAN" -eq 1 ] && LAN_FLAG=1
+PUBLISH_HOST="127.0.0.1"
+[ "$LAN" -eq 1 ] && PUBLISH_HOST="0.0.0.0"
+PORT_PUBLISH=()
+for port in 9090 5173 8090 8091; do
+    PORT_PUBLISH+=(-p "$PUBLISH_HOST:$port:$port")
+done
 DOCKER_RUN=(
-    docker run --rm --name th_manual_sim --network host --shm-size 1g
+    docker run --rm --name th_manual_sim --shm-size 1g
+    "${PORT_PUBLISH[@]}"
     -e ROS_DOMAIN_ID=81
-    -e FASTDDS_BUILTIN_TRANSPORTS=SHM
     -e GAZEBO_MODEL_DATABASE_URI=
     -e "MANUAL_SIM_LAN=$LAN_FLAG"
     -e "MANUAL_SIM_ROBOT_X=$ROBOT_X"
