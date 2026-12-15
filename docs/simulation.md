@@ -85,7 +85,9 @@ th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-bui
 
 - シーンは `world.world` と `scene.json`（`robot.pose` = [x, y, yaw]）と任意で
   `scene.glb` を持つフォルダを `--scene` で渡す。無ければ環境変数
-  `TH_SIM_SCENE_DIR`、それも無ければ th の `panel_room_no_actor.world`（機体 -4,-3,0）。
+  `TH_SIM_SCENE_DIR`、それも無ければ本体リポジトリの隣の
+  `fk-simulation/scenes/site/out/site`（あれば既定で使い、使ったフォルダを名指しで表示する）、
+  無ければ th の `panel_room_no_actor.world`（機体 -4,-3,0）。`--scene default` で panel_room を強制する。
 - 初回は像 `th-manual-sim:latest` を作るため時間がかかる。起動して
   「開く: http://localhost:8090/」が出たらその URL を開く（左が 3D、右が WebUI。
   境目をドラッグすると幅が変わる）。止めるのは Ctrl-C。
