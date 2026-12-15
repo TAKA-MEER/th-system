@@ -260,6 +260,11 @@ class FollowRunner(Node):
         self._snap_rel = None
         self._snap_abs = None
         self._last_valid_rx_ms = None
+        # 途絶の待ち時間もここから数え直す。状態に入った時刻のままだと、選び直した
+        # 人の検出が届く前の 1 周期で途絶とみなし、その選択を外してしまう。
+        self._entry_ms = self._now_ms()
+        # 選択を外しただけのときは、次に人が見えるまで evt を重ねない。
+        self._lost_emitted = msg.name == 'clear_selection'
 
     def _on_targets(self, msg: PersonTargets):
         now_ms = self._now_ms()
@@ -490,6 +495,10 @@ class FollowRunner(Node):
                 self._snap_abs = None
                 self._last_valid_rx_ms = None
             if role == ROLE_RUN:
+                # REC に入るたびに記録の確認を取り直す。前の記録の points が
+                # follow_record_stale_ms の間残り、新しい記録の前に走り出すため。
+                self._route_status_rx_ms = None
+                self._route_points = 0
                 pauseish = prev_ms_ == mode and prev_state in ('PAUSE', 'CONFIRM_PAUSE')
                 if pauseish and self._core.trail and not self._need_begin_run:
                     pose = self._current_pose()

@@ -61,6 +61,12 @@ import params_generation as pg  # noqa: E402
 # 試験側 _Fake は rclpy.init 前に作らない（setUpClass で rclpy.init してから）。
 ROUTES_DIR = tempfile.mkdtemp(prefix='teach_follow_chain_routes_')
 
+# 擬似走行の 1 ステップ（0.05 m／0.05 s ＝ 1 m/s。実際は spin の分だけ遅い）。
+# route_recorder は 1 サンプル（100 ms）で route_jump_m（0.5 m）を超える移動を
+# 記録の連続性切れ（evt.record_broken）にするので、それより十分に遅く動かす。
+_DRIVE_STEP_S = 0.05
+_DRIVE_DX_M = 0.05
+
 _N_BEAMS = 360
 _STATE_QOS = QoSProfile(
     depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
@@ -216,10 +222,13 @@ class TestTeachFollowChainNode(unittest.TestCase):
         self.pub_targets = self.node.create_publisher(PersonTargets, '/person/targets', 10)
         self.cli_trigger = self.node.create_client(UiTrigger, '/system/trigger')
         assert self.cli_trigger.wait_for_service(timeout_sec=15.0)
-        # 試験ごとの初期値（前の試験の残りを持ち越さない）。
+        # 試験ごとの初期値（前の試験の残りを持ち越さない）。ただし擬似機体の
+        # 位置は 0 に戻さない: route_recorder の連続性判定は REC 外でも走り、
+        # 後方への飛びを jump でラッチする。ラッチ中は教示系モードで
+        # evt.record_broken を出し続けるので、次の TEACH_FOLLOW 入口が
+        # T-TEACH-06 で即 IDLE へ弾かれる。位置は前の試験の続きから（等倍で）。
         self.fake.release.set()
-        self.fake.x = 0.0
-        self._odom_x = 0.0
+        self._odom_x = self.fake.x
         self._person_xy = (2.0, 0.0)
         self._selected = -1
         self._is_lost = False
@@ -322,12 +331,12 @@ class TestTeachFollowChainNode(unittest.TestCase):
         assert self._status, '/route/status を 1 件も受信していない'
         return int(self._status[-1].points)
 
-    def _drive(self, steps=25, dx=0.15):
+    def _drive(self, steps=25, dx=_DRIVE_DX_M):
         for _ in range(steps):
             self.fake.x += dx
             self._odom_x = self.fake.x
-            time.sleep(0.05)
-            self._spin(0.05)
+            time.sleep(_DRIVE_STEP_S)
+            self._spin(_DRIVE_STEP_S)
 
     def _wait_behavior(self, pred, timeout, what, since=0):
         deadline = time.time() + timeout

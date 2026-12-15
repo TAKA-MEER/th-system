@@ -324,8 +324,11 @@ S-13 の操作カードに「走行」は無い。
 | ほか（`ROUTE_SEL`・`FINISH`・`SAVING*`・`SAVED`） | — | 出さない | `FINISH` は保つ（「やめる」で `PAUSE` へ戻る）。ほかは捨てる |
 
 - **記録の確認**: `/route/status` が `follow_record_stale_ms` 以内に届き、`points ≥ 1` のときだけ `REC` で走る。
+  `REC` に入るたびに取り直す（前の記録の点数では走り出さない）。
 - **選び直し**: 対象の選択が変わった（`/system/effect` の `set_target`／`clear_selection`）ら軌跡を捨て、次の `REC` は
   「機体→対象」で始め直す。前の人の跡と新しい人の位置をつないでたどらない。
+  途絶の待ち時間（`follow_target_stale_ms`）もこの時点から数え直す。`PAUSE` に入った時刻のまま数えると、選び直した人の
+  検出が届く前に途絶とみなし、その選択を外してしまう。
 - **見失い**: `REC`・`PAUSE`・`CONFIRM`・`CONFIRM_PAUSE` で `evt.target_lost`（出す条件は §1.5 と同じ）。
   **走る状態（`REC`・`CONFIRM`・`CONFIRM_PAUSE`）に入り直すたびに判定し直す**。見失ったまま `REC` に入れられても
   止まったまま「記録中」に見え続けないようにするため（`FOLLOW` は `PAUSE` でも `SELECT` へ出るので起きない）。

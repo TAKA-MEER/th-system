@@ -34,7 +34,7 @@ import launch_testing.actions
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy, qos_profile_sensor_data)
 
-from th_system_msgs.msg import PersonTargets, StateEvent, SystemState
+from th_system_msgs.msg import PersonTargets, RouteStatus, StateEffect, StateEvent, SystemState
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _LAUNCH_DIR = os.path.join(_THIS_DIR, '..', '..', 'th_bringup', 'launch')
@@ -118,6 +118,7 @@ class TestFollowRunnerNode(unittest.TestCase):
         self.pub_scan = self.node.create_publisher(
             LaserScan, '/scan_filtered', qos_profile_sensor_data)
         self.pub_odom = self.node.create_publisher(Odometry, '/odom', 10)
+        self.pub_effect = self.node.create_publisher(StateEffect, '/system/effect', 10)
 
         self._mode_state = ('FOLLOW', 'SELECT')
         self._state_on = True
@@ -376,8 +377,14 @@ class TestFollowRunnerNode(unittest.TestCase):
         # 一時停止中に対象が角を曲がっても、再開後は通った跡をたどる（近道しない）。
         self._to_running((1.2, 0.0))
         self._set_state('FOLLOW', 'PAUSE')
+        # 機体を飛ばす間は対象を送らない（飛ぶ前後の位置が混ざると、実際には
+        # 無い点が軌跡に入る）。途絶の判定（800 ms）より短く止める。
+        self._targets_override = lambda: None
+        self._spin(0.15)
         self._odom_pose = (1.2, 0.0, 0.0)
         self._person_xy = (0.1, 0.0)
+        self._spin(0.25)
+        self._targets_override = None
         self._spin(0.5)
         # odom 座標で (1.2,0) → (3.2,0) → (3.2,2.0) と歩く
         walk = [(0.2 * i, 0.0) for i in range(1, 11)]
@@ -429,6 +436,91 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._set_state('FOLLOW', 'SELECT')
         self._spin(1.5)
         assert len(self._lost_events()) == 1, 'SELECT に落ちたあと evt を出し直した'
+
+    # ── 教示（追従）の選び直し（WP-TRANSIT-04）─────────────
+    def _tracker_effect(self, name):
+        self.pub_effect.publish(StateEffect(
+            name=name, dest='person_tracker', args_json='{}'))
+
+    def test_o_teach_reselect_restarts_outage_wait(self):
+        """一時停止が長く続いたあとに選び直しても、検出が届く前に途絶とみなさない。"""
+        self._person_xy = (2.0, 0.0)
+        self._set_state('TEACH_FOLLOW', 'PAUSE')
+        self._spin(1.5)                       # 途絶の待ち時間（800 ms）より長く居る
+        self._targets_timer.cancel()
+        self._spin(0.2)
+        self._events.clear()
+        self._tracker_effect('set_target')
+        self._spin(0.5)
+        assert self._lost_events() == [], '選び直した直後に evt.target_lost が出た'
+        # 選び直した人がそのまま見えなければ、待ち時間のあとで 1 回だけ出す。
+        self._spin(1.5)
+        assert len(self._lost_events()) == 1, \
+            f'選び直した人が見えないのに evt が {len(self._lost_events())} 回'
+
+    def test_p_teach_clear_selection_does_not_reemit(self):
+        """選択を外しただけ（見失って一時停止）では evt.target_lost を重ねない。"""
+        self._set_state('TEACH_FOLLOW', 'PAUSE')
+        self._spin(0.5)
+        self._targets_timer.cancel()
+        self._spin(0.2)
+        self._events.clear()
+        self._tracker_effect('clear_selection')
+        self._spin(1.8)
+        assert self._lost_events() == [], '選択を外したあとに evt.target_lost を重ねた'
+
+    def test_q_teach_stops_when_record_status_dies(self):
+        """記録中に /route/status が途絶えたら、記録の無いまま走り続けない。"""
+        pub = self.node.create_publisher(RouteStatus, '/route/status', 10)
+        timer = self.node.create_timer(0.1, lambda: pub.publish(RouteStatus(points=5)))
+        try:
+            self._person_xy = (2.0, 0.0)
+            self._set_state('TEACH_FOLLOW', 'REC')
+            self._wait_cmd(lambda c: c.linear.x > 0.02, 8.0, '記録中の前進')
+            timer.cancel()
+            self._spin(2.2)                   # follow_record_stale_ms = 1500
+            self._cmds.clear()
+            self._spin(0.5)
+            assert self._cmds, '止まるときは 0 を出し続けるはず'
+            assert all(c.linear.x == 0.0 for c in self._cmds), \
+                '/route/status が途絶えたのに走り続けた'
+            assert self._lost_events() == [], '人は見えているのに evt.target_lost が出た'
+        finally:
+            self.node.destroy_timer(timer)
+            self.node.destroy_publisher(pub)
+
+    def test_q2_teach_rec_needs_new_record_status(self):
+        """前の記録の /route/status では走り出さない（REC に入った後の分だけ数える）。"""
+        pub = self.node.create_publisher(RouteStatus, '/route/status', 10)
+        timer = self.node.create_timer(0.1, lambda: pub.publish(RouteStatus(points=5)))
+        try:
+            self._person_xy = (2.0, 0.0)
+            self._set_state('TEACH_FOLLOW', 'REC')
+            self._wait_cmd(lambda c: c.linear.x > 0.02, 8.0, '記録中の前進')
+            self._set_state('TEACH_FOLLOW', 'SAVED')
+            timer.cancel()
+            self._spin(0.3)
+            self._set_state('TEACH_FOLLOW', 'ROUTE_SEL')
+            self._cmds.clear()
+            self._set_state('TEACH_FOLLOW', 'REC')
+            self._spin(0.5)                   # follow_record_stale_ms（1500）より短い
+            assert all(c.linear.x == 0.0 for c in self._cmds), \
+                '前の記録の点数で、新しい記録が始まる前に走り出した'
+        finally:
+            self.node.destroy_timer(timer)
+            self.node.destroy_publisher(pub)
+
+    def test_r_teach_rec_rechecks_lost(self):
+        """見失ったまま再開されたら、もう一度 evt.target_lost を出して止まらせる。"""
+        self._targets_override = lambda: self.pub_targets.publish(
+            self._target_message(selected_index=-1, is_lost=True))
+        self._set_state('TEACH_FOLLOW', 'PAUSE')
+        self._spin(1.2)
+        self._events.clear()
+        self._set_state('TEACH_FOLLOW', 'REC')
+        self._spin(0.5)
+        assert len(self._lost_events()) == 1, \
+            f'見失ったままの再開で evt が {len(self._lost_events())} 回（1 回のはず）'
 
     def test_l_entry_with_stale_snapshot_emits_once(self):
         # IDLE の間に受けた対象が陳腐化した状態で CONFIRM に入る: 入室時に出す。

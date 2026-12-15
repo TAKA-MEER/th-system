@@ -233,3 +233,7 @@ class TestTeachMapResetNode(unittest.TestCase):
         self.pub_state.publish(_state('TEACH_FOLLOW', 'ROUTE_SEL'))
         assert self._wait(lambda: sum(1 for r in self.requests if r[1] == 'reset') == n + 1, 5.0), \
             'PAUSE から ROUTE_SEL に入っても地図を作り直さない（入口の判定が壊れている）'
+        # 後片付け: ROUTE_SEL のまま終えると次の試験の入口判定（直前が ROUTE_SEL）
+        # が効いて reset が送られなくなる。IDLE に戻して終える。
+        self.pub_state.publish(_state('IDLE', 'NONE'))
+        time.sleep(0.3)
