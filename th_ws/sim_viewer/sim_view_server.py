@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""sim_view_server.py — 3D ビューアと WebUI を配信し、位置を中継するサーバ。
+
+構成（DetailedDesign-manualsim.md §4）:
+  - HTTP 8090: ビューア（web/）と primitives.json / occlusion.json /
+    scene.glb / config.json。HTTP 5173: WebUI の dist。どちらも標準
+    ライブラリの静的配信で、パスの外へは出られない。
+  - WebSocket 8091: 位置の配信（最新値だけ。遅い相手には溜めず捨てる）と
+    人・箱の操作の受信。
+  - 待ち受けは既定で 127.0.0.1 だけ（--lan のときだけ 0.0.0.0）。
+  - rclpy は別スレッドで spin する。判断は sim_view_core.py（純コア）。
+
+使い方（コンテナの中、container_entry.sh から）:
+    python3 sim_view_server.py --scene-dir DIR [--lan] [--ros-args ...]
+"""
+
+import argparse
+import asyncio
+import json
+import math
+import os
+import queue
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim_view_core as core  # noqa: E402
+
+import rclpy  # noqa: E402
+from rclpy.node import Node  # noqa: E402
+from rclpy.qos import qos_profile_sensor_data  # noqa: E402
+from gazebo_msgs.msg import ModelStates  # noqa: E402
+from gazebo_msgs.srv import SetEntityState  # noqa: E402
+from geometry_msgs.msg import Twist  # noqa: E402
+from sensor_msgs.msg import LaserScan  # noqa: E402
+from th_system_msgs.msg import SystemState  # noqa: E402
+from websockets.asyncio.server import serve as ws_serve  # noqa: E402
+
+VIEWER_HTTP_PORT = 8090
+WEBUI_HTTP_PORT = 5173
+WEBSOCKET_PORT = 8091
+
+
+def _load_primitives(scene_dir):
+    path = os.path.join(scene_dir, 'primitives.json') if scene_dir else ''
+    if path and os.path.isfile(path):
+        try:
+            with open(path, encoding='utf-8') as f:
+                data = json.load(f)
+            prims = data.get('primitives') if isinstance(data, dict) else data
+            return prims if isinstance(prims, list) else []
+        except (OSError, ValueError):
+            return []
+    return []
+
+
+def make_static_handler(root, scene_dir=None, config=None, spa_fallback=False):
+    """root 配下だけを配信する HTTP ハンドラを作る（パスの外へ出られない）。"""
+    root_abs = os.path.abspath(root) if root else None
+    scene_abs = os.path.abspath(scene_dir) if scene_dir else None
+    config_bytes = (json.dumps(config, ensure_ascii=False).encode('utf-8')
+                    if config is not None else None)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):  # 静かにする
+            pass
+
+        def _send_bytes(self, data, mime):
+            self.send_response(200)
+            self.send_header('Content-Type', mime)
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(data)
+
+        def _send_file(self, path):
+            try:
+                with open(path, 'rb') as f:
+                    data = f.read()
+            except OSError:
+                self._send_text(404, '見つかりませんでした')
+                return
+            self._send_bytes(data, core.mime_for(path))
+
+        def _send_text(self, code, text):
+            data = text.encode('utf-8')
+            self.send_response(code)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(data)
+
+        def _handle(self):
+            path = urlparse(self.path).path
+            # 生成物・シーンのファイル（ビューア側）。
+            if path == '/config.json' and config_bytes is not None:
+                self._send_bytes(config_bytes, 'application/json; charset=utf-8')
+                return
+            if scene_abs and path in ('/primitives.json', '/occlusion.json',
+                                      '/scene.glb'):
+                target = core.safe_join(scene_abs, path)
+                if target is not None and os.path.isfile(target):
+                    self._send_file(target)
+                    return
+                self._send_text(404, '見つかりませんでした')
+                return
+            if root_abs is None:
+                self._send_text(404, '見つかりませんでした')
+                return
+            target = core.safe_join(root_abs, path)
+            if target is None:
+                self._send_text(403, 'アクセスできません')
+                return
+            if os.path.isdir(target):
+                target = os.path.join(target, 'index.html')
+            if not os.path.isfile(target):
+                # SPA のフォールバック（拡張子なしのパスだけ index.html）。
+                base = os.path.basename(path)
+                if spa_fallback and '.' not in base:
+                    index = os.path.join(root_abs, 'index.html')
+                    if os.path.isfile(index):
+                        self._send_file(index)
+                        return
+                self._send_text(404, '見つかりませんでした')
+                return
+            self._send_file(target)
+
+        do_GET = _handle
+        do_HEAD = _handle
+
+    return Handler
+
+
+def start_http_server(handler, host, port):
+    server = ThreadingHTTPServer((host, port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+class SimViewNode(Node):
+    """ROS の購読と、ビューアへの配信・操作の配線だけを持つ。"""
+
+    def __init__(self, scene_dir, lan=False):
+        super().__init__('sim_view_server')
+        self.declare_parameter('use_sim_time', False)
+        self._scene_dir = scene_dir
+        self._lan = lan
+        self._primitives = _load_primitives(scene_dir)
+        self._bounds = core.bounds_from_primitives(self._primitives)
+
+        self._lock = threading.Lock()
+        self._models = {}        # 名前: [x, y, z, yaw]
+        self._sim_t = 0.0
+        self._cmd = [0.0, 0.0]
+        self._scan = None
+        self._scan_serial = 0
+        self._sent_scan_serial = -1
+        self._state = {}
+        self._person = core.PersonMotion()
+        self._rtf = core.RtfTracker()
+        self._prev_robot = None
+        self._prev_robot_t = None
+        self._vel = [0.0, 0.0]
+        self._last_pose_msg = None
+        self._incoming = queue.Queue()
+        self._http_ready = False
+        self._ready_printed = False
+        self._loop = None
+        self._clients = set()
+
+        self.create_subscription(
+            ModelStates, '/gazebo/model_states', self._on_models, 10)
+        self.create_subscription(
+            LaserScan, '/scan', self._on_scan, qos_profile_sensor_data)
+        self.create_subscription(Twist, '/cmd_vel', self._on_cmd, 10)
+        self.create_subscription(
+            SystemState, '/system/state', self._on_state, 10)
+        self._set_entity_cli = self.create_client(
+            SetEntityState, '/gazebo/set_entity_state')
+
+        self.create_timer(0.02, self._pose_timer)    # 50 Hz 上限
+        self.create_timer(0.1, self._scan_timer)     # 10 Hz
+        self.create_timer(0.05, self._person_timer)  # 操作の処理と歩行
+        self.create_timer(1.0, self._status_timer)   # 変化時＋1 Hz
+
+    # ── 配信（WebSocket へ）────────────────────────────────────
+    def attach_loop(self, loop):
+        self._loop = loop
+
+    def add_client(self, ws):
+        self._clients.add(ws)
+
+    def remove_client(self, ws):
+        self._clients.discard(ws)
+
+    def broadcast(self, message):
+        if self._loop is None or not self._clients:
+            return
+        text = json.dumps(message, ensure_ascii=False)
+        asyncio.run_coroutine_threadsafe(self._send_all(text), self._loop)
+
+    async def _send_all(self, text):
+        if not self._clients:
+            return
+        clients = list(self._clients)
+
+        async def one(ws):
+            try:
+                await asyncio.wait_for(ws.send(text), timeout=0.5)
+            except Exception:
+                self._clients.discard(ws)
+
+        await asyncio.gather(*(one(ws) for ws in clients),
+                             return_exceptions=True)
+
+    def enqueue_incoming(self, message):
+        self._incoming.put(message)
+
+    # ── ROS の受信 ─────────────────────────────────────────────
+    def _on_models(self, msg):
+        stamp = msg.header.stamp
+        t = stamp.sec + stamp.nanosec * 1e-9
+        models = {}
+        for name, pose in zip(msg.name, msg.pose):
+            quat = pose.orientation
+            yaw = core.yaw_from_quaternion(quat.x, quat.y, quat.z, quat.w)
+            models[name] = [pose.position.x, pose.position.y,
+                            pose.position.z, yaw]
+        with self._lock:
+            self._models = models
+            self._sim_t = float(t)
+            person = models.get('inspector')
+            if person is not None and not self._person.moving:
+                # モデルの姿勢は [x, y, z, yaw]、PersonMotion は [x, y, yaw]。
+                self._person.set_pose([person[0], person[1], person[3]])
+        self._rtf.update(float(t), time.monotonic())
+
+    def _on_scan(self, msg):
+        stamp = msg.header.stamp
+        scan = {
+            't': stamp.sec + stamp.nanosec * 1e-9,
+            'angle_min': msg.angle_min,
+            'angle_increment': msg.angle_increment,
+            'ranges': list(msg.ranges),
+            'range_min': msg.range_min,
+            'range_max': msg.range_max,
+        }
+        with self._lock:
+            self._scan = scan
+            self._scan_serial += 1
+
+    def _on_cmd(self, msg):
+        with self._lock:
+            self._cmd = [float(msg.linear.x), float(msg.angular.z)]
+
+    def _on_state(self, msg):
+        with self._lock:
+            self._state = {
+                'mode': msg.mode,
+                'state': msg.state,
+                'estop_ui': bool(msg.estop_ui),
+                'estop_hw': bool(msg.estop_hw),
+            }
+        self._maybe_ready()
+        if self._http_ready:
+            self.broadcast(core.build_status_message(
+                self._state, self._rtf.value))
+
+    # ── 定期送信 ───────────────────────────────────────────────
+    def _pose_timer(self):
+        with self._lock:
+            models = dict(self._models)
+            t = self._sim_t
+            cmd = list(self._cmd)
+        robot = models.get('th_robot') or [0.0, 0.0, 0.0, 0.0]
+        robot_pose = [robot[0], robot[1], robot[3]]
+        if self._prev_robot is not None and self._prev_robot_t is not None:
+            dt = t - self._prev_robot_t
+            if 0.0 < dt <= 1.0:
+                self._vel = core.velocity_from_poses(
+                    self._prev_robot, robot_pose, dt)
+        self._prev_robot = robot_pose
+        self._prev_robot_t = t
+        with self._lock:
+            person_pose = list(self._person.pose)
+            models = dict(models)
+            models['inspector'] = [person_pose[0], person_pose[1], 0.0,
+                                    person_pose[2]]
+        message = core.build_pose_message(t, models, cmd, self._vel)
+        # 動いていないときは送らない（前回送った内容と比べて決める）。
+        comparable = (message['robot'], message['person'], message['boxes'],
+                      message['cmd'], message['vel'])
+        if comparable != self._last_pose_msg:
+            self._last_pose_msg = comparable
+            self.broadcast(message)
+
+    def _scan_timer(self):
+        with self._lock:
+            if self._scan is None or self._scan_serial == self._sent_scan_serial:
+                return
+            scan = self._scan
+            self._sent_scan_serial = self._scan_serial
+            robot = (self._models.get('th_robot') or [0.0, 0.0, 0.0, 0.0])
+        message = core.build_scan_message(
+            scan, [robot[0], robot[1], robot[3]])
+        if message is not None:
+            self.broadcast(message)
+
+    def _status_timer(self):
+        self._maybe_ready()
+        with self._lock:
+            state = dict(self._state)
+        self.broadcast(core.build_status_message(state, self._rtf.value))
+
+    def _maybe_ready(self):
+        if self._ready_printed or not self._http_ready:
+            return
+        with self._lock:
+            mode = self._state.get('mode', '')
+        if mode == 'IDLE':
+            self._ready_printed = True
+            print('開く: http://localhost:8090/', flush=True)
+
+    def set_http_ready(self):
+        self._http_ready = True
+        self._maybe_ready()
+
+    # ── 画面からの操作 ─────────────────────────────────────────
+    def _person_timer(self):
+        while True:
+            try:
+                message = self._incoming.get_nowait()
+            except queue.Empty:
+                break
+            self._handle_message(message)
+        if not self._person.moving:
+            return
+        with self._lock:
+            robot = self._models.get('th_robot')
+            robot_xy = [robot[0], robot[1]] if robot else None
+        new_pose = self._person.step(0.05, self._primitives, robot_xy)
+        if new_pose is not None:
+            self._set_entity('inspector', new_pose[0], new_pose[1],
+                             self._person_base_z(), new_pose[2])
+
+    def _person_base_z(self):
+        """既存の inspector（中心が地面から浮いたモデル）と新設モデルを両立させる。"""
+        with self._lock:
+            person = self._models.get('inspector')
+        return float(person[2]) if person else 0.0
+
+    def _handle_message(self, message):
+        if not isinstance(message, dict):
+            return
+        mtype = message.get('type')
+        try:
+            if mtype == 'person_goto':
+                x, y, speed = core.validate_goto(message, self._bounds)
+                self._person.set_target(x, y, speed)
+            elif mtype == 'person_stop':
+                self._person.stop()
+            elif mtype == 'person_place':
+                with self._lock:
+                    robot = self._models.get('th_robot')
+                    robot_xy = [robot[0], robot[1]] if robot else None
+                x, y = core.validate_point(
+                    message, self._bounds, robot_xy,
+                    primitives=self._primitives)
+                self._person.stop()
+                self._person.set_pose([x, y, self._person.pose[2]])
+                self._set_entity('inspector', x, y, self._person_base_z(),
+                                 self._person.pose[2])
+            elif mtype == 'box_put':
+                with self._lock:
+                    robot = self._models.get('th_robot')
+                    robot_xy = [robot[0], robot[1]] if robot else None
+                    models = dict(self._models)
+                x, y = core.validate_point(
+                    message, self._bounds, robot_xy,
+                    primitives=self._primitives)
+                name = core.find_free_box(models)
+                if name is not None:
+                    self._set_entity(name, x, y, 0.3, 0.0)
+            elif mtype == 'box_remove':
+                name = message.get('id')
+                if core.is_box_name(name):
+                    self._set_entity(name, 0.0, 0.0, -5.0, 0.0)
+            elif mtype == 'box_clear':
+                for name in core.BOX_NAMES:
+                    self._set_entity(name, 0.0, 0.0, -5.0, 0.0)
+        except ValueError as e:
+            self.get_logger().warn(f'ビューアからの入力を捨てました: {e}')
+
+    def _set_entity(self, name, x, y, z, yaw):
+        if not self._set_entity_cli.service_is_ready():
+            return
+        req = SetEntityState.Request()
+        req.name = name
+        req.state.pose.position.x = float(x)
+        req.state.pose.position.y = float(y)
+        req.state.pose.position.z = float(z)
+        half = yaw / 2.0
+        req.state.pose.orientation.z = math.sin(half)
+        req.state.pose.orientation.w = math.cos(half)
+        req.state.reference_frame = 'world'
+        self._set_entity_cli.call_async(req)
+
+
+async def _main_async(args, node):
+    loop = asyncio.get_running_loop()
+    node.attach_loop(loop)
+    host = '0.0.0.0' if args.lan else '127.0.0.1'
+
+    async def handler(websocket):
+        origin = websocket.request.headers.get('Origin')
+        host_header = websocket.request.headers.get('Host', '')
+        if not core.origin_allowed(origin, host_header, args.lan):
+            await websocket.close(
+                code=1008, reason='Origin が許可されていません')
+            return
+        node.add_client(websocket)
+        try:
+            async for raw in websocket:
+                try:
+                    message = json.loads(raw)
+                except ValueError:
+                    continue
+                node.enqueue_incoming(message)
+        except Exception:
+            pass
+        finally:
+            node.remove_client(websocket)
+
+    async with ws_serve(handler, host, WEBSOCKET_PORT):
+        await asyncio.Future()  # 終わらない（SIGINT で止まる）
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description='sim ビューア中継サーバ（HTTP と WebSocket）')
+    ap.add_argument('--scene-dir', default='',
+                    help='前処理済みシーンの置き場（primitives.json 等）')
+    ap.add_argument('--web-dir', default=os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), 'web'),
+        help='ビューアの静的ファイルの置き場')
+    ap.add_argument('--webui-dist', default='/root/th_ws/web_ui/dist',
+                    help='WebUI の dist の置き場')
+    ap.add_argument('--webui-port', type=int, default=WEBUI_HTTP_PORT)
+    ap.add_argument('--viewer-port', type=int, default=VIEWER_HTTP_PORT)
+    ap.add_argument('--lan', action='store_true',
+                    help='0.0.0.0 でも待つ（既定は 127.0.0.1 だけ）')
+    args = ap.parse_args(argv)
+    host = '0.0.0.0' if args.lan else '127.0.0.1'
+
+    rclpy.init()
+    node = SimViewNode(args.scene_dir, lan=args.lan)
+    spin_thread = threading.Thread(
+        target=lambda: rclpy.spin(node), daemon=True)
+    spin_thread.start()
+
+    primitives = _load_primitives(args.scene_dir)
+    config = {
+        'bounds': list(core.bounds_from_primitives(primitives)),
+        'lan': bool(args.lan),
+    }
+    viewer_server = start_http_server(
+        make_static_handler(args.web_dir, scene_dir=args.scene_dir,
+                            config=config),
+        host, args.viewer_port)
+    if os.path.isfile(os.path.join(args.webui_dist, 'index.html')):
+        webui_server = start_http_server(
+            make_static_handler(args.webui_dist, spa_fallback=True),
+            host, args.webui_port)
+    else:
+        webui_server = None
+        print('WebUI の dist が無いため 5173 は配信しません'
+              '（先にビルドしてください）', flush=True)
+    node.set_http_ready()
+    try:
+        asyncio.run(_main_async(args, node))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        viewer_server.shutdown()
+        if webui_server is not None:
+            webui_server.shutdown()
+        node.destroy_node()
+        rclpy.shutdown()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
