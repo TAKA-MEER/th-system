@@ -17,6 +17,7 @@ install(PROGRAMS
   scripts/crawler_teleop.py
   scripts/route_recorder.py
   scripts/replay_runner.py
+  scripts/follow_runner.py
   scripts/map_downsampler.py
   DESTINATION lib/${PROJECT_NAME})
 

@@ -1614,9 +1614,9 @@
   class: b
   status: given
   value: 500
-  consumers: [route_recorder, replay_runner]
+  consumers: [route_recorder, replay_runner, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.3"
-  note: "両ノードで同名・同既定値（変更なし）。暫定値"
+  note: "各ノードで同名・同既定値（変更なし）。暫定値。follow_runner の自己位置源の鮮度（WP-TRANSIT-03）"
 
 - name: control_period_ms
   unit: ms

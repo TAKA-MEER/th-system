@@ -25,6 +25,7 @@ follow_runner:
       v_max: 0.724912
       v_reverse: null
       v_slow: null
+    odom_stale_ms: 500
     scan_stale_ms: 300
     state_stale_ms: 1500
     unblocked_hold_ms: 500
