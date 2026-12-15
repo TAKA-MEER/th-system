@@ -104,6 +104,44 @@ test('topCamera と orbitCamera は有限な three 座標を返す', () => {
   }
 })
 
+test('chooseFollowCamera は壁に当たったら手前まで寄せる', () => {
+  const base = { robotPose: [0, 0, 0], robotTop: [0, 0, 0], desired: [5, 0, 0] }
+  // 当たらなければ希望どおり。
+  let c = pure.chooseFollowCamera({ ...base, hitDistance: null })
+  assert.deepEqual(c.position, [5, 0, 0])
+  assert.equal(c.mode, 'follow')
+  // 希望より遠くで当たっても希望どおり。
+  c = pure.chooseFollowCamera({ ...base, hitDistance: 99 })
+  assert.deepEqual(c.position, [5, 0, 0])
+  // 3 m で当たれば 0.2 m 手前の 2.8 m まで寄せる。
+  c = pure.chooseFollowCamera({ ...base, hitDistance: 3 })
+  assert.deepEqual(c.position, [2.8, 0, 0])
+  assert.equal(c.mode, 'follow')
+})
+
+test('chooseFollowCamera は短いとき真上へ替わりヒステリシスで戻る', () => {
+  const base = { robotPose: [0, 0, 0], robotTop: [0, 0, 0], desired: [5, 0, 0] }
+  // 寄せた距離 1.7 m（hit 1.9）なら真上（three の高さ 4・後方 0.6）。
+  let c = pure.chooseFollowCamera({ ...base, hitDistance: 1.9 })
+  assert.equal(c.mode, 'top')
+  assert.deepEqual(c.position, [-0.6, 4, 0])
+  // 境界 1.8 m（hit 2.0）では真上に入らない。
+  c = pure.chooseFollowCamera({ ...base, hitDistance: 2.0 })
+  assert.equal(c.mode, 'follow')
+  // 真上中は 2.0 m（hit 2.2）でも戻らず、2.2 m（hit 2.4）で戻る。
+  c = pure.chooseFollowCamera({ ...base, hitDistance: 2.2, previousTop: true })
+  assert.equal(c.mode, 'top')
+  c = pure.chooseFollowCamera({ ...base, hitDistance: 2.45, previousTop: true })
+  assert.equal(c.mode, 'follow')
+  approx(c.position[0], 2.25)
+  approx(c.position[1], 0)
+  approx(c.position[2], 0)
+  // 真上中で当たらなくなれば希望の位置へ戻る。
+  c = pure.chooseFollowCamera({ ...base, hitDistance: null, previousTop: true })
+  assert.equal(c.mode, 'follow')
+  assert.deepEqual(c.position, [5, 0, 0])
+})
+
 test('clampRightWidth は右ペインの幅を画面内に収める', () => {
   assert.equal(pure.clampRightWidth(2000, 1366), 1046)
   assert.equal(pure.clampRightWidth(100, 1366), 320)

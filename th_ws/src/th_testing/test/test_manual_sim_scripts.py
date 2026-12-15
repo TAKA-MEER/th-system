@@ -413,6 +413,11 @@ class TestCmdAndEntry:
         assert 'size: 4' in app and 'sizeAttenuation: false' in app
         assert 'depthTest: false' in app
         assert 'scanPoints.renderOrder = 10' in app
+        # 追いかける視点: 光線は最大10Hz・判断は pure・位置は滑らかに寄せる。
+        assert 'pure.chooseFollowCamera' in app
+        assert 'now - lastRaycastMs >= 100' in app
+        assert 'Math.exp(-dt / 0.2)' in app
+        assert 'occluderMeshes' in app
 
     @pytest.mark.skipif(os.name != 'nt', reason='cmd の実走は Windows だけで行う')
     def test_cmd_actually_invokes_fake_wsl(self, tmp_path):

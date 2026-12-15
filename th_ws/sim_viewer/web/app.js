@@ -41,6 +41,14 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.6)
 sun.position.set(6, 12, 4)
 scene.add(sun)
 
+// 追いかける視点の壁回避用（光線は最大 10 Hz、判定は pure.chooseFollowCamera）。
+const occlusionRaycaster = new THREE.Raycaster()
+const occluderMeshes = []
+let followTop = false
+let cachedHitDistance = null
+let lastRaycastMs = -1000
+let cameraInitialized = false
+
 function threePos(world) {
   const [x, y, z] = pure.worldToThree(world)
   return new THREE.Vector3(x, y, z)
@@ -198,6 +206,11 @@ async function loadScene() {
       const gltf = await new GLTFLoader().loadAsync('./scene.glb')
       glbGroup.add(gltf.scene)
       scene.add(glbGroup)
+      gltf.scene.traverse((obj) => {
+        if (obj.isMesh && !/floor|ground/i.test(obj.name || '')) {
+          occluderMeshes.push(obj)
+        }
+      })
       // glb の床と自前の床が同じ高さで重なってちらつくため、自前のは隠す。
       // 格子（1 cm 上）は出したままにする。
       if (floorMesh) floorMesh.visible = false
@@ -236,6 +249,7 @@ async function loadScene() {
       primGroup.add(mesh)
     }
     scene.add(primGroup)
+    occluderMeshes.push(...primGroup.children)
   } catch (_e) {
     // primitives が無ければ床だけでも出す（途中の物は残さない）。
     scene.remove(primGroup)
@@ -308,9 +322,12 @@ resize()
 
 let lastCmdText = ''
 let lastVelText = ''
+let lastFrameMs = null
 function frame() {
   requestAnimationFrame(frame)
   const now = performance.now()
+  const dt = lastFrameMs === null ? 0 : Math.min(0.1, (now - lastFrameMs) / 1000)
+  lastFrameMs = now
   const pose = pure.interpolateSamples(samples, now - pure.INTERP_DELAY_MS)
   const stale = pure.isStale(samples, now)
   staleBanner.hidden = !stale
@@ -334,12 +351,42 @@ function frame() {
     const velText = pure.formatVelocity('実際', pose.vel, stale)
     if (velText !== lastVelText) { statusVel.textContent = velText; lastVelText = velText }
 
-    let cam
-    if (viewMode === 'top') cam = pure.topCamera(pose.robot)
-    else if (viewMode === 'free') cam = pure.orbitCamera(pose.robot, orbit.azimuth, orbit.elevation, orbit.distance)
-    else cam = pure.followCamera(pose.robot)
-    camera.position.set(...cam.position)
-    camera.lookAt(...cam.target)
+    if (viewMode === 'follow') {
+      const desired = pure.followCamera(pose.robot)
+      const robotTop = threePos([pose.robot[0], pose.robot[1], 0.5])
+      if (now - lastRaycastMs >= 100) {
+        lastRaycastMs = now
+        const dirVec = new THREE.Vector3(...desired.position).sub(robotTop)
+        const dist = dirVec.length()
+        occlusionRaycaster.far = dist
+        occlusionRaycaster.set(robotTop, dirVec.normalize())
+        const hits = occlusionRaycaster.intersectObjects(occluderMeshes, false)
+        cachedHitDistance = hits.length > 0 ? hits[0].distance : null
+      }
+      const choice = pure.chooseFollowCamera({
+        robotPose: pose.robot,
+        robotTop: robotTop.toArray(),
+        desired: desired.position,
+        hitDistance: cachedHitDistance,
+        previousTop: followTop,
+      })
+      followTop = choice.mode === 'top'
+      const targetPos = new THREE.Vector3(...choice.position)
+      if (!cameraInitialized) {
+        camera.position.copy(targetPos)
+        cameraInitialized = true
+      } else {
+        camera.position.lerp(targetPos, 1 - Math.exp(-dt / 0.2))
+      }
+      camera.lookAt(...desired.target)
+    } else {
+      let cam
+      if (viewMode === 'top') cam = pure.topCamera(pose.robot)
+      else cam = pure.orbitCamera(pose.robot, orbit.azimuth, orbit.elevation, orbit.distance)
+      camera.position.set(...cam.position)
+      camera.lookAt(...cam.target)
+      cameraInitialized = true
+    }
   }
   renderer.render(scene, camera)
 }

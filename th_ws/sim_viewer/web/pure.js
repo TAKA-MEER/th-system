@@ -170,6 +170,56 @@ export function orbitCamera(targetPose, azimuth, elevation, distance) {
   return { position: offset, target }
 }
 
+// 追いかける視点の壁回避（fix5-4）: 機体からカメラへ光線を飛ばし、
+// 当たった所の手前まで寄せる。寄せた距離が短ければ真上から見下ろす。
+export const FOLLOW_WALL_MARGIN_M = 0.2
+export const FOLLOW_TOP_ENTER_M = 1.8
+export const FOLLOW_TOP_EXIT_M = 2.2
+
+// ほぼ真上: 高さ 4 m、後方 0.6 m（ワールド座標から three へ）。
+export function topDownCamera(robotPose, heightM = 4.0, behindM = 0.6) {
+  const [x, y, yaw] = robotPose
+  return worldToThree([
+    x - Math.cos(yaw) * behindM,
+    y - Math.sin(yaw) * behindM,
+    heightM,
+  ]).map((v) => v + 0) // -0 を 0 にそろえる
+}
+
+// desired / robotTop は three 座標、hitDistance は光線の当たった距離（無ければ null）。
+// previousTop は前回のモード。戻す側にはヒステリシス（2.2 m）を持たせる。
+export function chooseFollowCamera({
+  robotPose, robotTop, desired, hitDistance, previousTop = false,
+}) {
+  const dir = [
+    desired[0] - robotTop[0],
+    desired[1] - robotTop[1],
+    desired[2] - robotTop[2],
+  ]
+  const dist = Math.hypot(dir[0], dir[1], dir[2])
+  let available = dist
+  if (hitDistance !== null && hitDistance !== undefined
+      && Number.isFinite(hitDistance)) {
+    available = Math.min(dist, Math.max(0, hitDistance - FOLLOW_WALL_MARGIN_M))
+  }
+  const goTop = previousTop
+    ? available < FOLLOW_TOP_EXIT_M
+    : available < FOLLOW_TOP_ENTER_M
+  if (goTop) {
+    return { position: topDownCamera(robotPose), mode: 'top' }
+  }
+  if (dist <= 0) return { position: [...desired], mode: 'follow' }
+  const scale = available / dist
+  return {
+    position: [
+      robotTop[0] + dir[0] * scale,
+      robotTop[1] + dir[1] * scale,
+      robotTop[2] + dir[2] * scale,
+    ],
+    mode: 'follow',
+  }
+}
+
 export function clampRightWidth(requested, totalWidth) {
   const min = 320
   const max = Math.max(min, totalWidth - 320)
