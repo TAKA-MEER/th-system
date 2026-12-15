@@ -1587,6 +1587,206 @@ def test_teach_finish_estop_resume_goes_pause(state_core_bundle, mode):
 
 
 # ============================================================
+# WP-TRANSIT-04: TEACH_FOLLOW の対象選択・向く・見失い（SM-3.1.2-156〜-159）。
+# ============================================================
+@pytest.mark.rule("T-TEACH-01")
+@pytest.mark.rule("T-TEACH-01F")
+def test_teach_route_select_requires_target_for_follow(state_core_bundle):
+    core = state_core_bundle[0]
+    # TEACH_MANUAL は従来どおり対象なしでも REC（T-TEACH-01）。
+    d = core.step("TEACH_MANUAL", "ROUTE_SEL", "ui.route_select", _mk_ctx(arg={"new": True}))
+    assert d.accepted is True and d.rule_id == "T-TEACH-01" and d.to_state == "REC"
+    # TEACH_FOLLOW は対象ありのときだけ REC（T-TEACH-01F、ROUTE_SEL／CONFIRM から）。
+    for state in ("ROUTE_SEL", "CONFIRM"):
+        d = core.step("TEACH_FOLLOW", state, "ui.route_select",
+                      _mk_ctx(target_selected=True, arg={"new": True}))
+        assert d.accepted is True and d.rule_id == "T-TEACH-01F"
+        assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "REC")
+        assert [e.name for e in d.effects] == ["start_record"]
+
+
+@pytest.mark.rule("T-TEACH-01FX")
+@pytest.mark.parametrize("state", ["ROUTE_SEL", "CONFIRM"])
+def test_teach_follow_route_select_without_target_rejected(state_core_bundle, state):
+    """対象なしの ui.route_select は -01FX が -01F より先に拒否する。変異: -01FX を消すと REC に入って赤くなる。"""
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", state, "ui.route_select", _mk_ctx(arg={"new": True}))
+    assert d.accepted is False and d.rule_id == "T-TEACH-01FX"
+    assert d.reject_reason_key == "no_target_selected"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", state)
+    assert list(d.effects) == []
+
+
+@pytest.mark.rule("T-TEACH-03X")
+@pytest.mark.parametrize("state", ["PAUSE", "CONFIRM_PAUSE"])
+def test_teach_follow_run_without_target_rejected(state_core_bundle, state):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", state, "ui.run", _mk_ctx())
+    assert d.accepted is False and d.rule_id == "T-TEACH-03X"
+    assert d.reject_reason_key == "no_target_selected"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", state)
+
+
+@pytest.mark.rule("T-TEACH-03")
+@pytest.mark.parametrize("state", ["PAUSE", "CONFIRM_PAUSE"])
+def test_teach_follow_run_with_target_resumes(state_core_bundle, state):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", state, "ui.run", _mk_ctx(target_selected=True))
+    assert d.accepted is True and d.rule_id == "T-TEACH-03" and d.to_state == "REC"
+    assert [e.name for e in d.effects] == ["resume_record"]
+
+
+@pytest.mark.rule("T-TEACH-20")
+def test_teach_follow_select_target(state_core_bundle):
+    core = state_core_bundle[0]
+    for state in ("ROUTE_SEL", "CONFIRM", "PAUSE", "CONFIRM_PAUSE"):
+        d = core.step("TEACH_FOLLOW", state, "ui.select_target",
+                      _mk_ctx(candidate_count=2, arg={"index": 1}))
+        assert d.accepted is True and d.rule_id == "T-TEACH-20"
+        assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", state)
+        assert [e.name for e in d.effects] == ["set_target"]
+    # REC では選び替えられない。
+    d = core.step("TEACH_FOLLOW", "REC", "ui.select_target",
+                  _mk_ctx(candidate_count=2, arg={"index": 1}))
+    assert d.accepted is False
+
+
+@pytest.mark.rule("T-TEACH-21")
+def test_teach_follow_auto_selected(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "PAUSE", "evt.auto_selected", _mk_ctx(arg={"index": 0}))
+    assert d.accepted is True and d.rule_id == "T-TEACH-21"
+    assert [e.name for e in d.effects] == ["set_target"]
+
+
+@pytest.mark.rule("T-TEACH-22")
+def test_teach_follow_face_from_route_sel(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "ROUTE_SEL", "ui.confirm", _mk_ctx(target_selected=True))
+    assert d.accepted is True and d.rule_id == "T-TEACH-22" and d.to_state == "CONFIRM"
+    assert [e.name for e in d.effects] == ["face_target"]
+    d = core.step("TEACH_FOLLOW", "ROUTE_SEL", "ui.confirm", _mk_ctx())
+    assert d.accepted is False
+
+
+@pytest.mark.rule("T-TEACH-23")
+def test_teach_follow_face_from_pause(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "PAUSE", "ui.confirm", _mk_ctx(target_selected=True))
+    assert d.accepted is True and d.rule_id == "T-TEACH-23" and d.to_state == "CONFIRM_PAUSE"
+    assert [e.name for e in d.effects] == ["face_target"]
+
+
+@pytest.mark.rule("T-TEACH-24")
+def test_teach_follow_stop_from_confirm(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM", "ui.stop", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-24" and d.to_state == "ROUTE_SEL"
+
+
+@pytest.mark.rule("T-TEACH-24P")
+def test_teach_follow_stop_from_confirm_pause(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM_PAUSE", "ui.stop", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-24P" and d.to_state == "PAUSE"
+
+
+@pytest.mark.rule("T-TEACH-25")
+def test_teach_follow_jog_from_confirm_goes_route_sel_not_pause(state_core_bundle):
+    """override_common: C-01（PAUSE）ではなく ROUTE_SEL へ。変異: -25 を消す/overrideを外すと C-01 が通り赤くなる。"""
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM", "ui.jog.hold", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-25"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "ROUTE_SEL")
+    assert [(e.name, e.args) for e in d.effects] == [("set_jog", {"on": True})]
+
+
+@pytest.mark.rule("T-TEACH-26")
+def test_teach_follow_fault_from_confirm_goes_route_sel(state_core_bundle):
+    """変異: -26 を消すと C-03 が PAUSE へ落として赤くなる。"""
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM", "fault.recoverable",
+                  _mk_ctx(fault_active=True, fault_severity="MINOR", fault_type="LIDAR_LOST"))
+    assert d.accepted is True and d.rule_id == "T-TEACH-26"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "ROUTE_SEL")
+    assert [e.name for e in d.effects] == ["open_window"]
+
+
+@pytest.mark.rule("T-TEACH-27")
+@pytest.mark.parametrize("state", ["REC", "PAUSE", "CONFIRM_PAUSE"])
+def test_teach_follow_target_lost_goes_pause(state_core_bundle, state):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", state, "evt.target_lost", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-27"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "PAUSE")
+    assert [e.name for e in d.effects] == ["clear_selection", "guide"]
+
+
+@pytest.mark.rule("T-TEACH-27C")
+def test_teach_follow_target_lost_from_confirm_goes_route_sel(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM", "evt.target_lost", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-27C"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "ROUTE_SEL")
+    assert [e.name for e in d.effects] == ["clear_selection", "guide"]
+
+
+@pytest.mark.rule("T-TEACH-28")
+def test_teach_follow_resume_yes_without_target_stays_pause(state_core_bundle):
+    """変異: -28 を消すと C-04 が対象なしで REC へ入れて赤くなる。"""
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "PAUSE", "ui.resume_yes", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-28"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "PAUSE")
+    assert [e.name for e in d.effects] == ["close_window", "guide"]
+    assert d.effects[1].args == {"key": "target_lost"}
+
+
+@pytest.mark.rule("C-09c-teach-confirm")
+def test_teach_follow_estop_resume_from_confirm_goes_route_sel_without_face(state_core_bundle):
+    """戻るだけで向き直さない（face_target なし）。変異: -generic に落ちると CONFIRM へ戻って赤くなる。"""
+    core = state_core_bundle[0]
+    d = core.step("ESTOP", "NONE", "ui.resume_yes", _resume_ctx("TEACH_FOLLOW", "CONFIRM"))
+    assert d.accepted is True and d.rule_id == "C-09c-teach-confirm"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "ROUTE_SEL")
+    assert [e.name for e in d.effects] == ["clear_prev", "close_window"]
+
+
+@pytest.mark.rule("C-11-teach-confirm")
+def test_teach_follow_carry_resume_from_confirm_goes_route_sel_without_face(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("CARRY", "NONE", "ui.carry_resume", _resume_ctx("TEACH_FOLLOW", "CONFIRM"))
+    assert d.accepted is True and d.rule_id == "C-11-teach-confirm"
+    assert (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "ROUTE_SEL")
+    assert [e.name for e in d.effects] == ["clear_prev", "close_window"]
+
+
+@pytest.mark.rule("C-09c-running")
+@pytest.mark.rule("C-11-running")
+def test_teach_follow_estop_carry_resume_from_confirm_pause_goes_pause(state_core_bundle):
+    """CONFIRM_PAUSE は ESTOP_RESUME_PAUSE_EXTRA で同モードの PAUSE へ。"""
+    core = state_core_bundle[0]
+    d = core.step("ESTOP", "NONE", "ui.resume_yes", _resume_ctx("TEACH_FOLLOW", "CONFIRM_PAUSE"))
+    assert d.accepted is True and (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "PAUSE")
+    d = core.step("CARRY", "NONE", "ui.carry_resume", _resume_ctx("TEACH_FOLLOW", "CONFIRM_PAUSE"))
+    assert d.accepted is True and (d.to_mode, d.to_state) == ("TEACH_FOLLOW", "PAUSE")
+
+
+@pytest.mark.rule("T-TEACH-04")
+def test_teach_follow_save_from_confirm_pause(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM_PAUSE", "ui.save", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-04" and d.to_state == "SAVING"
+
+
+@pytest.mark.rule("T-TEACH-07")
+def test_teach_follow_finish_from_confirm_pause(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_FOLLOW", "CONFIRM_PAUSE", "ui.finish", _mk_ctx())
+    assert d.accepted is True and d.rule_id == "T-TEACH-07" and d.to_state == "FINISH"
+
+
+# ============================================================
 # A-11 / SM-3.1.2-052: PREP の「保存」は成功の通知でだけ SAVED へ進む
 # ============================================================
 @pytest.mark.rule("T-PREP-12")

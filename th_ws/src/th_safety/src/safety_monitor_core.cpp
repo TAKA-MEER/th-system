@@ -92,7 +92,7 @@ const std::map<std::string, std::set<std::string>>& default_mode_states() {
       {"CARRY", {"NONE"}},
       {"FOLLOW", {"SELECT", "CONFIRM", "RUN", "PAUSE"}},
       {"MANUAL", {"RUN", "PAUSE"}},
-      {"TEACH_FOLLOW", {"ROUTE_SEL", "REC", "PAUSE", "FINISH", "SAVING", "SAVING_EXIT", "SAVED"}},
+      {"TEACH_FOLLOW", {"ROUTE_SEL", "CONFIRM", "REC", "PAUSE", "CONFIRM_PAUSE", "FINISH", "SAVING", "SAVING_EXIT", "SAVED"}},
       {"TEACH_MANUAL", {"ROUTE_SEL", "REC", "PAUSE", "FINISH", "SAVING", "SAVING_EXIT", "SAVED"}},
       {"REPLAY", {"ROUTE_SEL", "LOCALIZE", "READY", "RUN", "PAUSE", "SAVED"}},
       {"PREP", {"MAPPING", "REGISTER", "RETURN", "EDIT", "SAVED", "PAUSE"}},  // PAUSE は RETURN 中だけ（Spec-modes.md §3.0-② 追記・1b-1 SG-A7）
