@@ -1,0 +1,362 @@
+"""
+test_follow_runner_node.py — follow_runner 本体の launch_testing（WP-TRANSIT-03 B・§6）。
+
+本物の follow_runner を生成 yaml 先渡しで起動し、/system/state・
+/person/targets・/scan_filtered・/odom を偽装して配線を見る:
+  SELECT で沈黙／PAUSE で沈黙／CONFIRM は回るだけ（v=0）／RUN で前進／
+  is_lost で即停止して evt を重ねない／データ途絶で停止＋evt.target_lost 1 回
+  （CONFIRM・PAUSE でも）／入った時点で既に is_lost なら入室時に evt 1 回／
+  同じ stamp の再送は鮮度を更新しない／スキャン途絶で停止／state 途絶で停止／
+  laser→base の TF 変換（回転+平行移動）で手前の障害物が効く・脚は効かない。
+
+生成 yaml を先に渡してから dict で上書きする（CLAUDE.md「ノード試験は
+生成 yaml を先に渡す」）。rclpy 要＝ホスト除外（CLAUDE.md の一覧に載せる）。
+"""
+import math
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+import pytest
+import rclpy
+from geometry_msgs.msg import Point, Quaternion, Twist
+from nav_msgs.msg import Odometry
+from sensor_msgs.msg import LaserScan
+
+import launch
+import launch_ros.actions
+import launch_testing
+import launch_testing.actions
+from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
+                       QoSReliabilityPolicy, qos_profile_sensor_data)
+
+from th_system_msgs.msg import PersonTargets, StateEvent, SystemState
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_LAUNCH_DIR = os.path.join(_THIS_DIR, '..', '..', 'th_bringup', 'launch')
+if _LAUNCH_DIR not in sys.path:
+    sys.path.insert(0, _LAUNCH_DIR)
+import params_generation as pg  # noqa: E402
+
+_GEN_DIR = None
+
+
+def _generated_yaml(name):
+    global _GEN_DIR
+    if _GEN_DIR is None:
+        _GEN_DIR = tempfile.mkdtemp(prefix='follow_runner_test_gen_')
+        env = dict(os.environ)
+        env['PYTHONPATH'] = os.pathsep.join(
+            [os.path.join(_THIS_DIR, '..', '..', 'th_params')] + sys.path)
+        pg.run_generation(
+            stage=4, sim=False, nodes=list(pg.REGISTRY_NODES),
+            out_dir=os.path.join(_GEN_DIR, 'generated'), env=env,
+            registry_path=os.path.join(
+                _THIS_DIR, '..', '..', 'th_params', 'config', 'registry.yaml'),
+            calib_dir=os.path.join(_GEN_DIR, 'no_calib'),
+            overrides_path=os.path.join(_GEN_DIR, 'no_overrides.yaml'))
+    return os.path.join(_GEN_DIR, 'generated', name)
+
+
+_N_BEAMS = 360
+_ANGLE_MIN = -math.pi
+_ANGLE_INC = 2.0 * math.pi / _N_BEAMS
+
+
+@pytest.mark.launch_test
+def generate_test_description():
+    # laser_link は base_link から x=0.25 前方・yaw=+90°（変換の試験用）。
+    tf = launch_ros.actions.Node(
+        package='tf2_ros', executable='static_transform_publisher', name='laser_tf',
+        arguments=['0.25', '0', '0', '1.5707963', '0', '0', 'base_link', 'laser_link'],
+        output='screen')
+    runner = launch_ros.actions.Node(
+        package='th_planning',
+        executable='follow_runner.py',
+        name='follow_runner',
+        parameters=[_generated_yaml('follow_runner.yaml'), {
+            'follow_target_stale_ms': 800,
+            'state_stale_ms': 800,
+            'obstacle_stop_distance_m': 0.9,
+        }],
+        output='screen',
+    )
+    return launch.LaunchDescription([
+        tf, runner,
+        launch_testing.actions.ReadyToTest(),
+    ]), {'follow_runner': runner}
+
+
+_STATE_QOS = QoSProfile(
+    depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+    durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+    history=QoSHistoryPolicy.KEEP_LAST)
+
+
+class TestFollowRunnerNode(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        rclpy.init()
+
+    @classmethod
+    def tearDownClass(cls):
+        rclpy.shutdown()
+
+    def setUp(self):
+        self.node = rclpy.create_node('test_follow_runner_node_client')
+        self._cmds = []
+        self._events = []
+        self.node.create_subscription(Twist, '/cmd_vel_behavior', self._cmds.append, 10)
+        self.node.create_subscription(StateEvent, '/system/event', self._events.append, 10)
+        self.pub_state = self.node.create_publisher(SystemState, '/system/state', _STATE_QOS)
+        self.pub_targets = self.node.create_publisher(PersonTargets, '/person/targets', 10)
+        self.pub_scan = self.node.create_publisher(
+            LaserScan, '/scan_filtered', qos_profile_sensor_data)
+        self.pub_odom = self.node.create_publisher(Odometry, '/odom', 10)
+
+        self._mode_state = ('FOLLOW', 'SELECT')
+        self._state_on = True
+        self._scan_on = True
+        self._scan_ranges = [math.inf] * _N_BEAMS
+        self._person_xy = (2.0, 0.0)
+        self._stamp_seq = 0
+        self._fixed_stamp = None
+        self._state_timer = self.node.create_timer(0.1, self._publish_state)
+        self._odom_timer = self.node.create_timer(0.05, self._publish_odom)
+        self._scan_timer = self.node.create_timer(0.05, self._publish_scan)
+        self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
+        self._spin(0.8)
+
+    def tearDown(self):
+        for tname in ('_state_timer', '_odom_timer', '_scan_timer', '_targets_timer'):
+            timer = getattr(self, tname, None)
+            if timer is not None:
+                timer.cancel()
+                self.node.destroy_timer(timer)
+        self.node.destroy_node()
+
+    # ── ヘルパー ──────────────────────────────────────────
+    def _spin(self, duration=0.2):
+        deadline = time.time() + duration
+        while time.time() < deadline:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+
+    def _publish_state(self):
+        if not self._state_on:
+            return
+        msg = SystemState()
+        msg.mode, msg.state = self._mode_state
+        msg.speed_limit = 'v_max'
+        self.pub_state.publish(msg)
+
+    def _publish_odom(self):
+        msg = Odometry()
+        msg.header.stamp = self.node.get_clock().now().to_msg()
+        msg.header.frame_id = 'odom'
+        msg.pose.pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0)
+        self.pub_odom.publish(msg)
+
+    def _publish_scan(self):
+        if not self._scan_on:
+            return
+        msg = LaserScan()
+        msg.header.stamp = self.node.get_clock().now().to_msg()
+        msg.header.frame_id = 'laser_link'
+        msg.angle_min = _ANGLE_MIN
+        msg.angle_increment = _ANGLE_INC
+        msg.angle_max = _ANGLE_MIN + _ANGLE_INC * (_N_BEAMS - 1)
+        msg.range_min = 0.05
+        msg.range_max = 40.0
+        msg.ranges = list(self._scan_ranges)
+        self.pub_scan.publish(msg)
+
+    def _publish_targets(self, is_lost=False):
+        self._stamp_seq += 1
+        msg = PersonTargets()
+        stamp = self._fixed_stamp or self.node.get_clock().now().to_msg()
+        msg.header.stamp = stamp
+        msg.header.frame_id = 'base_link'
+        p = Point()
+        p.x, p.y = self._person_xy
+        msg.candidates.append(p)
+        msg.selected_index = -1 if is_lost else 0
+        msg.confidence = 0.0 if is_lost else 0.9
+        msg.is_lost = is_lost
+        msg.lost_reason = 'DETECTION_LOST' if is_lost else ''
+        self.pub_targets.publish(msg)
+
+    def _set_state(self, mode, state):
+        self._mode_state = (mode, state)
+        self._publish_state()
+        self._spin(0.3)
+
+    def _lost_events(self):
+        return [e for e in self._events
+                if e.event == 'evt.target_lost' and e.source_node == 'follow_runner']
+
+    def _wait_cmd(self, pred, timeout, what):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._spin(0.1)
+            hit = [c for c in self._cmds if pred(c)]
+            if hit:
+                return hit[-1]
+        tail = [(round(c.linear.x, 4), round(c.angular.z, 4)) for c in self._cmds[-6:]]
+        raise AssertionError(
+            f'{what} を満たす /cmd_vel_behavior が {timeout}s 来ない '
+            f'(受信 {len(self._cmds)} 件, 末尾 {tail})')
+
+    def _to_running(self, person=(2.0, 0.0)):
+        self._person_xy = person
+        self._set_state('FOLLOW', 'CONFIRM')
+        self._spin(0.5)
+        self._set_state('FOLLOW', 'RUN')
+        self._cmds.clear()
+        return self._wait_cmd(lambda c: c.linear.x > 0.02, 5.0, '前進')
+
+    # ── 本体 ──────────────────────────────────────────────
+    def test_a_select_and_pause_are_silent(self):
+        self._cmds.clear()
+        self._set_state('FOLLOW', 'SELECT')
+        self._spin(1.0)
+        assert self._cmds == [], f'SELECT で指令が出た: {self._cmds}'
+        self._to_running()
+        self._set_state('FOLLOW', 'PAUSE')
+        # ランプで 0 に落ちてから沈黙する。
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 5.0, '停止')
+        self._cmds.clear()
+        self._spin(1.0)
+        assert self._cmds == [], f'PAUSE で指令が出続けた: {self._cmds}'
+
+    def test_b_confirm_rotates_only(self):
+        self._person_xy = (1.0, 1.0)
+        self._set_state('FOLLOW', 'CONFIRM')
+        self._cmds.clear()
+        self._spin(1.5)
+        assert self._cmds, 'CONFIRM で指令が来ない'
+        assert all(c.linear.x == 0.0 for c in self._cmds), 'CONFIRM で前進した'
+        assert any(c.angular.z > 0.05 for c in self._cmds), 'CONFIRM で旋回しない'
+
+    def test_c_run_moves_forward(self):
+        self._to_running((2.0, 0.0))
+
+    def test_d_is_lost_stops_without_duplicate_event(self):
+        self._to_running((2.0, 0.0))
+        self._targets_timer.cancel()
+        self._publish_targets(is_lost=True)
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 5.0, 'is_lost 停止')
+        self._spin(1.5)  # stale 時間を過ぎても evt を重ねない（bridge の担当）
+        assert self._lost_events() == [], \
+            f'is_lost で follow_runner が evt を出した: {self._lost_events()}'
+
+    def test_e_target_outage_stops_and_emits_once(self):
+        self._to_running((2.0, 0.0))
+        self._targets_timer.cancel()
+        self._events.clear()
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 6.0, '途絶停止')
+        deadline = time.time() + 5.0
+        while time.time() < deadline and not self._lost_events():
+            self._spin(0.1)
+        self._spin(1.2)
+        assert len(self._lost_events()) == 1, \
+            f'evt.target_lost が {len(self._lost_events())} 回（1 回だけのはず）'
+
+    def test_f_scan_outage_stops(self):
+        self._to_running((2.0, 0.0))
+        self._scan_on = False
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 5.0, 'スキャン途絶停止')
+
+    def test_g_state_outage_stops(self):
+        self._to_running((2.0, 0.0))
+        self._state_on = False
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 6.0, 'state 途絶停止')
+
+    def test_h_same_stamp_resend_does_not_refresh(self):
+        self._to_running((2.0, 0.0))
+        self._fixed_stamp = self.node.get_clock().now().to_msg()
+        self._events.clear()
+        self._spin(1.8)  # 同じ stamp を送り続けても鮮度が更新されない
+        assert len(self._lost_events()) == 1, \
+            '同じ stamp の再送で鮮度が更新された（evt が出ない）'
+        last = self._cmds[-1] if self._cmds else None
+        assert last is not None and last.linear.x == 0.0 and last.angular.z == 0.0
+
+    def test_i_pause_outage_emits_once(self):
+        self._to_running((2.0, 0.0))
+        self._set_state('FOLLOW', 'PAUSE')
+        self._targets_timer.cancel()
+        self._events.clear()
+        deadline = time.time() + 5.0
+        while time.time() < deadline and not self._lost_events():
+            self._spin(0.1)
+        self._spin(1.0)
+        assert len(self._lost_events()) == 1, \
+            f'PAUSE 途絶の evt が {len(self._lost_events())} 回（1 回だけのはず）'
+
+    def test_j_entry_already_lost_emits_once(self):
+        # ESTOP の間に見失った（bridge の evt は捨てられる）。PAUSE に戻った時点で出す。
+        self._targets_timer.cancel()
+        self._publish_targets(is_lost=True)
+        self._set_state('ESTOP', 'NONE')
+        self._spin(0.5)
+        self._events.clear()
+        self._set_state('FOLLOW', 'PAUSE')
+        deadline = time.time() + 4.0
+        while time.time() < deadline and not self._lost_events():
+            self._spin(0.1)
+        self._spin(0.8)
+        assert len(self._lost_events()) == 1, \
+            f'入室時の evt が {len(self._lost_events())} 回（1 回だけのはず）'
+
+    def test_k_after_lost_select_does_not_reemit(self):
+        self._to_running((2.0, 0.0))
+        self._targets_timer.cancel()
+        self._events.clear()
+        deadline = time.time() + 5.0
+        while time.time() < deadline and not self._lost_events():
+            self._spin(0.1)
+        assert len(self._lost_events()) == 1
+        self._set_state('FOLLOW', 'SELECT')
+        self._spin(1.5)
+        assert len(self._lost_events()) == 1, 'SELECT に落ちたあと evt を出し直した'
+
+    def test_l_entry_with_stale_snapshot_emits_once(self):
+        # IDLE の間に受けた対象が陳腐化した状態で CONFIRM に入る: 入室時に出す。
+        # （一度も受けていない場合も同じ入室判定で、鮮度待ちなしに 1 回だけ出す。）
+        self._set_state('IDLE', 'NONE')
+        self._targets_timer.cancel()
+        self._spin(1.2)  # stale 時間（800ms）を過ぎさせる。IDLE では出さない。
+        assert self._lost_events() == [], 'IDLE で evt を出した'
+        self._events.clear()
+        self._set_state('FOLLOW', 'CONFIRM')
+        deadline = time.time() + 4.0
+        while time.time() < deadline and not self._lost_events():
+            self._spin(0.1)
+        self._spin(0.8)
+        assert len(self._lost_events()) == 1, \
+            f'入室時の evt が {len(self._lost_events())} 回（1 回だけのはず）'
+
+    def test_m_scan_tf_conversion_and_leg_exclusion(self):
+        # laser→base: 転回 + 0.25m 前方平行移動の TF がある。
+        # 人の脚（変換後 range=2.0m・person と同位置）では止まらない。
+        self._to_running((2.0, 0.0))
+        ranges = [math.inf] * _N_BEAMS
+        for idx in (89, 90, 91):  # laser 角 -88..-92° → base 前方・range 約 2.0
+            ranges[idx] = 1.75
+        self._scan_ranges = ranges
+        self._cmds.clear()
+        self._spin(1.0)
+        assert any(c.linear.x > 0.02 for c in self._cmds), '人の脚で止まった'
+        # 手前の障害物（変換後 range 約 0.75m < 0.9）では止まる。
+        ranges = [math.inf] * _N_BEAMS
+        for idx in (89, 90, 91):
+            ranges[idx] = 0.5
+        self._scan_ranges = ranges
+        self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 5.0, '手前障害物で停止')
+
+
+if __name__ == '__main__':
+    unittest.main()

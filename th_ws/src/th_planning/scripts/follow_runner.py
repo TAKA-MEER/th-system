@@ -342,8 +342,9 @@ class FollowRunner(Node):
         if self._laser_offset is not None and self._laser_offset[0] == frame_id:
             return self._laser_offset[1]
         try:
+            # base_link から見た laser の変換（点は laser→base_link の向きで写す）
             tf = self._tf_buffer.lookup_transform(
-                frame_id, self._base_frame, rclpy.time.Time())
+                self._base_frame, frame_id, rclpy.time.Time())
         except Exception:
             return None
         t = tf.transform.translation
@@ -440,7 +441,7 @@ class FollowRunner(Node):
             and self._last_valid_rx_ms is not None
             and now_ms - self._last_valid_rx_ms <= self._target_stale_ms
             and not self._last_is_lost)
-        if not valid_fresh and not self._lost_emitted:
+        if not valid_fresh and not self._lost_emitted and not self._last_is_lost:
             if self._last_valid_rx_ms is not None:
                 if now_ms - self._last_valid_rx_ms > self._target_stale_ms:
                     self._emit_lost()

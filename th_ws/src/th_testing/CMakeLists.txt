@@ -320,6 +320,16 @@ if(BUILD_TESTING)
     test/test_tracker_policy.py
     TIMEOUT 30)
 
+  # WP-TRANSIT-03 A・C: follow_core の純コア（閉ループ簡易シミュ・停止帯・
+  # 障害物除外・CONFIRM・非有限）と、生成 yaml・tracker_lost_grace_ms の
+  # stage 4/5 の扱い。ROS2 不要）
+  ament_add_pytest_test(test_follow_core
+    test/test_follow_core.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_follow_params_generation
+    test/test_follow_params_generation.py
+    TIMEOUT 120)
+
   # 地図更新 ON の拒否判定（2026-10-22。ON は当面使えない。純ロジック・ROS2 不要）
   ament_add_pytest_test(test_map_update_policy
     test/test_map_update_policy.py
@@ -714,6 +724,18 @@ if(BUILD_TESTING)
   # 留まる・逆再生でも 1 本を見る。rclpy 要＝ホスト除外。TIMEOUT 300）
   ament_add_pytest_test(test_replay_from_index_node
     test/test_replay_from_index_node.py
+    TIMEOUT 300)
+  # WP-TRANSIT-03 B・§6: follow_runner 本体の launch テスト（生成 yaml 先渡しで
+  # 本物を起動し、SELECT/PAUSE の沈黙・CONFIRM・RUN・is_lost・途絶・同一 stamp・
+  # scan/state 途絶・入室時ロスト・laser→base 変換を見る。rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_follow_runner_node
+    test/test_follow_runner_node.py
+    TIMEOUT 300)
+  # WP-TRANSIT-03 D・E: state_manager + follow_runner + twist_mux +
+  # obstacle_limiter の一連（FOLLOW 自動起動・OFF拒否・確認旋回・run・stop・
+  # ESTOP 継続・IDLE 自動停止）。rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_follow_chain_node
+    test/test_follow_chain_node.py
     TIMEOUT 300)
   # 開発モードの項目（Spec-safety.md §10。2026-09-23 改定）の Docker launch テスト。
   # LiDAR 無しで scan_stop（MANUAL だけ v_reverse 以下で通す・AUTO は止める・
