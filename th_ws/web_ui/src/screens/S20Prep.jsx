@@ -532,6 +532,7 @@ export default function S20Prep() {
   async function doPinReregister() {
     if (selectedPinId == null || !reregPose) return
     setReregMsg(null)
+    setHereMsg(null)
     const res = await editPin({
       id: selectedPinId, new_name: '', is_delete: false, update_pose: true,
       x: reregPose.x, y: reregPose.y, yaw: reregPose.yaw,

@@ -1194,6 +1194,36 @@ test('ピン再登録: 機体位置で更新は同じ id の edit_pin(update_pos
   expect((await onsiteServiceCalls(page)).some((c) => c.service === '/onsite/register_pin')).toBe(false)
 })
 
+// Spec-webui §3.10: 失敗の知らせはピンの吹き出しからの登録し直しの開始でも消える。
+async function failedRegThenSelectPin(page) {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: CLICK_PINS, targets: TARGETS, pose: { x: 1.25, y: -0.5, yaw: 0.5 }, routeMap: ROUTE_MAP,
+    editPin: { success: true, message: '更新しました' }, mappingActive: true,
+  })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    window.__thTestRegisterPinHere = { success: false, pin: {}, message: '自己位置（地図座標）が取得できません' }
+  })
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await expect(page.locator(MSG)).toBeVisible()
+}
+
+test('H1-6: 失敗の表示はピン吹き出しの「いまの機体位置で更新」の開始で消える', async ({ page }) => {
+  await failedRegThenSelectPin(page)
+  await page.locator('[data-testid="s20-map-pin-p1"]').dispatchEvent('click') // 失敗の表示が地図の上に重なっているので直接送る
+  await page.locator('[data-testid="s20-pin-reregister"]').click()
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
+test('H1-6: 失敗の表示はピン吹き出しの「地図タップで登録し直す」の開始で消える', async ({ page }) => {
+  await failedRegThenSelectPin(page)
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-map-pin-p1"]').dispatchEvent('click') // 失敗の表示が地図の上に重なっているので直接送る
+  await page.locator('[data-testid="s20-pin-reregister-maptap"]').click()
+  await expect(page.locator(MSG)).toHaveCount(0)
+})
+
 // SG-B16 + SG-C7: 地図タップ（2 点指示と同じ操作）で再登録。数値補正した値が
 // 同じ id の edit_pin に載り、register_pin は呼ばれない。
 test('ピン再登録: 地図タップ→数値補正→確定は register_pin でなく edit_pin(update_pose)', async ({ page }) => {
