@@ -127,10 +127,11 @@ for (let i = 1; i <= 6; i += 1) {
   boxMeshes.set(mesh.userData.boxId, mesh)
 }
 
-// 通った跡
-const trailPositions = []
+// 通った跡（追加分だけを書き込む。上限で一周したら描き直す）。
+const TRAIL_MAX = 4000
+let trailCount = 0
 const trailGeometry = new THREE.BufferGeometry()
-trailGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 4000), 3))
+trailGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * TRAIL_MAX), 3))
 trailGeometry.setDrawRange(0, 0)
 const trail = new THREE.Line(trailGeometry,
   new THREE.LineBasicMaterial({ color: '#1f4f96', transparent: true, opacity: 0.55 }))
@@ -143,12 +144,13 @@ function appendTrail(worldPose) {
     if (d < 0.05) return
   }
   lastTrail = [worldPose[0], worldPose[1]]
-  if (trailPositions.length >= 4000) trailPositions.shift()
-  trailPositions.push(threePos([worldPose[0], worldPose[1], 0.03]))
+  if (trailCount >= TRAIL_MAX) trailCount = 0
+  const p = threePos([worldPose[0], worldPose[1], 0.03])
   const attr = trailGeometry.getAttribute('position')
-  trailPositions.forEach((p, i) => attr.setXYZ(i, p.x, p.y, p.z))
+  attr.setXYZ(trailCount, p.x, p.y, p.z)
+  trailCount += 1
   attr.needsUpdate = true
-  trailGeometry.setDrawRange(0, trailPositions.length)
+  trailGeometry.setDrawRange(0, trailCount)
 }
 
 // LiDAR の点
@@ -303,9 +305,9 @@ function frame() {
       }
     }
     appendTrail(pose.robot)
-    const cmdText = `指令: ${pose.cmd[0].toFixed(2)} m/s, ${pose.cmd[1].toFixed(2)} rad/s`
+    const cmdText = pure.formatVelocity('指令', pose.cmd, stale)
     if (cmdText !== lastCmdText) { statusCmd.textContent = cmdText; lastCmdText = cmdText }
-    const velText = `実際: ${pose.vel[0].toFixed(2)} m/s, ${pose.vel[1].toFixed(2)} rad/s`
+    const velText = pure.formatVelocity('実際', pose.vel, stale)
     if (velText !== lastVelText) { statusVel.textContent = velText; lastVelText = velText }
 
     let cam

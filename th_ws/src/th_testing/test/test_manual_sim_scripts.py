@@ -225,6 +225,19 @@ class TestCmdAndEntry:
                 text=True, encoding='utf-8', errors='replace', timeout=30)
             assert 'th_ws/manual_sim.cmd: eol: crlf' in result.stdout
 
+    def test_web_trail_and_iframe_attrs(self):
+        app = open(os.path.join(_TH_WS, 'sim_viewer', 'web', 'app.js'),
+                   encoding='utf-8').read()
+        html = open(os.path.join(_TH_WS, 'sim_viewer', 'web', 'index.html'),
+                    encoding='utf-8').read()
+        # trail は全点を書き直さない（追加分だけ setXYZ する）。
+        assert 'trailPositions.forEach' not in app
+        assert 'attr.setXYZ(trailCount' in app
+        assert 'allow="autoplay"' in html
+        # 途切れたときは速度を出さない。
+        assert "pure.formatVelocity('指令', pose.cmd, stale)" in app
+        assert "pure.formatVelocity('実際', pose.vel, stale)" in app
+
     def test_entry_launch_args(self):
         if not os.path.exists(_ENTRY):
             pytest.skip('container_entry.sh が無い（ホストで実行すること）')
@@ -268,6 +281,10 @@ class TestCmdAndEntry:
         (dest / 'pkg' / 'gone.txt').write_text('消える', encoding='utf-8')
         (dest / 'sllidar_ros2' / 'keep.txt').write_text('残る', encoding='utf-8')
         (dest / 'pkg' / 'a.txt').write_text('古い', encoding='utf-8')
+        # same.txt は src と dest で mtime も揃える（変わっていない物の再現）。
+        src_same = os.stat(src / 'pkg' / 'same.txt')
+        os.utime(dest / 'pkg' / 'same.txt',
+                 ns=(src_same.st_atime_ns, src_same.st_mtime_ns))
         same_mtime = os.stat(dest / 'pkg' / 'same.txt').st_mtime_ns
         func_file = tmp_path / 'func.sh'
         func_file.write_text(match.group(0), encoding='utf-8')

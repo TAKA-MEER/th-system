@@ -177,6 +177,15 @@ export function clampRightWidth(requested, totalWidth) {
   return Math.min(Math.max(capped, min), max)
 }
 
+// 速度の表示。途切れている（stale）ときは止まった値を実際の速度として
+// 出さず「-」にする。
+export function formatVelocity(label, values, stale) {
+  if (stale || !values || !Number.isFinite(values[0]) || !Number.isFinite(values[1])) {
+    return `${label}: -`
+  }
+  return `${label}: ${values[0].toFixed(2)} m/s, ${values[1].toFixed(2)} rad/s`
+}
+
 export function rtfClass(rtf) {
   if (rtf === null || rtf === undefined || !Number.isFinite(rtf)) return 'unknown'
   return rtf >= 0.9 ? 'ok' : 'warn'

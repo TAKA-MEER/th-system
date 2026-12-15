@@ -110,6 +110,12 @@ test('clampRightWidth は右ペインの幅を画面内に収める', () => {
   assert.equal(pure.clampRightWidth(820, 1366), 820)
 })
 
+test('formatVelocity は stale のとき速度を出さない', () => {
+  assert.equal(pure.formatVelocity('実際', [0.3, 0.1], false), '実際: 0.30 m/s, 0.10 rad/s')
+  assert.equal(pure.formatVelocity('実際', [0.3, 0.1], true), '実際: -')
+  assert.equal(pure.formatVelocity('指令', null, false), '指令: -')
+})
+
 test('rtfClass は 0.9 未満で警告色', () => {
   assert.equal(pure.rtfClass(0.99), 'ok')
   assert.equal(pure.rtfClass(0.85), 'warn')
