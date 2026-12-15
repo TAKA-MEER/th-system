@@ -157,8 +157,9 @@ class TestHeldNearPerson:
         core = FollowCore(_params())
         robot = (0.0, 0.0, 0.0)
         core.begin_run(robot, (1.5, 0.0))
-        out, _ = self._hold(core, robot, (1.5, 0.0), 3000)
-        assert out.reason == 'tracking' and not core.stopped_close
+        # 一瞬でも停止とみなすと、再開のときに軌跡を捨てて角を近道するので毎回見る
+        for now in range(0, 3000, 50):
+            assert _run(core, robot, (1.5, 0.0), now).reason == 'tracking', now
 
     def test_slow_start_inside_band_is_not_held(self):
         """加加速度 0.5 m/s³ のゆっくりした発進を、動けないと取り違えない。"""
