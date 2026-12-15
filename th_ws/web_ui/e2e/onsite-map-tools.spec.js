@@ -124,6 +124,10 @@ test('BLOCKED の間だけ、塞いでいる所に注意の黄の円が出る', 
   // 先に地図を開いてから BLOCKED に遷移する（BLOCKED 中は地図の門が閉じるため）。
   await goto21(page, { mode: 'IDLE', state: 'NONE' }, { plannedPath: blockedPath })
   await expect(page.locator('[data-testid="s21-map-blocked"]')).toHaveCount(0)
+  // 経路は移動中にだけ受ける（IDLE の間に届いた /plan は捨てる）ので、NAV に入ってから届ける。
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await page.evaluate((x) => window.__thSetTestPlannedPath(x), blockedPath)
+  await expect(page.locator('[data-testid="s21-map-path"]')).toBeVisible()
   await setTestState(page, { mode: 'PANEL_NAV', state: 'BLOCKED' })
   const circle = page.locator('[data-testid="s21-map-blocked"]')
   await expect(circle).toBeVisible()

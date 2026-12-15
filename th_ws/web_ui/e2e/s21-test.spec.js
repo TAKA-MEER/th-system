@@ -593,13 +593,15 @@ test('保存した会場地図を開くが /map_session/open を呼ぶ', async (
 })
 
 test('MAP-COSTMAP: costmap と Nav2 経路が地図に重なる', async ({ page }) => {
+  // 地図の門は移動中は開けないので IDLE で開いてから移動中に入り、経路を受ける。
   await goto21(page, IDLE, {
     routeMap: ROUTE_MAP,
     openVenueMap: { success: true, message: '' },
     costmap: COSTMAP,
-    plannedPath: [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }],
   })
   await unlockOnsiteVenueMap(page)
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await page.evaluate((x) => window.__thSetTestPlannedPath(x), [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }])
   await expect(page.locator('[data-testid="s21-map-raster"]')).toBeVisible()
   await expect(page.locator('[data-testid="s21-map-costmap"]')).toBeVisible()
   await expect(page.locator('[data-testid="s21-map-path"]')).toBeVisible()
@@ -611,6 +613,106 @@ test('MAP-COSTMAP: costmap/経路を seed していなければ何も描かな�
   await expect(page.locator('[data-testid="s21-map-raster"]')).toBeVisible()
   await expect(page.locator('[data-testid="s21-map-costmap"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="s21-map-path"]')).toHaveCount(0)
+})
+
+// 自律移動が終わったら経路線を消す（Spec-webui §6.1「経路・行き先の輪」。/plan は計算のたびに
+// 1 回出るだけで、画面が最後の値を持ち続けていた）。
+const NAV_ST = { mode: 'PANEL_NAV', state: 'NAV' }
+const PATH_A = [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }]
+const PATH_B = [{ x: 0.5, y: -0.5 }, { x: -0.5, y: 0.5 }]
+const pathEl = (page) => page.locator('[data-testid="s21-map-path"]')
+const destEl = (page) => page.locator('[data-testid="s21-map-dest"]')
+// 地図の門は移動中は開けないので、IDLE で開いてから移動中に入り、/plan を受ける。
+async function gotoMoving(page, state = NAV_ST, plannedPath = PATH_A) {
+  await goto21(page, IDLE, {
+    routeMap: ROUTE_MAP, openVenueMap: { success: true, message: '' }, costmap: COSTMAP,
+  })
+  await unlockOnsiteVenueMap(page)
+  await expect(page.locator('[data-testid="s21-map-raster"]')).toBeVisible()
+  await setTestState(page, state)
+  await expect(pathEl(page)).toHaveCount(0) // 受信前は何も出ない
+  await setPlan(page, plannedPath)
+}
+async function setPlan(page, v) {
+  await page.evaluate((x) => window.__thSetTestPlannedPath(x), v)
+}
+const pointsOf = (page) => pathEl(page).getAttribute('points')
+
+test('経路線: 移動中は経路と行き先の輪が出て、向き合わせ・一時停止・経路待ちでも残る', async ({ page }) => {
+  await gotoMoving(page)
+  await expect(pathEl(page)).toBeVisible()
+  await expect(destEl(page)).toBeVisible()
+  for (const st of ['ALIGN', 'PAUSE', 'BLOCKED']) {
+    await setTestState(page, { mode: 'PANEL_NAV', state: st })
+    await expect(pathEl(page), st).toHaveCount(1)
+    await expect(destEl(page), st).toHaveCount(1)
+  }
+})
+
+test('経路線: 到着（AT_PANEL）で消え、次の移動に入った直後も前の経路は出ない', async ({ page }) => {
+  await gotoMoving(page)
+  const before = await pointsOf(page)
+  await setTestState(page, { mode: 'AT_PANEL', state: 'IDLE_P' })
+  await expect(pathEl(page)).toHaveCount(0)
+  await expect(destEl(page)).toHaveCount(0)
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await expect(pathEl(page)).toHaveCount(0)
+  await expect(destEl(page)).toHaveCount(0)
+  // 新しい /plan が届くと出て、points は新しい経路のもの
+  await setPlan(page, PATH_B)
+  await expect(pathEl(page)).toBeVisible()
+  await expect(destEl(page)).toBeVisible()
+  expect(await pointsOf(page)).not.toBe(before)
+  expect((await pointsOf(page)).trim().split(' ')).toHaveLength(PATH_B.length)
+})
+
+test('経路線: 待機場所へ（HOME_NAV）の到着（AT_HOME）でも消える', async ({ page }) => {
+  await gotoMoving(page, { mode: 'HOME_NAV', state: 'NAV' })
+  await expect(pathEl(page)).toBeVisible()
+  await setTestState(page, { mode: 'AT_HOME', state: 'IDLE_H' })
+  await expect(pathEl(page)).toHaveCount(0)
+  await expect(destEl(page)).toHaveCount(0)
+})
+
+test('経路線: 中断（NAV から AT_HOME）でも消える', async ({ page }) => {
+  await gotoMoving(page)
+  await expect(pathEl(page)).toBeVisible()
+  await setTestState(page, { mode: 'AT_HOME', state: 'IDLE_H' })
+  await expect(pathEl(page)).toHaveCount(0)
+  await expect(destEl(page)).toHaveCount(0)
+})
+
+test('経路線: IDLE_P の間に届いた経路は捨てられ、次の移動でも出ない', async ({ page }) => {
+  await gotoMoving(page)
+  await setTestState(page, { mode: 'AT_PANEL', state: 'IDLE_P' })
+  await expect(pathEl(page)).toHaveCount(0)
+  await setPlan(page, PATH_B) // 中断の直後に遅れて届いた計算結果の代役
+  await expect(pathEl(page)).toHaveCount(0)
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await expect(pathEl(page)).toHaveCount(0)
+  await expect(destEl(page)).toHaveCount(0)
+})
+
+test('経路線: 非常停止を挟んで PANEL_NAV/PAUSE に戻っても経路は残る', async ({ page }) => {
+  await gotoMoving(page)
+  const before = await pointsOf(page)
+  await setTestState(page, { mode: 'ESTOP', state: 'NONE' })
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'PAUSE' })
+  await expect(pathEl(page)).toBeVisible()
+  await expect(destEl(page)).toBeVisible()
+  expect(await pointsOf(page)).toBe(before)
+})
+
+test('経路線: 呼び寄せ（SUMMON）は NAV で出て、位置指定（POINT）・退避待ち（WAIT_CLEAR）で消える', async ({ page }) => {
+  await gotoMoving(page, { mode: 'SUMMON', state: 'NAV' })
+  await expect(pathEl(page)).toBeVisible()
+  await setTestState(page, { mode: 'SUMMON', state: 'WAIT_CLEAR' })
+  await expect(pathEl(page)).toHaveCount(0)
+})
+
+test('経路線: 右列の「残り」「行き先名」は移動中は出続ける', async ({ page }) => {
+  await goto21(page, NAV_ST, { plannedPath: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }] })
+  await expect(page.locator('[data-testid="s21-where-remain"]')).toHaveText('残り 7.0 m')
 })
 
 test('右列 ①: 経路があれば「残り」の距離が出る', async ({ page }) => {
@@ -646,9 +748,10 @@ test('MAP-COSTMAP: 非表示設定では seed しても costmap を描かない'
     routeMap: ROUTE_MAP,
     openVenueMap: { success: true, message: '' },
     costmap: COSTMAP,
-    plannedPath: [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }],
   })
   await unlockOnsiteVenueMap(page)
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await page.evaluate((x) => window.__thSetTestPlannedPath(x), [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }])
   await expect(page.locator('[data-testid="s21-map-raster"]')).toBeVisible()
   await expect(page.locator('[data-testid="s21-map-costmap"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="s21-map-path"]')).toBeVisible()

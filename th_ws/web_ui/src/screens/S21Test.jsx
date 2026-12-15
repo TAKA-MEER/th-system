@@ -135,7 +135,7 @@ export default function S21Test({ onExit }) {
   const routeMap = useOnsiteMapView(ros)
   const routePose = useRoutePose(ros)
   const costmapData = useOnsiteCostmap(ros)
-  const plannedPath = usePlannedPath(ros)
+  const plannedPath = usePlannedPath(ros, state)
   const mapSession = useMapSessionStatus(ros)
   const wait = useWaitClearStatus(ros)
   const { twoPoint, selectPin, openVenueMap } = useOnsiteService()
