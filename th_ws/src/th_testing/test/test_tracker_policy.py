@@ -9,6 +9,8 @@ import pytest
 from th_state.tracker_policy import (
     TRACKER_OFF_DENIED_REASON,
     TRACKER_AUTOSTOP_MODES,
+    TRACKER_AUTOON_MODES,
+    tracker_autoon,
     tracker_autostop,
     tracker_off_denied,
 )
@@ -33,9 +35,28 @@ class TestTrackerAutostop:
             assert not tracker_autostop(mode), mode
 
     def test_follow_modes_are_not_autostopped(self):
-        """FOLLOW / TEACH_FOLLOW（要 person・自動起動。未実装）も対象外。"""
+        """FOLLOW / TEACH_FOLLOW（要 person・自動起動）も対象外（WP-TRANSIT-03）。"""
         assert not tracker_autostop("FOLLOW")
         assert not tracker_autostop("TEACH_FOLLOW")
+
+
+class TestTrackerAutoon:
+    def test_autoon_modes_match_spec(self):
+        """Spec-modes.md §9「自動で起動（入ると起動）」は FOLLOW / TEACH_FOLLOW。"""
+        assert TRACKER_AUTOON_MODES == {"FOLLOW", "TEACH_FOLLOW"}
+
+    def test_autoon_only_follow_modes(self):
+        for mode in ("FOLLOW", "TEACH_FOLLOW"):
+            assert tracker_autoon(mode), mode
+        for mode in ("IDLE", "INIT", "MANUAL", "TEACH_MANUAL", "REPLAY",
+                     "PREP", "SUMMON", "ESTOP", "CARRY", "OPCHECK", "CALIB"):
+            assert not tracker_autoon(mode), mode
+
+    def test_estop_carry_preserve_value(self):
+        """ESTOP / CARRY は自動起動も自動停止もしない（直前の値を継続。§9）。"""
+        for mode in ("ESTOP", "CARRY"):
+            assert not tracker_autoon(mode), mode
+            assert not tracker_autostop(mode), mode
 
 
 class TestTrackerOffDenied:
@@ -50,11 +71,16 @@ class TestTrackerOffDenied:
         for state in ("MAPPING", "RETURN", "EDIT", "SAVED"):
             assert not tracker_off_denied("PREP", state), state
 
+    def test_follow_modes_all_states_denied(self):
+        """FOLLOW / TEACH_FOLLOW は全状態で OFF 拒否（§9 自動起動・OFF 不可）。"""
+        for mode in ("FOLLOW", "TEACH_FOLLOW"):
+            for state in ("SELECT", "CONFIRM", "RUN", "PAUSE", "NONE"):
+                assert tracker_off_denied(mode, state), (mode, state)
+
     def test_other_modes_allow_off(self):
         """それ以外のモード・状態では OFF できる。"""
         assert not tracker_off_denied("IDLE", "NONE")
         assert not tracker_off_denied("MANUAL", "PAUSE")
-        assert not tracker_off_denied("FOLLOW", "SELECT")
 
     def test_reason_key_is_tracker_required(self):
         """拒否理由キーは 'tracker_required'（WebUI の reasons.js と同値）。"""
