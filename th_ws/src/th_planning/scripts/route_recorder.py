@@ -554,7 +554,10 @@ class RouteRecorder(Node):
             msg.mode in ('TEACH_FOLLOW', 'TEACH_MANUAL')
             and msg.state == 'ROUTE_SEL'
             and not (self._mode in ('TEACH_FOLLOW', 'TEACH_MANUAL')
-                     and self._state == 'ROUTE_SEL'))
+                     and self._state == 'ROUTE_SEL')
+            # WP-TRANSIT-04: 「向く」をやめて TEACH_FOLLOW/CONFIRM から経路選択に
+            # 戻っただけでは地図を作り直さない（戻るたびにまっさらな地図にしない）。
+            and not (self._mode == 'TEACH_FOLLOW' and self._state == 'CONFIRM'))
         self._mode = msg.mode
         self._state = msg.state
         if entered_teach_sel and self._use_map_frame:

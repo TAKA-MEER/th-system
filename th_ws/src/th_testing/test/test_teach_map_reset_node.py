@@ -213,3 +213,23 @@ class TestTeachMapResetNode(unittest.TestCase):
         time.sleep(0.5)
         assert sum(1 for r in self.requests if r[1] == 'reset') == n + 1, \
             'ROUTE_SEL の再送で reset を二重に送った'
+
+    def test_confirm_to_route_sel_does_not_reset_map(self):
+        """WP-TRANSIT-04: TEACH_FOLLOW/CONFIRM → ROUTE_SEL では地図を作り直さない。
+        変異: _on_state の除外を外すと reset が増えて赤くなる。"""
+        self.release.set()
+        self.pub_state.publish(_state('IDLE', 'NONE'))
+        time.sleep(0.3)
+        self.pub_state.publish(_state('TEACH_FOLLOW', 'CONFIRM'))
+        time.sleep(0.3)
+        n = sum(1 for r in self.requests if r[1] == 'reset')
+        self.pub_state.publish(_state('TEACH_FOLLOW', 'ROUTE_SEL'))
+        time.sleep(1.0)
+        assert sum(1 for r in self.requests if r[1] == 'reset') == n, \
+            'CONFIRM から ROUTE_SEL に戻っただけで地図を作り直した'
+        # 対照: PAUSE を挟んで ROUTE_SEL に入る（新しい入口）では作り直す。
+        self.pub_state.publish(_state('TEACH_FOLLOW', 'PAUSE'))
+        time.sleep(0.2)
+        self.pub_state.publish(_state('TEACH_FOLLOW', 'ROUTE_SEL'))
+        assert self._wait(lambda: sum(1 for r in self.requests if r[1] == 'reset') == n + 1, 5.0), \
+            'PAUSE から ROUTE_SEL に入っても地図を作り直さない（入口の判定が壊れている）'
