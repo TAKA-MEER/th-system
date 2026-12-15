@@ -58,6 +58,17 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false,
   const savingExitRef = useRef(false)
   savingExitRef.current = savingExit
   const sawSavingExitRef = useRef(false)
+  // 「保存して終了」と答えたときの FINISH の入った時刻。SAVING_EXIT は書き出しがすぐ失敗すると一瞬で、
+  // 状態の購読（depth 1）が取りこぼす。見なくても、since の違う FINISH が来たら失敗とみなす。
+  // 「やめる」「破棄」の答えでは持たない（やめる→PAUSE→FINISH の入り直しで失敗の文を出さない）。
+  const saveAnsweredAtRef = useRef(null)
+  useEffect(() => {
+    if (!finishPending && !savingExit) { saveAnsweredAtRef.current = null; return }
+    if (finishPending && saveAnsweredAtRef.current !== null && saveAnsweredAtRef.current !== finishKey) {
+      saveAnsweredAtRef.current = null
+      setError(SAVE_ASK_FAILED)
+    }
+  }, [finishPending, savingExit, finishKey])
   useEffect(() => {
     if (savingExit) { sawSavingExitRef.current = true; setAsk(null); setError(null); return }
     if (finishPending && sawSavingExitRef.current) setError(SAVE_ASK_FAILED)
@@ -105,6 +116,7 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false,
         const res = await sendTrigger(trigger)
         if (!res || res.accepted === false) { setError(SAVE_ASK_FAILED); return }
         setFinishAnsweredAt(finishKey)
+        saveAnsweredAtRef.current = kind === 'save' ? finishKey : null
       } catch {
         setError(SAVE_ASK_FAILED)
       } finally {

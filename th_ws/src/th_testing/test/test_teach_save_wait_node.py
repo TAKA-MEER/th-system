@@ -45,7 +45,7 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
 from std_msgs.msg import Bool
 from tf2_ros import TransformBroadcaster
 
-from th_system_msgs.msg import RouteStatus, StateEvent, SystemState
+from th_system_msgs.msg import RouteStatus, StateEffect, StateEvent, SystemState
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 
@@ -195,6 +195,11 @@ class TestTeachSaveWaitNode(unittest.TestCase):
         self._state_history = []
         self.node.create_subscription(
             SystemState, '/system/state', self._state_history.append, _STATE_QOS)
+        # SAVING_EXIT などの一瞬の状態は /system/state（depth 1）では取りこぼす。失敗の
+        # 戻りは /system/effect の guide（depth 10）と state.since の変化で見る。
+        self._effects = []
+        self.node.create_subscription(
+            StateEffect, '/system/effect', self._effects.append, 10)
         self._status_history = []
         self.node.create_subscription(
             RouteStatus, '/route/status', self._status_history.append, 10)
@@ -207,6 +212,12 @@ class TestTeachSaveWaitNode(unittest.TestCase):
         self.fake.write_files = True
 
     def tearDown(self):
+        # 失敗した試験が保存先を壊したまま残さない。
+        if os.path.isfile(ROUTES_DIR) or os.path.isdir(ROUTES_DIR + '.real'):
+            if os.path.isfile(ROUTES_DIR):
+                os.remove(ROUTES_DIR)
+            if os.path.isdir(ROUTES_DIR + '.real'):
+                os.rename(ROUTES_DIR + '.real', ROUTES_DIR)
         self.node.destroy_node()
 
     # ── ヘルパー ──────────────────────────────────────────
@@ -273,9 +284,18 @@ class TestTeachSaveWaitNode(unittest.TestCase):
         if not self._state_history or self._state_history[-1].mode == 'INIT':
             assert self._wait_state('INIT', 'CHECK', timeout=10.0)
             self._publish_event('evt.link_ok')
-        if self._cur()[0] in ('TEACH_MANUAL', 'TEACH_FOLLOW') and self._cur()[1] == 'SAVED':
-            # 前の試験が保存済みで止まっている。「終了」で IDLE へ戻す。
-            assert self._trigger('ui.finish').accepted
+        # 前の試験が教示の途中で止まっていたら IDLE へ戻す（1 件の失敗が後続を巻き込まない）。
+        for _ in range(6):
+            mode_, state_ = self._cur()
+            if mode_ not in ('TEACH_MANUAL', 'TEACH_FOLLOW'):
+                break
+            if state_ in ('SAVING', 'SAVING_EXIT'):
+                self._spin(1.0)
+            elif state_ == 'FINISH':
+                self._trigger('ui.discard')
+            else:
+                self._trigger('ui.finish')
+            self._spin(0.6)
         assert self._wait_state('IDLE', 'NONE'), f'IDLE に進まない: {self._cur()}'
         res = self._trigger('ui.enter_mode', {'mode': mode})
         assert res.accepted, f'{mode} に入れない: {res.reject_reason_key}'
@@ -396,13 +416,27 @@ class TestTeachSaveWaitNode(unittest.TestCase):
         points = self._to_recording(rid)
         assert self._trigger('ui.finish').accepted
         assert self._wait_state('TEACH_MANUAL', 'FINISH')
+        since0 = self._state_history[-1].since
+        n_eff = len(self._effects)
         self._break_routes_dir()
         try:
             assert self._trigger('ui.save').accepted
-            # SAVING_EXIT を経て FINISH に戻る。IDLE へは行かない。
-            self._spin(2.0)
-            assert any(s.state == 'SAVING_EXIT' for s in self._state_history), \
-                '「保存して終了」が SAVING_EXIT を経ていない'
+            # 失敗すると FINISH に入り直す（SAVING_EXIT は一瞬で見えないことがある）。
+            # 入り直した証拠は guide（teach_save_failed）と since の変化。IDLE へは行かない。
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                self._spin(0.2)
+                keys = [json.loads(e.args_json).get('key') for e in self._effects[n_eff:]
+                        if e.name == 'guide']
+                if 'teach_save_failed' in keys:
+                    break
+            assert 'teach_save_failed' in keys, f'失敗の案内が出ていない: {keys}'
+            self._spin(1.0)
+            last = self._state_history[-1]
+            assert (last.mode, last.state) == ('TEACH_MANUAL', 'FINISH'), \
+                f'失敗したのに FINISH へ戻らない（IDLE へ抜けた?）: {self._cur()}'
+            assert (last.since.sec, last.since.nanosec) != (since0.sec, since0.nanosec), \
+                '「保存して終了」で FINISH に入り直していない（since が同じ）'
             assert self._cur() == ('TEACH_MANUAL', 'FINISH'), \
                 f'失敗したのに FINISH へ戻らない（IDLE へ抜けた?）: {self._cur()}'
             assert self._points() >= points, '失敗で記録が消えた'

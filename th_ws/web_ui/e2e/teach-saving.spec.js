@@ -108,3 +108,24 @@ test('保存中の窓より非常停止（W-1）が優先され、解除して�
   await set(page, { mode: 'TEACH_MANUAL', state: 'SAVING_EXIT', estop_ui: false, since: { sec: 1002, nanosec: 0 } })
   await expect(page.getByTestId('w4-saving')).toBeVisible()
 })
+
+test('「保存して終了」のあと SAVING_EXIT を見ずに since の違う FINISH が来ても、失敗の文を出す', async ({ page }) => {
+  await open(page, { mode: 'TEACH_MANUAL', screen: 'S13', state: 'FINISH' })
+  await page.getByTestId('w4-save-yes').click()
+  await expect.poll(() => calls(page)).toContain('ui.save')
+  await expect(page.getByTestId('w4-save-ask')).toHaveCount(0)
+  // 書き出しがすぐ失敗し、SAVING_EXIT は購読に届かなかった（FINISH のまま入った時刻だけ変わる）
+  await set(page, { state: 'FINISH', since: { sec: 1010, nanosec: 0 } })
+  await expect(page.getByTestId('w4-save-ask')).toBeVisible()
+  await expect(page.getByTestId('w4-save-error')).toBeVisible()
+})
+
+test('「やめる」→ PAUSE → 入り直した FINISH では失敗の文を出さない', async ({ page }) => {
+  await open(page, { mode: 'TEACH_MANUAL', screen: 'S13', state: 'FINISH' })
+  await page.getByTestId('w4-save-cancel').click()
+  await expect.poll(() => calls(page)).toContain('ui.finish_cancel')
+  await set(page, { state: 'PAUSE', since: { sec: 1011, nanosec: 0 } })
+  await set(page, { state: 'FINISH', since: { sec: 1012, nanosec: 0 } })
+  await expect(page.getByTestId('w4-save-ask')).toBeVisible()
+  await expect(page.getByTestId('w4-save-error')).toHaveCount(0)
+})
