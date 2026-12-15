@@ -439,7 +439,7 @@ class StateCore:
 | `T-FOLLOW-03` | `SELECT` | `ui.confirm` | `target_selected` | `CONFIRM` | `face_target` |
 | `T-FOLLOW-04` | `CONFIRM` | `ui.run` | `target_confident` | `RUN` | — |
 | `T-FOLLOW-05` | `RUN` | `ui.stop` | — | `PAUSE` | — |
-| `T-FOLLOW-06` | `RUN` | `evt.target_lost` | — | `SELECT` | `clear_selection`, `guide{key:...}` |
+| `T-FOLLOW-06` | `RUN` / `CONFIRM` / `PAUSE` | `evt.target_lost` | — | `SELECT` | `clear_selection`, `guide{key:...}` |
 | `T-FOLLOW-07` | `PAUSE` | `ui.run` | `target_selected` | `RUN` | — |
 
 `T-FOLLOW-07` は `C-01`（ジョグで `PAUSE` に落ちる）と
