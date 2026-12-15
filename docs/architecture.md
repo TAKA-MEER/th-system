@@ -318,7 +318,7 @@ case RobotMode::IDLE:
 
 | ノード / モジュール | 役割 |
 | --- | --- |
-| `th_planning/scripts/route_recorder.py` | `/system/effect` の `start_record` / `resume_record` / `finalize_route` を受け、`/odom` の姿勢を間引いて `th_data/routes/<id>.json` に保存。`/route/catalog`（latched）・`/route/status` を発行 |
+| `th_planning/scripts/route_recorder.py` | `/system/effect` の `start_record` / `resume_record` / `finalize_route` を受け、`/odom` の姿勢を間引いて `th_data/routes/<id>.json` に保存。`/route/catalog`（latched）・`/route/status` を発行。`finalize_route` の書き出しの成否は `evt.route_saved`／`_no_map`／`route_save_failed` で返し（`SAVING`／`SAVING_EXIT` の間は出し直す）、`state_manager` が `teach_save_timeout_ms` で締め切る（2026-12-15） |
 | `th_planning/th_planning/route_record_core.py` | 記録の純粋コア（間引き・距離計算）。ROS2 非依存 |
 | `th_planning/scripts/replay_runner.py` | `load_route` / `rotate_to_start_yaw` / `resume_path` を受け、pure-pursuit で `/cmd_vel_behavior`（priority 20）へ出力。到着で `evt.arrived` を返す |
 | `th_planning/th_planning/route_replay_core.py` | 再生の純粋コア（pure-pursuit・逆再生・現在地合わせ）。ROS2 非依存 |

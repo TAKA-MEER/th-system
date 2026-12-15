@@ -6,7 +6,8 @@
 // 計器とガイド線は S-13 に入れない。終了で未保存があれば W-4（シェル側）。
 //
 // FSM: TEACH_MANUAL: ROUTE_SEL --ui.route_select--> REC、REC --ui.stop--> PAUSE、
-// PAUSE --スティック--> REC、REC/PAUSE --ui.save--> SAVED、* --ui.finish--> IDLE
+// PAUSE --スティック--> REC、REC/PAUSE --ui.save--> SAVING --> SAVED、* --ui.finish--> IDLE
+// （SAVING 中の終了は SAVING_EXIT で書き出しを待ってから IDLE。SM-3.1.2-153）
 import { useState, useEffect } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'

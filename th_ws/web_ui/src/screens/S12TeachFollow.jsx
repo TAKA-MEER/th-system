@@ -7,7 +7,8 @@
 //
 // FSM（th_state/config/transitions.yaml）:
 //   TEACH_FOLLOW: ROUTE_SEL --ui.route_select--> REC、REC --ui.stop--> PAUSE
-//           PAUSE --ui.run--> REC、REC/PAUSE --ui.save--> SAVED
+//           PAUSE --ui.run--> REC、REC/PAUSE --ui.save--> SAVING（書き出し中）--> SAVED
+//           （書き出しに失敗したら PAUSE へ戻る。SM-3.1.2-151・-152）
 //           SAVED からの ui.run／スティックは拒否（記録の確定）
 // 対象提示（DF-D-6）：記録開始前に対象をレーダーで提示する（機体は動かさない）。
 import { useState } from 'react'

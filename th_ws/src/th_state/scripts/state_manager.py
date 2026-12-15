@@ -343,6 +343,7 @@ class StateManager(Node):
         # 教示の保存の締め切りの起点（SAVING／SAVING_EXIT に入った時刻。SAVING→
         # SAVING_EXIT では計り直さない。非常停止から戻ったら計り直す）。
         self._teach_save_enter_ms = None
+        self._teach_save_timeout_warned = False
         # 8-g P8（§6.9）: 塞がれた理由（evt.blocked の arg_json の reason の
         # ラッチ。/measure/command_state 経由で /measure/status.blocked_reason
         # に出す。理由が無い evt.blocked（試験場内など）は path_blocked）。
@@ -1507,8 +1508,14 @@ class StateManager(Node):
         # 2026-12-15（SM-3.1.2-152）: 教示の保存の締め切り。route_recorder が落ちて
         # 結果が返らなくても SAVING／SAVING_EXIT に閉じ込めない。
         if self._teach_save_enter_ms is not None and self.mode in TEACH_MODES:
-            _save_ms = int(self.get_parameter('teach_save_timeout_ms').value)
-            if now - self._teach_save_enter_ms >= _save_ms:
+            _save_val = self.get_parameter('teach_save_timeout_ms').value
+            if _save_val is None:
+                # 生成 yaml を渡さない起動（単体の試験など）。落とさず、締め切りなしで続ける。
+                if not self._teach_save_timeout_warned:
+                    self._teach_save_timeout_warned = True
+                    self.get_logger().error(
+                        'teach_save_timeout_ms が渡されていない。教示の保存の締め切りは無効')
+            elif now - self._teach_save_enter_ms >= int(_save_val):
                 self._teach_save_enter_ms = None
                 self._process("sys.teach_save_timeout", {}, "")
         # 8-g P3: corner_status が古ければ free_*_m も 0 に倒す（障害物あり扱い）。

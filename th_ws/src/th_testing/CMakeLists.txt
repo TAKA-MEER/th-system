@@ -998,6 +998,17 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_teach_finish_node
     test/test_teach_finish_node.py
     TIMEOUT 150)
+  # 2026-12-15（SM-3.1.2-016・-151〜-155）: 教示の保存は書き出しが終わるまで抜けられない。
+  # 本物の state_manager＋route_recorder と /map_session/open の代役（遅延・pgm/yaml の有無）・
+  # map→base_link の TF。SAVING／SAVING_EXIT・失敗の戻り・非常停止中の結果の出し直し。
+  # rclpy 要＝ホスト除外
+  ament_add_pytest_test(test_teach_save_wait_node
+    test/test_teach_save_wait_node.py
+    TIMEOUT 240)
+  # 同（route_recorder を起動しない構成の締め切り teach_save_timeout_ms）。rclpy 要＝ホスト除外
+  ament_add_pytest_test(test_teach_save_timeout_node
+    test/test_teach_save_timeout_node.py
+    TIMEOUT 120)
   # 1b-7 SG-B18: 記録の連続性切れで evt.record_broken が出ること
   # （route_recorder 単体の本番の経路。rclpy 要＝ホスト除外）
   ament_add_pytest_test(test_teach_record_broken_node
