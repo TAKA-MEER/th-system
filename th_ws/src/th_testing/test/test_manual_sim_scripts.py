@@ -414,6 +414,85 @@ class TestCmdAndEntry:
         assert 'depthTest: false' in app
         assert 'scanPoints.renderOrder = 10' in app
 
+    @pytest.mark.skipif(os.name != 'nt', reason='cmd の実走は Windows だけで行う')
+    def test_cmd_actually_invokes_fake_wsl(self, tmp_path):
+        # 偽 wsl.cmd を PATH 先頭に置き、manual_sim.cmd を本当に動かして
+        # 渡った引数を見る（wsl 本体は起動しない）。
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir()
+        (fakebin / 'wsl.cmd').write_text(
+            '@echo off\r\n'
+            '>>"%FAKE_WSL_RECORD%" echo %*\r\n'
+            'if "%~4"=="bash" exit /b 0\r\n'
+            'if "%~4"=="wslpath" goto :convert\r\n'
+            'exit /b 0\r\n'
+            ':convert\r\n'
+            'for %%F in ("%~6") do echo /mnt/c/fake/%%~nxF\r\n'
+            'exit /b 0\r\n', encoding='utf-8')
+        record = tmp_path / 'wsl-record.txt'
+
+        def run_cmd(args, env_extra=None):
+            env = dict(os.environ)
+            env['PATH'] = str(fakebin) + os.pathsep + env.get('PATH', '')
+            env['FAKE_WSL_RECORD'] = str(record)
+            env.pop('TH_SIM_SCENE_DIR', None)
+            env.pop('TH_WSL_DISTRO', None)
+            if env_extra:
+                env.update(env_extra)
+            if record.exists():
+                record.unlink()
+            result = subprocess.run(
+                ['cmd.exe', '/c', _CMD] + args,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=env, timeout=60)
+            lines = (record.read_text(encoding='utf-8', errors='replace')
+                     .splitlines() if record.exists() else [])
+            return result, lines
+
+        # ビルド判定を通すため、dist/index.html を一時的に新しくしておく。
+        dist_index = os.path.join(_TH_WS, 'web_ui', 'dist', 'index.html')
+        created_index = False
+        if not os.path.exists(dist_index):
+            os.makedirs(os.path.dirname(dist_index), exist_ok=True)
+            with open(dist_index, 'w', encoding='utf-8') as f:
+                f.write('<html></html>')
+            created_index = True
+        os.utime(dist_index, None)
+        try:
+            import re
+
+            # --scene default は変換せず、そのまま .sh へ渡る。
+            result, lines = run_cmd(['--scene', 'default'])
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert any('--scene default' in line for line in lines), lines
+            assert not any(re.search(r'wslpath.*\bdefault\b', line)
+                           for line in lines), lines
+
+            # 空白を含む Windows パスは変換されて渡る。
+            space_dir = tmp_path / 'my scene dir'
+            space_dir.mkdir()
+            result, lines = run_cmd(['--scene', str(space_dir)])
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert any('my scene dir' in line and 'wslpath' in line
+                       for line in lines), lines
+            exec_lines = [line for line in lines if ' bash ' in line]
+            assert exec_lines and '/mnt/c/fake/my scene dir' in exec_lines[-1], lines
+
+            # TH_SIM_SCENE_DIR（Windows パス）も変換されて渡る。
+            result, lines = run_cmd(
+                [], {'TH_SIM_SCENE_DIR': str(space_dir)})
+            assert result.returncode == 0, result.stdout + result.stderr
+            exec_lines = [line for line in lines if ' bash ' in line]
+            assert exec_lines and '/mnt/c/fake/my scene dir' in exec_lines[-1], lines
+        finally:
+            if created_index:
+                os.remove(dist_index)
+                try:
+                    os.rmdir(os.path.dirname(dist_index))
+                except OSError:
+                    pass
+
     def test_entry_launch_args(self):
         if not os.path.exists(_ENTRY):
             pytest.skip('container_entry.sh が無い（ホストで実行すること）')

@@ -69,6 +69,8 @@ goto :loop
 
 :scene_value
 set "WIN_SCENE=%~1"
+rem default はパスではない（.sh 側のキーワード）ため変換せずそのまま渡す。
+if "%WIN_SCENE%"=="default" goto :scene_default
 set "WSL_SCENE="
 for /F "usebackq delims=" %%P in (`wsl -d %TH_WSL_DISTRO% -- wslpath -a "%WIN_SCENE%" 2^>nul`) do set "WSL_SCENE=%%P"
 if "%WSL_SCENE%"=="" (
@@ -76,6 +78,12 @@ if "%WSL_SCENE%"=="" (
     exit /b 1
 )
 set "WSL_ARGS=%WSL_ARGS% --scene "%WSL_SCENE%""
+set "NEED_VALUE="
+shift
+goto :loop
+
+:scene_default
+set "WSL_ARGS=%WSL_ARGS% --scene default"
 set "NEED_VALUE="
 shift
 goto :loop
