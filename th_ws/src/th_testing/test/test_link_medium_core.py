@@ -194,3 +194,22 @@ def test_read_pc_link_wired_retreat_only_default_wireless_is_false(tmp_path):
 def test_read_pc_link_missing_file_is_null(tmp_path):
     assert read_pc_link(str(tmp_path / "nope"), str(tmp_path), "192.168.5.1") == {
         "medium": None, "iface": None, "up": None}
+
+
+def test_read_pc_link_sim_up_is_always_null(tmp_path):
+    # sim（Docker のブリッジ）では 192.168.5.x への経路が無くても、口が落ちていても up は null
+    sysfs = tmp_path / "sys"
+    _iface(sysfs, "eth0", "up")
+    p = tmp_path / "route"
+    p.write_text(HEADER + _route("eth0", "000011AC", "0000FFFF") + _route("eth0", "00000000", "00000000"))
+    assert read_pc_link(str(p), str(sysfs), "192.168.5.1", sim=True) == {
+        "medium": None, "iface": None, "up": None}
+    assert read_pc_link(str(p), str(sysfs), "192.168.5.1", sim=False)["up"] is False
+    # 経路があり up でも、口が down でも sim では null。medium・iface は判定のまま
+    _iface(sysfs, "br0", "up")
+    route = _write_route(tmp_path, "br0")
+    assert read_pc_link(route, str(sysfs), "192.168.5.1", sim=True) == {
+        "medium": "wired", "iface": "br0", "up": None}
+    (sysfs / "br0" / "operstate").write_text("down\n")
+    assert read_pc_link(route, str(sysfs), "192.168.5.1", sim=True)["up"] is None
+    assert read_pc_link(str(tmp_path / "nope"), str(sysfs), "192.168.5.1", sim=True)["up"] is None

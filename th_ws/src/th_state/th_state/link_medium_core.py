@@ -151,12 +151,20 @@ def pc_link_from(route_text, target_ip: str, wireless: Collection[str],
     return {"medium": None, "iface": None, "up": False}
 
 
-def read_pc_link(route_path: str, sysfs_net_dir: str, target_ip: str) -> dict:
-    """ファイルを読む版。読めない・壊れているときは null（呼び出し側は止めない）。"""
+def read_pc_link(route_path: str, sysfs_net_dir: str, target_ip: str,
+                 sim: bool = False) -> dict:
+    """ファイルを読む版。読めない・壊れているときは null（呼び出し側は止めない）。
+
+    sim のときは up を必ず null にする（sim は Docker のブリッジの中で 192.168.5.x への経路が
+    無く、経路表は読めるので、そのままだと AP がいつも落ちて見える）。medium・iface は判定のまま。
+    """
     try:
         with open(route_path, encoding="utf-8", errors="replace") as f:
             route_text = f.read()
     except OSError:
         return dict(_NULL)
-    return pc_link_from(route_text, target_ip, wireless_ifaces(sysfs_net_dir),
+    link = pc_link_from(route_text, target_ip, wireless_ifaces(sysfs_net_dir),
                         lambda i: iface_is_up(sysfs_net_dir, i))
+    if sim:
+        link["up"] = None
+    return link

@@ -75,7 +75,7 @@ def generate_test_description():
         executable='connectivity_checker.py',
         name='connectivity_checker',
         parameters=[_generated_yaml('connectivity_checker.yaml'), {
-            'sim': True,
+            'sim': False,  # sim=True は up を出さない（test_link_medium_sim_node.py）
             'pc_link_route_file': _ROUTE_FILE,
             'pc_link_sysfs_net_dir': _SYSFS,
         }],
