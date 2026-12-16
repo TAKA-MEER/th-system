@@ -180,6 +180,8 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 **猶予の判定は `person_tracker_bridge` の 1 か所で行う**（`is_lost` は猶予を過ぎてから立つ。現在の既定 1500 ms。
 検出が約 2 Hz で、歩行中に一瞬抜けるため。spec の暫定 500 ms との差は実測 `R-85` で詰める）。`follow_runner` は
 `is_lost` で直ちに止まる。検出データそのものが途絶したときは `follow_runner` が止めて `evt.target_lost` を出す。
+保険として、confirm / run / pause の間に `is_lost=True` が `follow_target_stale_ms` を超えて続き、その状態に留まっていれば
+`follow_runner` が `evt.target_lost` を 1 回だけ出す（bridge の evt を取りこぼしても選び直しへ移れるようにする）。
 
 **捜索旋回（`person_predictor` の `SEARCHING`）は作らない。**
 `Spec-transit.md` §1.2 は「選択を解除して停止し、案内ウィンドウを出す」であり、
