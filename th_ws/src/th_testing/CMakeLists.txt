@@ -24,6 +24,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_person_tracker_bridge_logic
     test/test_person_tracker_bridge_logic.py
     TIMEOUT 60)
+  # #64: UI 非常停止の解除判定に使うフォルトの純関数（ROS2 不要）
+  ament_add_pytest_test(test_estop_release_fault
+    test/test_estop_release_fault.py
+    TIMEOUT 60)
   # #61/#62: gazebo_person_relay の is_lost 変わり目の純関数（ROS2 不要）
   ament_add_pytest_test(test_gazebo_person_relay_logic
     test/test_gazebo_person_relay_logic.py
