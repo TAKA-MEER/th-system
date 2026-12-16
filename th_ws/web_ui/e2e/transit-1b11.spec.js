@@ -4,7 +4,7 @@
 //  - S-14: 始点・終点の印（OnsiteMap の経路の印）
 import { test, expect } from '@playwright/test'
 import {
-  gotoScreen, gotoScreenWithRouteCatalog, gotoScreenWithRoutePreview, setTestState,
+  gotoScreen, gotoScreenWithRouteCatalog, gotoScreenWithRoutePreview, setTestState, stubTrigger,
 } from './helpers.js'
 
 const ROUTES = [{ id: 'r1', name: '経路1', length_m: 5, point_count: 10 }]
@@ -12,14 +12,31 @@ const PREVIEW = [
   { x: 0, y: 0, yaw: 0 }, { x: 1, y: 0, yaw: 0 }, { x: 2, y: 0.5, yaw: 0 },
 ]
 
-test('S-01: 経路 0 本だと教示再生は dis 表示で、押すと no_route_recorded の理由が出る', async ({ page }) => {
+test('S-01: 経路一覧が未受信なら教示再生を送り、機体の拒否は中央の窓で受ける', async ({ page }) => {
+  await stubTrigger(page, { 'ui.enter_mode': { accepted: false, reject_reason_key: 'no_route_recorded' } })
   await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: true })
   await page.getByTestId('s01-group-drive').click()
   const replay = page.getByTestId('s01-mode-REPLAY')
-  await expect(replay).toHaveClass(/\bdis\b/)
+  await expect(replay).not.toHaveClass(/\bdis\b/)
   await replay.click()
   await expect(page.getByTestId('s01-reason-window')).toBeVisible()
   await expect(page.getByTestId('s01-reason-window')).toContainText('教示済みの経路がありません')
+})
+
+// #44: 一覧を受け取っていて 0 件なら、送る前に画面で止めて吹き出しで理由を出す
+test('S-01: 経路一覧を受け取って 0 件なら吹き出しで止め、送らない', async ({ page }) => {
+  await gotoScreenWithRouteCatalog(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, [])
+  await page.getByTestId('s01-group-drive').click()
+  const replay = page.getByTestId('s01-mode-REPLAY')
+  await expect(replay).toHaveClass(/\bdis\b/)
+  await replay.click({ force: true })
+  const bubble = page.getByTestId('s01-mode-REPLAY-reason')
+  await expect(bubble).toBeVisible()
+  await expect(bubble).toContainText('押せません')
+  await expect(bubble).toContainText('教示済みの経路がありません')
+  await expect(page.getByTestId('s01-reason-window')).toHaveCount(0)
+  const sent = await page.evaluate(() => (window.__thTriggerCalls ?? []).filter((c) => c.trigger === 'ui.enter_mode'))
+  expect(sent, 'ui.enter_mode が送られている').toHaveLength(0)
 })
 
 test('S-01: 経路があれば教示再生は押せる', async ({ page }) => {

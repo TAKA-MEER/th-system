@@ -15,6 +15,7 @@ export default function ReasonButton({
   reasonTestId,
   disabled = false,
   onClick,
+  wrapStyle = undefined,
   children,
   ...rest
 }) {
@@ -59,7 +60,7 @@ export default function ReasonButton({
   )
 
   return (
-    <span className="reason-wrap">
+    <span className="reason-wrap" style={wrapStyle}>
       {show && !below && bubble('above')}
       <button
         type="button"
