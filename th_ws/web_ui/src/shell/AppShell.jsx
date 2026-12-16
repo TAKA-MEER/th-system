@@ -280,10 +280,6 @@ function AppShellInner({ screenName, screenId, children }) {
     } else {
       canMoveSinceRef.current = null
     }
-    const hold = obstacleHoldRef.current
-    if (hold && rawStopReasonKey !== 'obstacle' && (hold.mode !== mode || hold.screenId !== screenId)) {
-      obstacleHoldRef.current = null
-    }
   }, [rawStopReasonKey, canMoveNow, mode, screenId, limiterStatus, stateName])
   const stopReasonKey = obstacleHoldReason({
     reason: rawStopReasonKey, nowMs: Date.now(),
