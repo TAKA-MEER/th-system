@@ -24,6 +24,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_person_tracker_bridge_logic
     test/test_person_tracker_bridge_logic.py
     TIMEOUT 60)
+  # #61/#62: gazebo_person_relay の is_lost 変わり目の純関数（ROS2 不要）
+  ament_add_pytest_test(test_gazebo_person_relay_logic
+    test/test_gazebo_person_relay_logic.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_scenario_configs
     test/test_scenario_configs.py
     TIMEOUT 60)
