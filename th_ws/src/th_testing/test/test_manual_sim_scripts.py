@@ -63,15 +63,27 @@ def _free_ports(count):
             sock.close()
 
 
+def _listening_blocker(host, port):
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    blocker.bind((host, port))
+    blocker.listen(1)
+    return blocker
+
+
 def _make_fake_docker(tmp_path, run_body):
     fakebin = tmp_path / 'fakebin'
     fakebin.mkdir(exist_ok=True)
     shim = fakebin / 'docker'
     shim.write_text(
         '#!/bin/sh\n'
+        'if [ -n "$FAKE_DOCKER_RECORD" ]; then '
+        'echo "$*" >> "$FAKE_DOCKER_RECORD"; fi\n'
         'case "$1" in\n'
-        '  ps) exit 0 ;;\n'
+        '  ps) if [ -n "$FAKE_DOCKER_PS_OUTPUT" ]; then '
+        'echo "$FAKE_DOCKER_PS_OUTPUT"; fi; exit 0 ;;\n'
         '  image) exit 0 ;;\n'
+        '  volume) exit 0 ;;\n'
         f'  run) {run_body} ;;\n'
         '  stop) exit 0 ;;\n'
         'esac\n'
@@ -562,6 +574,80 @@ class TestManualSimOpenAndLog:
             assert 'fake docker run' in result.stdout
             assert 'ログの置き場を作れません' in result.stderr
             assert 'ログ:' not in result.stdout
+        finally:
+            _cleanup_dist(dist_index, created)
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestManualSimResetData:
+    def test_volume_removed_after_checks_and_before_run(self, scene_dir,
+                                                        tmp_path):
+        record = tmp_path / 'docker-record.txt'
+        port, = _free_ports(1)
+        common = {
+            'TH_MANUAL_SIM_PORTS': str(port),
+            'FAKE_DOCKER_RECORD': str(record),
+            'TH_SIM_LOG_DIR': _bash_path(str(tmp_path / 'logs')),
+        }
+        dist_index, created = _ensure_dist()
+        try:
+            fakebin = _make_fake_docker(
+                tmp_path, 'echo "fake docker run $*"; exit 0')
+
+            # --reset-data では volume rm が run より前に 1 回だけ。
+            result = _run_real(
+                tmp_path, fakebin, scene_dir, ['--reset-data'], common)
+            assert result.returncode == 0, result.stderr
+            lines = record.read_text(encoding='utf-8').splitlines()
+            removes = [i for i, line in enumerate(lines)
+                       if line.startswith('volume rm ')]
+            runs = [i for i, line in enumerate(lines)
+                    if line.startswith('run ')]
+            assert len(removes) == 1, lines
+            assert lines[removes[0]] == 'volume rm th_manual_sim_data', lines
+            assert runs and removes[0] < runs[0], lines
+            assert not any('th_manual_sim_ws' in line for line in lines
+                           if line.startswith('volume rm ')), lines
+
+            # 付けなければ volume rm は呼ばれない。
+            record.unlink()
+            result = _run_real(tmp_path, fakebin, scene_dir, [], common)
+            assert result.returncode == 0, result.stderr
+            lines = record.read_text(encoding='utf-8').splitlines()
+            assert not any(line.startswith('volume rm ') for line in lines), \
+                lines
+
+            # コンテナが起動中なら volume rm は呼ばれない。
+            record.unlink()
+            result = _run_real(
+                tmp_path, fakebin, scene_dir, ['--reset-data'],
+                {**common, 'FAKE_DOCKER_PS_OUTPUT': 'abc123'})
+            assert result.returncode != 0
+            lines = record.read_text(encoding='utf-8').splitlines()
+            assert not any(line.startswith('volume rm ') for line in lines), \
+                lines
+
+            # ポートが使用中なら volume rm は呼ばれない。
+            record.unlink()
+            blocker = _listening_blocker('127.0.0.1', port)
+            try:
+                result = _run_real(
+                    tmp_path, fakebin, scene_dir, ['--reset-data'], common)
+            finally:
+                blocker.close()
+            assert result.returncode != 0
+            lines = record.read_text(encoding='utf-8').splitlines()
+            assert not any(line.startswith('volume rm ') for line in lines), \
+                lines
+
+            # --dry-run では消さずに表示だけ（docker も呼ばない）。
+            record.unlink()
+            result = _run_real(
+                tmp_path, fakebin, scene_dir,
+                ['--reset-data', '--dry-run'], common)
+            assert result.returncode == 0, result.stderr
+            assert 'docker volume rm th_manual_sim_data' in result.stdout
+            assert not record.exists()
         finally:
             _cleanup_dist(dist_index, created)
 

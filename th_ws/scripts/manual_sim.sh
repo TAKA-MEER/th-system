@@ -22,11 +22,12 @@ IMAGE="th-manual-sim:latest"
 NO_WEBUI_BUILD=0
 DRY_RUN=0
 OPEN=0
+RESET_DATA=0
 ORIGINAL_ARGS=("$@")
 
 usage() {
     cat <<'EOF'
-使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open]
+使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open] [--reset-data]
 
   --scene DIR        シーンのフォルダ（world.world / scene.json / 任意で scene.glb）
                      default で既定の panel_room を強制する
@@ -35,6 +36,7 @@ usage() {
   --no-webui-build   WebUI の dist を作らない（Windows では cmd 側で作る）
   --dry-run          起動せず、実行するコマンドを表示するだけ
   --open             画面の準備ができたらブラウザを 1 回だけ開く
+  --reset-data       起動の前にデータのボリューム th_manual_sim_data を消す
 EOF
 }
 
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
         --no-webui-build) NO_WEBUI_BUILD=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         --open) OPEN=1; shift ;;
+        --reset-data) RESET_DATA=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "知らない引数です: $1"; usage >&2; exit 2 ;;
     esac
@@ -289,6 +292,20 @@ PY
         err "ポート ${OCCUPIED_PORT:-?} はすでに使われています（別の manual sim か WebUI が起動中かもしれません）。先に止めてから起動してください"
         exit 1
     }
+fi
+
+# ── データの初期化（--reset-data）──────────────────────────────
+# コンテナとポートの点検を通った後に、名前付きボリューム
+# th_manual_sim_data を消す（地図・経路・配電盤の登録が初期状態に戻る）。
+# th_manual_sim_ws は消さない。ボリュームが無ければ何もしない。
+if [ "$RESET_DATA" -eq 1 ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "+ docker volume rm th_manual_sim_data  # データのボリュームを消す"
+    elif docker volume inspect th_manual_sim_data >/dev/null 2>&1; then
+        docker volume rm th_manual_sim_data >/dev/null \
+            || { err "データのボリューム th_manual_sim_data を消せません（使っているコンテナが無いか確認してください）"; exit 1; }
+        echo "データのボリューム th_manual_sim_data を消しました"
+    fi
 fi
 
 # ── WebUI の dist（無ければ作る）──────────────────────────────
