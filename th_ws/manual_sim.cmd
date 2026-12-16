@@ -8,7 +8,7 @@ rem The distro is WSL Ubuntu (override with TH_WSL_DISTRO).
 set "TH_WSL_DISTRO=%TH_WSL_DISTRO%"
 if "%TH_WSL_DISTRO%"=="" set "TH_WSL_DISTRO=Ubuntu"
 
-rem %~dp0（このファイルのあるフォルダ）を WSL パスへ変換する。
+rem Convert %~dp0 (the folder of this file) to a WSL path.
 for %%D in ("%~dp0.") do set "WIN_ROOT=%%~fD"
 set "WSL_ROOT="
 for /F "usebackq delims=" %%P in (`wsl -d %TH_WSL_DISTRO% -- wslpath -a "%WIN_ROOT%" 2^>nul`) do set "WSL_ROOT=%%P"
@@ -27,7 +27,7 @@ if errorlevel 1 (
     goto :args_start
 )
 
-rem WebUI の dist が無いか src / package-lock.json より古ければ Windows の npm で作る。
+rem Build the WebUI dist with Windows npm if it is missing or older than src / package-lock.json.
 powershell -NoProfile -Command "$dist = Join-Path $env:WIN_ROOT 'web_ui\dist\index.html'; $src = Join-Path $env:WIN_ROOT 'web_ui\src'; $lock = Join-Path $env:WIN_ROOT 'web_ui\package-lock.json'; $old = $true; if (Test-Path -LiteralPath $dist) { $dt = (Get-Item -LiteralPath $dist).LastWriteTime; $newest = Get-ChildItem -LiteralPath $src -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($newest -and $newest.LastWriteTime -le $dt) { $old = $false }; if ((Test-Path -LiteralPath $lock) -and ((Get-Item -LiteralPath $lock).LastWriteTime -gt $dt)) { $old = $true } }; if ($old) { exit 10 } else { exit 0 }"
 if not errorlevel 10 goto :args_start
 echo WebUI をビルドします…
@@ -56,8 +56,8 @@ popd
 
 :args_start
 
-rem 引数を組み立てる（--scene の値だけ Windows パス → WSL パスへ変換し、
-rem それ以外はそのまま .sh へ渡す。--no-webui-build は必ず付ける）。
+rem Build the arguments: only the --scene value is converted from a Windows path to a WSL path;
+rem the rest is passed to .sh as-is. --no-webui-build is always passed.
 set "WSL_ARGS="
 set "NEED_VALUE="
 set "SCENE_GIVEN="
@@ -78,7 +78,7 @@ goto :loop
 
 :scene_value
 set "WIN_SCENE=%~1"
-rem default はパスではない（.sh 側のキーワード）ため変換せずそのまま渡す。
+rem default is a keyword, not a path, so it is passed without conversion.
 if "%WIN_SCENE%"=="default" goto :scene_default
 set "WSL_SCENE="
 for /F "usebackq delims=" %%P in (`wsl -d %TH_WSL_DISTRO% -- wslpath -a "%WIN_SCENE%" 2^>nul`) do set "WSL_SCENE=%%P"
@@ -98,9 +98,9 @@ shift
 goto :loop
 
 :run
-rem --scene が無ければ TH_SIM_SCENE_DIR（Windows のパス）を変換して渡し、
-rem それも無ければ Windows の git で本体リポジトリの隣の既定シーンを探す
-rem （存在だけ確かめ、中身は読まない）。どちらも無ければ .sh の panel_room。
+rem Without --scene, pass TH_SIM_SCENE_DIR (Windows path) converted to a WSL path.
+rem If that is not set, look for the default scene next to the main repo using Windows git
+rem (only check existence, do not read the contents). If neither exists, .sh uses panel_room.
 if defined SCENE_GIVEN goto :exec
 if not "%TH_SIM_SCENE_DIR%"=="" goto :env_scene
 set "WIN_FK="
@@ -120,6 +120,6 @@ if "%WSL_SCENE%"=="" (
 )
 set "WSL_ARGS=--scene "%WSL_SCENE%" %WSL_ARGS%"
 :exec
-rem 変数が空に展開されないよう、WSL へは引数を直接渡す（bash -lc の文字列にはしない）。
+rem Pass the arguments directly to WSL so an empty variable is not dropped (do not use bash -lc).
 wsl -d %TH_WSL_DISTRO% -- bash "%WSL_SCRIPT%" %BUILD_FLAG% %WSL_ARGS%
 exit /b %ERRORLEVEL%

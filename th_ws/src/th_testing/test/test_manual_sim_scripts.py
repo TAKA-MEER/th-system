@@ -531,6 +531,7 @@ class TestManualSimOpenAndLog:
                 tmp_path,
                 'echo "fake docker run $*"; '
                 'echo "開く: http://localhost:8090/"; '
+                'sleep 0.5; '
                 'echo "開く: http://localhost:8090/"; exit 0')
             result = _run_real(tmp_path, fakebin, scene_dir, ['--open'], common)
             assert result.returncode == 0, result.stderr
