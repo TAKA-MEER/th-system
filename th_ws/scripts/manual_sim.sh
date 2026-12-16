@@ -301,20 +301,6 @@ PY
     }
 fi
 
-# ── データの初期化（--reset-data）──────────────────────────────
-# コンテナとポートの点検を通った後に、名前付きボリューム
-# th_manual_sim_data を消す（地図・経路・配電盤の登録が初期状態に戻る）。
-# th_manual_sim_ws は消さない。ボリュームが無ければ何もしない。
-if [ "$RESET_DATA" -eq 1 ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "+ docker volume rm th_manual_sim_data  # データのボリュームを消す"
-    elif docker volume inspect th_manual_sim_data >/dev/null 2>&1; then
-        docker volume rm th_manual_sim_data >/dev/null \
-            || { err "データのボリューム th_manual_sim_data を消せません（使っているコンテナが無いか確認してください）"; exit 1; }
-        echo "データのボリューム th_manual_sim_data を消しました"
-    fi
-fi
-
 # ── WebUI の dist（無ければ作る）──────────────────────────────
 DIST_DIR="$TH_WS_DIR/web_ui/dist"
 DIST_INDEX="$DIST_DIR/index.html"
@@ -457,6 +443,21 @@ DOCKER_RUN=(
     "$IMAGE"
     bash /manual_src/sim_viewer/container_entry.sh
 )
+
+# ── データの初期化（--reset-data）──────────────────────────────
+# WebUI と像の用意が済んだ後、コンテナを起動する直前に、名前付き
+# ボリューム th_manual_sim_data を消す（地図・経路・配電盤の登録が
+# 初期状態に戻る）。th_manual_sim_ws は消さない。ボリュームが無ければ
+# 何もしない。
+if [ "$RESET_DATA" -eq 1 ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "+ docker volume rm th_manual_sim_data  # データのボリュームを消す"
+    elif docker volume inspect th_manual_sim_data >/dev/null 2>&1; then
+        docker volume rm th_manual_sim_data >/dev/null \
+            || { err "データのボリューム th_manual_sim_data を消せません（使っているコンテナが無いか確認してください）"; exit 1; }
+        echo "データのボリューム th_manual_sim_data を消しました"
+    fi
+fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
     print_cmd "${DOCKER_RUN[@]}"

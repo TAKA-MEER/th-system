@@ -754,6 +754,28 @@ class TestManualSimResetData:
             assert result.returncode == 0, result.stderr
             assert 'docker volume rm th_manual_sim_data' in result.stdout
             assert not record.exists()
+
+            # ビルドが失敗したときは volume rm を呼ばない。
+            record.unlink(missing_ok=True)
+            dist_dir, backup, had = _backup_dist(tmp_path)
+            try:
+                os.makedirs(dist_dir, exist_ok=True)
+                old = os.path.join(dist_dir, 'index.html')
+                with open(old, 'w', encoding='utf-8') as f:
+                    f.write('<html>old-dist</html>')
+                old_time = time.time() - 100000
+                os.utime(old, (old_time, old_time))
+                fakebin_fail = _make_fake_docker(tmp_path, 'exit 1')
+                result = _run_real(
+                    tmp_path, fakebin_fail, scene_dir,
+                    ['--reset-data', '--webui-docker'], common,
+                    no_webui_build=False)
+            finally:
+                _restore_dist(dist_dir, backup, had)
+            assert result.returncode != 0
+            lines = record.read_text(encoding='utf-8').splitlines()
+            assert not any(line.startswith('volume rm ') for line in lines), \
+                lines
         finally:
             _cleanup_dist(dist_index, created)
 
