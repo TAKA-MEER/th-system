@@ -106,6 +106,7 @@ cd th_ws
 | 新しい PC/ラズパイ/ESP32 で環境を作る                    | [docs/setup.md](docs/setup.md)                        |
 | ネットワークの仕組み・通信トラブルの復旧                 | [docs/network.md](docs/network.md)                    |
 | ESP32 ファームの書き込み・PID チューニング               | [docs/esp32.md](docs/esp32.md)                        |
+| **自分の PC のシミュレーションで動かして、不具合を探す** | **[docs/シミュレーションの始め方.md](docs/シミュレーションの始め方.md)**（`sim.cmd` を開くだけ） |
 | Gazebo シミュレーションで検証する                        | [docs/simulation.md](docs/simulation.md)              |
 | テストを実行する・追加する                               | [docs/testing.md](docs/testing.md)                    |
 | 内部設計・パラメータ調整・機能追加                       | [docs/architecture.md](docs/architecture.md)          |

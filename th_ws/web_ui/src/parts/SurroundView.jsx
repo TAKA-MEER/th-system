@@ -135,8 +135,10 @@ export default function SurroundView({
         {/* 前向きの三角（モックアップと同じく機体の中心に 28×34） */}
         <path d={`M${CX - 14} ${CY + 12}L${CX} ${CY - 22}L${CX + 14} ${CY + 12}Z`} fill="#2e7d32" stroke="#fff" strokeWidth="2" />
       </g>
+      {/* #46: 警告文は図の左上隅に 1 行で出す（元の右側の位置では右端で切れていた）。
+          最長の文（周囲・3 桁 cm）でも viewBox 幅 600 に収まることを e2e で縛る */}
       {nearText && (
-        <text x={CX + (ROBOT_HALF_M + 0.2) * SCALE} y={CY - (ROBOT_HALF_M + 0.1) * SCALE} textAnchor="start" fontSize="26" fontWeight="800" fill="var(--warn-tx)" data-testid="surround-near-label">
+        <text x={16} y={38} textAnchor="start" fontSize="26" fontWeight="800" fill="var(--warn-tx)" data-testid="surround-near-label">
           {nearText}
         </text>
       )}

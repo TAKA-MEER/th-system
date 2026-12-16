@@ -92,6 +92,11 @@ python3 /root/th_ws/scripts/onsite_sim_flow.py --skip-prep --timeout 400  # 保�
 左の 3D 画面で Gazebo の真の位置を見る起動口。詳細設計は
 [DetailedDesign-manualsim.md](plan/detailed/DetailedDesign-manualsim.md)。
 
+**ふだんはリポジトリ直下の `sim.cmd`（Linux は `sim.sh`）を開く。**手順は
+[シミュレーションの始め方.md](シミュレーションの始め方.md)。WSL と Docker の有無を確かめ、
+公開のシーン（`--scene default`）で下の起動口を呼び、準備ができたらブラウザを開く。
+下の起動口を直接呼ぶのは、現場のシーンを使うときと引数を細かく変えるとき。
+
 ```bat
 rem Windows（WSL の Ubuntu に渡す。配布先は TH_WSL_DISTRO で変更可）
 th_ws\manual_sim.cmd
@@ -108,6 +113,11 @@ th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-bui
   `TH_SIM_SCENE_DIR`、それも無ければ本体リポジトリの隣の
   `fk-simulation/scenes/site/out/site`（あれば既定で使い、使ったフォルダを名指しで表示する）、
   無ければ th の `panel_room_no_actor.world`（機体 -4,-3,0）。`--scene default` で panel_room を強制する。
+  **現場のシーンの画像・ログは公開の Issue に貼らない。**
+- `--open` は準備ができたらブラウザを開く。`--reset-data` は起動の前に地図・経路・配電盤の登録を消す。
+  `--webui-docker` は WebUI を Node 入りのコンテナで作る（npm が無ければ自動でこちらになる）。
+- 実走のたびに `th_ws/sim_logs/<日時>.log` へ画面と同じ出力とコミットを残す（gitignore 済み）。
+  Windows で作った git worktree では、WSL の git が読めずコミットが「不明」になる。
 - 初回は像 `th-manual-sim:latest` を作るため時間がかかる。起動して
   「開く: http://localhost:8090/」が出たらその URL を開く（左が 3D、右が WebUI。
   境目をドラッグすると幅が変わる）。止めるのは Ctrl-C。
@@ -277,7 +287,8 @@ python3 -m pytest src/th_testing/test/test_scenario_configs.py -v
 `lost_reacquire` では `gazebo_person_relay.py` がロボット→人物の視線と
 `occlusion_segments`（遮蔽板の壁線分）の交差を判定し、遮られている間は位置更新を
 止める。`lost_timeout_sec`（1.0 秒）経過で自然に `is_lost: true` となり、
-人物が再び見えると自動で再捕捉する。
+人物が再び見えると自動で再捕捉する。`is_lost` が見えている状態から見失いに変わった瞬間に
+`evt.target_lost` を 1 回だけ出す（実機の `person_tracker_bridge` と同じ意味）。
 **ワールドの遮蔽板を動かしたら、シナリオ YAML の `occlusion_segments` も必ず同期**
 させること（`lost_reacquire.world` のヘッダコメントに端点座標一覧あり）。
 

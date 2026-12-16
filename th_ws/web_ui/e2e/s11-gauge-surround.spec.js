@@ -92,6 +92,64 @@ test('まわりの図: 減速の輪・機体・ガイド線・死角の扇形が
   await expect(page.locator('#s11')).not.toContainText('死角があります')
 })
 
+// #46: 接近警告は図（viewBox の実際の描画範囲）の中に収まり、画面の端にも出ず、
+// 機体と近くの障害物の点を覆わない。svg 要素の箱そのものと比べると横長では
+// viewBox の左右の余白の分だけ緩くなるため、getScreenCTM で viewBox (0,0)-(600,620)
+// を画面座標にした矩形と比べる。画面の大きさ・文の種類（前方/周囲）・3 桁の cm でも見る。
+const WARNING_VIEWPORTS = [
+  { width: 1280, height: 720 }, // 横長タブレット（既定）
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 }, // 縦長
+  { width: 420, height: 840 }, // 狭い幅
+]
+const WARNING_VARIANTS = [
+  { name: '前方', moving: true, first: '機体から前方 105 cm' },
+  { name: '周囲', moving: false, first: '機体の周囲から 105 cm' },
+]
+
+test('接近警告の文は図の描画範囲と画面の中に収まり機体・近くの点を覆わない', async ({ page }) => {
+  const scan = { ...SCAN, ranges: SCAN.ranges.map((r, i) => (i === 180 ? 0.5 : r)) }
+  const hit = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+  for (const vp of WARNING_VIEWPORTS) {
+    for (const v of WARNING_VARIANTS) {
+      const where = `${vp.width}x${vp.height} ${v.name}`
+      await page.setViewportSize(vp)
+      await openS11(page, {
+        wheels: { measured: [], command: [] }, twist: null, scan,
+        limiter: { action: 'PASS', applied_limit_mps: 0.55, in_linear: 0.5, out_linear: 0.5, approach_warning: true, approach_warning_moving: v.moving, approach_clearance_m: 1.05 },
+      })
+      await page.evaluate(() => window.__thSetTestState({ mode: 'MANUAL', state: 'RUN', auto_brake: false }))
+      const label = page.getByTestId('surround-near-label')
+      await expect(label, where).toBeVisible()
+      await expect(label, where).toContainText(v.first)
+      const rects = await page.evaluate(() => {
+        const bb = (el) => { const r = el.getBoundingClientRect(); return { x1: r.x, y1: r.y, x2: r.x + r.width, y2: r.y + r.height } }
+        const svg = document.querySelector('[data-testid="s11-surround"]')
+        // viewBox (600x620) の実際の描画範囲を画面座標で取る（preserveAspectRatio meet の余白を除く）。
+        const ctm = svg.getScreenCTM()
+        const corner = (x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(ctm); return { x: q.x, y: q.y } }
+        const a = corner(0, 0)
+        const b = corner(600, 620)
+        return {
+          drawn: { x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) },
+          svgBox: bb(svg),
+          label: bb(document.querySelector('[data-testid="surround-near-label"]')),
+          robot: bb(document.querySelector('[data-testid="surround-robot"]')),
+          nearPoints: [...document.querySelectorAll('[data-testid="surround-point-near"]')].map(bb),
+          viewport: { x1: 0, y1: 0, x2: window.innerWidth, y2: window.innerHeight },
+        }
+      })
+      const eps = 1
+      const inside = (inner, outer) => inner.x1 >= outer.x1 - eps && inner.x2 <= outer.x2 + eps && inner.y1 >= outer.y1 - eps && inner.y2 <= outer.y2 + eps
+      expect(inside(rects.drawn, rects.svgBox), `${where}: 描画範囲の計算が svg の箱から外れている`).toBe(true)
+      expect(inside(rects.label, rects.drawn), `${where}: 警告文が図の描画範囲の外にはみ出ている`).toBe(true)
+      expect(inside(rects.label, rects.viewport), `${where}: 警告文が画面の端から出ている`).toBe(true)
+      expect(hit(rects.label, rects.robot), `${where}: 警告文が機体を覆っている`).toBe(false)
+      for (const p of rects.nearPoints) expect(hit(rects.label, p), `${where}: 警告文が近くの障害物の点を覆っている`).toBe(false)
+    }
+  }
+})
+
 test('止まっている間はガイド線が出ない', async ({ page }) => {
   await openS11(page, {
     wheels: { measured: [{ t: Date.now() / 1000, left: 0, right: 0 }], command: [] },

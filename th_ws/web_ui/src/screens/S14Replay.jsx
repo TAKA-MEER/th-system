@@ -11,8 +11,9 @@
 //           LOCALIZE --(evt.localize_done)--> READY
 //           READY --ui.run--> RUN、RUN --ui.stop--> PAUSE、PAUSE --ui.run--> RUN
 //           RUN --(evt.arrived)--> PAUSE、PAUSE --ui.route_select--> LOCALIZE（選び直す）
+//           PAUSE --ui.route_close--> ROUTE_SEL（開いている経路の削除の確定。#47）
 //           * --ui.finish--> IDLE（終了）
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
@@ -53,7 +54,10 @@ import {
   localizeQualityView, localizeQualityText, localizeQualityLabel, replayRunGate, mapLoadingVisible,
 } from './s14Localize.js'
 import { noMapRoute } from './routeMapWarning.js'
-import { OP_LABELS } from '../i18n/states.js'
+import {
+  shouldCloseOpenRoute, waitForRouteSel, deleteWithInUseRetry,
+} from './s14Delete.js'
+import { OP_LABELS, TOGGLE_REPLAY, TOGGLE_RESUME } from '../i18n/states.js'
 import { S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT } from '../i18n/screens.js'
 
 // LOCALIZE が長引く = 地図の読み直しに失敗等（slam_toolbox 再起動で ~45s かかりうる）。
@@ -86,8 +90,15 @@ export default function S14Replay({ onFinish }) {
   useReplaySpeedPublisher(ros, speedRatio)
   const { deleteRoute } = useRouteDelete()
   const [deleteMsg, setDeleteMsg] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const deletingRef = useRef(false)
+  // 削除の途中で状態が ROUTE_SEL になるのを待つため、最新の状態・status を引く。
+  const stateNameRef = useRef(null)
+  const routeStatusRef = useRef(null)
 
   const stateName = state?.state ?? null
+  stateNameRef.current = stateName
+  routeStatusRef.current = routeStatus
   const empty = routes.length === 0
   const selecting = stateName === 'ROUTE_SEL' || reselecting
 
@@ -137,22 +148,58 @@ export default function S14Replay({ onFinish }) {
 
   // D114: 選んだ経路の削除（二段階は ArmedButton。2 回目だけ機体へ送る）。
   // 成功したら一覧（/route/catalog）が作り直されて消える。失敗したら message を出す。
+  // #47: 選んだのがいま開いている経路で一時停止中なら、先に ui.route_close を
+  // 送って ROUTE_SEL になるのを見てから（上限 3 秒。来なければ失敗）削除する。
+  // 別の経路の削除では再生を終えない。処理の間は二重に送らない。
   async function handleDelete() {
-    if (selectedId == null) return
+    if (selectedId == null || deletingRef.current) return
     const id = selectedId
+    deletingRef.current = true
+    setDeleting(true)
     setDeleteMsg(null)
-    let res
     try {
-      res = await deleteRoute(id)
-    } catch {
-      setDeleteMsg(S14_DELETE_FAILED(''))
-      return
-    }
-    if (res?.success) {
-      // 削除した経路は一覧から消える。選択も外す（消えたものを選んだままにしない）。
-      setSelectedId(null)
-    } else {
-      setDeleteMsg(S14_DELETE_FAILED(res?.message))
+      const closeFirst = shouldCloseOpenRoute(
+        id, routeStatusRef.current?.current?.id ?? null, stateNameRef.current)
+      if (closeFirst) {
+        let closeRes
+        try {
+          closeRes = await sendTrigger('ui.route_close')
+        } catch {
+          setDeleteMsg(S14_DELETE_FAILED(''))
+          return
+        }
+        if (!closeRes?.accepted) {
+          setDeleteMsg(S14_DELETE_FAILED(''))
+          return
+        }
+        const arrived = await waitForRouteSel(() => stateNameRef.current)
+        if (!arrived) {
+          setDeleteMsg(S14_DELETE_FAILED(''))
+          return
+        }
+      }
+      let res
+      try {
+        // 開いている経路を閉じた直後は、機体側が新しい状態を受け取る前に
+        // 削除が届いて「使われています」と断られることがある。そのときだけ
+        // 短い間隔で呼び直す（合計 2 秒以内）。
+        res = closeFirst
+          ? await deleteWithInUseRetry(deleteRoute, id)
+          : await deleteRoute(id)
+      } catch {
+        setDeleteMsg(S14_DELETE_FAILED(''))
+        return
+      }
+      if (res?.success) {
+        // 削除した経路は一覧から消える。選択も外す（消えたものを選んだままにしない）。
+        // 一覧に留まる（メインメニューへは抜けない）。
+        setSelectedId(null)
+      } else {
+        setDeleteMsg(S14_DELETE_FAILED(res?.message))
+      }
+    } finally {
+      deletingRef.current = false
+      setDeleting(false)
     }
   }
 
@@ -281,7 +328,7 @@ export default function S14Replay({ onFinish }) {
               type="button"
               className="btn s14-proceed"
               data-testid="s14-proceed"
-              disabled={disabledAll || empty || selectedId == null}
+              disabled={disabledAll || empty || selectedId == null || deleting}
               onClick={handleProceed}
             >
               {S14_PROCEED}
@@ -296,7 +343,7 @@ export default function S14Replay({ onFinish }) {
               testId="s14-delete"
               idleLabel={<>{S14_DELETE}</>}
               armedLabel={<>{S14_DELETE_ARMED}</>}
-              disabled={disabledAll || empty || selectedId == null}
+              disabled={disabledAll || empty || selectedId == null || deleting}
               onConfirm={handleDelete}
             />
           </HelpTip>
@@ -376,7 +423,7 @@ export default function S14Replay({ onFinish }) {
   )
 
   // 終点まで走り切った一時停止は続きが無いので「再開する」ではない（モックアップの end。§3.7）
-  const runLabel = stateName === 'PAUSE' && !arrived ? '再開する' : '再生する'
+  const runLabel = stateName === 'PAUSE' && !arrived ? TOGGLE_RESUME : TOGGLE_REPLAY
   const stopEnabled = !disabledAll && stateName === 'RUN'
   const runEnabled = !disabledAll && !selecting && !arrived
     && (stateName === 'READY' || stateName === 'PAUSE') && runGate.enabled

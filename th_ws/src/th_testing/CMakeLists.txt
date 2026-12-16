@@ -24,6 +24,14 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_person_tracker_bridge_logic
     test/test_person_tracker_bridge_logic.py
     TIMEOUT 60)
+  # #64: UI 非常停止の解除判定に使うフォルトの純関数（ROS2 不要）
+  ament_add_pytest_test(test_estop_release_fault
+    test/test_estop_release_fault.py
+    TIMEOUT 60)
+  # #61/#62: gazebo_person_relay の is_lost 変わり目の純関数（ROS2 不要）
+  ament_add_pytest_test(test_gazebo_person_relay_logic
+    test/test_gazebo_person_relay_logic.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_scenario_configs
     test/test_scenario_configs.py
     TIMEOUT 60)
@@ -1071,6 +1079,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_route_delete_node
     test/test_route_delete_node.py
     TIMEOUT 150)
+  # #47: 開いている経路の削除（ui.route_close → ROUTE_SEL → 削除。
+  # state_manager＋route_recorder＋replay_runner の本番の経路。rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_replay_route_close_delete_node
+    test/test_replay_route_close_delete_node.py
+    TIMEOUT 180)
   # D114: 削除の純判定（plan_route_delete。ROS2 不要）
   ament_add_pytest_test(test_route_delete
     test/test_route_delete.py

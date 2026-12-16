@@ -59,7 +59,7 @@ import {
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
-import { OP_LABELS, stateLabel } from '../i18n/states.js'
+import { OP_LABELS, TOGGLE_RESUME, TOGGLE_RUN, stateLabel } from '../i18n/states.js'
 import './S21Test.css'
 import { useHeaderChip } from '../shell/headerChip.js'
 import {
@@ -458,7 +458,7 @@ export default function S21Test({ onExit }) {
   // 停止│走行：走行中は停止、PAUSE からは再開（会場地図が無い間は押せない）。
   const stopEnabled = !disabledAll && moving
   const runEnabled = !disabledAll && isNavMode && stateName === 'PAUSE' && !runBlocked
-  const runLabel = stateName === 'PAUSE' ? '再開する' : '走行する'
+  const runLabel = stateName === 'PAUSE' ? TOGGLE_RESUME : TOGGLE_RUN
 
   // 中断：移動中・一時停止中・経路が塞がれた間・呼び寄せの位置指定中に効く。
   const abortOk = abortAvailable(mode, stateName)

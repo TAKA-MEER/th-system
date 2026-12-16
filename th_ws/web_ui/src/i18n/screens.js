@@ -6,6 +6,7 @@
 // parts/ros), but the task's intent ("Japanese lives only under i18n/")
 // applies here too -- see DetailedDesign-wp1.md WP-UI-02 instructions.
 import { S40_ITEM_LABELS } from './calib.js'
+import { TOGGLE_REPLAY, TOGGLE_RESUME } from './states.js'
 export const SCREEN_NAMES = {
   S00: '接続確認',
   S01: 'メインメニュー',
@@ -422,14 +423,14 @@ export const S14_POSE_TITLE = '初期姿勢'
 export const S14_POSE_LOCALIZE = '初期姿勢を推定しています…'
 export const S14_POSE_LOCALIZE_TIMEOUT =
   '初期姿勢を推定できません。機体を始点マークに置き直すか、教示からやり直してください'
-export const S14_POSE_READY = '推定できました。地図と位置を確認して『再生』を押してください'
+export const S14_POSE_READY = `推定できました。地図と位置を確認して『${TOGGLE_REPLAY}』を押してください`
 export const S14_POSE_RUN = '再生中'
 export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。終了を押してください）'
 // WS-9P (2026-09-04): PAUSE は終端到達だけでなくフォルト・ジョグ介入・停止ボタンでも
 // 起きる。以前はすべて上の「終了を押してください」を出していたため、ESP32 が一瞬
 // 途切れて止まっただけの操作者に「もう終わりだ」と誤って案内していた。
 export const S14_POSE_PAUSE_RESUMABLE =
-  '一時停止中。「再生」を押すと止まったところから続きを走ります。'
+  `一時停止中。「${TOGGLE_RESUME}」を押すと止まったところから続きを走ります。`
 export const S14_LENGTH = '距離'
 export const S14_POINTS = '点数'
 // WS-9T: 再生速度の低速/中速/高速 切替（走行中も変更可）。
@@ -618,6 +619,7 @@ export const S20_PINWARN_TITLE = '壁に近い'
 export const S20_REREG_TITLE = '登録し直す'
 // ① の左（いましていること。モックアップの where の span）
 export const S20_WHERE_REG = '待機場所を登録'
+export const S20_WHERE_REG_PANEL = '配電盤を登録'
 export const S20_WHERE_RETURN = '待機場所へ'
 export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
 export const S20_ENTRY_CHIP = '準備中'
@@ -764,7 +766,7 @@ export const BADGE_JOG_DENIED = 'このモードでは手動操作できませ�
 export const BADGE_NO_PANEL_PIN = '配電盤ピンが登録されていません'
 export const BADGE_NO_HOME_PIN = '待機場所ピンが登録されていません'
 // SM-3.1.2-118: 移動の一時停止中・移動中は行き先を選べない（「次の行き先」とピン行の「移動」）。
-export const BADGE_GOTO_PAUSED = '一時停止中は選べません（「走行」で続き、または「中断」して選び直し）'
+export const BADGE_GOTO_PAUSED = `一時停止中は選べません（「${TOGGLE_RESUME}」で続き、または「中断」して選び直し）`
 // SM-3.1.2-119: 会場地図を持たない（自己位置推定が立ち上がり直した等）間は、
 // 行き先と「走行」を押せない。画面は幅が狭いので理由の前半（推定が立ち上がり直した）は省く。機体の拒否理由は reasons.js venue_not_loaded。
 export const BADGE_VENUE_NOT_LOADED = '会場地図がありません。待機場所へ手で戻して、地図を開き直してください'

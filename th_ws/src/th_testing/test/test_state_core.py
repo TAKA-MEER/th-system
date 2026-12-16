@@ -44,7 +44,8 @@ def test_validate_returns_empty(state_core_bundle):
 # ============================================================
 _EVENT_UNIVERSE = [
     "ui.jog.hold", "ui.stop", "ui.confirm", "ui.run", "ui.save", "ui.finish",
-    "ui.select_target", "ui.route_select", "ui.resume_yes", "ui.resume_no",
+    "ui.select_target", "ui.route_select", "ui.route_close",
+    "ui.resume_yes", "ui.resume_no",
     "ui.resume_ack", "ui.abort", "ui.working", "ui.goto", "ui.register",
     "ui.return_home", "ui.map_edit", "ui.check_item", "ui.calib_item",
     "ui.calib_next", "ui.reroute", "ui.localize_global", "ui.screen",

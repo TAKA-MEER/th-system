@@ -231,6 +231,13 @@ export const WIN_CARRY_ESTOP_DISABLED = '駆動は既に切れています。'
 // （Spec-webui.md §4 ウィンドウ表の W-2）。フォルトが消えたら文言も消える。
 export const WIN_CARRY_ESP32_LOST = 'ESP32 との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません'
 
+// 停止│走行トグルのボタンの語（Spec-webui.md §3.3.2・D13・D91）。画面の案内文が
+// ボタン名を引用するときはこの定数を埋め込む（#53・#71。直書きすると食い違う）。
+export const TOGGLE_STOP = '停止する'
+export const TOGGLE_RUN = '走行する'
+export const TOGGLE_RESUME = '再開する'
+export const TOGGLE_REPLAY = '再生する'
+
 // Operation card button labels (DetailedDesign-webui.md §4.1). `run`'s
 // label varies per screen ("follow start" / "run" / "replay" / ...); this
 // is only the generic default until a screen overrides it.

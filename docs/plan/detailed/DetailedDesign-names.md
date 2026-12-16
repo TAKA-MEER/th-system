@@ -795,6 +795,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.jog.hold` | 全走行方式 / S-20 / S-21 | 仮想スティック。**リースなので繰り返し送る**（§8.4） |
 | `ui.select_target` | S-10 / S-12 / S-20 / S-21 | レーダーの候補タップ。`arg_json` に `{"index": n}` |
 | `ui.route_select` | S-12 / S-13 / S-14 | 経路の選択。`{"id": "...", "reverse": bool}` |
+| `ui.route_close` | S-14 | いま開いている経路の削除の確定（SM-3.1.2-160）。`REPLAY/PAUSE` のときだけ受け、再生を自動で終えて `ROUTE_SEL` へ戻す（機体は動かさない） |
 | `ui.resume_yes` ／ `ui.resume_no` ／ `ui.resume_ack` | 異常ウィンドウ W-1 | はい／いいえ／確認 |
 | `ui.abort` | S-21（退避待ち） / S-30（実行中の項目の中断） / S-40（校正） | **中止** |
 | `ui.working` | S-21 | 停止命令（`WORKING`）の立て下ろし。`{"on": bool}`。`true` は「測定機能へ」、`false` は「停止を解く」（W-4 のあと）。旧「作業中」ボタン（2026-11-01 置き換え。[measure](DetailedDesign-measure.md) §6.3） |

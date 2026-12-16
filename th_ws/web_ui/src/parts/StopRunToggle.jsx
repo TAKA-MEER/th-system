@@ -3,12 +3,14 @@
 // 押せる側だけ塗る（止める＝黒・走る／再開＝緑）。次に押す走行はゆっくり明滅する。
 // 「停止する」だけの形（手動系）も同じ部品で出せる（runLabel=null のとき）。
 // 判断は shell/stopRun.js。色は theme.css の .stoprun。
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { stopRunSides } from '../shell/stopRun.js'
+import { REASON_BUBBLE_EVENT } from './ReasonButton.jsx'
+import { TOGGLE_RUN, TOGGLE_STOP } from '../i18n/states.js'
 
 export default function StopRunToggle({
-  stopLabel = '停止する',
-  runLabel = '走行する',
+  stopLabel = TOGGLE_STOP,
+  runLabel = TOGGLE_RUN,
   stopEnabled = false,
   runEnabled = false,
   reserved = false,
@@ -19,6 +21,17 @@ export default function StopRunToggle({
   testId = 'stop-run-toggle',
 }) {
   const sides = stopRunSides({ stopEnabled, runEnabled, reserved })
+  const bubbleId = useId()
+  // 吹き出しは同時に 1 つだけ（#71）: 他の吹き出しが出たら自分の理由を消す。
+  useEffect(() => {
+    const onOther = (e) => { if (e.detail?.id !== bubbleId) setWhy(null) }
+    window.addEventListener(REASON_BUBBLE_EVENT, onOther)
+    return () => window.removeEventListener(REASON_BUBBLE_EVENT, onOther)
+  }, [bubbleId])
+  function showWhy(side) {
+    window.dispatchEvent(new CustomEvent(REASON_BUBBLE_EVENT, { detail: { id: bubbleId } }))
+    setWhy(side)
+  }
   const showRun = runLabel != null
   // 理由は押せない側を押したときだけ出す（§3.3.3・D16。モックアップの .why-pop）。出しっぱなしにすると ① に重なる。
   // 押せない側は disabled のままにし、上に透明の受け口を重ねて押したことを拾う
@@ -55,10 +68,10 @@ export default function StopRunToggle({
       )}
       {/* 押せない側の受け口（押すと理由）。理由はそのボタンのそば（§3.3.3）。ヘッダには重ねない。 */}
       {stopDenyReason && stopOff && (
-        <span className="sr-why stop" data-testid={`${testId}-stop-why`} onClick={() => setWhy('stop')} aria-hidden="true" />
+        <span className="sr-why stop" data-testid={`${testId}-stop-why`} onClick={() => showWhy('stop')} aria-hidden="true" />
       )}
       {showRun && runDenyReason && runOff && (
-        <span className="sr-why run" data-testid={`${testId}-run-why`} onClick={() => setWhy('run')} aria-hidden="true" />
+        <span className="sr-why run" data-testid={`${testId}-run-why`} onClick={() => showWhy('run')} aria-hidden="true" />
       )}
       {why === 'stop' && stopDenyReason && <span className="reason-bubble" data-testid={`${testId}-stop-reason`}>押せません　{stopDenyReason}</span>}
       {why === 'run' && runDenyReason && <span className="reason-bubble" data-testid={`${testId}-run-reason`}>押せません　{runDenyReason}</span>}

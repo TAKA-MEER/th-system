@@ -4,7 +4,7 @@
 // 90°ずれの写像だった。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { radarToSvg, radarViewBox, RADAR_PX_PER_M, RADAR_CX, RADAR_CY } from '../../src/parts/radarGeometry.js'
+import { radarLabelPlacements, radarTextBox, radarToSvg, radarViewBox, RADAR_PX_PER_M, RADAR_CX, RADAR_CY } from '../../src/parts/radarGeometry.js'
 
 const CX = RADAR_CX
 const CY = RADAR_CY
@@ -34,6 +34,39 @@ test('radarToSvg: 機体中心（0,0）はビュー中心', () => {
 })
 
 // H1-4: 遠い候補でも全部見える（viewBox の拡張）。基準内なら従来どおり。
+// #42: 選択中ラベルが「前」・機体・他の候補と重ならず viewBox に収まる。
+function overlaps(a, b) {
+  return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+}
+test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補でもラベルが重ならない', () => {
+  const cases = [
+    [{ x: 0.5, y: 0 }], [{ x: 1, y: 0 }], [{ x: 3, y: 0 }],
+    [{ x: 0.2, y: 1.8 }], [{ x: 0.2, y: -1.8 }], [{ x: 0, y: 0 }],
+    [{ x: 1, y: 0 }, { x: 1, y: -0.7 }], // 右隣がいる正面
+    [{ x: 1, y: 0 }, { x: 1, y: 0.7 }], // 左隣がいる正面
+  ]
+  for (const cands of cases) {
+    const coords = cands.map((c) => radarToSvg(c.x, c.y))
+    const vb = radarViewBox(cands, 30).split(' ').map(Number)
+    const bounds = { minX: vb[0], minY: vb[1], maxX: vb[0] + vb[2], maxY: vb[1] + vb[3] }
+    const { selected, confidence } = radarLabelPlacements(coords, 0, {
+      selectedText: '対象', confidenceText: '確信度 92', bounds,
+    })
+    const heading = radarTextBox(RADAR_CX, RADAR_CY - 26, 'middle', '前', 11)
+    const robot = { x1: RADAR_CX - 14, y1: RADAR_CY - 24, x2: RADAR_CX + 14, y2: RADAR_CY + 12 }
+    const others = coords.slice(1).map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 }))
+    for (const [name, p] of [['selected', selected], ['confidence', confidence]]) {
+      assert.ok(p, `${name} が無い: ${JSON.stringify(cands)}`)
+      assert.ok(!overlaps(p.box, heading), `${name} が「前」と重なる: ${JSON.stringify(cands)} ${p.slot}`)
+      assert.ok(!overlaps(p.box, robot), `${name} が機体と重なる: ${JSON.stringify(cands)} ${p.slot}`)
+      for (const o of others) assert.ok(!overlaps(p.box, o), `${name} が他の候補と重なる: ${JSON.stringify(cands)} ${p.slot}`)
+      assert.ok(p.box.x1 >= bounds.minX && p.box.x2 <= bounds.maxX && p.box.y1 >= bounds.minY && p.box.y2 <= bounds.maxY,
+        `${name} が枠外: ${JSON.stringify(cands)} ${p.slot} ${JSON.stringify(p.box)}`)
+    }
+    assert.ok(!overlaps(selected.box, confidence.box), `selected と confidence が重なる: ${JSON.stringify(cands)}`)
+  }
+})
+
 test('radarViewBox: 候補が基準内なら従来の viewBox（pad 込み）', () => {
   assert.equal(radarViewBox([{ x: 1.2, y: 0.4 }], 30), '-30 -30 300 300')
   assert.equal(radarViewBox([], 0), '0 0 240 240')

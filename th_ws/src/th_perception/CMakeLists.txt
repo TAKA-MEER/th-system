@@ -19,6 +19,7 @@ install(PROGRAMS
   scripts/dr_spaam_lifecycle_controller.py
   DESTINATION lib/${PROJECT_NAME})
 install(FILES
+  scripts/gazebo_person_relay_core.py
   scripts/person_tracker_bridge_core.py
   scripts/dr_spaam_lifecycle_controller_core.py
   DESTINATION lib/${PROJECT_NAME})

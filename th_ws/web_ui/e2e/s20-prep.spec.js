@@ -292,6 +292,42 @@ test('REG-1: 2 点指示の Step1 と Step2 で表示文言が変わる', async 
   await expect(page.locator('[data-testid="s20-wiz-press"]')).toBeVisible()
 })
 
+// #70: 登録中の表示（s20-where-doing）は種類で出し分ける（3 方式とも）。
+test('#70: 配電盤の登録中は方式によらず「配電盤を登録」と出る', async ({ page }) => {
+  const where = page.locator('[data-testid="s20-where-doing"]')
+  // 人の位置: 配電盤を押して REGISTER になったら配電盤を登録（待機場所ではない）
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  await setTestState(page, { state: 'REGISTER' })
+  await expect(where).toHaveText('配電盤を登録')
+  // 地図タップ: 方式を切り替えて配電盤を押すとタップ中も同じ表示
+  await setTestState(page, { state: 'MAPPING' })
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  await expect(where).toHaveText('配電盤を登録')
+  // いまの姿勢: 呼び出し中（保留スタブ）も同じ表示で、終わると消える
+  await page.evaluate(() => {
+    window.__thTestRegisterPinHere = () => new Promise((resolve) => { window.__thResolveRegisterPinHere = resolve })
+  })
+  await setTestState(page, { state: 'MAPPING' })
+  // タップ方式を抜ける（帯の「やめる」）
+  await page.locator('[data-testid="s20-tapmode-cancel"]').click().catch(() => {})
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  await expect(where).toHaveText('配電盤を登録')
+  await page.evaluate(() => window.__thResolveRegisterPinHere({ success: true, pin: {}, message: '登録しました' }))
+  await expect(where).not.toHaveText('配電盤を登録')
+})
+
+test('#70: 待機場所の登録中は「待機場所を登録」と出る（人の位置）', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-reg-home"]').click()
+  await setTestState(page, { state: 'REGISTER' })
+  await expect(page.locator('[data-testid="s20-where-doing"]')).toHaveText('待機場所を登録')
+})
+
 // brief-onsite-register-fix REG-2: 機体姿勢での登録。「いまの姿勢で待機場所を
 // 登録」を押すと /onsite/register_pin に {kind:'HOME', method:'ROBOT_POSE'} が
 // 飛び、成功スタブで成功メッセージ、失敗スタブで生キーでない日本語が出る。

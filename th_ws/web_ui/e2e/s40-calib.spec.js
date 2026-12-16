@@ -76,6 +76,15 @@ test('段 1（案内）: 案内と「走らせる」が ui.calib_next を item �
   expect(calls.some((c) => c.trigger === 'ui.calib_next' && c.argJson?.item === 'LINEAR')).toBeTruthy()
 })
 
+// #56: 案内の段でも状態に指令値が載っていない瞬間は「?」を出さず数を書かない。
+test('段 1（案内）: commanded が無ければ「?」を出さず数を書かない', async ({ page }) => {
+  await gotoS40(page, { state: { state: 'S1' }, calibStatus: status({ result: 'GUIDE', step: 'S1', detail: { progress: 0 } }) })
+  const guide = page.getByTestId('s40-guide')
+  await expect(guide).toContainText('自律で直進します')
+  await expect(guide).not.toContainText('?')
+  await expect(guide).not.toContainText(' m を自律で直進します')
+})
+
 test('旋回の案内に、直進校正が無い・古い警告が出る', async ({ page }) => {
   await gotoS40(page, {
     state: { state: 'S1' },
@@ -90,9 +99,12 @@ test('段 2（実行）: 走行中の進捗バーと、「やめる」が ui.abo
   await gotoS40(page, { state: { state: 'S2' }, calibStatus: status({ result: 'RUNNING', step: 'S2' }) })
   await expect(page.getByTestId('s40-step-2')).toHaveAttribute('aria-current', 'step')
   await expect(page.getByTestId('s40-run-bar')).toHaveAttribute('aria-valuenow', '40')
+  await expect(page.getByTestId('s40-abort')).toBeEnabled()
+  await expect(page.getByTestId('s40-abort')).toHaveText('やめる')
   await page.getByTestId('s40-abort').click()
   const calls = await triggerCalls(page)
-  expect(calls.some((c) => c.trigger === 'ui.abort' && c.argJson?.item === 'LINEAR')).toBeTruthy()
+  // #55: 1 回の押下で中止の合図はちょうど 1 回
+  expect(calls.filter((c) => c.trigger === 'ui.abort' && c.argJson?.item === 'LINEAR')).toHaveLength(1)
 })
 
 test('段 3（確認）: 実測値の「確認」が /calib/submit を item・measured 付きで送る', async ({ page }) => {
