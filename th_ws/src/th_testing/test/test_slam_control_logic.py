@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.join(
 
 from slam_control_logic import (   # noqa: E402
     deserialize_match_type, effective_reload_pose, estimator_restarting,
-    map_instance_ids_match,
+    localization_retry_call, map_instance_ids_match,
     map_previous_path, rotate_map_previous,
     map_session_base_dir, map_session_filename, map_session_name,
     open_session_error, slam_restart_complete,
@@ -1065,3 +1065,59 @@ def test_restart_reapply_uses_restart_timeout():
     seg_tog = src.split("def _cb_toggle")[1].split("def _cb_set_mapping")[0]
     assert "RESTART_CALL_TIMEOUT_SEC" not in seg_tog, (
         'ふだんの toggle まで 20 秒に変えた（5 秒のままでよい）')
+
+
+# ── 再起動直後の set_localization_mode の呼び直し（localization_retry_call）──
+# 再起動直後は DDS の発見が片側だけ済んでいて、slam_toolbox が処理済みの応答を
+# 捨てる（"failed to send response ... (timeout)"）。呼んだ側は長く待って失敗に
+# なるため、短い待ち（3 秒）で呼び直す。全体の上限は従来の 20 秒を超えない。
+class _FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self):
+        return self.t
+
+
+def _scripted_call(clock, outcomes):
+    """call_once の代役。1 回ごとに timeout_s だけ時計を進め、outcomes を順に返す。"""
+    timeouts = []
+    remaining = list(outcomes)
+
+    def call_once(timeout_s):
+        timeouts.append(timeout_s)
+        clock.t += timeout_s
+        return remaining.pop(0) if remaining else (None, '応答がタイムアウトしました')
+    return call_once, timeouts
+
+
+def test_localization_retry_second_attempt_succeeds():
+    clock = _FakeClock()
+    call_once, timeouts = _scripted_call(clock, [
+        (None, '応答がタイムアウトしました'),
+        ('OK', None),
+    ])
+    result, err = localization_retry_call(
+        call_once, total_timeout_sec=20.0, attempt_timeout_sec=3.0, now=clock.now)
+    assert (result, err) == ('OK', None)
+    assert timeouts == [3.0, 3.0]   # 1 回 3 秒で呼び直す
+
+
+def test_localization_retry_never_exceeds_total_timeout():
+    clock = _FakeClock()
+    call_once, timeouts = _scripted_call(clock, [])
+    result, err = localization_retry_call(
+        call_once, total_timeout_sec=20.0, attempt_timeout_sec=3.0, now=clock.now)
+    assert result is None and err is not None
+    assert sum(timeouts) == 20.0    # 上限ちょうどで打ち切る
+    assert timeouts[-1] == 2.0      # 残り時間で頭打ち（3 秒のまま呼ばない）
+
+
+def test_localization_retry_does_not_retry_a_response():
+    """応答が返ったら（success=False の result でも）呼び直さない。"""
+    clock = _FakeClock()
+    call_once, timeouts = _scripted_call(clock, [('FAILED_RESULT', None)])
+    result, err = localization_retry_call(
+        call_once, total_timeout_sec=20.0, attempt_timeout_sec=3.0, now=clock.now)
+    assert (result, err) == ('FAILED_RESULT', None)
+    assert timeouts == [3.0]

@@ -101,6 +101,12 @@ RESTART_CALL_TIMEOUT_SEC    = 20.0  # 再起動直後の slam_toolbox への初�
                                      # (STARTUP_CALL_TIMEOUT_SEC と同事情)、通常の
                                      # 5.0 秒では再起動直後の読み直しが 1 回目で
                                      # 失敗し 2 回目で通る症状を生む（H7）
+SET_LOCALIZATION_ATTEMPT_SEC = 3.0   # 再起動直後の set_localization_mode の 1 回の待ち。
+                                     # 再起動直後は DDS の発見が片側だけ済んでいて、
+                                     # slam_toolbox が処理済みの応答を捨てる
+                                     # （"failed to send response ... (timeout)"）ため、
+                                     # 長く待つより短く呼び直す方が早く通る。
+                                     # 何度呼んでも同じ結果（SetBool）なので呼び直せる。
 DESERIALIZE_TIMEOUT_SEC     = 60.0  # deserialize_map は 6.9MB のポーズグラフを
                                      # 読むのでディスク I/O が重い
                                      # (2026-09-03 実測 .posegraph 6.9MB + .data
@@ -164,6 +170,7 @@ from th_config_manager.stop_only_guard import (
     STATE_STALE_SEC, stop_only_allows, teach_reset_allows, venue_open_allows)
 from th_config_manager.slam_control_logic import (
     deserialize_match_type, effective_reload_pose, estimator_restarting,
+    localization_retry_call,
     map_instance_ids_match, map_patch_target,
     map_session_base_dir, map_session_filename, map_session_name,
     open_session_error, read_venue_view_rotation, rotate_map_previous,
@@ -601,8 +608,19 @@ class SlamControl(Node):
         if not self._cli_localization.wait_for_service(timeout_sec=1.0):
             return 'slam_toolbox に接続できません'
         req = SetBool.Request(data=enabled)
-        result, err = call_and_wait(
-            self, self._cli_localization, req, timeout_s)
+        if timeout_s > SERVICE_TIMEOUT_SEC:
+            # 再起動直後（RESTART_CALL_TIMEOUT_SEC を渡す経路だけ）: 応答なしなら
+            # 短い待ちで呼び直す。全体の上限は timeout_s のまま。応答が返って
+            # success=False だったときは呼び直さない（下の確認でそのまま失敗にする）。
+            # ふだんの切り替え（SERVICE_TIMEOUT_SEC）は今のまま 1 回。
+            result, err = localization_retry_call(
+                lambda attempt_timeout: call_and_wait(
+                    self, self._cli_localization, req, attempt_timeout),
+                total_timeout_sec=timeout_s,
+                attempt_timeout_sec=SET_LOCALIZATION_ATTEMPT_SEC)
+        else:
+            result, err = call_and_wait(
+                self, self._cli_localization, req, timeout_s)
         if err:
             return f'set_localization_mode 呼び出し失敗: {err}'
         if result is not None and not result.success:

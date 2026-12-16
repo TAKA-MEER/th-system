@@ -7,6 +7,7 @@ slam_control.py の pure 関数。ROS 依存なし。
 import math
 import os
 import re
+import time
 from typing import List, Optional, Tuple
 
 # 経路名・セッション ID として不正な文字。送る側（経路記録側）は
@@ -294,3 +295,25 @@ def map_patch_target(open_route_base: str, venue_loaded: bool) -> "tuple[str, st
     if open_route_base:
         return ('ROUTE', open_route_base)
     return None
+
+
+def localization_retry_call(call_once, *, total_timeout_sec: float,
+                            attempt_timeout_sec: float, now=time.monotonic):
+    """set_localization_mode の呼び直し（純ロジック。ROS なしで試験できる）。
+
+    call_once(timeout_s) -> (result, err)。err は「応答なし（タイムアウト）」を表し、
+    result が返った場合（success=False も含む）は err=None になる。
+
+    - 1 回の待ちは attempt_timeout_sec（ただし残り時間で頭打ち）。
+    - 応答なしのときだけ呼び直し、全体は total_timeout_sec を超えない。
+    - 応答が返ったら（success=False でも）呼び直さない。そのまま返す。
+    """
+    start = now()
+    result, err = None, '応答がタイムアウトしました'
+    while True:
+        remaining = total_timeout_sec - (now() - start)
+        if remaining <= 0:
+            return result, err
+        result, err = call_once(min(attempt_timeout_sec, remaining))
+        if err is None:
+            return result, err
