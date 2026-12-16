@@ -10,6 +10,8 @@
 //   NonFiniteBecomesZero      : W-07 受け入れ（NaN・±inf は 0 に倒す。素通しにしない）
 //   IsDrivePasses             : MANUAL / TEACH_MANUAL（is_drive）を通す
 //   WaitClearBlocked          : F-28（SUMMON / WAIT_CLEAR は塞ぐ）
+//   TeachExcludedStatesBlocked: #45（TEACH_* の FINISH/SAVING/SAVING_EXIT/SAVED は塞ぐ）
+//   TeachPassThroughStatesPass: #45（上記以外の TEACH_* 状態と、他モードの SAVED は通す）
 //   AllModesFromAttributes    : 18 モードを attributes.yaml から回す
 //
 // テスト名は設計書 §7 に固定（変更不能）。登録名（ctest）は
@@ -194,6 +196,42 @@ TEST(JogGateCore, WaitClearBlocked) {
   // WAIT_CLEAR 以外の SUMMON 状態（POINT / NAV 等）は通る
   EXPECT_TRUE(jog_passes(fresh_state("SUMMON", "POINT"), a, p));
   EXPECT_TRUE(jog_passes(fresh_state("SUMMON", "NAV"), a, p));
+}
+
+// ── #45: TEACH_* の FINISH/SAVING/SAVING_EXIT/SAVED は塞ぐ ─────
+// 状態機械は ui.jog.hold を拒否する（SM-3.1.2-017/-018/-154・T-TEACH-11/-16）が、
+// 速度指令は /cmd_vel_manual_raw から直接 jog_gate へ来るためここでも塞ぐ。
+// 組の正本は遷移表側であり、ホスト pytest
+// （th_testing/test/test_jog_gate_teach_exclusion.py）が transitions.yaml の
+// TEACH_* の ui.jog.hold 拒否集合とこの表が同じ組であることを縛る。
+TEST(JogGateCore, TeachExcludedStatesBlocked) {
+  Attributes a = real_attributes();
+  const JogGateParams p = params(1.5);
+
+  for (const char* mode : {"TEACH_FOLLOW", "TEACH_MANUAL"}) {
+    for (const char* state : {"FINISH", "SAVING", "SAVING_EXIT", "SAVED"}) {
+      EXPECT_FALSE(jog_passes(fresh_state(mode, state), a, p))
+          << "mode=" << mode << " state=" << state;
+    }
+  }
+}
+
+// ── #45: 除外表に無い組は今までどおり通す ─────────────────────
+TEST(JogGateCore, TeachPassThroughStatesPass) {
+  Attributes a = real_attributes();
+  const JogGateParams p = params(1.5);
+
+  // TEACH_* の REC・PAUSE・ROUTE_SEL・CONFIRM・CONFIRM_PAUSE は通す
+  for (const char* mode : {"TEACH_FOLLOW", "TEACH_MANUAL"}) {
+    for (const char* state :
+         {"REC", "PAUSE", "ROUTE_SEL", "CONFIRM", "CONFIRM_PAUSE"}) {
+      EXPECT_TRUE(jog_passes(fresh_state(mode, state), a, p))
+          << "mode=" << mode << " state=" << state;
+    }
+  }
+  // ほかのモードの同名の状態（REPLAY/SAVED・PREP/SAVED）は塞がない
+  EXPECT_TRUE(jog_passes(fresh_state("REPLAY", "SAVED"), a, p));
+  EXPECT_TRUE(jog_passes(fresh_state("PREP", "SAVED"), a, p));
 }
 
 // ── 18 モードを attributes.yaml から回す（§7） ────────────────

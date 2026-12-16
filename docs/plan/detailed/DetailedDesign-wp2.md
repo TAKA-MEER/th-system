@@ -985,7 +985,7 @@ bool jog_passes(const StateView& st, double state_age_ms,
 | --- | --- |
 | 1 | `state_age_ms <= state_stale_ms`（**未受信は不合格**） |
 | 2 | `attrs[st.mode].jog != "denied"` |
-| 3 | `(st.mode, st.state)` が除外表に当たらない（`SUMMON/WAIT_CLEAR`） |
+| 3 | `(st.mode, st.state)` が除外表に当たらない（`SUMMON/WAIT_CLEAR`、`TEACH_FOLLOW` / `TEACH_MANUAL` の `FINISH` / `SAVING` / `SAVING_EXIT` / `SAVED`） |
 
 **`jog == "is_drive"`（`MANUAL` / `TEACH_MANUAL`）は通す。**スティックが走行操作そのもの。
 
@@ -1031,6 +1031,10 @@ bool jog_passes(const StateView& st, double state_age_ms,
 | `test_jog_gate_core::NonFiniteBecomesZero` | 同上 | **W-07 受け入れ。NaN・±inf は 0 に倒す** |
 | `test_jog_gate_core::IsDrivePasses` | 同上 | `MANUAL` / `TEACH_MANUAL` |
 | `test_jog_gate_core::WaitClearBlocked` | 同上 | `F-28` |
+| `test_jog_gate_core::TeachExcludedStatesBlocked` | 同上 | **#45。TEACH_* の `FINISH`/`SAVING`/`SAVING_EXIT`/`SAVED` は塞ぐ** |
+| `test_jog_gate_core::TeachPassThroughStatesPass` | 同上 | **#45。TEACH_* の `REC`/`PAUSE`/`ROUTE_SEL`/`CONFIRM`/`CONFIRM_PAUSE` と他モードの `SAVED` は通す** |
+| `test_jog_gate_node.py::test_teach_manual_saved_stops_jog` | `jog_gate_node`（`th_testing`） | **#45。REC で出る→SAVED で沈黙→REC でまた出る** |
+| `test_jog_gate_teach_exclusion.py` | `test_jog_gate_teach_exclusion`（`th_testing`） | **#45。遷移表の TEACH_* ジョグ拒否集合と除外表の一致** |
 | `test_jog_gate_core::AllModesFromAttributes` | 同上 | **18 モードを attributes から回す** |
 | **`test_jog_gate_node.py::test_ratio_scaling`** | `jog_gate_node`（`th_testing`） | **W-07。比率 1.0／0.5／2.0 → 上限×1.0／×0.5／×1.0（前進・旋回）** |
 | **`test_jog_gate_node.py::test_mux_can_select_priority_20`** | `jog_gate_node`（`th_testing`） | **J-1 の帰結。`jog_gate` が黙っている間に `/cmd_vel_behavior` が `/cmd_vel_muxed` に出る** |
