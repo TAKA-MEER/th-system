@@ -67,6 +67,21 @@ def a10_ok(scale: float, max_dev: float) -> bool:
     return abs(scale - 1.0) <= max_dev + 1e-9
 
 
+def commanded_value(item: str, linear_m, rotation_deg) -> Optional[float]:
+    """案内（S1）・実行の状態配信に載せる指令値（#56）。項目で選ぶ純関数。
+
+    LINEAR は `calib_linear_distance_m`、ROTATION は `calib_rotation_deg`。
+    運動しない項目・不正な値（非有限・0 以下・数でない）は None（載せない）。
+    画面は None の間「?」を出さず、数を書かない文にする。
+    """
+    raw = linear_m if item == "LINEAR" else rotation_deg if item == "ROTATION" else None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
 def corrected_wheel_radius(nominal_r: float, commanded_m: float, measured_m: float) -> float:
     """走った距離が短ければ半径が過大に見積もられている（設計書 §3.4 の式）。"""
     return nominal_r * (measured_m / commanded_m)

@@ -33,6 +33,45 @@ test('S-10: レーダーのタップが ui.select_target を送る', async ({ pa
   expect(sel.argJson, '候補 1 の index で送られていない').toEqual({ index: 1 })
 })
 
+// #42: 選択中ラベル（対象・確信度）が「前」・機体・他の候補と重ならず、枠の中に収まる。
+test('レーダーのラベルが正面近・遠・左右端・隣接候補でも重ならない', async ({ page }) => {
+  await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
+  const cases = [
+    [{ x: 0.5, y: 0 }], [{ x: 1, y: 0 }], [{ x: 3, y: 0 }],
+    [{ x: 0.2, y: 1.8 }], [{ x: 0.2, y: -1.8 }],
+    [{ x: 1, y: 0 }, { x: 1, y: -0.7 }], [{ x: 1, y: 0 }, { x: 1, y: 0.7 }],
+  ]
+  for (const candidates of cases) {
+    await page.evaluate((cands) => window.__thSetTestPersonTargets({
+      candidates: cands, selected_index: 0, confidence: 0.92, is_lost: false, lost_reason: '',
+    }), candidates)
+    const boxes = await page.evaluate(() => {
+      // getBBox は祖先の transform を含まない（候補は <g transform> の中）ため、
+      // 画面上の矩形 getBoundingClientRect で比べる（縮尺は全要素で同じ）。
+      const bb = (el) => { const r = el.getBoundingClientRect(); return { x1: r.x, y1: r.y, x2: r.x + r.width, y2: r.y + r.height } }
+      const svg = document.querySelector('[data-testid="radar"]')
+      return {
+        bounds: bb(svg),
+        heading: bb(document.querySelector('[data-testid="radar-heading-text"]')),
+        robot: bb(document.querySelector('[data-testid="radar-heading"]')),
+        conf: bb(document.querySelector('[data-testid="radar-confidence"]')),
+        sel: bb(document.querySelector('[data-testid="radar-selected-label"]')),
+        others: [...document.querySelectorAll('[data-testid^="radar-cand-"]')].slice(1).map(bb),
+      }
+    })
+    const hit = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+    const label = JSON.stringify(candidates)
+    for (const [name, box] of [['確信度', boxes.conf], ['対象', boxes.sel]]) {
+      expect(hit(box, boxes.heading), `${name} が「前」と重なる: ${label}`).toBe(false)
+      expect(hit(box, boxes.robot), `${name} が機体マークと重なる: ${label}`).toBe(false)
+      for (const o of boxes.others) expect(hit(box, o), `${name} が他の候補と重なる: ${label}`).toBe(false)
+      expect(box.x1 >= boxes.bounds.x1 && box.x2 <= boxes.bounds.x2 && box.y1 >= boxes.bounds.y1 && box.y2 <= boxes.bounds.y2,
+        `${name} が枠外: ${label}`).toBe(true)
+    }
+    expect(hit(boxes.conf, boxes.sel), `確信度と対象が重なる: ${label}`).toBe(false)
+  }
+})
+
 test('S-10: 向くが ui.confirm を、走行するが ui.run を、停止するが ui.stop を送る', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'CONFIRM', tracker_enabled: true })
   await page.evaluate(() => window.__thSetTestPersonTargets({

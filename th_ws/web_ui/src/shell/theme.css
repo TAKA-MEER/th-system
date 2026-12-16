@@ -1114,6 +1114,11 @@ table.lst td.r{text-align:right}
 #s01 .tile{grid-area:var(--area-l);background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:10px;padding:10px;text-align:center;position:relative;min-height:0;min-width:0;color:var(--tx);box-shadow:0 1px 2px #0000000f}
 #stage[data-orientation="portrait"] #s01 .tile{grid-area:var(--area-p)}
+/* #44: 経路が無いときの REPLAY タイルは ReasonButton（吹き出し付き）で描く。
+   .help-wrap は display:contents なので、吹き出しの wrap 側を grid item にする */
+#s01 .tiles > .help-wrap > .reason-wrap{display:flex;grid-area:var(--area-l);min-width:0;min-height:0}
+#stage[data-orientation="portrait"] #s01 .tiles > .help-wrap > .reason-wrap{grid-area:var(--area-p)}
+#s01 .tiles > .help-wrap > .reason-wrap > .tile{flex:1}
 #s01 .tile .tile-ic{display:flex;color:var(--tx)}
 #s01 .tile .tile-ic svg{width:64px;height:64px}
 #s01 .tile .nm{font-size:24px;font-weight:800}

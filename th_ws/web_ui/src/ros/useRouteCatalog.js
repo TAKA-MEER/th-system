@@ -8,6 +8,10 @@
 // rosbridge Topic, does not go through useRosbridge.js, and in TEST_MODE
 // reads window.__thTestRouteCatalog (seed) + exposes
 // window.__thSetTestRouteCatalog (mutate) for e2e.
+//
+// 戻り値は routes 配列に `received`（一覧を 1 回受け取ったか）を足したもの（#44）。
+// 未受信の [] と「受け取ったが 0 件の []」を区別するため: 前者はまだ分からないので
+// 止めず（サーバ側のガードが正本）、後者だけ画面で押せない理由を出せる。
 import { useEffect, useRef, useState } from 'react'
 import { TOPICS, MSG_TYPES } from './topics'
 
@@ -15,14 +19,14 @@ const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== unde
 
 export function useRouteCatalog(ros) {
   const topicRef = useRef(null)
-  // The hook's public value is the routes array (RouteList.routes).
-  const [routes, setRoutes] = useState(
-    TEST_MODE ? (window.__thTestRouteCatalog ?? []) : [])
+  const [catalog, setCatalog] = useState(() => (TEST_MODE && window.__thTestRouteCatalog !== undefined)
+    ? { routes: window.__thTestRouteCatalog ?? [], received: true }
+    : { routes: [], received: false })
 
   // TEST_MODE: let e2e mutate the seeded catalog after mount.
   useEffect(() => {
     if (!TEST_MODE) return undefined
-    window.__thSetTestRouteCatalog = (v) => setRoutes(v)
+    window.__thSetTestRouteCatalog = (v) => setCatalog({ routes: v ?? [], received: true })
     return () => { delete window.__thSetTestRouteCatalog }
   }, [])
 
@@ -37,12 +41,12 @@ export function useRouteCatalog(ros) {
       messageType: MSG_TYPES.ROUTE_LIST,
       queue_length: 1,
     })
-    topicRef.current.subscribe((msg) => setRoutes(msg?.routes ?? []))
+    topicRef.current.subscribe((msg) => setCatalog({ routes: msg?.routes ?? [], received: true }))
     return () => {
       topicRef.current?.unsubscribe()
       topicRef.current = null
     }
   }, [ros])
 
-  return routes
+  return Object.assign([...catalog.routes], { received: catalog.received })
 }

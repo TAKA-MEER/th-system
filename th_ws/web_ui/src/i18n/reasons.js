@@ -2,6 +2,7 @@
 // Source of truth: docs/plan/detailed/DetailedDesign-state.md §10.
 // th_state never returns Japanese; the UI looks the key up here (only
 // when a button is actually pressed and rejected — §7.2 U-11).
+import { TOGGLE_RESUME } from './states.js'
 export const REJECT_REASONS = {
   not_allowed: '今の状態ではこの操作はできません',
   pin_close_to_wall: 'このピンは壁に近すぎます（下の選択肢から選んでください）',
@@ -13,7 +14,7 @@ export const REJECT_REASONS = {
   // 行き先選択を拒否する（P1 が機体側で返すキー）。
   recoverable_fault_active: '異常が解消していません',
   // SM-3.1.2-118: 盤前移動・呼び寄せ・待機場所へ戻る途中（一時停止中を含む）は行き先を選べない。
-  goto_while_nav: '移動中・一時停止中は行き先を選べません。「走行」で続きを走るか、「中断」してから選んでください',
+  goto_while_nav: `移動中・一時停止中は行き先を選べません。「${TOGGLE_RESUME}」で続きを走るか、「中断」してから選んでください`,
   // SM-3.1.2-119: 会場地図を持たない間は行き先を選べない・「走行」で再開できない。
   venue_not_loaded: '推定が立ち上がり直したため会場地図がありません。待機場所へ手で戻して地図を開き直してください',
   // SM-3.1.2-144: PREP の「待機場所へ」。会場地図が無く地図作成も始まっていない。

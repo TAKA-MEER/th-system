@@ -38,7 +38,7 @@ import {
   S10_RUN_DENY_TARGET, S10_FACE_DENY_RUNNING, S10_FACE_DENY_FACED, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
   S10_NO_TARGET, S10_RADAR_CAP,
 } from '../i18n/screens.js'
-import { OP_LABELS } from '../i18n/states.js'
+import { OP_LABELS, TOGGLE_RESUME, TOGGLE_RUN } from '../i18n/states.js'
 import './follow.css'
 import './drive.css'
 
@@ -218,7 +218,7 @@ export default function S12TeachFollow({ onFinish }) {
         toggle={(
           <StopRunToggle
             testId="s12-stop-run"
-            runLabel={pausedLike ? '再開する' : '走行する'}
+            runLabel={pausedLike ? TOGGLE_RESUME : TOGGLE_RUN}
             stopEnabled={!disabledAll && (stateName === 'REC' || confirming || stateName === 'CONFIRM_PAUSE')}
             runEnabled={!disabledAll && pausedLike && hasTarget}
             runDenyReason={savingState ? S12_SAVE_DENY_SAVING : (entryVisible ? S12_RUN_DENY_ROUTE : (pausedLike && !hasTarget ? S10_RUN_DENY_TARGET : null))}
