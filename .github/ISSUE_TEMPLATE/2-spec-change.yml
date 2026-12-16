@@ -1,0 +1,39 @@
+name: 仕様変更・要望
+description: 動き・画面・操作を変えたい、足したい
+labels: ["spec-change", "要判断"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **このリポジトリは誰でも読めます。**先方の情報・試験場の写真・人の顔・パスワードや鍵は書かない・貼らないでください。
+        承認されるまで実装には入りません。決まった内容は `docs/plan/spec/` に書きます。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること
+      description: 案より先に、いつ・誰が・何に困るかを書く
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 提案
+      description: どう振る舞ってほしいか。案が無ければ「相談したい」で可
+    validations:
+      required: true
+  - type: dropdown
+    id: safety
+    attributes:
+      label: 安全にかかわるか
+      description: 速度・停止・障害物・非常停止・動き出す条件が変わるなら「はい」
+      options:
+        - はい
+        - いいえ
+        - 分からない
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: 関係する spec の節
+      placeholder: "例: Spec-webui.md §3.11（分からなければ空欄）"

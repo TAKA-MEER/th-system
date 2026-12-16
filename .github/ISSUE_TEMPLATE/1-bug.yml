@@ -1,0 +1,68 @@
+name: バグ報告
+description: 期待と違う動きをした（実機・シミュレーション・画面・文書）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **このリポジトリは誰でも読めます。**先方の情報・試験場の写真・人の顔・パスワードや鍵は書かない・貼らないでください。
+        分からない欄は「不明」で構いません。
+  - type: textarea
+    id: actual
+    attributes:
+      label: 起きたこと
+      description: 画面に出た文言はそのまま書く
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動き
+    validations:
+      required: true
+  - type: dropdown
+    id: safety
+    attributes:
+      label: 安全にかかわるか
+      description: 止まるべきときに止まらない、勝手に動き出す、人や物に当たりそうになった、など
+      options:
+        - はい
+        - いいえ
+        - 分からない
+    validations:
+      required: true
+  - type: dropdown
+    id: env
+    attributes:
+      label: どこで起きたか
+      options:
+        - 実機
+        - シミュレーション（Gazebo）
+        - 開発モード・画面だけ
+        - 文書
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: モードと画面
+      placeholder: "例: 教示再生、走行中"
+  - type: textarea
+    id: steps
+    attributes:
+      label: 手順と頻度
+      placeholder: |
+        1. …
+        2. …
+        頻度: 毎回 / 3 回に 1 回 / 1 度だけ
+  - type: input
+    id: when
+    attributes:
+      label: 起きた日時とコミット
+      description: ログを探すのに使う。コミットは git rev-parse --short HEAD
+      placeholder: "例: 2026-12-16 14:30 ごろ、769c1613"
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ・画面の写し
+      description: 開発モードで外していた項目があれば、それも書く

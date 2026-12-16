@@ -101,6 +101,7 @@ cd th_ws
 | これまでの実機試験の記録                                 | [教示再生走行試験](docs/教示再生走行試験.md)・[試験場内動作試験](docs/試験場内動作試験.md)・[試験項目アーカイブ](docs/試験項目アーカイブ/README.md) |
 | 安全性の検証結果（確認期の実機試験。安全性の証明の材料）   | [docs/安全性の検証結果.md](docs/安全性の検証結果.md)  |
 | システムの完成形（仕様書）                               | [docs/plan/spec/README.md](docs/plan/spec/README.md)  |
+| バグ報告・要望・仕様変更の提案をしたい                  | [GitHub Issues](https://github.com/TAKA-MEER/th-system/issues/new/choose)（誰でも読めるので機密は書かない） |
 | 実装の進め方と進み具合                                   | [docs/plan/ImplementationPlan.md](docs/plan/ImplementationPlan.md) |
 | 新しい PC/ラズパイ/ESP32 で環境を作る                    | [docs/setup.md](docs/setup.md)                        |
 | ネットワークの仕組み・通信トラブルの復旧                 | [docs/network.md](docs/network.md)                    |
