@@ -90,9 +90,12 @@ test('段 2（実行）: 走行中の進捗バーと、「やめる」が ui.abo
   await gotoS40(page, { state: { state: 'S2' }, calibStatus: status({ result: 'RUNNING', step: 'S2' }) })
   await expect(page.getByTestId('s40-step-2')).toHaveAttribute('aria-current', 'step')
   await expect(page.getByTestId('s40-run-bar')).toHaveAttribute('aria-valuenow', '40')
+  await expect(page.getByTestId('s40-abort')).toBeEnabled()
+  await expect(page.getByTestId('s40-abort')).toHaveText('やめる')
   await page.getByTestId('s40-abort').click()
   const calls = await triggerCalls(page)
-  expect(calls.some((c) => c.trigger === 'ui.abort' && c.argJson?.item === 'LINEAR')).toBeTruthy()
+  // #55: 1 回の押下で中止の合図はちょうど 1 回
+  expect(calls.filter((c) => c.trigger === 'ui.abort' && c.argJson?.item === 'LINEAR')).toHaveLength(1)
 })
 
 test('段 3（確認）: 実測値の「確認」が /calib/submit を item・measured 付きで送る', async ({ page }) => {
