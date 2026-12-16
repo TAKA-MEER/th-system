@@ -94,7 +94,7 @@ import {
   S20_PIN_CLOSE, S20_PIN_ORDER_POS, S20_PIN_PREV, S20_PIN_NEXT,
   S20_TAPMODE_MSG,
   S20_KIND_HOME, S20_KIND_PANEL, S20_WIZ_STEP_KIND, S20_PINWARN_TITLE, S20_REREG_TITLE,
-  S20_WHERE_REG, S20_WHERE_RETURN, AB_CAP, JOG_HEADING, S20_REASON_RETURNING, S20_REASON_REG_RETURNING, S20_ENTRY_CHIP, S20_REASON_ENTRY,
+  S20_WHERE_REG, S20_WHERE_REG_PANEL, S20_WHERE_RETURN, AB_CAP, JOG_HEADING, S20_REASON_RETURNING, S20_REASON_REG_RETURNING, S20_ENTRY_CHIP, S20_REASON_ENTRY,
   S20_REASON_NO_HOME, S20_REASON_STICK_SAVE, S20_REASON_SAVE_STOP,
   S20_REASON_REG_TRACKER, S20_REASON_REG_BUSY,
   S20_REASON_ORDER_PANELS, S20_REASON_FIRST, S20_REASON_LAST,
@@ -223,6 +223,8 @@ export default function S20Prep() {
   }, [hereMsg])
   // 地図タップ登録（方式 tap）。押してドラッグ（押した所＝位置、離した所＝向き）。
   const [tapMode, setTapMode] = useState(false)
+  // いまの姿勢での登録（方式「いまの姿勢」）の呼び出し中。その間も登録中として出す（#70）。
+  const [poseRegistering, setPoseRegistering] = useState(false)
   const [pendingTap, setPendingTap] = useState(null)
   // SG-C7: 確定前の数値補正（Spec-onsite.md §3.7）。
   const [tapDraft, setTapDraft] = useState(null)
@@ -242,6 +244,11 @@ export default function S20Prep() {
   // 入口（地図作成が止まっている間）は札「準備中」（モックアップの entry。機体の状態 MAPPING だけでは入口か分からない）
   useHeaderChip(showMap ? null : S20_ENTRY_CHIP)
   const returning = stateName === 'RETURN'
+  // #70: 登録中（3 方式とも）の出し分け。人の位置＝REGISTER、いまの姿勢＝呼び出し中、
+  // 地図タップ＝タップ中。登録し直し（タップ）は対象ピンの種類で出す。
+  const reregPin = reregTargetId != null ? pins.find((p) => p.id === reregTargetId) : null
+  const regKindNow = reregPin ? reregPin.kind : registerKind
+  const isRegistering = isRegister || tapMode || pendingTap != null || poseRegistering
 
   // brief-tracker-default-off §3.4: 人検出フラグと「起動中（候補まだ出ない）」判定。
   const trackerEnabled = state?.tracker_enabled === true
@@ -380,8 +387,13 @@ export default function S20Prep() {
   // REG-2: 機体姿勢での直接登録（/onsite/register_pin, method=ROBOT_POSE）。
   async function handleRegisterHere(kind) {
     setHereMsg(null)
-    const res = await registerPinHere(kind)
-    setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_REG_HERE_OK(kind) : S20_REG_FAILED_DEFAULT) })
+    setPoseRegistering(true)
+    try {
+      const res = await registerPinHere(kind)
+      setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_REG_HERE_OK(kind) : S20_REG_FAILED_DEFAULT) })
+    } finally {
+      setPoseRegistering(false)
+    }
   }
 
   // brief-MAPTAP-FRONTEND: 地図タップのジェスチャー完了。確定ボタンを待つ。
@@ -1079,7 +1091,7 @@ export default function S20Prep() {
         main={main}
         where={(
           <>
-            <span data-testid="s20-where-doing">{isRegister ? S20_WHERE_REG : returning ? S20_WHERE_RETURN : ' '}</span>
+            <span data-testid="s20-where-doing">{isRegistering ? (regKindNow === 'PANEL' ? S20_WHERE_REG_PANEL : S20_WHERE_REG) : returning ? S20_WHERE_RETURN : ' '}</span>
             <b data-testid="s20-pin-count">{S20_PIN_COUNT(pins.length)}</b>
           </>
         )}

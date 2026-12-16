@@ -619,6 +619,7 @@ export const S20_PINWARN_TITLE = '壁に近い'
 export const S20_REREG_TITLE = '登録し直す'
 // ① の左（いましていること。モックアップの where の span）
 export const S20_WHERE_REG = '待機場所を登録'
+export const S20_WHERE_REG_PANEL = '配電盤を登録'
 export const S20_WHERE_RETURN = '待機場所へ'
 export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
 export const S20_ENTRY_CHIP = '準備中'
