@@ -57,7 +57,7 @@ import { noMapRoute } from './routeMapWarning.js'
 import {
   shouldCloseOpenRoute, waitForRouteSel, deleteWithInUseRetry,
 } from './s14Delete.js'
-import { OP_LABELS } from '../i18n/states.js'
+import { OP_LABELS, TOGGLE_REPLAY, TOGGLE_RESUME } from '../i18n/states.js'
 import { S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT } from '../i18n/screens.js'
 
 // LOCALIZE が長引く = 地図の読み直しに失敗等（slam_toolbox 再起動で ~45s かかりうる）。
@@ -423,7 +423,7 @@ export default function S14Replay({ onFinish }) {
   )
 
   // 終点まで走り切った一時停止は続きが無いので「再開する」ではない（モックアップの end。§3.7）
-  const runLabel = stateName === 'PAUSE' && !arrived ? '再開する' : '再生する'
+  const runLabel = stateName === 'PAUSE' && !arrived ? TOGGLE_RESUME : TOGGLE_REPLAY
   const stopEnabled = !disabledAll && stateName === 'RUN'
   const runEnabled = !disabledAll && !selecting && !arrived
     && (stateName === 'READY' || stateName === 'PAUSE') && runGate.enabled

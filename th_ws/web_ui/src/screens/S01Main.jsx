@@ -182,10 +182,9 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const disabledAll = stale || mode == null || mode === 'INIT'
 
   const items = menuItems(state, modeEntry, attributes, {
-    // 1b-11 SG-B13: 経路の本数は /route/catalog。
-    // TEST_MODE の未 seed（useRouteCatalog 初期値 []）は「0 本」として扱い、
-    // 教示再生を止める（空の一覧で押せる方が誤り。サーバ側も同じく拒否する）。
-    routeCount: routes.length,
+    // 1b-11 SG-B13 / #44: 経路の本数は /route/catalog。一覧を受け取っていて 0 件の
+    // ときだけ止める（未受信なら本数は分からないので止めず、押せば機体側が拒否する）。
+    routeCount: routes.received === true ? routes.length : undefined,
   })
   const liveUnsaved = state?.unsaved ?? []
 
@@ -391,21 +390,50 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     const gc = isGroup ? TILE_GC[tile.key]
       : isMode ? TILE_GC[lvl]
       : null
+    const tileStyle = { '--area-l': AREAS.landscape[key], '--area-p': AREAS.portrait[key], ...(gc ? { '--gc': gc } : {}) }
+    const tileBody = (
+      <>
+        <span className="tile-ic" aria-hidden="true">{TILE_ICONS[tile.icon]}</span>
+        <span className="nm">{name}{isGroup && <span className="ar">▸</span>}</span>
+        {isGroup && <span className="sub">{S01_TILE_SUB[tile.key]}</span>}
+      </>
+    )
+    // #44: 一覧を受け取っていて 0 件なら、押す前に画面で止めて吹き出しで理由を出す
+    // （送って中央の窓を出す往復をなくす）。未受信なら従来どおり送り、機体の拒否は窓で受ける。
+    const replayNoRoute = isMode && tile.mode === 'REPLAY' && item != null && !item.enabled
+      && !disabledAll && item.reasonKey === 'no_route_recorded' && routes.received === true && routes.length === 0
+    if (replayNoRoute) {
+      return (
+        <HelpTip key={tile.key} helpKey={helpKey}>
+          <ReasonButton
+            className={`tile ${tile.size} ${gc ? 'g' : ''} dis`}
+            wrapStyle={tileStyle}
+            disabled
+            reason={reason}
+            reasonTestId="s01-mode-REPLAY-reason"
+            onClick={() => handleTile(tile)}
+            data-testid={testId}
+            data-tile-size={tile.size}
+            data-reason={reason ?? ''}
+          >
+            {tileBody}
+          </ReasonButton>
+        </HelpTip>
+      )
+    }
     return (
       <HelpTip key={tile.key} helpKey={helpKey}>
         <button
           type="button"
           className={`tile ${tile.size} ${gc ? 'g' : ''} ${disabled ? 'dis' : ''}`}
-          style={{ '--area-l': AREAS.landscape[key], '--area-p': AREAS.portrait[key], ...(gc ? { '--gc': gc } : {}) }}
+          style={tileStyle}
           disabled={tile.kind === 'settings' ? undefined : (disabledAll ? disabledAll : undefined)}
           onClick={() => handleTile(tile)}
           data-testid={testId}
           data-tile-size={tile.size}
           data-reason={reason ?? ''}
         >
-          <span className="tile-ic" aria-hidden="true">{TILE_ICONS[tile.icon]}</span>
-          <span className="nm">{name}{isGroup && <span className="ar">▸</span>}</span>
-          {isGroup && <span className="sub">{S01_TILE_SUB[tile.key]}</span>}
+          {tileBody}
         </button>
       </HelpTip>
     )

@@ -59,7 +59,8 @@
 .stopone-wrap .btn.stopone { width: 100%; min-height: 68px; font-size: 23px; font-weight: 800; }
 .stopone-wrap .btn.stopone:not(.dis) { background: var(--stop); border-color: var(--stop); color: #fff; }
 /* 近い障害物の距離（モックアップの .nearlab）: 太い黄の縁・字 22 */
-.drv-notes .nearlab { font-size: 22px; font-weight: 800; padding: 8px 16px; border: 3px solid var(--warn); color: var(--warn-tx); background: var(--panel); border-radius: 8px; white-space: nowrap; }
+/* #46: 折り返して図の中に収める（右端で切れない） */
+.drv-notes .nearlab { font-size: 22px; font-weight: 800; padding: 8px 16px; border: 3px solid var(--warn); color: var(--warn-tx); background: var(--panel); border-radius: 8px; white-space: normal; text-align: center; line-height: 1.35; max-width: 100%; box-sizing: border-box; }
 /* 主表示の左下の小さな添え書き（S-13 の開始時の向き） */
 .drv-cap { position: absolute; left: 12px; bottom: 10px; z-index: 2; font-size: 15px; color: var(--mut); pointer-events: none; }
 .drv-cap b { color: var(--tx); }

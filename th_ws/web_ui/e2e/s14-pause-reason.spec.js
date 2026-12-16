@@ -2,7 +2,7 @@
 //
 // 実機フィードバック: ESP32 が一瞬途切れて止まっただけなのに、画面が
 // 「一時停止（記録の終端に達しました。終了を押してください）」と出していた。
-// 操作者は終了するしかないと判断してしまう。実際には「再生」を押せば
+// 操作者は終了するしかないと判断してしまう。実際には「再開する」を押せば
 // 止まったところから続きを走れる（T-REPLAY-07 / resume_path。index は保持）。
 //
 // 状態名だけでは区別できない。終端到達（T-REPLAY-09）もフォルト（C-03）も
@@ -22,10 +22,11 @@ async function openPaused(page, arrived) {
   })
 }
 
-test('終端に達していない一時停止は「再生で続きから」を案内する', async ({ page }) => {
+test('終端に達していない一時停止は「再開するで続きから」を案内する', async ({ page }) => {
   await openPaused(page, false)
   const body = page.locator('#s14')
-  await expect(body).toContainText('再生')
+  // #53: 案内は実際のボタン名（再開する）を引用する。ボタン自身の語ではなく案内文で縛る。
+  await expect(body).toContainText('「再開する」を押すと')
   await expect(body).toContainText('止まったところから')
   await expect(body).not.toContainText('記録の終端に達しました')
 })
@@ -39,7 +40,7 @@ test('終端に達した一時停止は従来どおり終了を促す', async ({
 test('arrived が未設定（古いノード）でも終了を促す文言にはしない', async ({ page }) => {
   // RouteStatus.arrived を載せない replay_runner と繋いだ場合、undefined になる。
   // 「終わった」と誤って案内するより「続きから走れる」に倒す方が安全側
-  // （終端なら再生を押しても即 PAUSE に戻るだけで、機体は動かない）。
+  // （終端なら再開を押しても即 PAUSE に戻るだけで、機体は動かない）。
   await openPaused(page, undefined)
   await expect(page.locator('#s14')).not.toContainText('記録の終端に達しました')
 })

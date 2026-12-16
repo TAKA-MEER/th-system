@@ -19,6 +19,74 @@ export function radarToSvg(x, y) {
 // 候補が基準の中に収まるときは従来どおりで、モックアップとの一致を崩さない。
 export const RADAR_CAND_MARGIN = 34
 
+// 選択中ラベル（「対象」・「確信度 nn」）の置き場所（#42）。正面の候補では確信度が
+// 機体マークの「前」と重なっていた。候補のまわり 10 か所を順に試し、「前」・機体・
+// 他の候補・もう一方のラベルと重ならず、viewBox の中にも収まる所を選ぶ純関数。
+// 文字の幅は fontSize×文字数で見積もる（日本語はほぼ正方形。実測より広めで安全側）。
+export function radarTextBox(x, y, anchor, text, fontSize) {
+  const w = fontSize * String(text).length
+  const x1 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2
+  return { x1, y1: y - fontSize * 0.85, x2: x1 + w, y2: y + fontSize * 0.2 }
+}
+
+const LABEL_SLOTS = [
+  { name: 'below', dx: 0, dy: 26, anchor: 'middle' },
+  { name: 'right', dx: 18, dy: 4, anchor: 'start' },
+  { name: 'left', dx: -18, dy: 4, anchor: 'end' },
+  { name: 'above', dx: 0, dy: -18, anchor: 'middle' },
+  { name: 'aboveRight', dx: 18, dy: -14, anchor: 'start' },
+  { name: 'aboveLeft', dx: -18, dy: -14, anchor: 'end' },
+  { name: 'belowRight', dx: 18, dy: 24, anchor: 'start' },
+  { name: 'belowLeft', dx: -18, dy: 24, anchor: 'end' },
+  { name: 'belowFar', dx: 0, dy: 36, anchor: 'middle' },
+  { name: 'aboveFar', dx: 0, dy: -28, anchor: 'middle' },
+]
+
+function boxHits(a, b, pad = 2) {
+  return a.x1 < b.x2 + pad && a.x2 > b.x1 - pad && a.y1 < b.y2 + pad && a.y2 > b.y1 - pad
+}
+
+function placeOne(sx, sy, text, fontSize, order, obstacles, bounds) {
+  let fallback = null
+  let fallbackNoHit = null
+  for (const name of order) {
+    const slot = LABEL_SLOTS.find((s) => s.name === name)
+    if (!slot) continue
+    const x = sx + slot.dx
+    const y = sy + slot.dy
+    const box = radarTextBox(x, y, slot.anchor, text, fontSize)
+    const hit = obstacles.filter((o) => boxHits(box, o)).length
+    const outside = bounds && (box.x1 < bounds.minX || box.x2 > bounds.maxX || box.y1 < bounds.minY || box.y2 > bounds.maxY)
+    const placed = { x, y, anchor: slot.anchor, box, slot: name }
+    if (!fallback) fallback = placed
+    if (hit === 0 && !fallbackNoHit) fallbackNoHit = placed
+    if (hit === 0 && !outside) return placed
+  }
+  return fallbackNoHit ?? fallback
+}
+
+// candidatesSvg: radarToSvg 済みの [[sx, sy], ...]。bounds: {minX,minY,maxX,maxY}。
+// 返す {selected, confidence} は絶対座標（box 付き）。confidenceText が無ければ null。
+export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { selectedText = '', confidenceText = null, bounds = null } = {}) {
+  const sel = candidatesSvg[selectedIndex]
+  if (!sel) return { selected: null, confidence: null }
+  const [sx, sy] = sel
+  const obstacles = [
+    radarTextBox(RADAR_CX, RADAR_CY - 26, 'middle', '前', 11), // 「前」の文字
+    { x1: RADAR_CX - 14, y1: RADAR_CY - 24, x2: RADAR_CX + 14, y2: RADAR_CY + 12 }, // 機体マーク
+    ...candidatesSvg.filter((_, i) => i !== selectedIndex)
+      .map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 })),
+  ]
+  const confidence = confidenceText != null
+    ? placeOne(sx, sy, confidenceText, 9, ['below', 'right', 'left', 'above', 'belowRight', 'belowLeft', 'aboveRight', 'aboveLeft', 'belowFar', 'aboveFar'], obstacles, bounds)
+    : null
+  const selected = placeOne(
+    sx, sy, selectedText, 11,
+    ['above', 'below', 'right', 'left', 'aboveRight', 'aboveLeft', 'belowRight', 'belowLeft', 'aboveFar', 'belowFar'],
+    confidence ? [...obstacles, confidence.box] : obstacles, bounds)
+  return { selected, confidence }
+}
+
 export function radarViewBox(candidates = [], pad = 0) {
   let minX = -pad
   let minY = -pad
