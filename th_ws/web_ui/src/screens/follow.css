@@ -57,7 +57,7 @@
 .s12-main:has(> .s12-entry) > .drv-entry { position: relative; inset: auto; z-index: auto; flex: 0 1 54%; min-width: 0; min-height: 0; background: transparent; }
 .s12-main:has(> .s12-entry) > .drv-entry .card.wide { min-width: 0; width: 100%; }
 #stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) { flex-direction: column; }
-#stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) > .drv-entry { flex: 0 1 44%; min-height: 0; }
+#stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) > .drv-entry { flex: 0 1 50%; min-height: 0; }
 
 #s10 [data-pos="ops"] .reason-wrap, #s12 [data-pos="ops"] .reason-wrap { display: block; width: 100%; }
 #s10 [data-pos="ops"] > *, #s12 .s12-ops > * { display: block; }
