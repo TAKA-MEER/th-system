@@ -3,6 +3,7 @@
 起動口の --dry-run（docker を起動しない）と構文検査までを確かめる。
 docker・wsl は起動しない。
 """
+import glob
 import json
 import os
 import shutil
@@ -837,6 +838,59 @@ class TestManualSimWebuiDocker:
             assert 'old-dist' in open(old, encoding='utf-8').read()
             text = record.read_text(encoding='utf-8')
             assert 'run --rm --name th_manual_sim' not in text, text
+            leftovers = glob.glob(os.path.join(_TH_WS, 'web_ui', '.dist.*'))
+            assert not leftovers, leftovers
+        finally:
+            _restore_dist(dist_dir, backup, had)
+
+    def test_webui_term_cleans_dist_temp_dir(self, scene_dir, tmp_path):
+        dist_dir, backup, had = _backup_dist(tmp_path)
+        record = tmp_path / 'docker-record.txt'
+        common = self._common(tmp_path, record)
+        try:
+            os.makedirs(dist_dir, exist_ok=True)
+            old = os.path.join(dist_dir, 'index.html')
+            with open(old, 'w', encoding='utf-8') as f:
+                f.write('<html>old-dist</html>')
+            old_time = time.time() - 100000
+            os.utime(old, (old_time, old_time))
+            started = tmp_path / 'build-started.txt'
+            fakebin = _make_fake_docker(
+                tmp_path,
+                'echo started > "$FAKE_BUILD_STARTED"; '
+                'sleep 0.3; kill -TERM "$PPID"; sleep 0.2; exit 1')
+            wrapper = tmp_path / 'run_manual_sim.sh'
+            wrapper.write_text(
+                '#!/usr/bin/env bash\n'
+                f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+                f'exec bash {_bash_path(_SH)} "$@"\n',
+                encoding='utf-8')
+            env = dict(os.environ)
+            env['PYTHONIOENCODING'] = 'utf-8'
+            env['TH_SIM_LOG_DIR'] = _bash_path(str(tmp_path / 'logs'))
+            env['FAKE_BUILD_STARTED'] = _bash_path(str(started))
+            env.update(common)
+            proc = subprocess.Popen(
+                [BASH, _bash_path(str(wrapper)), '--scene', scene_dir,
+                 '--webui-docker'],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=env)
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and not started.exists():
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.05)
+                assert started.exists(), proc.communicate(timeout=10)[0]
+                out, err = proc.communicate(timeout=20)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=10)
+            assert 'old-dist' in open(old, encoding='utf-8').read()
+            leftovers = glob.glob(os.path.join(_TH_WS, 'web_ui', '.dist.*'))
+            assert not leftovers, (leftovers, out, err)
         finally:
             _restore_dist(dist_dir, backup, had)
 

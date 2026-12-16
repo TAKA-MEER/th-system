@@ -69,6 +69,7 @@ done
 
 # ── シーンの解決 ───────────────────────────────────────────────
 STAGING_DIR=""
+OUT_DIR=""
 LOG_FILE=""
 OUT_FILE=""
 TMP_OUT=""
@@ -77,6 +78,9 @@ WATCH_FLAG=""
 cleanup() {
     if [ -n "$STAGING_DIR" ] && [ -d "$STAGING_DIR" ]; then
         rm -rf "$STAGING_DIR"
+    fi
+    if [ -n "$OUT_DIR" ] && [ -d "$OUT_DIR" ]; then
+        rm -rf "$OUT_DIR"
     fi
 }
 finish() {
@@ -383,12 +387,14 @@ if [ "$needs_build" -eq 1 ] && [ "$NO_WEBUI_BUILD" -eq 0 ]; then
                     chown -R "$HOST_UID:$HOST_GID" /out
                 '; then
             rm -rf "$OUT_DIR"
+            OUT_DIR=""
             err "WebUI のビルドが失敗しました（前の dist を残します）"
             exit 1
         fi
         rm -rf "$DIST_DIR"
         mv "$OUT_DIR" "$DIST_DIR" \
             || { err "WebUI の dist を入れ替えられません"; exit 1; }
+        OUT_DIR=""
         echo "WebUI の dist を作りました"
     else
         command -v npm >/dev/null 2>&1 \
