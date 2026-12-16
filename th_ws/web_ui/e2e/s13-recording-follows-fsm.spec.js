@@ -31,6 +31,25 @@ test('S-13 SAVED では「記録中」が出ず「保存しました」が出る
   await expect(page.locator('[data-testid="s13-saved"]')).toBeVisible()
 })
 
+// #46: 接近警告は主表示の中に収まる（折り返す。右端で切れない）。
+test('S-13 の接近警告が主表示の中に収まる', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 })
+  await page.addInitScript(() => {
+    window.__thTestLimiterStatus = { action: 'PASS', applied_limit_mps: 0.55, in_linear: 0.5, out_linear: 0.5, approach_warning: true, approach_warning_moving: false, approach_clearance_m: 0.27 }
+  })
+  await gotoScreen(page, 'S13', { mode: 'TEACH_MANUAL', state: 'REC', auto_brake: false })
+  await openTeachTab(page)
+  const warn = page.getByTestId('s13-approach-warning')
+  await expect(warn).toBeVisible()
+  await expect(warn).toContainText('機体の周囲から 27 cm')
+  const { warnBox, mainBox } = await page.evaluate(() => {
+    const r = (el) => { const b = el.getBoundingClientRect(); return { x1: b.x, y1: b.y, x2: b.x + b.width, y2: b.y + b.height, h: b.height } }
+    return { warnBox: r(document.querySelector('[data-testid="s13-approach-warning"]')), mainBox: r(document.querySelector('.s13-main')) }
+  })
+  expect(warnBox.x1 >= mainBox.x1 && warnBox.x2 <= mainBox.x2, '警告が主表示の外にはみ出ている').toBe(true)
+  expect(warnBox.h, '警告が 1 行のまま折り返していない').toBeGreaterThan(55)
+})
+
 test('S-13 PAUSE を挟んで REC に戻ると再び「記録中」が出る', async ({ page }) => {
   await gotoScreen(page, 'S13', { mode: 'TEACH_MANUAL', state: 'REC' })
   await openTeachTab(page)

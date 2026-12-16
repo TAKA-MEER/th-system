@@ -47,6 +47,17 @@ export function history5(samples, nowSec) {
   return out
 }
 
+// 接近警告を図の中に収めるため 2 行に分ける（#46）。「… cm」までを 1 行目、
+// 残りを 2 行目にする（S11_APPROACH_WARN* の形）。cm が無ければ 1 行のまま。
+export function nearTextLines(text) {
+  if (!text) return []
+  const idx = String(text).indexOf('cm')
+  if (idx < 0) return [String(text)]
+  const first = String(text).slice(0, idx + 2).trim()
+  const rest = String(text).slice(idx + 2).trim()
+  return rest ? [first, rest] : [first]
+}
+
 // 速度の上限 (m/s)。applied_limit_mps が届いていればそれを、無ければ null。
 export function limitOf(limiter) {
   const v = limiter?.applied_limit_mps

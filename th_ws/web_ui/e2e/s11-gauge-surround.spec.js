@@ -92,6 +92,33 @@ test('まわりの図: 減速の輪・機体・ガイド線・死角の扇形が
   await expect(page.locator('#s11')).not.toContainText('死角があります')
 })
 
+// #46: 接近警告は図の中に収まり、機体と近くの障害物の点を覆わない（2 行）。
+test('接近警告の文は図の外に出ず機体・近くの点を覆わない', async ({ page }) => {
+  const scan = { ...SCAN, ranges: SCAN.ranges.map((r, i) => (i === 180 ? 0.5 : r)) }
+  await openS11(page, {
+    wheels: { measured: [], command: [] }, twist: null, scan,
+    limiter: { action: 'PASS', applied_limit_mps: 0.55, in_linear: 0.5, out_linear: 0.5, approach_warning: true, approach_warning_moving: false, approach_clearance_m: 0.27 },
+  })
+  await page.evaluate(() => window.__thSetTestState({ mode: 'MANUAL', state: 'RUN', auto_brake: false }))
+  const label = page.getByTestId('surround-near-label')
+  await expect(label).toBeVisible()
+  await expect(label).toContainText('機体の周囲から 27 cm')
+  const rects = await page.evaluate(() => {
+    const bb = (el) => el ? (() => { const r = el.getBoundingClientRect(); return { x1: r.x, y1: r.y, x2: r.x + r.width, y2: r.y + r.height } })() : null
+    return {
+      svg: bb(document.querySelector('[data-testid="s11-surround"]')),
+      label: bb(document.querySelector('[data-testid="surround-near-label"]')),
+      robot: bb(document.querySelector('[data-testid="surround-robot"]')),
+      nearPoints: [...document.querySelectorAll('[data-testid="surround-point-near"]')].map(bb),
+    }
+  })
+  const hit = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+  expect(rects.label.x1 >= rects.svg.x1 && rects.label.x2 <= rects.svg.x2 && rects.label.y1 >= rects.svg.y1 && rects.label.y2 <= rects.svg.y2,
+    '警告文が図の外にはみ出ている').toBe(true)
+  expect(hit(rects.label, rects.robot), '警告文が機体を覆っている').toBe(false)
+  for (const p of rects.nearPoints) expect(hit(rects.label, p), '警告文が近くの障害物の点を覆っている').toBe(false)
+})
+
 test('止まっている間はガイド線が出ない', async ({ page }) => {
   await openS11(page, {
     wheels: { measured: [{ t: Date.now() / 1000, left: 0, right: 0 }], command: [] },
