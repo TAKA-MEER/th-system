@@ -1,6 +1,9 @@
 # すべてのテキストファイルは LF で統一（Windows checkout でも CRLF に変換しない）
 * text=auto eol=lf
 
+# .cmd だけはラベルと goto があるため CRLF で持つ（LF だと壊れることがある）
+*.cmd text eol=crlf
+
 # バイナリファイル
 *.png binary
 *.jpg binary

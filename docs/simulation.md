@@ -19,9 +19,10 @@
 >   起動引数 `venue_dir`（既定 `/root/th_data/sim/venue`＝ホストの `th_ws/data/sim/venue/`、
 >   gitignore 済み）へ置くので実機の `th_ws/data/venue/` は上書きしない。WebUI なしで回す代役は
 >   `th_ws/scripts/onsite_sim_flow.py`（下記）。実機の `bringup.launch.py` は変えていない
-> - **教示再生はシミュレーションで試せない。** `gazebo.launch.py` は
->   `route_recorder` / `replay_runner` を起動しない（実機の `bringup.launch.py` だけ）。
->   教示再生の確認は実機で行う（[使い方.md](使い方.md)）
+> - **教示再生は「人が操作するシミュレーション」で試せる。** 既定の sim では
+>   `route_recorder` / `replay_runner` を起動しないが、`gazebo.launch.py` の
+>   `operator:=true`（下記の manual sim が使う）で実機と同じ定義で起動する。
+>   実機での確認（[使い方.md](使い方.md)）とは別に、sim で試したことにする
 > - **旧 FSM の追従（`FOLLOWING`＝モード 2、`FOLLOWING_MAPLESS`＝モード 7）では、いまは機体が走らない。**
 >   下の追従の手順・合格基準は、いまは確かめられない（[architecture.md](architecture.md)「速度指令の排他制御」参照）。
 >   - モード 7 の `follow_planner_mapless` は速度指令をすべて、`follow_planner` / `person_predictor` は
@@ -79,8 +80,66 @@ python3 /root/th_ws/scripts/onsite_sim_flow.py --skip-prep --timeout 400  # 保�
               pi_serial_relay の :8766 へ接続しに行く）が起動する。今の実機では使わない（上の注記）
 共通:         mode_manager・state_manager・venue_navigator・follow_planner・twist_mux・
               obstacle_limiter・Nav2・rosbridge 等は同一ノードが動く
-教示再生:     route_recorder / replay_runner は実機のみ（Gazebo では起動しない）
+教示再生:     route_recorder / replay_runner は既定の sim では起動しない。
+              operator:=true（manual sim）では実機と同じ定義で起動する
 ```
+
+---
+
+## 人が操作するシミュレーション（manual sim）
+
+実機と同じ WebUI を本物の経路（`jog_gate` → `twist_mux` → `obstacle_limiter`）で操作し、
+左の 3D 画面で Gazebo の真の位置を見る起動口。詳細設計は
+[DetailedDesign-manualsim.md](plan/detailed/DetailedDesign-manualsim.md)。
+
+```bat
+rem Windows（WSL の Ubuntu に渡す。配布先は TH_WSL_DISTRO で変更可）
+th_ws\manual_sim.cmd
+th_ws\manual_sim.cmd --scene <シーンのフォルダ> --lan
+```
+
+```bash
+# Linux / WSL
+th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build]
+```
+
+- シーンは `world.world` と `scene.json`（`robot.pose` = [x, y, yaw]）と任意で
+  `scene.glb` を持つフォルダを `--scene` で渡す。無ければ環境変数
+  `TH_SIM_SCENE_DIR`、それも無ければ本体リポジトリの隣の
+  `fk-simulation/scenes/site/out/site`（あれば既定で使い、使ったフォルダを名指しで表示する）、
+  無ければ th の `panel_room_no_actor.world`（機体 -4,-3,0）。`--scene default` で panel_room を強制する。
+- 初回は像 `th-manual-sim:latest` を作るため時間がかかる。起動して
+  「開く: http://localhost:8090/」が出たらその URL を開く（左が 3D、右が WebUI。
+  境目をドラッグすると幅が変わる）。止めるのは Ctrl-C。
+  コンテナは既定ブリッジで 9090・5173・8090・8091 を 127.0.0.1 だけに公開する
+  （`--lan` のときだけ 0.0.0.0）。/clock は 50 Hz（200 Hz は CPU が上がるだけで
+  反応は同じだったため避ける）。
+- 操作は実機の WebUI と同じ（MANUAL に入ってスティック）。視点は「追いかける／真上／自由」。
+  床をクリックする操作を選ぶと「人を歩かせる」「人を置く」「箱を置く」「箱を消す」ができる
+  （追従走行・障害物停止・呼び寄せの確認用）。LiDAR の点は切替で表示する。
+- 反応の測り方（ホストで。websockets が要る）:
+
+  ```bash
+  python3 th_ws/sim_viewer/probe.py
+  ```
+
+  目標は RTF 0.95 以上・旋回の向きが動き始めるまでと並進の cmd が出るまでが
+  中央値 200 ms 以下／最大 400 ms 以下・配信 40 Hz 以上（並進で 2 mm 動くまでは参考値）。
+  結果は JSON 1 行で、満たさなければ終了コード 1。
+
+**sim で確かめられないこと**: 駆動用 ESP32・昇降機・始業点検・校正・物理非常停止・
+人検出（人の位置は真値のため）・実機の滑りと死角。WebUI の手動走行の車輪の速度・出力・
+エンコーダと車速の欄は「—」のまま（`/esp32/wheel_feedback` を sim は出さない。
+速度は上の帯の「実際」を見る）。**sim で動いたことを実機で確認したことにしない。**
+
+よくある問題:
+
+| 症状 | 確かめること |
+| --- | --- |
+| 起動前に止まる（ポート使用中） | 9090・5173・8090・8091 のどれか、または `th_manual_sim` コンテナが起動中。相手のプロセスは自動では止めないので、先に止める |
+| 「映像が止まっています」 | 配信が止まっている。上の帯の RTF と、起動した manual sim のログ（Gazebo が追いついているか）を見る |
+| WebUI の dist が無いと出る | 初回は npm でビルドされる（Windows は cmd 側の node）。`--no-webui-build` を付けたまま dist が無い場合は外す |
+| 機体が動かない | WebUI が MANUAL に入っているか（上の帯のモード）、向かいに壁・箱が無いか。在席とリースは iframe 内の WebUI が出す |
 
 ---
 

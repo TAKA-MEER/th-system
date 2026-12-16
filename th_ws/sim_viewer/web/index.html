@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人が操作するシミュレーション</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <span class="title">人が操作するシミュレーション</span>
+  <span id="statusMode" class="status">接続中…</span>
+  <span id="statusCmd" class="status">指令: -</span>
+  <span id="statusVel" class="status">実際: -</span>
+  <span id="statusRtf" class="status unknown">RTF: -</span>
+  <a id="webuiLink" class="status link" href="#" target="_blank" rel="noopener">WebUI を別タブで開く</a>
+</header>
+<div class="main">
+  <section class="viewer" id="viewerPane">
+    <div class="toolbar" role="toolbar" aria-label="視点と床の操作">
+      <span class="group-label">視点</span>
+      <button type="button" data-view="follow" class="seg active">追いかける</button>
+      <button type="button" data-view="top" class="seg">真上</button>
+      <button type="button" data-view="free" class="seg">自由</button>
+      <span class="sep"></span>
+      <span class="group-label">床をクリック</span>
+      <button type="button" data-tool="view" class="seg active">視点のみ</button>
+      <button type="button" data-tool="person_goto" class="seg">人を歩かせる</button>
+      <button type="button" data-tool="person_place" class="seg">人を置く</button>
+      <button type="button" data-tool="box_put" class="seg">箱を置く</button>
+      <button type="button" data-tool="box_remove" class="seg">箱を消す</button>
+      <button type="button" id="clearBoxes">箱を全部消す</button>
+      <label class="check"><input type="checkbox" id="showScan"> LiDAR の点</label>
+    </div>
+    <div class="canvasWrap" id="canvasWrap">
+      <div id="scene"></div>
+      <div id="staleBanner" class="banner" hidden>映像が止まっています</div>
+    </div>
+  </section>
+  <div class="divider" id="divider" role="separator" aria-label="幅を変える" title="ドラッグで幅を変える"></div>
+  <section class="uiPane" id="uiPane">
+    <iframe id="webuiFrame" title="WebUI" allow="autoplay"></iframe>
+  </section>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+# 人が操作するシミュレーション（manual sim）
+
+2026-12-16 ユーザー指示: **現場再現シミュレーション環境で、人が操作してロボットの動作を確認できるようにする。
+画面でロボットの実際の動きを見られるようにし、十分な速さで反応させる。**
+実機の挙動は変えないので `spec/` は変わらない。使い方は [simulation.md](../../simulation.md)「人が操作するシミュレーション」。
+
+---
+
+## 0. 結論
+
+| 項目 | 決まり |
+| --- | --- |
+| 操作 | **実機と同じ WebUI** を使う。sim 専用の操縦口は作らない（ジョグは `jog_gate` → `twist_mux` → `obstacle_limiter` の本物の経路を通る） |
+| 見る | **ブラウザの 3D 画面（sim ビューア）**。Gazebo の真の位置を描く。1 つの画面に 3D と WebUI を並べる。Gazebo の画面（`gzclient`）は使わない（WSL では描画が遅く、X の設定も要る） |
+| 現場 | fk-system の生成器が作ったシーンのフォルダ（`world.world`・`scene.json`・あれば `scene.glb`）を**起動の引数で受ける**。現場再現版は非公開リポジトリにあり、**中身（配置・寸法・名前・見た目）をこのリポジトリに写さない**。シーンを渡さなければ th の `panel_room_no_actor.world` |
+| 人・障害物 | 3D 画面の床をクリックして、人を歩かせる・箱を置く／消す（追従走行・障害物停止・呼び寄せの確認用） |
+| 実機との分離 | コンテナ `th_manual_sim`・`ROS_DOMAIN_ID` 81・データは名前付きボリューム。`th_robot` コンテナと `th_ws/data` には触らない |
+
+## 1. 反応の目標
+
+| 測るもの | 目標 |
+| --- | --- |
+| 実時間に対する sim の速さ（RTF） | 0.95 以上 |
+| 旋回の指令（rosbridge へ送った時刻）→ ビューアに届く真の向きが 0.005 rad 動くまで | 中央値 200 ms 以下・最大 400 ms 以下 |
+| 並進の指令 → 配信される cmd（/cmd_vel）が 0 でなくなるまで | 中央値 200 ms 以下・最大 400 ms 以下 |
+
+並進で 2 mm 動くまでの時間は参考値として出すだけにする（ロボット自身の
+加速度制限で遅れゼロでも 0.3〜0.4 秒かかるため、目標にはしない）。
+| ビューアへの位置の配信 | 40 Hz 以上（画面は補間して描く） |
+
+機体の加速度の制限（S 字の加減速）は本物の挙動なので、速く見せるために外さない。
+
+## 2. 構成
+
+```
+ブラウザ http://localhost:8090/ ─┬─ 3D（three.js）◀─ ws :8091 ─ sim_view_server ◀─ /gazebo/model_states・/scan・/cmd_vel・/system/state
+                                 └─ WebUI（iframe :5173）◀▶ rosbridge :9090 ◀▶ 本物の state_manager・jog_gate・…
+                                      床クリック ─ ws ─▶ sim_view_server ─▶ /gazebo/set_entity_state（人・箱）
+```
+
+| 部品 | 置き場 | 役割 |
+| --- | --- | --- |
+| 起動 | `th_ws/scripts/manual_sim.sh`（Linux／WSL）・`th_ws/manual_sim.cmd`（Windows。WSL の `.sh` を呼ぶだけ） | 引数の確認・WebUI のビルド・コンテナの起動。前景で動き、Ctrl-C で全部止まる |
+| コンテナの中 | `th_ws/sim_viewer/container_entry.sh` | `src` をボリュームへ写す → `colcon build` → ワールドの前処理 → launch とサーバ |
+| ワールドの前処理 | `th_ws/sim_viewer/world_prep.py`（ROS 非依存） | §3 |
+| 中継サーバ | `th_ws/sim_viewer/sim_view_server.py`（配線）・`sim_view_core.py`（ROS 非依存） | §4 |
+| 画面 | `th_ws/sim_viewer/web/`（ビルド不要の ES modules。three.js は `web/vendor/` に同梱） | §5 |
+| launch | `gazebo.launch.py` の引数 `operator:=true` | §6 |
+
+## 3. ワールドの前処理
+
+元のファイルは変えず、写しを作る。**標準ライブラリだけで書く。**
+
+- `gazebo_ros_state` を名前空間 `/gazebo`・`update_rate` 50 にそろえる（無ければ足す。fk の生成物は名前空間なし）。
+- モデル `inspector`（人）が無ければ足す。脚 2 本（半径 0.06・左右 ±0.1・高さ 1.0）に当たり判定、胴は見た目だけ。`static`。既にあれば触らない。
+- 置いておく箱 `sim_box_1`〜`sim_box_6`（0.3×0.3×0.6・`static`）を床下（z = -5）に足す。置く操作は移動だけにする（生成より速い）。
+- 当たり判定の形（箱・円柱）を位置・向き・色つきで `primitives.json` へ書く（`.glb` が無いときの描画・人の衝突判定・遮蔽に使う）。`pose` は model → link → collision の順に合成する。`<include>`・メッシュは対象外で、飛ばした数をログに出す。
+- 人の遮蔽の線分: 高さ 1.0 m 以上の箱ごとに対角線 2 本（凸四角形を分ける直線は必ず対角線のどちらかと交わる）。`gazebo_person_relay` の `occlusion_segments` の形で `occlusion.json` へ。
+
+## 4. 中継サーバ
+
+- HTTP: 8090（ビューアと `primitives.json`・`scene.glb`・`config.json`）・5173（WebUI の `dist`）。WebSocket: 8091。
+- **待ち受けは `--bind` で決める**（既定 127.0.0.1。コンテナ内ではブリッジ公開を受けるため 0.0.0.0）。公開の範囲は `manual_sim.sh` の `-p` が決め、`--lan` なしでは 127.0.0.1 だけに公開する。`--lan` は Origin の検査と `config.json` の lan にだけ効き、`--bind` では緩めない（ホストネットワーク＋SHM だけの DDS では slam_toolbox 再起動後に deserialize_map が返らなかった実測のため）。
+- WebSocket は `Origin` のホストがページと同じもの（localhost／127.0.0.1、`--lan` のときは自分の Host）だけを受ける。
+- 送信は最新値だけ。遅い相手には溜めずに捨てる（溜めると遅れが積もる）。
+
+| 向き | 形（JSON） |
+| --- | --- |
+| → 画面 50 Hz | `{"type":"pose","t":sim秒,"robot":[x,y,yaw],"person":[x,y,yaw],"boxes":[[id,x,y],…],"cmd":[v,w],"vel":[v,w]}` |
+| → 画面 10 Hz | `{"type":"scan","t":…,"pose":[x,y,yaw],"a0":…,"da":…,"r":[…]}`（無効は `null`。`pose` はスキャン時の機体） |
+| → 画面 変化時＋1 Hz | `{"type":"status","mode":…,"state":…,"estop":…,"rtf":…}` |
+| ← 画面 | `person_goto {x,y,speed}`・`person_stop`・`person_place {x,y}`・`box_put {x,y}`・`box_remove {id}`・`box_clear` |
+
+- 人は目的地へまっすぐ歩く。壁・箱（半径 0.25 の円で判定）と機体の手前で止まる。経路探索はしない。速さは 0.1〜2.0 m/s に丸める。
+- 受けた値は有限の数か・シーンの範囲内かを確かめる。壊れた入力で落ちない。機体のすぐ上（0.5 m 以内）には人も箱も置かない。
+- 移動の送信は 50 Hz まで。動いていないときは送らない。
+
+## 5. 画面
+
+- 左に 3D、右に WebUI。境目をドラッグして幅を変える。WebUI は別タブでも開ける。
+- 視点: 追いかける（既定）・真上・自由。`scene.glb` があれば描き、無ければ `primitives.json` の形を描く。`.glb` は Z が上のまま書き出してある。
+- 機体は URDF の寸法（0.5×0.5×0.2）と前の向きの印。人・箱・LiDAR の点（切替）・通った跡。
+- **描画は 2 つの受信の間を補間する。遅らせるのは受信 2 回分（約 40 ms）まで。**途切れたら最後の位置で止め、「映像が止まっています」を出す（動いているように見せない）。
+- 上の帯: モードと状態・指令と実際の速度・RTF。RTF が 0.9 を切ったら色を変える。
+- 床の操作: 「視点」「人を歩かせる」「人を置く」「箱を置く」「箱を消す」を選んでクリック。
+
+## 6. launch（`operator:=true`）
+
+既定は `false` で、**これまでの使い方（fk・dg の sim、故障注入）では何も変わらない**。`true` のとき、実機の `bringup.launch.py` と同じ定義で足す:
+
+| 足すもの | 理由 |
+| --- | --- |
+| `jog_gate` | **今の sim には無く、WebUI のスティックで機体が動かない** |
+| `map_downsampler`・`onsite_map_downsampler` | WebUI の地図（`/route/map_view`・`/onsite/map_view`） |
+| `route_recorder`・`replay_runner`（`use_map_frame`・同じ `map_session_id`） | 教示・再生。**今まで sim で試せなかった** |
+| `map_freezer` と slam_toolbox の `/map` → `/map_live` | 実機と同じ地図の凍結 |
+| `slam_control` の `startup_mapping: true` | `start.sh`（`enable_route_slam:=true`）と同じ |
+| gazebo_ros へ `params_file`（`publish_rate: 50.0`） | /clock を既定 10 Hz から上げて sim 時刻の刻みを細かくする。200 Hz は Python ノードの CPU が上がるだけで反応は同じだった（実測）ため 50 Hz |
+
+ほかに `person_motion:=auto|none`（`none` で `person_mover` を起動しない。二重に動かさない）、
+`person_occlusion_file:=<path>`（§3 の線分を `gazebo_person_relay` へ渡す）。
+
+## 7. sim で確かめられないこと
+
+駆動用 ESP32・昇降機・始業点検・校正・物理非常停止・人検出（人の位置は真値）・実機の滑りと死角。
+**sim で動いたことを実機で確認したことにしない。**

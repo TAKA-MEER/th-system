@@ -121,6 +121,8 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - **Windows PC（WSL2・`networkingMode=mirrored`）で Docker 検証するときの必須設定**（2026-10-06 に確定）。リポジトリを WSL 内（`~/project/th-system`）に置き、`wsl -d Ubuntu -- ...` から回す。
   - **`export FASTDDS_BUILTIN_TRANSPORTS=SHM`**: mirrored では DDS の UDP 探索が通らず、ノードを起動する試験が**ほぼ全滅する**（`/scan` を送ってもノードに届かず `LIDAR_LOST` が出る）。`ros2 topic echo` の単発確認は通るので気づきにくい。
   - **`unset DISPLAY` と `GAZEBO_MODEL_DATABASE_URI=`**: compose が `DISPLAY=:0` を入れるため、gzserver が X 接続に失敗した直後に `rcl node's context is invalid` で落ち、`fault_injection_*` が `sim_stack: 90.0秒以内に準備完了条件…` で error になる。
+  - **空いているポートへの接続は拒否されず、約 130 秒待たされる**（2026-12-16）。空きの確認は接続でなく bind で行う。`docker run --ipc host` は共有メモリの取り合いで DDS が壊れた（`--shm-size` にする）。
+  - **長く動かす sim は `--network host`＋SHM にせず、既定のブリッジ＋`-p` にする**（2026-12-16。`manual_sim`）。SHM だけだと slam_toolbox の再起動後に `deserialize_map` が返らず、会場地図が開けなかった（3/3）。ブリッジなら UDP の探索が通る。
   - **git-bash から `wsl -d Ubuntu -- bash -lc '...'` に渡すコマンドでは、シェル変数（`$w` など）が空に展開されることがある。**`rm -rf ~/verify/$w` が `~/verify/` ごと消した（2026-10-07）。変数を使う処理はスクリプトファイルに書き、`/mnt/c/...` から WSL へコピーして実行する。
   - **`wsl` コマンドが終わるとディストリビューションごと止まり、`docker compose run -d` のコンテナも消える。**デタッチではなく、フォアグラウンドの `wsl ... docker compose run --rm -T` を Bash の `run_in_background` で回す。
   - Windows ホストの pytest では、Windows に無い機能を使う試験が 44 件落ちる（環境の差であって回帰ではない。2026-12-07）: bash スクリプトを呼ぶ `test_start_setup_scripts.py`（26）、`signal.SIGKILL` の `test_prelaunch_guard.py`（1）、`os.geteuid` の `test_wifi_check_core.py`（8）、シンボリックリンクを作る `test_rpi_rplidar_run.py`（8。error）、g++ を呼ぶ `test_esp32_pid_ramp_windup.py`（1）。**`PYTHONIOENCODING=utf-8` を付けて回さない**（子プロセスの UTF-8 の stderr を cp932 で読めずに `None` になり、`test_params_launch.py`・`test_w01p5_localize_registry.py` が嘘の失敗をする）。
@@ -155,7 +157,7 @@ ros2 topic echo /system/dev_mode --once                           # いまの状
 - **`colcon test` の失敗数だけを見て回帰と判断しない。比べるのは件数ではなく落ちたファイルの集合**。2026-10-05 時点の `main` で落ちるのは `fault_injection_02/04/08/10` の 4 本だけ（負荷が高いと `11`・`control` も揺れる。**`11` は負荷 7 前後でも続けて落ちることがある**ので、負荷 2 以下で 1 本だけ回し直して切り分ける。2026-10-05 にマージ前後の両方で 4 回落ち、負荷が下がると通った）。どれも試験のバグではない: 04/08/10 は実機専用で意図的に赤、02 は `v_reverse` が `TBD_MEASURE`（実機計測待ち）。
 - **実際に効く twist_mux の設定は `th_safety/config/twist_mux.yaml` ではなく、`th_bringup/launch/params_generation.py` の `TWIST_MUX_STRUCTURE` から生成される `data/generated/twist_mux.yaml`。**静的な方を書き換えても挙動は変わらない（2026-09-28。故障注入 6 の変異チェックで判明）。
 - **Windows PC の WSL の `th_ws-th_robot` イメージは古く（2026-07 作成）`vision_msgs` が無いので、`colcon build` は `--packages-ignore multiple_sensor_person_tracking` を付けないと最初に落ちる**（2026-12-03）。試験に要るパッケージには影響しない。
-- **この PC では fk の sim 一式（`sim_th`・`sim_fk`・`sim_hve`）が Docker で長時間動いていることがある。**エージェントが調べ物に立てたコンテナ（`th_ws-th_robot-run-*`）を止め忘れ、4 時間 CPU を使い続けて fk の sim で `LIMITER_DEAD`・Nav2 の起動のタイムアウトが出た（2026-12-03）。報告を受けたら `docker ps` でエージェントの worktree をマウントしたコンテナが残っていないか見て、ID を指定して止める。ブリーフには「立てたコンテナは全部 ID で止めてから報告」と書く。**ドメインの割り当て（2026-12-03 に fk と取り決め、12-09 に dg を追加）: fk の sim 一式 78・th のエージェントの試験 77・th の実装管理担当の検証 79・dg-system（観客向けの表示）の sim 80。**
+- **この PC では fk の sim 一式（`sim_th`・`sim_fk`・`sim_hve`）が Docker で長時間動いていることがある。**エージェントが調べ物に立てたコンテナ（`th_ws-th_robot-run-*`）を止め忘れ、4 時間 CPU を使い続けて fk の sim で `LIMITER_DEAD`・Nav2 の起動のタイムアウトが出た（2026-12-03）。報告を受けたら `docker ps` でエージェントの worktree をマウントしたコンテナが残っていないか見て、ID を指定して止める。ブリーフには「立てたコンテナは全部 ID で止めてから報告」と書く。**ドメインの割り当て（2026-12-03 に fk と取り決め、12-09 に dg を追加）: fk の sim 一式 78・th のエージェントの試験 77・th の実装管理担当の検証 79・dg-system（観客向けの表示）の sim 80・人が操作する sim（`manual_sim`）81。**
 - **`colcon build --packages-up-to th_testing` では `th_state`・`th_safety`・`th_esp32_bridge` などがビルドされない**（`th_testing/package.xml` に依存が宣言されていない）。試験が `package 'th_safety' not found` で全メソッド落ちる。検証では全体を `colcon build --symlink-install` する（2026-09-28）。
 - **`main` を git worktree に出して基準を取るときは `docs/` の食い違いに注意。**`docker-compose.yml` の `../docs:/docs:ro` は**compose ファイルの位置基準**なので、`src` だけ worktree に差し替えると `src`=main / `docs`=作業ブランチ になり、`test_params_registry`（names.md と registry.yaml の照合）が嘘の失敗を出す。
 - **`launch_testing` を使うテスト（`generate_test_description()` を持つファイル）は、本体が `unittest.TestCase` なので pytest のフィクスチャを一切受け取れない。** `conftest.py` が提供する値（`fault_params` 等）が要るときは、同じ解決ロジックをモジュールレベルで呼ぶこと。CMake 側は `add_launch_test` ではなく `ament_add_pytest_test` でそのまま登録できる（`esp32_bridge_node` / `fault_injection_12` が実例）。pytest の表示は `collected 1 item` になるが、junit には `TestCase` のメソッド数だけ結果が出る。
@@ -249,6 +251,8 @@ ros2 launch th_bringup teleop.launch.py           # /cmd_vel_nav 経由（twist_
 ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（予備の手段。安全チェーンを丸ごと迂回し、
   # UI 非常停止も障害物の停止も効かない。「速度指令の流れ」の既知の例外）
 ```
+
+**人が WebUI で操作して 3D で動きを見るなら `th_ws\manual_sim.cmd`**（Linux／WSL は `th_ws/scripts/manual_sim.sh`。`docs/simulation.md`「人が操作するシミュレーション」）。
 
 `gazebo.launch.py` は現行の `state_manager`・`venue_navigator`・`measure_*`・rosbridge も起動するので、WebUI や測定機能の sim から操作できる（`docs/simulation.md`）。**旧 FSM（`/mode_manager/set_mode`）を CLI で追従に切り替えても機体は走らない**（`state_manager` が `IDLE` のままで速度上限が `stop`。地図なし追従は出力先の `/cmd_vel_retreat` が twist_mux に届かない）。`docs/simulation.md` の追従のシナリオは旧設計の記録。
 

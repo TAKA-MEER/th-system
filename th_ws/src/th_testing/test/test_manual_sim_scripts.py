@@ -1,0 +1,595 @@
+"""test_manual_sim_scripts.py — manual_sim.sh / .cmd / container_entry.sh の試験。
+
+起動口の --dry-run（docker を起動しない）と構文検査までを確かめる。
+docker・wsl は起動しない。
+"""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+
+import pytest
+
+_TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+_TH_WS = os.path.abspath(os.path.join(_TEST_DIR, '..', '..', '..'))
+_SH = os.path.join(_TH_WS, 'scripts', 'manual_sim.sh')
+_CMD = os.path.join(_TH_WS, 'manual_sim.cmd')
+_ENTRY = os.path.join(_TH_WS, 'sim_viewer', 'container_entry.sh')
+BASH = shutil.which('bash')
+
+
+def _bash_path(path):
+    """Windows パスを git-bash の POSIX パスへ寄せる（cygpath があれば）。"""
+    if os.name != 'nt':
+        return path
+    cygpath = shutil.which('cygpath')
+    if cygpath:
+        result = subprocess.run(
+            [cygpath, '-u', path], stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, timeout=30)
+        if result.returncode == 0:
+            return result.stdout.strip()
+    posix = path.replace('\\', '/')
+    if len(posix) >= 2 and posix[1] == ':' and posix[0].isalpha():
+        return '/' + posix[0].lower() + posix[2:]
+    return posix
+
+
+def _run_bash(args, cwd=None, env=None):
+    full_env = dict(os.environ)
+    full_env['PYTHONIOENCODING'] = 'utf-8'
+    if env:
+        full_env.update(env)
+    return subprocess.run(
+        [BASH, _SH] + args, cwd=cwd, env=full_env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding='utf-8', errors='replace', timeout=60)
+
+
+@pytest.fixture()
+def scene_dir(tmp_path):
+    (tmp_path / 'world.world').write_text(
+        '<sdf version="1.6"><world name="w"/></sdf>', encoding='utf-8')
+    (tmp_path / 'scene.json').write_text(
+        json.dumps({'robot': {'pose': [1.5, -2, 0.3]}}), encoding='utf-8')
+    return _bash_path(str(tmp_path))
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestManualSimSh:
+    def test_bash_syntax(self):
+        for path in (_SH, _ENTRY):
+            if not os.path.exists(path):
+                pytest.skip(f'{path} が無い（ホストで実行すること）')
+            result = subprocess.run(
+                [BASH, '-n', path], stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True, timeout=30)
+            assert result.returncode == 0, result.stderr
+
+    def test_dry_run_prints_docker_run(self, scene_dir):
+        result = _run_bash(['--scene', scene_dir, '--dry-run'])
+        assert result.returncode == 0, result.stderr
+        out = result.stdout
+        for needle in (
+            'docker run --rm --name th_manual_sim',
+            '--shm-size 1g',
+            'ROS_DOMAIN_ID=81',
+            'GAZEBO_MODEL_DATABASE_URI=',
+            'MANUAL_SIM_ROBOT_X=1.5',
+            'MANUAL_SIM_ROBOT_Y=-2.0',
+            'MANUAL_SIM_ROBOT_YAW=0.3',
+            ':/manual_src/src:ro',
+            ':/manual_src/scripts:ro',
+            ':/manual_src/sim_viewer:ro',
+            ':/manual_src/web_ui/dist:ro',
+            ':/scene:ro',
+            'th_manual_sim_ws:/root/th_ws',
+            'th_manual_sim_data:/root/th_data',
+            'th-manual-sim:latest',
+            'container_entry.sh',
+        ):
+            assert needle in out, f'dry-run の出力に {needle} が無い: {out}'
+        assert '--ipc' not in out
+        # run は既定ブリッジで、公開は 127.0.0.1 だけ（--lan なし）。
+        # 旧方式（ホストネットワーク・SHM だけの DDS）は無いこと。
+        import re
+
+        run_lines = [line for line in out.splitlines()
+                     if line.startswith('+ docker run')]
+        assert len(run_lines) == 1
+        run_line = run_lines[0]
+        assert '--network' not in run_line
+        assert 'FASTDDS_BUILTIN_TRANSPORTS' not in run_line
+        specs = re.findall(r'-p (\S+):(\d+):(\d+)', run_line)
+        assert len(specs) == 4, specs
+        assert all(host == '127.0.0.1' and left == right
+                   for host, left, right in specs), specs
+
+    def test_dry_run_default_scene_and_image(self, scene_dir):
+        # --scene default で panel_room を強制する（既定シーンの有無に寄らない）。
+        result = _run_bash(
+            ['--scene', 'default', '--dry-run', '--lan',
+             '--image', 'example/sim:v1'])
+        assert result.returncode == 0, result.stderr
+        out = result.stdout
+        assert 'MANUAL_SIM_ROBOT_X=-4.0' in out
+        assert 'MANUAL_SIM_ROBOT_Y=-3.0' in out
+        assert 'MANUAL_SIM_LAN=1' in out
+        # --lan のときだけ公開を 0.0.0.0 にする。
+        import re
+
+        run_line = [line for line in out.splitlines()
+                    if line.startswith('+ docker run')][0]
+        specs = re.findall(r'-p (\S+):(\d+):(\d+)', run_line)
+        assert len(specs) == 4
+        assert all(host == '0.0.0.0' and left == right
+                   for host, left, right in specs), specs
+        assert 'docker build --network host -t example/sim:v1 -' in out
+        assert '/Dockerfile' in out
+        # node_modules が無い環境では、ビルドの前に npm ci が出る。
+        if not os.path.isdir(os.path.join(_TH_WS, 'web_ui', 'node_modules')):
+            assert 'npm run build' in out and 'npm ci' in out
+            assert out.index('npm ci') < out.index('npm run build')
+
+    def test_fk_default_scene_via_fake_git(self, tmp_path):
+        # 本体リポジトリの隣に fk-simulation の既定シーンがある場合に使うこと。
+        # git は偽物に差し替え、シーンは一時フォルダの偽構成で作る（中身は読まない）。
+        main_repo = tmp_path / 'mainrepo'
+        (main_repo / '.git').mkdir(parents=True)
+        fk = tmp_path / 'fk-simulation' / 'scenes' / 'site' / 'out' / 'site'
+        fk.mkdir(parents=True)
+        (fk / 'world.world').write_text('<sdf/>', encoding='utf-8')
+        (fk / 'scene.json').write_text(
+            json.dumps({'robot': {'pose': [9, 8, 0.0]}}), encoding='utf-8')
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir()
+        common = _bash_path(str(main_repo / '.git'))
+        shim = fakebin / 'git'
+        shim.write_text(f"#!/bin/sh\necho '{common}'\n", encoding='utf-8')
+        # Windows の git-bash では実行権限の付与に bash の chmod が要る。
+        subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(shim))}'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        # PATH の差し替えは bash の中で行うラッパー経由にする
+        # （Windows の環境変数 PATH では順序が保証されないため）。
+        wrapper = tmp_path / 'run_manual_sim.sh'
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+            f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+
+        def run_wrapped(args):
+            full_env = dict(os.environ)
+            full_env['PYTHONIOENCODING'] = 'utf-8'
+            return subprocess.run(
+                [BASH, _bash_path(str(wrapper))] + args,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=full_env, timeout=60)
+
+        result = run_wrapped(['--dry-run'])
+        assert result.returncode == 0, result.stderr
+        out = result.stdout
+        assert 'fk-simulation/scenes/site/out/site' in out
+        assert 'MANUAL_SIM_ROBOT_X=9.0' in out
+        # --scene default で panel_room を強制できる。
+        forced = run_wrapped(['--scene', 'default', '--dry-run'])
+        assert forced.returncode == 0, forced.stderr
+        assert 'MANUAL_SIM_ROBOT_X=-4.0' in forced.stdout
+        assert 'fk-simulation/scenes/site/out/site' not in forced.stdout
+
+    def test_dry_run_env_scene(self, scene_dir):
+        result = _run_bash(['--dry-run'], env={'TH_SIM_SCENE_DIR': scene_dir})
+        assert result.returncode == 0, result.stderr
+        assert 'MANUAL_SIM_ROBOT_X=1.5' in result.stdout
+        assert ':/scene:ro' in result.stdout
+
+    def test_missing_world_rejected(self, tmp_path):
+        (tmp_path / 'scene.json').write_text('{}', encoding='utf-8')
+        result = _run_bash(['--scene', _bash_path(str(tmp_path)), '--dry-run'])
+        assert result.returncode != 0
+        assert 'world.world' in (result.stdout + result.stderr)
+
+    def test_bad_robot_pose_rejected(self, tmp_path):
+        (tmp_path / 'world.world').write_text('<sdf/>', encoding='utf-8')
+        (tmp_path / 'scene.json').write_text(
+            json.dumps({'robot': {}}), encoding='utf-8')
+        result = _run_bash(['--scene', _bash_path(str(tmp_path)), '--dry-run'])
+        assert result.returncode != 0
+
+    def test_unknown_arg_rejected(self):
+        result = _run_bash(['--nope'])
+        assert result.returncode == 2
+
+    def test_real_run_port_check_with_fake_docker(self, scene_dir, tmp_path):
+        # docker は偽 shim にし、スクリプトを本当に動かす（--dry-run ではない）。
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir(exist_ok=True)
+        shim = fakebin / 'docker'
+        shim.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in\n'
+            '  ps) if [ -n "${FAKE_DOCKER_PS_OUTPUT:-}" ]; then '
+            'echo "$FAKE_DOCKER_PS_OUTPUT"; fi; exit 0 ;;\n'
+            '  image) exit 0 ;;\n'
+            '  run) echo "fake docker run $*"; exit 0 ;;\n'
+            '  stop) exit 0 ;;\n'
+            'esac\n'
+            'exit 0\n', encoding='utf-8')
+        subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(shim))}'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        wrapper = tmp_path / 'run_manual_sim.sh'
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+            f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+
+        def free_ports(count):
+            held = []
+            ports = []
+            try:
+                for _i in range(count):
+                    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    sock.bind(('127.0.0.1', 0))
+                    held.append(sock)
+                    ports.append(sock.getsockname()[1])
+                return ports
+            finally:
+                for sock in held:
+                    sock.close()
+
+        def run_script(extra_args, env_extra=None):
+            env = dict(os.environ)
+            env['PYTHONIOENCODING'] = 'utf-8'
+            if env_extra:
+                env.update(env_extra)
+            start = time.monotonic()
+            result = subprocess.run(
+                [BASH, _bash_path(str(wrapper)),
+                 '--scene', scene_dir, '--no-webui-build'] + extra_args,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=env, timeout=60)
+            return result, time.monotonic() - start
+
+        # dist が無い環境でも実走できるよう、最小の index.html を一時的に置く。
+        dist_index = os.path.join(_TH_WS, 'web_ui', 'dist', 'index.html')
+        created_index = False
+        if not os.path.exists(dist_index):
+            os.makedirs(os.path.dirname(dist_index), exist_ok=True)
+            with open(dist_index, 'w', encoding='utf-8') as f:
+                f.write('<html></html>')
+            created_index = True
+        def listening_blocker(host, port):
+            blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            # 実サービス（node・docker 等）と同じく SO_REUSEADDR つきで塞ぐ。
+            blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            blocker.bind((host, port))
+            blocker.listen(1)
+            return blocker
+
+        try:
+            # 空きポートなら数秒以内に偽 docker run まで進む（空き番号を使う）。
+            ports = free_ports(2)
+            ports_env = {'TH_MANUAL_SIM_PORTS': ' '.join(map(str, ports))}
+            result, elapsed = run_script([], ports_env)
+            assert result.returncode == 0, result.stderr
+            assert 'fake docker run' in result.stdout
+            # 偽 docker に渡った引数でも、公開は 127.0.0.1 だけ（--lan なし）。
+            assert result.stdout.count('-p 127.0.0.1:') == 4, result.stdout
+            assert '--network host' not in result.stdout
+            assert elapsed < 10, f'空きポートなのに {elapsed:.1f} 秒かかった'
+
+            # 実際にポートを塞ぐと、その番号を出して落ちる（--lan 含む）。
+            for host, port, extra in (
+                    ('127.0.0.1', ports[0], []),
+                    ('0.0.0.0', ports[1], ['--lan'])):
+                blocker = listening_blocker(host, port)
+                try:
+                    result, elapsed = run_script(extra, ports_env)
+                finally:
+                    blocker.close()
+                assert result.returncode != 0
+                assert str(port) in (result.stdout + result.stderr)
+                assert 'fake docker run' not in result.stdout
+                assert elapsed < 10, f'占有ポートの検出に {elapsed:.1f} 秒かかった'
+
+            # コンテナ点検はポート点検より先（両方当たってもコンテナのエラー）。
+            blocker = listening_blocker('127.0.0.1', ports[0])
+            try:
+                result, _elapsed = run_script(
+                    [], {**ports_env, 'FAKE_DOCKER_PS_OUTPUT': 'abc123'})
+            finally:
+                blocker.close()
+            assert result.returncode != 0
+            assert 'コンテナ th_manual_sim はすでに起動中' in (
+                result.stdout + result.stderr)
+            assert 'fake docker run' not in result.stdout
+
+            # bind できず接続もできない間は「後片付けを待っています」を
+            # 1 回だけ出し、塞ぎが解けたら進む（待ち時間は試験用に短くする）。
+            import threading
+
+            port_wait, = free_ports(1)
+            bound_only = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            bound_only.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            bound_only.bind(('127.0.0.1', port_wait))  # listen しない。
+            releaser = threading.Timer(2.5, bound_only.close)
+            releaser.start()
+            try:
+                result, elapsed = run_script([], {
+                    'TH_MANUAL_SIM_PORTS': str(port_wait),
+                    'TH_MANUAL_SIM_PORT_WAIT_SEC': '30',
+                    'TH_MANUAL_SIM_PORT_WAIT_INTERVAL_SEC': '1',
+                })
+            finally:
+                releaser.cancel()
+                bound_only.close()
+            assert result.returncode == 0, result.stderr
+            assert 'fake docker run' in result.stdout
+            assert result.stderr.count(
+                '前回の接続の後片付けを待っています') == 1
+            assert elapsed < 10
+
+            # 待ち切っても塞ぎが解けなければ、そのポート番号で落ちる。
+            port_stuck, = free_ports(1)
+            stuck = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            stuck.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            stuck.bind(('127.0.0.1', port_stuck))
+            try:
+                result, elapsed = run_script([], {
+                    'TH_MANUAL_SIM_PORTS': str(port_stuck),
+                    'TH_MANUAL_SIM_PORT_WAIT_SEC': '2',
+                    'TH_MANUAL_SIM_PORT_WAIT_INTERVAL_SEC': '1',
+                })
+            finally:
+                stuck.close()
+            assert result.returncode != 0
+            assert str(port_stuck) in (result.stdout + result.stderr)
+            assert result.stderr.count(
+                '前回の接続の後片付けを待っています') == 1
+            assert 'fake docker run' not in result.stdout
+            assert elapsed < 10
+        finally:
+            if created_index:
+                os.remove(dist_index)
+                try:
+                    os.rmdir(os.path.dirname(dist_index))
+                except OSError:
+                    pass
+
+    def test_no_dev_tcp_left_in_script(self):
+        text = open(_SH, encoding='utf-8').read()
+        assert '/dev/tcp' not in text
+        assert 'SO_REUSEADDR' in text
+        assert 'bind' in text
+
+    def test_hup_stops_container(self):
+        text = open(_SH, encoding='utf-8').read()
+        assert 'trap forward_stop INT TERM HUP' in text
+        assert 'docker stop th_manual_sim' in text
+
+
+class TestCmdAndEntry:
+    def test_cmd_converts_paths_and_passes_no_webui_build(self):
+        text = open(_CMD, encoding='utf-8').read()
+        assert 'wslpath -a' in text
+        assert '--no-webui-build' in text
+        assert 'TH_WSL_DISTRO' in text
+        assert '%~dp0' in text
+        assert 'npm run build' in text
+        assert 'npm ci' in text  # node_modules が無い/古いときは先に ci する。
+        # bash -lc の文字列へ変数を埋め込む形にしない（空展開を防ぐ）。
+        assert '-- bash -lc' not in text
+        assert 'bash "%WSL_SCRIPT%"' in text
+        # TH_SIM_SCENE_DIR（Windows パス）があれば変換して渡す。
+        assert 'goto :env_scene' in text
+        assert 'WIN_SCENE=%TH_SIM_SCENE_DIR%' in text
+        # 既定シーンは Windows の git で探す（存在だけ確かめる）。
+        assert 'rev-parse --path-format=absolute --git-common-dir' in text
+        assert "fk-simulation\\scenes\\site\\out\\site" in text
+        assert 'Test-Path -LiteralPath $cand -PathType Container' in text
+
+    def test_sh_has_npm_ci_and_fk_default(self):
+        text = open(_SH, encoding='utf-8').read()
+        assert 'npm ci' in text
+        assert 'needs_ci' in text
+        assert 'rev-parse' in text and '--git-common-dir' in text
+        assert 'fk-simulation/scenes/site/out/site' in text
+        assert 'FORCE_PANEL' in text
+
+    def test_cmd_file_is_crlf_and_gitattributes_says_crlf(self):
+        data = open(_CMD, 'rb').read()
+        assert data.count(b'\r\n') > 0
+        assert data.count(b'\n') == data.count(b'\r\n')  # 裸の LF が無い。
+        git = shutil.which('git')
+        if git:
+            result = subprocess.run(
+                [git, 'check-attr', 'eol', '--', 'th_ws/manual_sim.cmd'],
+                cwd=os.path.dirname(_TH_WS),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace', timeout=30)
+            assert 'th_ws/manual_sim.cmd: eol: crlf' in result.stdout
+
+    def test_web_trail_and_iframe_attrs(self):
+        app = open(os.path.join(_TH_WS, 'sim_viewer', 'web', 'app.js'),
+                   encoding='utf-8').read()
+        html = open(os.path.join(_TH_WS, 'sim_viewer', 'web', 'index.html'),
+                    encoding='utf-8').read()
+        # trail は全点を書き直さない（追加分だけ setXYZ する）。
+        assert 'trailPositions.forEach' not in app
+        assert 'attr.setXYZ(trailCount' in app
+        assert 'allow="autoplay"' in html
+        # 途切れたときは速度を出さない。
+        assert "pure.formatVelocity('指令', pose.cmd, stale)" in app
+        assert "pure.formatVelocity('実際', pose.vel, stale)" in app
+        # glb が読めたときは自前の床を隠す（格子は出したまま）。
+        assert 'floorMesh.visible = false' in app
+        assert app.index('scene.add(glbGroup)') < app.index(
+            'floorMesh.visible = false')
+        # 読み込みに失敗したら一時グループごと片付ける（途中の物を残さない）。
+        assert 'scene.remove(glbGroup)' in app
+        assert 'disposeObject(glbGroup)' in app
+        assert 'disposeObject(primGroup)' in app
+        assert 'scene.add(primGroup)' in app
+        # LiDAR の点は遠くでも見えるよう固定px・深度テストなし・手前描画にする。
+        assert "color: '#00b7ff'" in app
+        assert 'size: 4' in app and 'sizeAttenuation: false' in app
+        assert 'depthTest: false' in app
+        assert 'scanPoints.renderOrder = 10' in app
+        # 追いかける視点: 光線は最大10Hz・判断は pure・位置は滑らかに寄せる。
+        assert 'pure.chooseFollowCamera' in app
+        assert 'now - lastRaycastMs >= 100' in app
+        assert 'Math.exp(-dt / 0.2)' in app
+        assert 'occluderMeshes' in app
+
+    @pytest.mark.skipif(os.name != 'nt', reason='cmd の実走は Windows だけで行う')
+    def test_cmd_actually_invokes_fake_wsl(self, tmp_path):
+        # 偽 wsl.cmd を PATH 先頭に置き、manual_sim.cmd を本当に動かして
+        # 渡った引数を見る（wsl 本体は起動しない）。
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir()
+        (fakebin / 'wsl.cmd').write_text(
+            '@echo off\r\n'
+            '>>"%FAKE_WSL_RECORD%" echo %*\r\n'
+            'if "%~4"=="bash" exit /b 0\r\n'
+            'if "%~4"=="wslpath" goto :convert\r\n'
+            'exit /b 0\r\n'
+            ':convert\r\n'
+            'for %%F in ("%~6") do echo /mnt/c/fake/%%~nxF\r\n'
+            'exit /b 0\r\n', encoding='utf-8')
+        record = tmp_path / 'wsl-record.txt'
+
+        def run_cmd(args, env_extra=None):
+            env = dict(os.environ)
+            env['PATH'] = str(fakebin) + os.pathsep + env.get('PATH', '')
+            env['FAKE_WSL_RECORD'] = str(record)
+            env.pop('TH_SIM_SCENE_DIR', None)
+            env.pop('TH_WSL_DISTRO', None)
+            if env_extra:
+                env.update(env_extra)
+            if record.exists():
+                record.unlink()
+            result = subprocess.run(
+                ['cmd.exe', '/c', _CMD] + args,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=env, timeout=60)
+            lines = (record.read_text(encoding='utf-8', errors='replace')
+                     .splitlines() if record.exists() else [])
+            return result, lines
+
+        # ビルド判定を通すため、dist/index.html を一時的に新しくしておく。
+        dist_index = os.path.join(_TH_WS, 'web_ui', 'dist', 'index.html')
+        created_index = False
+        if not os.path.exists(dist_index):
+            os.makedirs(os.path.dirname(dist_index), exist_ok=True)
+            with open(dist_index, 'w', encoding='utf-8') as f:
+                f.write('<html></html>')
+            created_index = True
+        os.utime(dist_index, None)
+        try:
+            import re
+
+            # --scene default は変換せず、そのまま .sh へ渡る。
+            result, lines = run_cmd(['--scene', 'default'])
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert any('--scene default' in line for line in lines), lines
+            assert not any(re.search(r'wslpath.*\bdefault\b', line)
+                           for line in lines), lines
+
+            # 空白を含む Windows パスは変換されて渡る。
+            space_dir = tmp_path / 'my scene dir'
+            space_dir.mkdir()
+            result, lines = run_cmd(['--scene', str(space_dir)])
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert any('my scene dir' in line and 'wslpath' in line
+                       for line in lines), lines
+            exec_lines = [line for line in lines if ' bash ' in line]
+            assert exec_lines and '/mnt/c/fake/my scene dir' in exec_lines[-1], lines
+
+            # TH_SIM_SCENE_DIR（Windows パス）も変換されて渡る。
+            result, lines = run_cmd(
+                [], {'TH_SIM_SCENE_DIR': str(space_dir)})
+            assert result.returncode == 0, result.stdout + result.stderr
+            exec_lines = [line for line in lines if ' bash ' in line]
+            assert exec_lines and '/mnt/c/fake/my scene dir' in exec_lines[-1], lines
+        finally:
+            if created_index:
+                os.remove(dist_index)
+                try:
+                    os.rmdir(os.path.dirname(dist_index))
+                except OSError:
+                    pass
+
+    def test_entry_launch_args(self):
+        if not os.path.exists(_ENTRY):
+            pytest.skip('container_entry.sh が無い（ホストで実行すること）')
+        text = open(_ENTRY, encoding='utf-8').read()
+        for needle in (
+            'operator:=true',
+            'gui:=false',
+            'person_motion:=none',
+            'person_occlusion_file:=',
+            '--bind 0.0.0.0',
+            'world_prep.py',
+            'sim_view_server.py',
+            'colcon build --symlink-install',
+            'kill -INT',
+            'kill -TERM',
+            'trap cleanup INT TERM HUP',
+            'sync_tree',
+            'sllidar_ros2,2d_lidar_person_detection',
+            'st_mtime_ns',
+            'shutil.copy2',
+            'ビューアサーバが先に落ちたので launch を止めます',
+        ):
+            assert needle in text, f'container_entry.sh に {needle} が無い'
+
+    def test_entry_sync_tree_behaviour(self, tmp_path):
+        if BASH is None or not os.path.exists(_ENTRY):
+            pytest.skip('bash か container_entry.sh が無い')
+        import re
+
+        src_text = open(_ENTRY, encoding='utf-8').read()
+        match = re.search(r'sync_tree\(\) \{.*?\n\}\n', src_text, re.S)
+        assert match, 'sync_tree 関数が見つからない'
+        src = tmp_path / 'src'
+        dest = tmp_path / 'dest'
+        (src / 'pkg').mkdir(parents=True)
+        (dest / 'pkg').mkdir(parents=True)
+        (dest / 'sllidar_ros2').mkdir(parents=True)
+        (src / 'pkg' / 'a.txt').write_text('新しい内容', encoding='utf-8')
+        (src / 'pkg' / 'same.txt').write_text('同じ', encoding='utf-8')
+        (dest / 'pkg' / 'same.txt').write_text('同じ', encoding='utf-8')
+        # dest 側だけの古いファイルは消え、外部パッケージは残る。
+        (dest / 'pkg' / 'gone.txt').write_text('消える', encoding='utf-8')
+        (dest / 'sllidar_ros2' / 'keep.txt').write_text('残る', encoding='utf-8')
+        (dest / 'pkg' / 'a.txt').write_text('古い', encoding='utf-8')
+        # same.txt は src と dest で mtime も揃える（変わっていない物の再現）。
+        src_same = os.stat(src / 'pkg' / 'same.txt')
+        os.utime(dest / 'pkg' / 'same.txt',
+                 ns=(src_same.st_atime_ns, src_same.st_mtime_ns))
+        same_mtime = os.stat(dest / 'pkg' / 'same.txt').st_mtime_ns
+        func_file = tmp_path / 'func.sh'
+        func_file.write_text(match.group(0), encoding='utf-8')
+        driver = tmp_path / 'driver.sh'
+        driver.write_text(
+            '#!/usr/bin/env bash\n'
+            f'source {_bash_path(str(func_file))}\n'
+            f'sync_tree {_bash_path(str(src))} {_bash_path(str(dest))} '
+            '"sllidar_ros2,2d_lidar_person_detection"\n', encoding='utf-8')
+        result = subprocess.run(
+            [BASH, _bash_path(str(driver))], stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding='utf-8',
+            errors='replace', timeout=60)
+        assert result.returncode == 0, result.stderr
+        assert not (dest / 'pkg' / 'gone.txt').exists()
+        assert (dest / 'sllidar_ros2' / 'keep.txt').read_text(
+            encoding='utf-8') == '残る'
+        assert (dest / 'pkg' / 'a.txt').read_text(encoding='utf-8') == '新しい内容'
+        # mtime を保つ写し（copy2）と、変わっていない物の skip（mtime 不変）。
+        assert os.stat(dest / 'pkg' / 'a.txt').st_mtime_ns == \
+            os.stat(src / 'pkg' / 'a.txt').st_mtime_ns
+        assert os.stat(dest / 'pkg' / 'same.txt').st_mtime_ns == same_mtime
