@@ -48,6 +48,17 @@
 .s12-map.small .s12-map-swap { inset: 0; width: 100%; height: 100%; background: transparent; border: 0; text-align: left; justify-content: flex-start; align-items: flex-start; padding: 6px 8px; font-size: 15px; color: var(--mut); }
 
 
+/* fix-63: S-12 の入口（ROUTE_SEL・CONFIRM。カードが出ている間）だけ、レーダーと
+ * カードを重ねずに並べる（横長は左レーダー・右カード、縦長は上レーダー・下カード）。
+ * カードがレーダーの上に乗ると対象の丸が押せず先へ進めなかった。入口でないときの
+ * 配置（レーダー全面・小地図と入れ替え）は変えない。S-13 はこの file を読まない。 */
+.s12-main:has(> .s12-entry) { gap: 12px; }
+.s12-main:has(> .s12-entry) > .s12-radar { position: relative; inset: auto; flex: 1 1 0; min-width: 0; min-height: 0; }
+.s12-main:has(> .s12-entry) > .drv-entry { position: relative; inset: auto; z-index: auto; flex: 0 1 54%; min-width: 0; min-height: 0; background: transparent; }
+.s12-main:has(> .s12-entry) > .drv-entry .card.wide { min-width: 0; width: 100%; }
+#stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) { flex-direction: column; }
+#stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) > .drv-entry { flex: 0 1 44%; min-height: 0; }
+
 #s10 [data-pos="ops"] .reason-wrap, #s12 [data-pos="ops"] .reason-wrap { display: block; width: 100%; }
 #s10 [data-pos="ops"] > *, #s12 .s12-ops > * { display: block; }
 
