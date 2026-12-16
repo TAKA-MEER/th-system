@@ -3,7 +3,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TOGGLE_REPLAY, TOGGLE_RESUME, TOGGLE_RUN, TOGGLE_STOP } from '../../src/i18n/states.js'
-import { S14_POSE_PAUSE_RESUMABLE, S14_POSE_READY } from '../../src/i18n/screens.js'
+import { BADGE_GOTO_PAUSED, S14_POSE_PAUSE_RESUMABLE, S14_POSE_READY } from '../../src/i18n/screens.js'
+import { REJECT_REASONS } from '../../src/i18n/reasons.js'
 
 test('トグルの語は spec の固定語（停止する／走行する／再開する／再生する）', () => {
   assert.equal(TOGGLE_STOP, '停止する')
@@ -17,4 +18,11 @@ test('#53: S14 の案内は実際のボタン名（再生する／再開する�
   assert.ok(!S14_POSE_READY.includes('『再生』'))
   assert.ok(S14_POSE_PAUSE_RESUMABLE.includes(`「${TOGGLE_RESUME}」`), S14_POSE_PAUSE_RESUMABLE)
   assert.ok(!S14_POSE_PAUSE_RESUMABLE.includes('「再生」'))
+})
+
+test('#71: 行き先の理由は実際のボタン名（再開する）を引用する', () => {
+  assert.ok(BADGE_GOTO_PAUSED.includes(`「${TOGGLE_RESUME}」`), BADGE_GOTO_PAUSED)
+  assert.ok(!BADGE_GOTO_PAUSED.includes('「走行」'))
+  assert.ok(REJECT_REASONS.goto_while_nav.includes(`「${TOGGLE_RESUME}」`), REJECT_REASONS.goto_while_nav)
+  assert.ok(!REJECT_REASONS.goto_while_nav.includes('「走行」'))
 })
