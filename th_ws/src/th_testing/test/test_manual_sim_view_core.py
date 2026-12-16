@@ -782,9 +782,9 @@ class TestMainEndToEnd:
 
             _real_ws_serve = server.ws_serve
 
-            def _capturing_ws_serve(handler, host, port):
+            def _capturing_ws_serve(handler, host, port, **kwargs):
                 captured_ws.append((host, port))
-                return _real_ws_serve(handler, host, port)
+                return _real_ws_serve(handler, host, port, **kwargs)
 
             server.start_http_server = _capturing_start_http
             server.ws_serve = _capturing_ws_serve
