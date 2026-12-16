@@ -224,6 +224,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_state_core
     test/test_state_core.py
     TIMEOUT 60)
+  # 手動走行のリース満了（#43。SM-3.1.2-011。純粋単体テスト）
+  ament_add_pytest_test(test_manual_jog_lease_core
+    test/test_manual_jog_lease_core.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_transition_table
     test/test_transition_table.py
     TIMEOUT 60)
