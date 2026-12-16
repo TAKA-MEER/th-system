@@ -13,14 +13,14 @@
 import { useSystemState } from '../ros/useSystemState.js'
 import { useAutoCheckStatus } from '../ros/useAutoCheckStatus.js'
 import { useLinkStatus } from '../ros/useLinkStatus.js'
-import { linkRowView, linkDownKeys, isWiredPcLink } from '../ros/linkStatusState.js'
+import { linkRowView, linkDownKeys, isWiredPcLink, isApDown } from '../ros/linkStatusState.js'
 import HelpTip from '../parts/HelpTip.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
 import {
   S00_RESTART_CHIP, S00_DIAG_PC, S00_DIAG_AP, S00_DIAG_TABLET, S00_DIAG_LIDAR, S00_DIAG_ESP32, S00_DIAG_CAM,
   S00_DIAG_CHECKED_AT,
-  S00_DIAG_FIX_LIDAR, S00_DIAG_FIX_ESP32, S00_DIAG_FIX_PC, S00_DIAG_FIX_AP, S00_DIAG_FIX_CAM,
+  S00_DIAG_FIX_LIDAR, S00_DIAG_FIX_ESP32, S00_DIAG_FIX_PC, S00_DIAG_FIX_AP, S00_DIAG_FIX_AP_DOWN, S00_DIAG_AP_DOWN_DETAIL, S00_DIAG_FIX_CAM,
   S00_DIAG_WIRED, S00_DIAG_RPI_AP_WIRED,
   S00_LINK_TEXT, S00_ADVANCE, S00_OPEN_DEV,
   S00_AUTO_TITLE, S00_AUTO_CHECKING, S00_AUTO_OK, S00_AUTO_WARN, S00_AUTO_NG,
@@ -79,6 +79,8 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   const restarting = !stale && !ready && restartAttempt != null && restartAttempt >= 2
   // F-69: PC↔ラズパイが有線のとき。図の線の組みは変えず、PC→ラズパイ箱の線だけ有線の見た目にする。
   const wired = isWiredPcLink(link)
+  // #36: 機体側が「PC からラズパイへ届く経路が無い」と言うとき。画面が rosbridge につながっていても AP は×。
+  const apDown = isApDown(link)
 
   // 図の各機器の状態。実データだけ出す（届かない値を作らない）。
   // PC は nodes、LiDAR は lidar、ESP32 は feedback・loopback 両方。
@@ -93,7 +95,9 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   const nodes = {
     pc: stale ? { m: 'ng', tone: 'tone-ng', detail: DISCONNECTED_LABEL }
       : { m: pcView.tone === 'tone-ok' ? 'ok' : pcView.tone === 'tone-ng' ? 'ng' : 'none', tone: pcView.tone, detail: pcView.detail },
-    ap: stale ? { m: 'ng', tone: 'tone-ng', detail: '' } : { m: 'ok', tone: 'tone-ok', detail: '' },
+    ap: stale ? { m: 'ng', tone: 'tone-ng', detail: '' }
+      : apDown ? { m: 'ng', tone: 'tone-ng', detail: S00_DIAG_AP_DOWN_DETAIL }
+      : { m: 'ok', tone: 'tone-ok', detail: '' },
     tab: stale ? { m: 'ng', tone: 'tone-ng', detail: DISCONNECTED_LABEL } : { m: 'ok', tone: 'tone-ok', detail: '' },
     lidar: stale ? { m: 'ng', tone: 'tone-ng', detail: DISCONNECTED_LABEL }
       : { m: lidarView.tone === 'tone-ok' ? 'ok' : lidarView.tone === 'tone-ng' ? 'ng' : 'none', tone: lidarView.tone, detail: lidarView.detail },
@@ -112,6 +116,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
     pc: nodes.pc.m === 'ok' ? '' : short(nodes.pc.detail), ap: '', tab: '',
     lidar: short(nodes.lidar.detail), esp: short(nodes.esp.detail), cam: '',
   }
+  DATA.ap = nodes.ap.m === 'ng' ? nodes.ap.detail : ''
 
   // つながっていない機器から先の線を灰の点線に。必須でない（カメラ）の
   // 無到達では線を灰にしない（D101）。
@@ -218,7 +223,9 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   // 対処の 1 行（だめな機器だけ）。
   let fix = null
   if (!stale) {
-    if (nodes.lidar.m === 'ng') fix = S00_DIAG_FIX_LIDAR
+    // AP が原因のときは LiDAR・ESP32 も×になるので、AP の対処を先に出す。
+    if (apDown) fix = S00_DIAG_FIX_AP_DOWN
+    else if (nodes.lidar.m === 'ng') fix = S00_DIAG_FIX_LIDAR
     else if (nodes.esp.m === 'ng') fix = S00_DIAG_FIX_ESP32
     else if (nodes.pc.m === 'ng') fix = S00_DIAG_FIX_PC
     else if (nodes.ap.m === 'ng' || nodes.tab.m === 'ng') fix = S00_DIAG_FIX_AP
