@@ -223,6 +223,8 @@ for (const [orientation, viewport] of [
     }, LIMITER_STOP)
     const banner = page.getByTestId('stop-banner')
     await expect(banner).toBeVisible()
+    // ヘッダの高さは向きごとに固定（横長 134・縦長 112）。文が変わっても動かない。
+    const HDR_HEIGHT = orientation === '横長' ? 134 : 112
 
     for (const text of Object.values(STOP_REASON_LABELS)) {
       await page.evaluate((label) => {
@@ -265,6 +267,8 @@ for (const [orientation, viewport] of [
           scrollHeight: bannerEl.scrollHeight, clientHeight: bannerEl.clientHeight,
           whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow,
           bannerText: bannerEl.textContent,
+          bannerFontSize: parseFloat(cs.fontSize),
+          hdrHeight: Math.round(document.getElementById('hdr').getBoundingClientRect().height),
           autoBrakeFlexShrink: getComputedStyle(document.getElementById('autoBrakeOff')).flexShrink,
           autoBrakeHit: hit === document.getElementById('autoBrakeOff') || document.getElementById('autoBrakeOff').contains(hit),
         }
@@ -277,6 +281,107 @@ for (const [orientation, viewport] of [
       expect(checks.whiteSpace).toBe('normal')
       expect(checks.textOverflow).not.toBe('ellipsis')
       expect(checks.bannerText).toBe(text)
+      expect(checks.bannerFontSize, `${orientation}: 帯の字が小さすぎる (${text})`).toBeGreaterThanOrEqual(15)
+      expect(checks.hdrHeight, `${orientation}: ヘッダの高さが変わった`).toBe(HDR_HEIGHT)
     }
+  })
+}
+
+// #79/#49: ヘッダ下段で実際に並ぶ 2 場面。#faultTx・#faultBadge・#autoBrakeOff の 3 つは
+// 同時に出ない（窓の「確認」は異常が消えたあとにしか出ず、新しい異常が来ると窓が開き直して
+// 再表示ボタンは消える）。
+//  (a) 異常の最中: 異常の文（省略記号で縮む）と自動ブレーキなし。
+//  (b) 異常が消えて「確認」を押したあと: 再表示ボタン・自動ブレーキなし・直近の異常。
+// どちらも非常停止の板の下へ潜らず、互いに重ならない。
+const T_NOW = () => Math.floor(Date.now() / 1000)
+const overlapProbe = () => {
+  const rect = (el) => {
+    const r = el.getBoundingClientRect()
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+  }
+  const overlap = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) + .5
+    && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + .5
+  const els = {
+    faultBadge: document.getElementById('faultBadge'),
+    autoBrakeOff: document.getElementById('autoBrakeOff'),
+    faultTx: document.getElementById('faultTx'),
+    recentFault: document.getElementById('recentFault'),
+    plate: document.querySelector('.estop-plate'),
+  }
+  const shown = (el) => !!el && getComputedStyle(el).display !== 'none'
+  const names = Object.keys(els)
+  const overlaps = []
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const a = els[names[i]]
+      const b = els[names[j]]
+      if (!shown(a) || !shown(b)) continue
+      if (overlap(rect(a), rect(b))) overlaps.push(`${names[i]} x ${names[j]}`)
+    }
+  }
+  const hitSelf = (el) => {
+    if (!shown(el)) return null
+    const r = rect(el)
+    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+    return hit === el || el.contains(hit)
+  }
+  const ab = els.autoBrakeOff
+  return {
+    overlaps,
+    visible: {
+      faultBadge: shown(els.faultBadge), autoBrakeOff: shown(ab),
+      faultTx: shown(els.faultTx), recentFault: shown(els.recentFault),
+    },
+    badgeHit: hitSelf(els.faultBadge),
+    autoBrakeClipped: shown(ab) ? ab.scrollWidth > ab.clientWidth + 1 : null,
+  }
+}
+
+for (const [orientation, viewport] of [
+  ['横長', { width: 1280, height: 800 }],
+  ['縦長', { width: 800, height: 1280 }],
+]) {
+  test(`(a) 異常の最中は異常の文・自動ブレーキなし・非常停止の板が重ならない（${orientation}）`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await gotoScreenWithLimiter(page, 'S11', {
+      mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', auto_brake: false,
+    }, LIMITER_PASS)
+    await setTestState(page, { state: 'PAUSE', pause_reason: 'fault' })
+    await setTestFault(page, { active: true, fault_type: 'LIMITER_DEAD', severity: 'RECOVERABLE' })
+    await expect(page.locator('.win.fault.show')).toBeVisible()
+    await expect(page.locator('#faultTx')).toBeVisible()
+    await expect(page.locator('#autoBrakeOff')).toBeVisible()
+
+    const checks = await page.evaluate(overlapProbe)
+    expect(checks.visible.faultTx, `${orientation}: 異常の文`).toBe(true)
+    expect(checks.visible.autoBrakeOff, `${orientation}: 自動ブレーキなし`).toBe(true)
+    expect(checks.overlaps, `${orientation}: 重なり`).toEqual([])
+    expect(checks.autoBrakeClipped, `${orientation}: 自動ブレーキなしの字が欠けた`).toBe(false)
+  })
+
+  test(`(b) 確認のあとは再表示ボタン・自動ブレーキなし・直近の異常・非常停止の板が重ならない（${orientation}）`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await gotoScreenWithLimiter(page, 'S11', {
+      mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', auto_brake: false,
+    }, LIMITER_PASS)
+    await setTestState(page, { state: 'PAUSE', pause_reason: 'fault' })
+    await setTestFault(page, { active: true, fault_type: 'LIMITER_DEAD', severity: 'RECOVERABLE' })
+    await expect(page.locator('.win.fault.show')).toBeVisible()
+    await setTestFault(page, { active: false, fault_type: 'LIMITER_DEAD', severity: 'RECOVERABLE' })
+    await page.evaluate((t) => window.__thSetTestFaultHistory({ records: [{
+      fault_type: 'LIMITER_DEAD', started_at: t, duration_s: 0.1, ongoing: false,
+      mode: 'MANUAL', state: 'RUN', severity: 'RECOVERABLE', outcome: 'PAUSE',
+    }] }), T_NOW())
+    await page.locator('.win.fault.show').getByTestId('w1-confirm').click()
+    await expect(page.locator('#faultBadge.show')).toBeVisible()
+    await expect(page.getByTestId('recent-fault')).toBeVisible()
+    await expect(page.locator('#autoBrakeOff')).toBeVisible()
+
+    const checks = await page.evaluate(overlapProbe)
+    expect(checks.visible, `${orientation}: 3 つとも出ている`)
+      .toMatchObject({ faultBadge: true, autoBrakeOff: true, recentFault: true })
+    expect(checks.overlaps, `${orientation}: 重なり`).toEqual([])
+    expect(checks.badgeHit, `${orientation}: 再表示ボタンの hit-test`).toBe(true)
+    expect(checks.autoBrakeClipped, `${orientation}: 自動ブレーキなしの字が欠けた`).toBe(false)
   })
 }

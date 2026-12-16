@@ -146,8 +146,8 @@ table{border-collapse:collapse;width:100%}
 #faultBox > .spacer.grow{flex:1 1 0;min-width:0}
 #faultDot{display:none}
 /* 異常の文（モックアップ .hdr .r2 .al）。異常＝黄・非常停止中／切断＝赤 */
-#faultTx{display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;flex:none;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:max-content}
+#faultTx{display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #faultTx.ab{background:var(--jis-y);color:#161b22}
 #faultTx.em{background:#b71c1c;color:#fff}
 #faultTx svg{width:24px;height:24px;flex:none}
@@ -622,12 +622,13 @@ table.lst td.r{text-align:right}
 
 /* WS-9R / #49: 止まっている理由はヘッダ下段の項目として表示する。
    ヘッダや安全表示を覆わず、固定高の下段内で帯の文は折り返して全文を見せる。
-   faultTx・自動ブレーキ・再開バッジは縮めず、幅不足では直近の異常、次に帯を縮める。
+   自動ブレーキと再表示ボタンは縮めない。幅が足りなければ帯が先に縮み、
+   それでも足りなければ異常の文（faultTx）を省略記号で縮める。
    帯が存在するときは帯自身を折り返し、文字を省略しない。 */
 .stop-banner{
-  display:flex;align-items:center;align-self:stretch;flex:0 1 auto;min-width:0;
+  display:flex;align-items:center;align-self:stretch;flex:0 1000 auto;min-width:0;
   background:#3a1414;border:1px solid #8a3030;border-radius:0;
-  padding:4px 10px;color:#ffd7d7;font-size:calc(var(--fs) * .8);line-height:1.2;
+  padding:4px 10px;color:#ffd7d7;font-size:calc(var(--fs) * .95);line-height:1.2;
   white-space:normal;overflow-wrap:anywhere;overflow:hidden;
 }
 
