@@ -185,10 +185,17 @@ export function remainingToDest({ plannedPath = [], robotPose = null, destPin = 
  */
 const ARRIVED_M = 0.5
 
+// 位置の frame が map でないときは「会場地図の上の位置が分からない」として扱う（#66）。
+// useRoutePose は header.frame_id を frame に付ける。frame の無い位置（試験の種・
+// 従来の呼び出し）は従来どおり位置として使う（frame キー自体が無いときだけ）。
+function poseFrameUnknown(robotPose) {
+  return !!robotPose && 'frame' in robotPose && robotPose.frame !== 'map'
+}
+
 export function nextPanelPin(pins = [], robotPose = null) {
   const panels = pins.filter((p) => p?.kind === 'PANEL')
   if (panels.length === 0) return null
-  if (!robotPose) return panels[0]
+  if (!robotPose || poseFrameUnknown(robotPose)) return panels[0]
   let nearest = 0
   let bestD = Infinity
   panels.forEach((p, i) => {
@@ -215,13 +222,15 @@ function distTo(pin, robotPose) {
  * - それ以外は nextPanelPin の決め方。最後の盤の上なら待機場所（HOME ピンが無ければ pin: null）。
  * @param {Array} pins 配電盤ピン（順番昇順）を含むピン一覧
  * @param {{x: number, y: number}|null} robotPose
+ * @param {{forceFirstPanel?: boolean}} [options] 会場地図を開いてから一度も出発して
+ *   いない間は true にして順番の先頭にする（#66。表示と行き先で同じ値を渡すこと）。
  * @returns {{kind: 'PANEL', pin: Object}|{kind: 'HOME', pin: Object|null}|null}
  *   配電盤が 1 つも無いとき null。
  */
-export function nextDest(pins = [], robotPose = null) {
+export function nextDest(pins = [], robotPose = null, { forceFirstPanel = false } = {}) {
   const panels = pins.filter((p) => p?.kind === 'PANEL')
   if (panels.length === 0) return null
-  if (!robotPose) return { kind: 'PANEL', pin: panels[0] }
+  if (forceFirstPanel || !robotPose || poseFrameUnknown(robotPose)) return { kind: 'PANEL', pin: panels[0] }
   const home = pins.find((p) => p?.kind === 'HOME') ?? null
   if (home) {
     const dHome = distTo(home, robotPose)
