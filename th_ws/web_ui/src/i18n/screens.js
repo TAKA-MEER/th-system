@@ -6,6 +6,7 @@
 // parts/ros), but the task's intent ("Japanese lives only under i18n/")
 // applies here too -- see DetailedDesign-wp1.md WP-UI-02 instructions.
 import { S40_ITEM_LABELS } from './calib.js'
+import { TOGGLE_REPLAY, TOGGLE_RESUME } from './states.js'
 export const SCREEN_NAMES = {
   S00: '接続確認',
   S01: 'メインメニュー',
@@ -422,14 +423,14 @@ export const S14_POSE_TITLE = '初期姿勢'
 export const S14_POSE_LOCALIZE = '初期姿勢を推定しています…'
 export const S14_POSE_LOCALIZE_TIMEOUT =
   '初期姿勢を推定できません。機体を始点マークに置き直すか、教示からやり直してください'
-export const S14_POSE_READY = '推定できました。地図と位置を確認して『再生』を押してください'
+export const S14_POSE_READY = `推定できました。地図と位置を確認して『${TOGGLE_REPLAY}』を押してください`
 export const S14_POSE_RUN = '再生中'
 export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。終了を押してください）'
 // WS-9P (2026-09-04): PAUSE は終端到達だけでなくフォルト・ジョグ介入・停止ボタンでも
 // 起きる。以前はすべて上の「終了を押してください」を出していたため、ESP32 が一瞬
 // 途切れて止まっただけの操作者に「もう終わりだ」と誤って案内していた。
 export const S14_POSE_PAUSE_RESUMABLE =
-  '一時停止中。「再生」を押すと止まったところから続きを走ります。'
+  `一時停止中。「${TOGGLE_RESUME}」を押すと止まったところから続きを走ります。`
 export const S14_LENGTH = '距離'
 export const S14_POINTS = '点数'
 // WS-9T: 再生速度の低速/中速/高速 切替（走行中も変更可）。

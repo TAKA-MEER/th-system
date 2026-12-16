@@ -5,10 +5,11 @@
 // 判断は shell/stopRun.js。色は theme.css の .stoprun。
 import { useEffect, useState } from 'react'
 import { stopRunSides } from '../shell/stopRun.js'
+import { TOGGLE_RUN, TOGGLE_STOP } from '../i18n/states.js'
 
 export default function StopRunToggle({
-  stopLabel = '停止する',
-  runLabel = '走行する',
+  stopLabel = TOGGLE_STOP,
+  runLabel = TOGGLE_RUN,
   stopEnabled = false,
   runEnabled = false,
   reserved = false,

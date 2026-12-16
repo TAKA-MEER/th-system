@@ -28,7 +28,7 @@ import {
   S10_RUN_DENY_TARGET, S10_RUN_DENY_FACE,
   S10_FACE_DENY_RUNNING, S10_FACE_DENY_FACED, S10_FACE_DENY_STOPPED,
 } from '../i18n/screens.js'
-import { OP_LABELS } from '../i18n/states.js'
+import { OP_LABELS, TOGGLE_RESUME, TOGGLE_RUN } from '../i18n/states.js'
 import './follow.css'
 import './drive.css'
 
@@ -70,7 +70,7 @@ export default function S10Follow({ onFinish }) {
     stateName === 'CONFIRM'
     || (stateName === 'PAUSE' && hasTarget)
   )
-  const runLabel = stateName === 'PAUSE' ? '再開する' : '走行する'
+  const runLabel = stateName === 'PAUSE' ? TOGGLE_RESUME : TOGGLE_RUN
   const runDenyReason = stateName === 'SELECT' && !hasTarget
     ? S10_RUN_DENY_TARGET
     : (stateName === 'SELECT' ? S10_RUN_DENY_FACE : null)
