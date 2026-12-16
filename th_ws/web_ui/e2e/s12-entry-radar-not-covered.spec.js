@@ -1,0 +1,163 @@
+// fix-63: 教示（追従）（S-12）の入口（ROUTE_SEL・CONFIRM）では、経路カードが
+// レーダーの上に乗り対象の丸を覆っていた。入口だけレーダーとカードを並べ、
+// どの候補も普通の click で選べることを縛る（S-13 の入口は変えない）。
+import { test, expect } from '@playwright/test'
+
+// 正面（遠）・左右の端・近い正面の 4 人。対象は未選択なのでカードの開始は押せないが、
+// 丸そのものは押せる（そこで ui.select_target を送る）。
+const CANDIDATES = [
+  { x: 1.8, y: 0 },
+  { x: 0, y: 1.7 },
+  { x: 0, y: -1.7 },
+  { x: 0.55, y: 0.3 },
+]
+
+const SIZES = [
+  { name: '横長1280', width: 1280, height: 800 },
+  { name: '横長1024', width: 1024, height: 768 },
+  { name: '縦長800', width: 800, height: 1280 },
+]
+
+function makeRoutes(n) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `route_r${i}`,
+    name: `経路 ${i}`,
+    length_m: 3 + i * 0.1,
+    point_count: 10 + i,
+    start_yaw: 0,
+    recorded_at: 0,
+  }))
+}
+
+async function openS12Entry(page, { size, state = 'ROUTE_SEL', routes = 1 } = {}) {
+  await page.setViewportSize({ width: size.width, height: size.height })
+  await page.addInitScript(({ s, r, tg }) => {
+    window.__thTestState = s
+    window.__thTestScreen = 'S12'
+    window.__thTestRouteCatalog = r
+    window.__thTestPersonTargets = tg
+  }, {
+    s: { mode: 'TEACH_FOLLOW', state, tracker_enabled: true },
+    r: makeRoutes(routes),
+    tg: { candidates: CANDIDATES, selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' },
+  })
+  await page.goto('/')
+  await page.locator('#s12').waitFor()
+  await expect(page.getByTestId('s12-route-list')).toBeVisible()
+}
+
+function rectsOverlap(a, b) {
+  return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+}
+
+async function entryGeometry(page) {
+  return page.evaluate(() => {
+    const box = (el) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+    }
+    const mainEl = document.querySelector('#s12 [data-pos="main"]')
+    return {
+      main: box(mainEl),
+      radar: box(document.querySelector('.s12-radar')),
+      entry: box(document.querySelector('.s12-entry')),
+      card: box(document.querySelector('[data-mc="entry-card"]')),
+      radarOpacity: getComputedStyle(document.querySelector('.s12-radar')).opacity,
+      scroll: {
+        docH: document.documentElement.scrollHeight,
+        docW: document.documentElement.scrollWidth,
+        innerH: window.innerHeight,
+        innerW: window.innerWidth,
+      },
+    }
+  })
+}
+
+async function expectEntryLayout(page, size) {
+  const g = await entryGeometry(page)
+  const portrait = size.height > size.width
+  // カードとレーダーは重ならず、どちらも主表示の中に収まる（並びは横＝左右・縦＝上下）
+  expect(rectsOverlap(g.radar, g.card), `レーダーとカードが重なっている: ${JSON.stringify(g)}`).toBe(false)
+  expect(rectsOverlap(g.radar, g.entry), 'レーダーと入口の区画が重なっている').toBe(false)
+  if (portrait) {
+    expect(g.radar.bottom, '縦長でレーダーがカードより下にある').toBeLessThanOrEqual(g.card.top + 1)
+  } else {
+    expect(g.radar.right, '横長でレーダーがカードより右にある').toBeLessThanOrEqual(g.card.left + 1)
+  }
+  for (const [label, r] of [['レーダー', g.radar], ['カード', g.card], ['入口', g.entry]]) {
+    expect(r.left, `${label}が主表示の左にはみ出している`).toBeGreaterThanOrEqual(g.main.left - 1)
+    expect(r.top, `${label}が主表示の上にはみ出している`).toBeGreaterThanOrEqual(g.main.top - 1)
+    expect(r.right, `${label}が主表示の右にはみ出している`).toBeLessThanOrEqual(g.main.right + 1)
+    expect(r.bottom, `${label}が主表示の下にはみ出している`).toBeLessThanOrEqual(g.main.bottom + 1)
+  }
+  // 画面全体はスクロールしない
+  expect(g.scroll.docH, '画面全体が縦にスクロールする').toBeLessThanOrEqual(g.scroll.innerH + 1)
+  expect(g.scroll.docW, '画面全体が横にスクロールする').toBeLessThanOrEqual(g.scroll.innerW + 1)
+  // レーダーは薄くしない
+  expect(g.radarOpacity, 'レーダーが薄くなっている').toBe('1')
+  return g
+}
+
+async function expectCandidatesClickable(page) {
+  for (let i = 0; i < CANDIDATES.length; i++) {
+    const cand = page.getByTestId(`radar-cand-${i}`)
+    const box = await cand.boundingBox()
+    expect(box, `候補 ${i} の矩形が取れない`).not.toBeNull()
+    const cx = box.x + box.width / 2
+    const cy = box.y + box.height / 2
+    const hit = await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y)
+      return {
+        testId: el?.closest?.('[data-testid]')?.getAttribute('data-testid') ?? null,
+        inEntry: !!el?.closest?.('.s12-entry'),
+        tag: el?.tagName ?? null,
+      }
+    }, { x: cx, y: cy })
+    expect(hit.inEntry, `候補 ${i} の中心が入口カードに覆われている (${cx},${cy})`).toBe(false)
+    expect(hit.testId, `候補 ${i} の中心の要素が候補でない: ${JSON.stringify(hit)}`).toBe(`radar-cand-${i}`)
+
+    // force 無しの普通の click で選べる
+    await cand.click()
+    const calls = (await page.evaluate(() => window.__thTriggerCalls ?? []))
+      .filter((c) => c.trigger === 'ui.select_target')
+    expect(calls.length, `候補 ${i} を押しても ui.select_target が送られていない`).toBeGreaterThan(0)
+    expect(calls[calls.length - 1].argJson, `候補 ${i} を押したのに index が違う`).toEqual({ index: i })
+  }
+}
+
+for (const size of SIZES) {
+  for (const routeCount of [0, 1, 20]) {
+    test(`S-12 入口: レーダーとカードが並び丸を全員押せる（${size.name}・経路${routeCount}件）`, async ({ page }) => {
+      await openS12Entry(page, { size, routes: routeCount })
+      await expectEntryLayout(page, size)
+      if (routeCount === 20) {
+        // 経路が多いときは一覧だけがカードの中でスクロールする（D120 は維持する）
+        const list = await page.getByTestId('s12-route-list').evaluate((el) => ({
+          clientH: el.clientHeight, scrollH: el.scrollHeight, overflowY: getComputedStyle(el).overflowY,
+        }))
+        expect(list.scrollH, '経路20件で一覧が枠内スクロールになっていない').toBeGreaterThan(list.clientH)
+        expect(list.overflowY).toBe('auto')
+      }
+      await expectCandidatesClickable(page)
+      // 押したあとも並びと収まりは崩れない
+      await expectEntryLayout(page, size)
+    })
+  }
+}
+
+for (const size of [SIZES[0], SIZES[2]]) {
+  test(`S-12 CONFIRM: 入口でもレーダーとカードが並ぶ（${size.name}）`, async ({ page }) => {
+    await openS12Entry(page, { size, state: 'CONFIRM', routes: 1 })
+    await expectEntryLayout(page, size)
+    await expectCandidatesClickable(page)
+  })
+}
+
+test('S-12 入口のスクリーンショット（横長・縦長）', async ({ page }) => {
+  await openS12Entry(page, { size: SIZES[0], routes: 20 })
+  await page.screenshot({ path: 'test-results/s12-entry-landscape.png' })
+  await openS12Entry(page, { size: SIZES[1], routes: 20 })
+  await page.screenshot({ path: 'test-results/s12-entry-landscape-1024.png' })
+  await openS12Entry(page, { size: SIZES[2], routes: 20 })
+  await page.screenshot({ path: 'test-results/s12-entry-portrait.png' })
+})
