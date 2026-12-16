@@ -36,3 +36,17 @@ test('#55: 校正の案内は実際のボタン名（やめる）を引用し「
     assert.ok(!text.includes('「中断」'), `${item}: ${text}`)
   }
 })
+
+test('#56: 校正の案内は指令値が無い瞬間「?」を出さず数を書かない', () => {
+  for (const detail of [{}, null, undefined, { commanded: 0 }, { commanded: '?' }]) {
+    const lin = s40GuideText('LINEAR', detail)
+    assert.ok(!lin.includes('?'), lin)
+    assert.ok(lin.includes('自律で直進します'), lin)
+    assert.ok(!/\d+\s*m を自律/.test(lin), lin)
+    const rot = s40GuideText('ROTATION', detail)
+    assert.ok(!rot.includes('?'), rot)
+    assert.ok(rot.includes('自律でその場旋回します'), rot)
+  }
+  assert.ok(s40GuideText('LINEAR', { commanded: 2 }).includes(' 2 m を自律で直進します'))
+  assert.ok(s40GuideText('ROTATION', { commanded: 180 }).includes(' 180° を自律でその場旋回します'))
+})

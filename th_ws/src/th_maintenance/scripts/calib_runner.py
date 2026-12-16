@@ -369,11 +369,9 @@ class CalibRunner(Node):
         self._publish_status()
 
     def _commanded(self, item: str) -> float:
-        if item == "LINEAR":
-            return self._p("calib_linear_distance_m")
-        if item == "ROTATION":
-            return self._p("calib_rotation_deg")
-        return 0.0
+        value = calib_core.commanded_value(
+            item, self._p("calib_linear_distance_m"), self._p("calib_rotation_deg"))
+        return value if value is not None else 0.0
 
     def _current_value(self, item: str) -> dict:
         """いまの確定済みの補正値（保存値 → 公称）。未確定の適用中の値は含まない。"""
@@ -1143,7 +1141,13 @@ class CalibRunner(Node):
         detail = {"phase": self._phase, "reason": self._reason,
                   "calib_state": self._state if self._in_calib() else ""}
         if item in MOTION_ITEMS:
-            detail["commanded"] = self._commanded(item)
+            # 案内の段（GUIDE）を含め、運動項目では常に指令値を載せる（#56）。
+            # FSM が S1 になる前に届く古い状態には載っていないことがあるため、
+            # 画面側も値が無い瞬間は数を書かない文にする。
+            commanded = calib_core.commanded_value(
+                item, self._p("calib_linear_distance_m"), self._p("calib_rotation_deg"))
+            if commanded is not None:
+                detail["commanded"] = commanded
             detail["current"] = self._current_value(item)
             detail["progress"] = round(self._run_progress, 3)
         if item == "BLIND":

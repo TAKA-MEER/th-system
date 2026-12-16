@@ -15,6 +15,19 @@ sys.path.insert(0, _MAINT)
 from th_maintenance import calib_core as cc  # noqa: E402
 
 
+def test_commanded_value_picks_by_item_and_rejects_missing():
+    # #56: 案内の段の状態配信に載せる指令値。運動項目だけ値を返し、不正値は None。
+    assert cc.commanded_value("LINEAR", 1.0, 180.0) == 1.0
+    assert cc.commanded_value("ROTATION", 1.0, 180.0) == 180.0
+    assert cc.commanded_value("BLIND", 1.0, 180.0) is None
+    assert cc.commanded_value("IMU", 1.0, 180.0) is None
+    assert cc.commanded_value("", 1.0, 180.0) is None
+    assert cc.commanded_value("LINEAR", None, 180.0) is None
+    assert cc.commanded_value("LINEAR", 0.0, 180.0) is None
+    assert cc.commanded_value("ROTATION", 1.0, math.nan) is None
+    assert cc.commanded_value("ROTATION", 1.0, "x") is None
+
+
 def test_sanity_rejects_nan_inf_and_out_of_range():
     assert cc.sanity(1.0, 0.5, 2.0)
     assert not cc.sanity(math.nan, 0.5, 2.0)

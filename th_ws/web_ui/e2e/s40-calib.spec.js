@@ -76,6 +76,15 @@ test('段 1（案内）: 案内と「走らせる」が ui.calib_next を item �
   expect(calls.some((c) => c.trigger === 'ui.calib_next' && c.argJson?.item === 'LINEAR')).toBeTruthy()
 })
 
+// #56: 案内の段でも状態に指令値が載っていない瞬間は「?」を出さず数を書かない。
+test('段 1（案内）: commanded が無ければ「?」を出さず数を書かない', async ({ page }) => {
+  await gotoS40(page, { state: { state: 'S1' }, calibStatus: status({ result: 'GUIDE', step: 'S1', detail: { progress: 0 } }) })
+  const guide = page.getByTestId('s40-guide')
+  await expect(guide).toContainText('自律で直進します')
+  await expect(guide).not.toContainText('?')
+  await expect(guide).not.toContainText(' m を自律で直進します')
+})
+
 test('旋回の案内に、直進校正が無い・古い警告が出る', async ({ page }) => {
   await gotoS40(page, {
     state: { state: 'S1' },

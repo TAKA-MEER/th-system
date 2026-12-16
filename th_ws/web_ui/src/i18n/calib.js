@@ -32,11 +32,15 @@ export const S40_STEP_LABELS = ['案内', '実行・実測', '確認', '検証']
 export function s40StepTitle(n) { return `段 ${n}` }
 
 export function s40GuideText(item, detail) {
+  // #56: 指令値は案内の段の状態が届くまで載っていないことがある。その瞬間は
+  // 「?」を出さず、数を書かない文にする（FSM が先に S1 になるため）。
+  const cmd = Number(detail?.commanded)
+  const hasCmd = Number.isFinite(cmd) && cmd > 0
   if (item === 'LINEAR') {
-    return `周囲 2 m 以上を空け、メジャーを用意してください。ロボットが ${detail?.commanded ?? '?'} m を自律で直進します。止めたいときは「${S40_QUIT}」か非常停止を押してください。`
+    return `周囲 2 m 以上を空け、メジャーを用意してください。ロボットが${hasCmd ? ` ${cmd} m を` : ''}自律で直進します。止めたいときは「${S40_QUIT}」か非常停止を押してください。`
   }
   if (item === 'ROTATION') {
-    return `周囲 2 m 以上を空け、分度器か壁の目印を用意してください。ロボットが ${detail?.commanded ?? '?'}° を自律でその場旋回します。止めたいときは「${S40_QUIT}」か非常停止を押してください。`
+    return `周囲 2 m 以上を空け、分度器か壁の目印を用意してください。ロボットが${hasCmd ? ` ${cmd}° を` : ''}自律でその場旋回します。止めたいときは「${S40_QUIT}」か非常停止を押してください。`
   }
   if (item === 'BLIND') {
     return `ロボットは動きません。次の画面でライブスキャンの上をなぞり、支柱などが写り込んでいる角度帯を選びます。選んだ帯は障害物として見なくなるので、本物の障害物の方向は選ばないでください。止めたいときは「${S40_QUIT}」を押してください。`
