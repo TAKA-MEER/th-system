@@ -308,7 +308,15 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._events.clear()
         self._publish_targets(is_lost=True)
         self._spin(0.3)
+        # 見え直したあとは対象を送り続ける（0.1 秒周期のタイマーを作り直す）。
+        # 1 回送ったきり 1.5 秒待つと、そちらの途絶（800ms）で正しく evt が
+        # 出てしまい、本試験の対象（短い is_lost）とは無関係に落ちる。
+        # 作り直したタイマーは self._targets_timer に入れるので tearDown で片付く。
         self._publish_targets(is_lost=False)
+        old_timer = self._targets_timer
+        old_timer.cancel()
+        self.node.destroy_timer(old_timer)
+        self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
         self._spin(1.5)
         assert self._lost_events() == [], \
             f'短い is_lost で evt が出た: {self._lost_events()}'

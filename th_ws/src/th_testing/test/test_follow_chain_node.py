@@ -116,9 +116,10 @@ class TestFollowChainNode(unittest.TestCase):
         self.node = rclpy.create_node('test_follow_chain_client')
         self._states = []
         self._cmd_vel = []
+        self._cmd_vel_times = []  # _cmd_vel と対で行く受信時刻（単調時計）
         self._behavior = []
         self.node.create_subscription(SystemState, '/system/state', self._states.append, _STATE_QOS)
-        self.node.create_subscription(Twist, '/cmd_vel', self._cmd_vel.append, 10)
+        self.node.create_subscription(Twist, '/cmd_vel', self._on_cmd_vel, 10)
         self.node.create_subscription(Twist, '/cmd_vel_behavior', self._behavior.append, 10)
         self.pub_event = self.node.create_publisher(StateEvent, '/system/event', 10)
         self.pub_screen = self.node.create_publisher(ActiveScreen, '/ui/active_screen', 5)
@@ -149,6 +150,14 @@ class TestFollowChainNode(unittest.TestCase):
         self.node.destroy_node()
 
     # ── ヘルパー ──────────────────────────────────────────
+    def _on_cmd_vel(self, msg):
+        self._cmd_vel.append(msg)
+        self._cmd_vel_times.append(time.monotonic())
+
+    def _clear_cmd_vel(self):
+        self._cmd_vel.clear()
+        self._cmd_vel_times.clear()
+
     def _spin(self, duration=0.2):
         deadline = time.time() + duration
         while time.time() < deadline:
@@ -273,7 +282,7 @@ class TestFollowChainNode(unittest.TestCase):
         res = self._trigger('ui.confirm')
         assert res.accepted, f'confirm が拒否された: {res.reject_reason_key}'
         self._wait_state('FOLLOW', 'CONFIRM')
-        self._cmd_vel.clear()
+        self._clear_cmd_vel()
         self._spin(1.5)
         assert self._cmd_vel, 'CONFIRM で /cmd_vel が来ない（limiter が出していない）'
         assert all(c.linear.x == 0.0 for c in self._cmd_vel), 'CONFIRM で前進した'
@@ -285,7 +294,7 @@ class TestFollowChainNode(unittest.TestCase):
         res = self._trigger('ui.run')
         assert res.accepted, f'run が拒否された: {res.reject_reason_key}'
         self._wait_state('FOLLOW', 'RUN')
-        self._cmd_vel.clear()
+        self._clear_cmd_vel()
         self._wait_cmd(lambda c: c.linear.x > 0.02, 6.0, 'RUN 前進')
 
         # 停止 → PAUSE で 0。
@@ -293,10 +302,10 @@ class TestFollowChainNode(unittest.TestCase):
         assert res.accepted, f'stop が拒否された: {res.reject_reason_key}'
         self._wait_state('FOLLOW', 'PAUSE')
         # limiter のランプダウンが済んで 0 が来てから見る（立下り途中を拾わない）。
-        self._cmd_vel.clear()
+        self._clear_cmd_vel()
         self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
                        6.0, 'PAUSE の 0')
-        self._cmd_vel.clear()
+        self._clear_cmd_vel()
         self._spin(1.0)
         assert self._cmd_vel and all(
             c.linear.x == 0.0 and c.angular.z == 0.0 for c in self._cmd_vel), \
@@ -352,6 +361,30 @@ class TestFollowChainNode(unittest.TestCase):
         self._target_is_lost = True
         self._wait_state('FOLLOW', 'SELECT', timeout=10.0)
         st_marker = len(self._states)
+
+        # SELECT に移った直後は obstacle_limiter の減速の残りが /cmd_vel に残る。
+        # 見失ったまま、/cmd_vel が 0 に落ち着く（直近 0.5 秒がすべて 0）のを
+        # 最大 5 秒待ってから測り直す。0 にならなければここで落とす。
+        deadline = time.monotonic() + 5.0
+        settled = False
+        while time.monotonic() < deadline:
+            self._spin(0.1)
+            now = time.monotonic()
+            recent = [c for t, c in zip(self._cmd_vel_times, self._cmd_vel)
+                      if now - t <= 0.5]
+            if recent and all(c.linear.x == 0.0 and c.angular.z == 0.0 for c in recent):
+                settled = True
+                break
+        if not settled:
+            pairs = list(zip(self._cmd_vel_times, self._cmd_vel))
+            sample = pairs[:5] + pairs[-5:] if len(pairs) > 10 else pairs
+            t0 = pairs[0][0] if pairs else 0.0
+            listing = ', '.join(
+                f'{t - t0:.2f}s v={c.linear.x:.3f} w={c.angular.z:.3f}'
+                for t, c in sample)
+            raise AssertionError(
+                f'SELECT 移行後も /cmd_vel が 0 に落ち着かない（5 秒待ち）'
+                f'。最初と最後の値: [{listing}]')
 
         # 見え直しても選び直していないので走り出さない（2 秒以上見る）。
         self._target_is_lost = False
