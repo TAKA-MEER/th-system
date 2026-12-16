@@ -612,6 +612,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_fault_aggregate_node
     test/test_fault_aggregate_node.py
     TIMEOUT 300)
+  # #64: 非常停止中に画面を読み込み直して UI_DISCONNECTED が立っても、解除で
+  # 押下前の MANUAL へ戻れる（本物の state_manager＋safety_monitor。rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_estop_ui_reload_resume_node
+    test/test_estop_ui_reload_resume_node.py
+    TIMEOUT 120)
   # フォルト履歴（Spec-safety §3.5.5）。safety_monitor の /safety/active_faults と、
   # それを入力にする本物の fault_recorder（rclpy 要＝ホスト除外）
   ament_add_pytest_test(test_active_faults_node
