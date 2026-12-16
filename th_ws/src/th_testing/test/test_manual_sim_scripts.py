@@ -569,6 +569,40 @@ class TestManualSimOpenAndLog:
         finally:
             _cleanup_dist(dist_index, created)
 
+    def test_open_line_split_in_middle_of_char_and_url(self, scene_dir,
+                                                       tmp_path):
+        record = tmp_path / 'opened.txt'
+        opener = self._make_opener(tmp_path, record)
+        port, = _free_ports(1)
+        common = {
+            'TH_MANUAL_SIM_PORTS': str(port),
+            'TH_SIM_OPEN_CMD': str(opener),
+            'FAKE_OPEN_RECORD': str(record),
+            'TH_SIM_LOG_DIR': _bash_path(str(tmp_path / 'logs')),
+        }
+        dist_index, created = _ensure_dist()
+        try:
+            # 「開」の文字の途中と URL の途中で、0.3 秒ずつ間を空けて出す。
+            fakebin = _make_fake_docker(
+                tmp_path,
+                'echo "fake docker run"; '
+                "printf '\\351\\226'; sleep 0.3; "
+                "printf '\\213\\343\\201\\217: http://localhost:'; "
+                'sleep 0.3; '
+                "printf '80\\n'; sleep 0.3; exit 0")
+            result = _run_real(
+                tmp_path, fakebin, scene_dir, ['--open'], common)
+            assert result.returncode == 0, result.stderr
+            assert '\ufffd' not in result.stdout, result.stdout
+            assert '開く: http://localhost:80' in result.stdout
+            assert _wait_for_record(record), 'ブラウザを開くコマンドが呼ばれない'
+            lines = [line.strip() for line in
+                     record.read_text(encoding='utf-8').splitlines()
+                     if line.strip()]
+            assert lines == ['http://localhost:80'], lines
+        finally:
+            _cleanup_dist(dist_index, created)
+
     def test_log_contains_output_and_exit_code(self, scene_dir, tmp_path):
         log_dir = tmp_path / 'logs'
         port, = _free_ports(1)

@@ -499,13 +499,12 @@ import time
 
 path, flag, open_flag = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
 pos = 0
-carry = ''
 opened = False
 
 
-def emit(text):
-    sys.stdout.write(text)
-    sys.stdout.flush()
+def emit(data):
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
 
 
 def open_browser(url):
@@ -539,31 +538,44 @@ def read_new():
             data = f.read()
             pos = f.tell()
     except OSError:
-        return ''
-    return data.decode('utf-8', errors='replace')
+        return b''
+    return data
 
 
-def maybe_open(text):
-    global opened, carry
+def check_line(line):
+    global opened
     if not open_flag or opened:
         return
-    match = re.search(r'開く:\s*(https?://\S+)', carry + text)
+    match = re.search(r'開く:\s*(https?://\S+)',
+                      line.decode('utf-8', errors='replace'))
     if match:
         opened = True
         open_browser(match.group(1))
-    carry = (carry + text)[-200:]
 
 
+def check_lines(buf):
+    while True:
+        idx = buf.find(b'\n')
+        if idx < 0:
+            return buf
+        check_line(buf[:idx + 1])
+        buf = buf[idx + 1:]
+
+
+buf = b''
 while True:
     chunk = read_new()
     if chunk:
         emit(chunk)
-        maybe_open(chunk)
+        buf = check_lines(buf + chunk)
     if os.path.exists(flag):
         chunk = read_new()
         if chunk:
             emit(chunk)
-            maybe_open(chunk)
+            buf += chunk
+        buf = check_lines(buf)
+        if buf:
+            check_line(buf)
         break
     time.sleep(0.1)
 PY
