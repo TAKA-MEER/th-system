@@ -54,10 +54,17 @@
  * 配置（レーダー全面・小地図と入れ替え）は変えない。S-13 はこの file を読まない。 */
 .s12-main:has(> .s12-entry) { gap: 12px; }
 .s12-main:has(> .s12-entry) > .s12-radar { position: relative; inset: auto; flex: 1 1 0; min-width: 0; min-height: 0; }
-.s12-main:has(> .s12-entry) > .drv-entry { position: relative; inset: auto; z-index: auto; flex: 0 1 54%; min-width: 0; min-height: 0; background: transparent; }
+.s12-main:has(> .s12-entry) > .drv-entry { position: relative; inset: auto; z-index: auto; flex: 0 1 58%; min-width: 0; min-height: 0; background: transparent; }
 .s12-main:has(> .s12-entry) > .drv-entry .card.wide { min-width: 0; width: 100%; }
+/* 差し戻し: 狭いカード幅では「新しい経路を記録する」の語尾が名前欄に切られていた。
+ * ボタン側は文字の幅より縮まないようにし、それでも入らないとき（同名の二段階の
+ * 長い文言など）は名前欄だけ2行目へ折り返す。名前欄は8文字分（8em）を残す。
+ * 文字の大きさ・行の高さ・S-13 の見た目は変えない。 */
+.s12-main:has(> .s12-entry) > .drv-entry .rt-new { flex-wrap: wrap; }
+.s12-main:has(> .s12-entry) > .drv-entry .rt-new > .help-wrap { min-width: max-content; }
+.s12-main:has(> .s12-entry) > .drv-entry .rt-new input { width: 8em; }
 #stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) { flex-direction: column; }
-#stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) > .drv-entry { flex: 0 1 50%; min-height: 0; }
+#stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) > .drv-entry { flex: 0 1 54%; min-height: 0; }
 
 #s10 [data-pos="ops"] .reason-wrap, #s12 [data-pos="ops"] .reason-wrap { display: block; width: 100%; }
 #s10 [data-pos="ops"] > *, #s12 .s12-ops > * { display: block; }
