@@ -37,7 +37,7 @@ from th_system_msgs.msg import (ActiveScreen, CalibStatus, FaultStatus, PersonTa
 from th_system_msgs.srv import SetFlag, UiTrigger
 
 
-JOG_LEASE_MS = 300
+JOG_LEASE_MS = 1200
 LINK_WAIT_TIMEOUT_MS = 60_000   # テスト中に誤発火して他ケースを汚さないよう十分大きく取る
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
@@ -1236,15 +1236,29 @@ class TestStateManagerNode(unittest.TestCase):
         snap = self._state_history[-1]
         assert (snap.mode, snap.state) == ('MANUAL', 'RUN'), (snap.mode, snap.state)
 
-        # 在席だけを止める（リースは流し続ける。スティックは握ったまま端末の
-        # 在席だけが途絶える場面）。窓の経過後に PAUSE＋理由。速度上限は stop。
-        # リースも止めると #43 のリース切れで先に PAUSE に落ち、在席喪失の
-        # 理由つき停止を縛れない。PAUSE＋presence_lost を履歴で見つけた時点で
-        # リースを止める（流し続けると T-MANUAL-01 で RUN に戻ってしまう）。
+        # 在席を最後に送った時刻 t0 から、在席窓の 0.4 秒前までリースを流し、
+        # そこで止める。リース期限が在席窓より後であることを検証し、先に通常の
+        # リース満了で PAUSE になる競り合いを避ける。
+        self._publish_presence()
+        presence_sent_at = time.time()
+        last_jog_sent_at = None
+        jog_send_until = presence_sent_at + UI_ACTIVE_WINDOW_S - 0.4
+        while time.time() < jog_send_until:
+            self._publish_jog()
+            last_jog_sent_at = time.time()
+            self._spin(0.1)
+        assert last_jog_sent_at is not None
+        lease_expires_at = last_jog_sent_at + JOG_LEASE_MS / 1000.0
+        presence_expires_at = presence_sent_at + UI_ACTIVE_WINDOW_S
+        assert lease_expires_at > presence_expires_at, (
+            f'リース期限が在席窓より後でない: lease={JOG_LEASE_MS}ms, '
+            f'window={UI_ACTIVE_WINDOW_S}s')
+
+        # リースを止めて、在席窓の経過後に PAUSE＋理由。速度上限は stop。
+        # リース期限は在席窓より後なので、#43 の満了による先行停止を避けられる。
         found = None
         deadline = time.time() + UI_ACTIVE_WINDOW_S + 5.0
         while time.time() < deadline and found is None:
-            self._publish_jog()
             self._spin(0.1)
             for s in reversed(self._state_history):
                 if (s.mode, s.state, s.pause_reason) == (
