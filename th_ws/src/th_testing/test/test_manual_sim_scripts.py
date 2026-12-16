@@ -106,6 +106,7 @@ def _run_real(tmp_path, fakebin, scene_dir, args, env_extra=None,
         f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
     env = dict(os.environ)
     env['PYTHONIOENCODING'] = 'utf-8'
+    env['TH_SIM_LOG_DIR'] = _bash_path(str(tmp_path / 'logs'))
     if env_extra:
         env.update(env_extra)
     base = [BASH, _bash_path(str(wrapper)), '--scene', scene_dir]
@@ -161,6 +162,24 @@ def _wait_for_record(path, timeout=5.0):
             return True
         time.sleep(0.05)
     return False
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _real_sim_logs_unchanged():
+    # 実走の試験は TH_SIM_LOG_DIR を一時フォルダへ寄せる。本物の
+    # th_ws/sim_logs/ に試験がログを残していないことを前後で確かめる。
+    log_dir = os.path.join(_TH_WS, 'sim_logs')
+
+    def snapshot():
+        if not os.path.isdir(log_dir):
+            return None
+        return sorted(os.listdir(log_dir))
+
+    before = snapshot()
+    yield
+    after = snapshot()
+    assert after == before, (
+        f'試験が本物の {log_dir} にログを残した: {before} -> {after}')
 
 
 @pytest.fixture()
@@ -232,11 +251,16 @@ class TestManualSimSh:
         assert all(host == '127.0.0.1' and left == right
                    for host, left, right in specs), specs
 
-    def test_dry_run_default_scene_and_image(self, scene_dir):
+    def test_dry_run_default_scene_and_image(self, scene_dir, tmp_path):
         # --scene default で panel_room を強制する（既定シーンの有無に寄らない）。
-        result = _run_bash(
-            ['--scene', 'default', '--dry-run', '--lan',
-             '--image', 'example/sim:v1'])
+        # dist の有無と時刻に結果が左右されないよう、退避してから走らせる。
+        dist_dir, backup, had = _backup_dist(tmp_path)
+        try:
+            result = _run_bash(
+                ['--scene', 'default', '--dry-run', '--lan',
+                 '--image', 'example/sim:v1'])
+        finally:
+            _restore_dist(dist_dir, backup, had)
         assert result.returncode == 0, result.stderr
         out = result.stdout
         assert 'MANUAL_SIM_ROBOT_X=-4.0' in out
@@ -367,6 +391,7 @@ class TestManualSimSh:
         def run_script(extra_args, env_extra=None):
             env = dict(os.environ)
             env['PYTHONIOENCODING'] = 'utf-8'
+            env['TH_SIM_LOG_DIR'] = _bash_path(str(tmp_path / 'logs'))
             if env_extra:
                 env.update(env_extra)
             start = time.monotonic()
@@ -730,6 +755,7 @@ def _run_without_npm(tmp_path, fakebin, scene_dir, args, env_extra=None):
         f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
     env = dict(os.environ)
     env['PYTHONIOENCODING'] = 'utf-8'
+    env['TH_SIM_LOG_DIR'] = _bash_path(str(tmp_path / 'logs'))
     if env_extra:
         env.update(env_extra)
     return subprocess.run(
