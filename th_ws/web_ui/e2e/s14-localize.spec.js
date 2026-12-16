@@ -1,4 +1,4 @@
-// W-01 P3: S-14 の確度表示・「完全グローバルで探す」ボタン
+// W-01 P3: S-14 の確度表示・「地図全体から探す」ボタン
 // （DetailedDesign-transit-localize-options.md §4）。
 // /route/status の localize_quality（ROS 側 P2 が足す。未マージの間は
 // rosbridge モック＝__thTestRouteStatus から流す）を見る。
@@ -47,17 +47,17 @@ test('(b) low_margin で警告が出て READY の再生ボタンが押せる', a
     .toContain('ui.run')
 })
 
-test('(c) READY では「完全グローバルで探す」は押せない（位置を探す間だけ）', async ({ page }) => {
+test('(c) READY では「地図全体から探す」は押せない（位置を探す間だけ）', async ({ page }) => {
   await openS14(page, 'READY', { localize_quality: 'low_margin' })
   await expect(page.getByTestId('s14-localize-global')).toBeDisabled()
 })
 
-test('(c) RUN では「完全グローバルで探す」は押せない', async ({ page }) => {
+test('(c) RUN では「地図全体から探す」は押せない', async ({ page }) => {
   await openS14(page, 'RUN', {})
   await expect(page.getByTestId('s14-localize-global')).toBeDisabled()
 })
 
-test('(c) PAUSE では「完全グローバルで探す」は押せない', async ({ page }) => {
+test('(c) PAUSE では「地図全体から探す」は押せない', async ({ page }) => {
   await openS14(page, 'PAUSE', {})
   await expect(page.getByTestId('s14-localize-global')).toBeDisabled()
 })
@@ -96,6 +96,6 @@ test('unknown（地図の画像が無い経路）は確度欄を出さず、案�
 
 test('unknown は READY でも案内を出す', async ({ page }) => {
   await openS14(page, 'READY', { localize_quality: 'unknown' })
-  await expect(page.getByTestId('s14-no-map')).toContainText('完全グローバル')
+  await expect(page.getByTestId('s14-no-map')).toContainText('地図全体から探す')
   await expect(page.getByTestId('s14-localize-global')).toBeDisabled()
 })

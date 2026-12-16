@@ -15,7 +15,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { mapOrParamOpAllowed } from '../modes/stopOnlyGuard.js'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTunableParams } from '../ros/useTunableParams.js'
-import { useParamsOverrides, pendingDiff } from '../ros/useParamsOverrides.js'
+import { useParamsOverrides, pendingDiff, saveChanges } from '../ros/useParamsOverrides.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import { blindRangesText } from './calibCore.js'
@@ -233,10 +233,12 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   const [presetReason, setPresetReason] = useState('')
   // ── SG-C14: 自動ブレーキ既定（preset と同じ /params 経路）──
   const [brakeEff, setBrakeEff] = useState({})
+  const [brakePending, setBrakePending] = useState({})
   const [brakeDraft, setBrakeDraft] = useState({})
   const [brakeReason, setBrakeReason] = useState('')
   // ── S-21 の「カメラ」ボタンの開く先区画（同じ /params 経路）──
   const [cameraEff, setCameraEff] = useState({})
+  const [cameraPending, setCameraPending] = useState({})
   const [cameraDraft, setCameraDraft] = useState({})
   const [cameraReason, setCameraReason] = useState('')
 
@@ -267,12 +269,14 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     })
     getParams(BRAKE_NAMES).then((payload) => {
       setBrakeEff(payload?.effective ?? {})
+      setBrakePending(payload?.pending ?? {})
       setBrakeDraft({ ...(payload?.effective ?? {}), ...(payload?.pending ?? {}) })
     }).catch(() => {
       setStatus((s) => ({ ...s, brake: S50_LOAD_FAILED }))
     })
     getParams(CAMERA_NAMES).then((payload) => {
       setCameraEff(payload?.effective ?? {})
+      setCameraPending(payload?.pending ?? {})
       setCameraDraft({ ...(payload?.effective ?? {}), ...(payload?.pending ?? {}) })
     }).catch(() => {
       setStatus((s) => ({ ...s, camera: S50_LOAD_FAILED }))
@@ -311,11 +315,10 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   }
   const presetDiffs = pendingDiff(PRESET_NAMES, presetEff, presetPending)
 
-  async function saveParamsSet(values, reasonKey) {
-    const changed = {}
-    for (const [name, draft, eff] of values) {
-      if (draft !== eff) changed[name] = draft
-    }
+  // 判定は純関数 saveChanges（paramsPending.js）。比べる相手は effective ではなく
+  // 「次に効く値」（pending があれば pending）。effective へ戻す保存も送る。
+  async function saveParamsSet(names, draft, effective, pending, reasonKey) {
+    const changed = saveChanges(names, draft, effective, pending)
     if (Object.keys(changed).length === 0) return { ok: true }
     const res = await setParams(changed, 'web_ui', reasonKey)
     return { ok: !!res?.success, message: res?.message }
@@ -332,8 +335,8 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     }
     setStatus((s) => ({ ...s, preset: S50_SAVING, brake: S50_SAVING }))
     try {
-      const pRes = await saveParamsSet(PRESET_NAMES.map((n) => [n, presetDraft[n], presetEff[n]]), presetReason)
-      const bRes = await saveParamsSet(BRAKE_NAMES.map((n) => [n, brakeDraft[n], brakeEff[n]]), brakeReason || presetReason)
+      const pRes = await saveParamsSet(PRESET_NAMES, presetDraft, presetEff, presetPending, presetReason)
+      const bRes = await saveParamsSet(BRAKE_NAMES, brakeDraft, brakeEff, brakePending, brakeReason || presetReason)
       setStatus((s) => ({
         ...s,
         preset: pRes.ok ? S50_SAVED : `${S50_SAVE_FAILED}: ${pRes.message ?? ''}`,
@@ -364,10 +367,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
       return
     }
     setStatus((s) => ({ ...s, camera: S50_SAVING }))
-    const values = {}
-    for (const name of CAMERA_NAMES) {
-      if (cameraDraft[name] !== cameraEff[name]) values[name] = cameraDraft[name]
-    }
+    const values = saveChanges(CAMERA_NAMES, cameraDraft, cameraEff, cameraPending)
     if (Object.keys(values).length === 0) {
       setStatus((s) => ({ ...s, camera: S50_SAVED }))
       return
@@ -501,7 +501,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
           {presetDiffs.length > 0 && (
             <p className="note" data-testid="s50-preset-pending">
               {presetDiffs.map(({ name, effective, pending }) => (
-                `${S50_PRESET_NEXT_PREFIX} ${name}: ${effective} → ${pending}`
+                `${S50_PRESET_NEXT_PREFIX} ${PRESET_FIELDS.find((f) => f.name === name)?.label ?? name}: ${effective} → ${pending}`
               )).join(' ／ ')}
             </p>
           )}

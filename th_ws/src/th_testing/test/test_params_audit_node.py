@@ -235,6 +235,38 @@ class TestParamsAuditNode(unittest.TestCase):
         assert result_derived.success is False, \
             'derived 行への /params/set が受理された（PT-2 違反）'
 
+    def test_set_effective_equal_value_replaces_pending(self):
+        """いま効いている値（registry 既定 1.0）と同じ値の /params/set も受理され、
+        先に保存した pending（2.0）をその値で書き換える。
+
+        WebUI は pending がある状態で effective の値へ戻す保存を送るようになったため、
+        機体側が effective と同じ値を「変更なし」として捨ててしまうと覆せない。"""
+        self._publish_mode('IDLE')
+
+        def _get_pending(name):
+            assert self.get_client.wait_for_service(timeout_sec=5.0), \
+                '/params/get に接続できない'
+            req = GetParams.Request()
+            req.names = [name]
+            future = self.get_client.call_async(req)
+            rclpy.spin_until_future_complete(self.node, future, timeout_sec=5.0)
+            assert future.done(), '/params/get の応答が返らない'
+            return json.loads(future.result().json)
+
+        # 先に pending を作る（effective は registry の 1.0 のまま）
+        result = self._call_set({'test_given_speed': 2.0}, reason='pending を作る')
+        assert result.success is True, f'pending の保存が拒否された: {result.message}'
+        payload = _get_pending('test_given_speed')
+        assert payload.get('effective', {}).get('test_given_speed') == 1.0, payload
+        assert payload.get('pending', {}).get('test_given_speed') == 2.0, payload
+
+        # effective と同じ 1.0 を送ると受理され、pending が 1.0 に書き換わる
+        result_back = self._call_set({'test_given_speed': 1.0}, reason='effective へ戻す')
+        assert result_back.success is True, (
+            f'effective と同じ値の /params/set が拒否された: {result_back.message}')
+        payload2 = _get_pending('test_given_speed')
+        assert payload2.get('pending', {}).get('test_given_speed') == 1.0, payload2
+
     def test_set_survives_malformed_requests_and_stays_alive(self):
         """D1-b 回帰試験。修正前は `_cb_set` 内の例外（例: registry に無い名前を
         `run_assertions()` の内部ヘルパーが直接引いた KeyError）が rclpy の executor

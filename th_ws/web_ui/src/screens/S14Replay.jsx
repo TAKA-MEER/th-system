@@ -110,7 +110,7 @@ export default function S14Replay({ onFinish }) {
   const mapLoading = mapLoadingVisible(
     stateName, routeStatus?.localize_quality, routeMap != null)
   // 地図の読み込み中（地図がまだ届いていない）。探索中（searching）とは別に、札は「読み込み中」・
-  // ① は経路の名前・「完全グローバルで探す」は押せない（モックアップの loading）
+  // ① は経路の名前・「地図全体から探す」は押せない（モックアップの loading）
   const loadingOnly = mapLoading && routeStatus?.localize_quality !== 'searching'
 
   useEffect(() => {

@@ -172,6 +172,12 @@ export const S01_NET_LINK_DOWN = '未接続: '
 export const S01_TILE_FIELD = '試験場'
 export const S01_TILE_DRIVE = '走行'
 export const S01_TILE_MAINT = '点検と校正'
+// ▸ のタイルの中身（Spec-webui.md §3.2）。開く前に何があるか分かるように名前の下へ添える。
+export const S01_TILE_SUB = {
+  field: '試験準備・試験（当日）',
+  drive: '追従・手動・教示・再生',
+  maint: '始業点検・校正',
+}
 export const S01_TILE_AUTO = '自律測定'
 export const S01_TILE_SETTINGS = '設定'
 export const S01_BACK = '戻る'
@@ -374,7 +380,7 @@ export const S13_ROUTE_NAME_PLACEHOLDER = '経路名を入力'
 // 「記録開始」ボタンは無い（Spec-transit.md §3.2 手順 4）。選ぶとすぐに記録が始まる。
 export const S13_ROUTE_NEW_TITLE = '新規経路'
 export const S13_ROUTE_EXISTING_TITLE = '既存経路の再設定'
-export const S13_NEW_START = '新しい経路'
+export const S13_NEW_START = '新しい経路を記録する'
 // 既存の録り直し・同名の新規は上書き（旧版は 1 世代残る）なので二段階アーム式
 // （Spec-webui.md §6）。parts/ArmedButton.jsx の idle/armed に渡す。
 export const S13_RESELECT = '録り直す'
@@ -390,7 +396,7 @@ export const S13_SAVE_FAILED = '保存されていません'
 // 黙って「保存しました」にせず、再生で何が使えなくなるかを出す
 // （Spec-transit.md §3.5。RouteStatus.map_save_failed）。
 export const S13_MAP_SAVE_WARNING =
-  '地図の画像を保存できませんでした。この経路は途中からの再開と完全グローバルの位置探しが使えません（始点に置けば再生はできます）'
+  '地図の画像を保存できませんでした。この経路は途中からの再開と「地図全体から探す」が使えません（始点に置けば再生はできます）'
 export const S13_RECORDED_LABEL = '記録距離'
 export const S13_POINTS_LABEL = '点数'
 export const S13_ELAPSED_LABEL = '経過時間'
@@ -443,9 +449,9 @@ export const S14_QUALITY_DECIDED = '位置が決まりました'
 export const S14_QUALITY_LOW = '低い'
 export const S14_QUALITY_LOW_HINT = '似た場所が複数あり、取り違えの可能性があります'
 export const S14_QUALITY_FAILED = '見つかりません'
-export const S14_QUALITY_FAILED_HINT = '完全グローバルで探すか、経路を選び直してください'
+export const S14_QUALITY_FAILED_HINT = '「地図全体から探す」を押すか、経路を選び直してください'
 // A-24: 自己位置は決まったが経路から離れすぎていて途中復帰できない。
-// 推定の失敗（見つかりません）と区別する。「完全グローバルで探す」は押せる。
+// 推定の失敗（見つかりません）と区別する。「地図全体から探す」は押せる。
 export const S14_QUALITY_OFF_ROUTE = '経路から離れています'
 export const S14_QUALITY_OFF_ROUTE_HINT = '経路の近く（2 m 以内）に置き直してください'
 export const S14_QUALITY_SEARCHING = '探しています'
@@ -467,15 +473,15 @@ export const S14_RESELECT = '経路を選び直す'
 export const S14_RESELECT_REASON = '一時停止中に選び直せます'
 // 経路を選ぶまでは「再生」は押せない（§3.7 入口）。押せない理由（§3.3.3）。
 export const S14_SELECT_REASON = '経路を選んでから'
-// 「完全グローバルで探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
+// 「地図全体から探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
 // FSM は REPLAY/LOCALIZE でだけ受け付ける（transitions.yaml T-REPLAY-03）。
-export const S14_GLOBAL_BUTTON = '完全グローバルで探す'
+export const S14_GLOBAL_BUTTON = '地図全体から探す'
 export const S14_GLOBAL_REASON = '位置を探している間に使えます'
 // A-21: 地図の画像（pgm/yaml）を持たない経路（localize_quality='unknown'）の案内。
-// 始点決め打ちでしか再生できず、「完全グローバルで探す」は押しても効かないので
+// 始点決め打ちでしか再生できず、「地図全体から探す」は押しても効かないので
 // 無効にし、理由をこの文で示す（Spec-transit.md §4.2）。
 export const S14_NO_MAP_GUIDE =
-  'この経路は地図の画像が無いため、始点の印に置いて再生してください。途中からの再開と完全グローバルは使えません'
+  'この経路は地図の画像が無いため、始点の印に置いて再生してください。途中からの再開と「地図全体から探す」は使えません'
 // 1b-11 SG-B14: 地図の更新トグル（Spec-webui.md §3.7）。既定 OFF。
 // ON のときだけ操作カードに「保存」が出る（Spec-transit.md §0.1）。
 export const S14_MAP_UPDATE_TITLE = '地図の更新'
@@ -674,7 +680,7 @@ export const S21_OPEN_VENUE_MAP = '保存した会場地図を開く'
 export const S21_VENUE_ALREADY_OPEN = '会場地図は開いています（開き直す必要はありません）'
 export const S21_OPEN_VENUE_DONE = '会場地図を開きました'
 // 失敗時に message が空で返ることがある（空の黄色い箱だけが出るのを防ぐ）。
-export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした'
+export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした。「もう一度」を押してください'
 // WS-9Y: /map_session/open（reload。最大 45s+30s）の間、地図タブに出す
 // オーバーレイ文言。押す前提は「機体を待機場所（HOME ピン）に置いてから」。
 export const S21_MAP_LOADING = '会場地図を読み込んでいます…'
@@ -683,7 +689,11 @@ export const S21_HEAD_DEST = '行き先'
 export const S21_PREP_CHIP = '準備中'
 export const S21_HEAD_PANEL = '盤の前'
 export const S21_WIZ_STEP_LABEL = (n) => `呼び寄せ ${n}/2`
-export const S21_OPEN_VENUE_HINT = '機体を待機場所（待機場所ピンの位置）に置いてから押してください'
+export const S21_OPEN_VENUE_HINT = '機体を待機場所（登録した待機場所ピンの位置と向き）に置いてから押してください'
+// 置き直し方（Spec-webui.md §3.11）。「置いてから」だけでは戻す方法が分からなかった（2026-12-16）。
+export const S21_OPEN_VENUE_HOW = '離れているときは、この画面の「手動」で動かすか、手で押して移します'
+// 開けない間の理由。読み込み中と、手動操作などで止まっていないときを分ける。
+export const S21_OPEN_VENUE_DENY = '機体が止まり、手動操作を終えてから押せます'
 // brief-onsite-ux2 F-6: 「会場地図を開く」まで地図タブに地図を出さない表示ゲート。
 export const S21_MAP_GATE_MSG = '保存した会場地図を開いてください'
 export const S21_HOME_UNDECLARED = '未宣言'
@@ -697,6 +707,7 @@ export const S21_DEST_HOME = '待機場所'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
 // 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
 export const S21_DEST_NEXT_DEST = '次の行き先'
+export const S21_DEST_LAST_HOME = '最後の盤なので 待機場所 へ'
 export const S21_DEST_SUMMON_HERE = '呼び寄せ'
 export const S21_PICK_PANEL_HINT = '移動したいピンを押してください'
 // UX-7: ピンが 1 件も無いときの空表示。以前はカード見出し（S21_PREP_TITLE）を
@@ -757,6 +768,8 @@ export const BADGE_GOTO_PAUSED = '一時停止中は選べません（「走行�
 // SM-3.1.2-119: 会場地図を持たない（自己位置推定が立ち上がり直した等）間は、
 // 行き先と「走行」を押せない。画面は幅が狭いので理由の前半（推定が立ち上がり直した）は省く。機体の拒否理由は reasons.js venue_not_loaded。
 export const BADGE_VENUE_NOT_LOADED = '会場地図がありません。待機場所へ手で戻して、地図を開き直してください'
+// 会場地図を開くまでは行き先を選べない（主表示に「会場地図を開く」が出ている間。Spec-webui.md §3.11）。
+export const BADGE_OPEN_VENUE_FIRST = '会場地図を開いてから選べます'
 export const BADGE_GOTO_MOVING = '移動中は行き先を選べません。着いてから選んでください'
 // S-21 作り直し（Spec-webui §3.11）。タブ・手順バー・待機場所の宣言を無くし、
 // 右列の固定 9 個と地図の吹き出しに置き換えた。
@@ -875,13 +888,13 @@ export const S50_SLAM_NOTE =
 export const S50_SEC_PRESET = '速度プリセットの割合'
 export const S50_PRESET_NOTE =
   '「保存」は走行中の値に触れません。次の起動から有効になります'
-  + '（再起動後に反映）。保存済みでまだ効いていない値は「次回から」で示します。'
+  + '（再起動後に反映）。保存済みでまだ効いていない値は「次の起動から」で示します。'
   + '低速≦中速≦高速でなければ保存できません（高速の上限は 100%）。'
 // いつ効くかは横の印（「次の起動から」など。P6）が言うので、ボタンは「保存」だけ（モックアップ）
 export const S50_PRESET_SAVE = '保存'
 export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
 export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
-export const S50_PRESET_NEXT_PREFIX = '次回から'
+export const S50_PRESET_NEXT_PREFIX = '次の起動から'
 // 一般タブ: 機体のスピーカー（Spec-safety §11。周囲への報知。実行中に変えられる）
 export const S50_SEC_SPEAKER_TAB = 'スピーカー'
 export const S50_SEC_SPEAKER = '機体のスピーカー（周囲への報知）'
@@ -1085,6 +1098,10 @@ export const S30_MOTOR_MEAS_R = '実測(右)'
 // 項目 3/4: IMU・LIDAR は /opcheck/status の内容（判定と理由）をそのまま出す。
 export const S30_STATUS_DETAIL_TITLE = '判定の詳細'
 export const S30_STATUS_WAITING = 'データ待ち…'
+// 確かめている間。数秒で終わることを先に言い、知らせが止まったら次にすることを出す（Spec-webui.md §3.12）。
+export const S30_STATUS_MEASURING = '測っています（数秒で結果が出ます）'
+export const S30_NO_REPLY =
+  '点検の応答がありません。「やめる」で一覧へ戻ってやり直してください。続くときは、PC の start.sh を Ctrl+C で止めて起動し直してください'
 // SG-C13: IMU の校正状態・LiDAR のライブスキャンと死角マスク（Spec-checks.md §2.4 #3・#4）
 export const S30_IMU_CALIB_TITLE = '校正状態（3 が校正済み）'
 export const S30_IMU_CALIB_LABELS = { sys: 'sys', gyro: 'gyro', accel: 'accel', mag: 'mag' }

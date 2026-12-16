@@ -892,6 +892,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_slam_control_restart_apply
     test/test_slam_control_restart_apply.py
     TIMEOUT 60)
+  # 再起動直後の set_localization_mode 呼び直し（1 回目の応答なし → 2 回目で成功・
+  # deserialize は 1 回だけ。本物の SlamControl をインプロセス生成・rclpy 要）。
+  ament_add_pytest_test(test_slam_control_localization_retry_node
+    test/test_slam_control_localization_retry_node.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_twist_mux
     test/test_twist_mux_priority.py
     TIMEOUT 60)

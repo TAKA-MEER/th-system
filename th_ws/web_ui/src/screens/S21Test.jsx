@@ -64,14 +64,14 @@ import './S21Test.css'
 import { useHeaderChip } from '../shell/headerChip.js'
 import {
   BADGE_JOG_DENIED, BADGE_NO_HOME_PIN, BADGE_NO_PANEL_PIN,
-  BADGE_GOTO_PAUSED, BADGE_GOTO_MOVING, BADGE_VENUE_NOT_LOADED,
+  BADGE_GOTO_PAUSED, BADGE_GOTO_MOVING, BADGE_VENUE_NOT_LOADED, BADGE_OPEN_VENUE_FIRST,
   S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
   S20_PIN_YAW, S21_PREP_CHIP, S21_HEAD_DEST, S21_HEAD_PANEL, S21_WIZ_STEP_LABEL,
   S21_SELECT_HINT,
   S21_MAP_LOADING,
   S21_RETRY, S21_OPEN_VENUE_FAIL,
-  S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT,
-  S21_DEST_HOME, S21_DEST_NEXT_DEST, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
+  S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT, S21_OPEN_VENUE_HOW, S21_OPEN_VENUE_DENY,
+  S21_DEST_HOME, S21_DEST_NEXT_DEST, S21_DEST_LAST_HOME, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
   S21_PIN_GO, S21_MEASURE, S21_UNSTOP,
   S21_UNSTOP_TITLE, S21_UNSTOP_BODY, S21_UNSTOP_YES, S21_UNSTOP_NO,
   S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
@@ -95,6 +95,7 @@ const ONSITE_BADGE_TEXT = {
   goto_paused: BADGE_GOTO_PAUSED,
   goto_moving: BADGE_GOTO_MOVING,
   venue_not_loaded: BADGE_VENUE_NOT_LOADED,
+  open_venue_first: BADGE_OPEN_VENUE_FIRST,
   working_in_progress: REJECT_REASONS.working_in_progress,
   wait_clear_active: REJECT_REASONS.wait_clear_active,
 }
@@ -424,7 +425,7 @@ export default function S21Test({ onExit }) {
     setVenueBusy(true)
     try {
       const res = await openVenueMap()
-      setVenueMsg({ ok: !!res?.success, text: res?.message || (res?.success ? '' : S21_OPEN_VENUE_FAIL) })
+      setVenueMsg({ ok: !!res?.success, text: res?.success ? (res?.message ?? '') : S21_OPEN_VENUE_FAIL, detail: res?.success ? '' : (res?.message ?? '') })
     } catch {
       setVenueMsg({ ok: false, text: S21_OPEN_VENUE_FAIL })
     } finally {
@@ -434,8 +435,10 @@ export default function S21Test({ onExit }) {
 
   // ── 理由バッジ（画面だけで分かる押せない理由）──
   const venueUnloaded = mapSession?.slot === 'VENUE' && mapSession?.mode === 'UNLOADED'
+  // 「会場地図を開く」が出ている間（試験準備の地図のまま・経路の地図を含む）は行き先を選ばせない。
+  const mapOpened = resolveMapOpened(mapSession, venueMsg?.ok)
   const reasons = onsiteReasons({
-    mode, stateName, attributes, pins, working, venueUnloaded,
+    mode, stateName, attributes, pins, working, venueUnloaded, mapOpened,
   })
   const runBlocked = runBlockedByVenue(mode, stateName, venueUnloaded)
   const manualReason = reasons.manual ? (ONSITE_BADGE_TEXT[reasons.manual] ?? reasons.manual) : null
@@ -447,7 +450,6 @@ export default function S21Test({ onExit }) {
   const destMoveReason = reasons.destMove
     ? (ONSITE_BADGE_TEXT[reasons.destMove] ?? reasons.destMove) : null
 
-  const mapOpened = resolveMapOpened(mapSession, venueMsg?.ok)
   // 機体が「会場地図を開いていない」（/map_session/status の UNLOADED）と言っている間は札「準備中」
   // （モックアップの unloaded。機体の状態は待機中のまま）。まだ届いていない間は機体の状態の札のまま
   const venueUnloadedNow = mapSession?.slot === 'VENUE' && mapSession?.mode === 'UNLOADED'
@@ -532,6 +534,7 @@ export default function S21Test({ onExit }) {
       {!mapOpened && (
         <div className="card" data-testid="s21-map-gate">
           <div className="note" data-testid="s21-map-gate-msg">{S21_OPEN_VENUE_HINT}</div>
+          <div className="note mut" data-testid="s21-map-gate-how">{S21_OPEN_VENUE_HOW}</div>
           {venueBusy ? (
             <div className="note" data-testid="s21-map-gate-busy">{S21_MAP_LOADING}</div>
           ) : (
@@ -540,7 +543,7 @@ export default function S21Test({ onExit }) {
                 className="wide mt"
                 data-testid="s21-map-gate-open"
                 disabled={disabledAll || !mapOpAllowed}
-                reason={(!mapOpAllowed && !disabledAll) ? S21_MAP_LOADING : null}
+                reason={(!mapOpAllowed && !disabledAll) ? S21_OPEN_VENUE_DENY : null}
                 reasonTestId="s21-map-gate-reason"
                 onClick={() => handleOpenVenueMap()}
               >
@@ -550,7 +553,11 @@ export default function S21Test({ onExit }) {
           )}
           {venueMsg && !venueMsg.ok && (
             <>
-              <div className="note mt err" data-testid="s21-open-venue-msg">{venueMsg.text}</div>
+              <div className="note mt err" data-testid="s21-open-venue-msg">
+                {venueMsg.text}
+                {/* 機体が返した理由（調べるための詳細）。案内の文の下に小さく */}
+                {venueMsg.detail && <small className="mut" style={{ display: 'block' }} data-testid="s21-open-venue-detail">{venueMsg.detail}</small>}
+              </div>
               {!venueBusy && (
                 <button type="button" className="btn wide mt" data-testid="s21-map-gate-retry" onClick={() => handleOpenVenueMap()}>
                   <span>{S21_RETRY}</span>
@@ -790,7 +797,7 @@ export default function S21Test({ onExit }) {
         >
           <span>
             {nextIsHome ? S21_DEST_NEXT_DEST : S21_DEST_NEXT_PANEL}
-            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? `${nextIsHome ? S21_DEST_HOME : (nextPin.name || nextPin.id)} へ` : '\u00a0'}</small>
+            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? (nextIsHome ? S21_DEST_LAST_HOME : `${nextPin.name || nextPin.id} へ`) : '\u00a0'}</small>
           </span>
         </ReasonButton>
       </HelpTip>

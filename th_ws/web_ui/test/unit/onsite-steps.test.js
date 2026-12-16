@@ -500,3 +500,17 @@ test('SM-3.1.2-119: 「走行」を塞ぐのは会場地図が無い移動系の
   assert.equal(runBlockedByVenue('REPLAY', 'PAUSE', true), false)
   assert.equal(runBlockedByVenue('PANEL_NAV', 'PAUSE', undefined), false)
 })
+
+test('onsiteReasons: 会場地図を開くまで（IDLE・AT_HOME）は 4 つとも「開いてから」', () => {
+  const pins = [{ id: 'h', kind: 'HOME' }, { id: 'p', kind: 'PANEL' }]
+  for (const [mode, stateName] of [['IDLE', 'NONE'], ['AT_HOME', 'IDLE_H'], ['AT_HOME', 'PAUSE']]) {
+    const closed = onsiteReasons({ mode, stateName, attributes: {}, pins, mapOpened: false })
+    for (const k of ['destHome', 'destNextPanel', 'destSummonHere', 'destMove']) assert.equal(closed[k], 'open_venue_first')
+    const opened = onsiteReasons({ mode, stateName, attributes: {}, pins, mapOpened: true })
+    for (const k of ['destHome', 'destNextPanel', 'destSummonHere', 'destMove']) assert.equal(opened[k], undefined)
+  }
+  // 盤の前・移動中の理由は変えない。機体が未読込と言っているときはその理由が先
+  assert.equal(onsiteReasons({ mode: 'AT_PANEL', stateName: 'IDLE_P', attributes: {}, pins, mapOpened: false }).destHome, undefined)
+  assert.equal(onsiteReasons({ mode: 'PANEL_NAV', stateName: 'NAV', attributes: {}, pins, mapOpened: false }).destHome, 'goto_moving')
+  assert.equal(onsiteReasons({ mode: 'AT_HOME', stateName: 'IDLE_H', attributes: {}, pins, mapOpened: false, venueUnloaded: true }).destHome, 'venue_not_loaded')
+})

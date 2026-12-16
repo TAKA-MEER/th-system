@@ -19,7 +19,7 @@
 // として実在のハンドラであることを検証する）。
 import {
   RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_LOST,
-  RADAR_LOST_RESELECT, RADAR_SELECTED,
+  RADAR_LOST_RESELECT, RADAR_SELECTED, TRACKER_BOOTING,
 } from '../i18n/screens.js'
 import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarToSvg, radarViewBox } from './radarGeometry.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
@@ -37,6 +37,9 @@ export default function RadarSelect({
   isLost = false,
   onSelect,
   confidence,
+  // 起動中（人検出は入っているが最初の候補がまだ届いていない。Spec-webui §3.5）。
+  // true のとき候補 0 件の中心表示を「起動中…」にする（追従系 S-10/S-12 が渡す）。
+  booting = false,
   // 円のまわりの余白（viewBox の単位）。S-10・S-12 の区画いっぱいのレーダーは、モックアップと同じく
   // 外の輪（2 m）を図の 8 割にする（30）。軸の線は輪の外へ 10 だけ伸ばす。既定 0 は従来どおり。
   pad = 0,
@@ -77,9 +80,15 @@ export default function RadarSelect({
             {RADAR_LOST}
           </text>
         ) : candidates.length === 0 ? (
-          <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-empty">
-            {RADAR_EMPTY}
-          </text>
+          booting ? (
+            <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
+              {TRACKER_BOOTING}
+            </text>
+          ) : (
+            <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-empty">
+              {RADAR_EMPTY}
+            </text>
+          )
         ) : (
           <>
             {isLost && (

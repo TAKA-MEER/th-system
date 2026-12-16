@@ -142,8 +142,8 @@ test('速度プリセット区画は効き値と次回反映の差を出し、�
   await expect(page.locator('#s50')).toBeVisible()
 
   await expect(page.getByTestId('s50-save-run')).toBeVisible()
-  await expect(page.getByTestId('s50-preset-pending')).toContainText('次回から')
-  await expect(page.getByTestId('s50-preset-pending')).toContainText('speed_preset_mid')
+  await expect(page.getByTestId('s50-preset-pending')).toContainText('次の起動から 中速')
+  await expect(page.getByTestId('s50-preset-pending')).not.toContainText('speed_preset_mid')
 
   // 理由なしでは送らない。
   await page.getByTestId('s50-save-run').click()
@@ -159,6 +159,32 @@ test('速度プリセット区画は効き値と次回反映の差を出し、�
   expect(calls[0].setBy).toBe('web_ui')
   expect(calls[0].reason).toBe('現場で低速を詰める')
   expect(calls[0].values).toEqual({ speed_preset_mid: 0.65 })
+})
+
+// 既往の不具合: pending（0.45）がある状態で effective（0.55）へ戻して保存すると、
+// effective と同じ値なので送られず「保存しました」と出て、次の起動で 0.45 になっていた。
+test('pending がある状態で effective の値へ戻すと /params/set がその値で呼ばれる', async ({ page }) => {
+  await gotoScreenWithParams(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, {
+    get: {
+      effective: { speed_preset_low: 0.27, speed_preset_mid: 0.55, speed_preset_high: 1.0 },
+      pending: { speed_preset_mid: 0.45 },
+      origins: {},
+      restart_required: true,
+    },
+    set: { success: true, message: 'OK' },
+  })
+  await page.getByTestId('s01-open-settings').click()
+  await expect(page.locator('#s50')).toBeVisible()
+  // 画面には「次に効く値」0.45 が出ている
+  await expect(page.getByLabel(/中速/)).toHaveValue('0.45')
+
+  await page.getByLabel(/中速/).fill('0.55')
+  await page.getByLabel(/中速/).press('Tab')
+  await page.getByTestId('s50-preset-reason').fill('0.45 にした保存を取り消す')
+  await page.getByTestId('s50-save-run').click()
+  const calls = await paramsSetCalls(page)
+  expect(calls.some((c) => c.values?.speed_preset_mid === 0.55 && Object.keys(c.values).length === 1),
+    `0.55 へ戻す保存が送られていない: ${JSON.stringify(calls)}`).toBe(true)
 })
 
 test('速度プリセットの順序違反は保存不可で理由を表示する', async ({ page }) => {
@@ -256,4 +282,35 @@ test('画面の区分で音声・縦横・文字・ヘルプを変えると記�
   expect(await page.evaluate(() => window.localStorage.getItem('th.helpShown'))).toBe('0')
   await page.getByTestId('s50-help-on').click()
   expect(await page.evaluate(() => window.localStorage.getItem('th.helpShown'))).toBe('1')
+})
+
+// プリセットと同じ「次に効く値と比べる」を、自動ブレーキとカメラでも縛る。
+test('保存済みで未反映の自動ブレーキ・カメラを、いま効いている値へ戻す保存も送る', async ({ page }) => {
+  await gotoScreenWithParams(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, {
+    get: {
+      effective: {
+        speed_preset_low: 0.27, speed_preset_mid: 0.55, speed_preset_high: 1.0,
+        auto_brake_default_outdoor: 'off', auto_brake_default_indoor: 'on',
+        camera_ui_url: 'http://192.168.5.129/',
+      },
+      pending: { auto_brake_default_outdoor: 'on', camera_ui_url: 'http://192.168.5.10/cam' },
+      origins: {},
+      restart_required: true,
+    },
+    set: { success: true, message: 'OK' },
+  })
+  await page.getByTestId('s01-open-settings').click()
+  await expect(page.getByTestId('s50-brake-outdoor')).toHaveValue('on')
+  await page.getByTestId('s50-brake-outdoor').selectOption('off')
+  await page.getByTestId('s50-preset-reason').fill('元に戻す')
+  await page.getByTestId('s50-save-run').click()
+  await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values))
+    .toEqual([{ auto_brake_default_outdoor: 'off' }])
+
+  await page.getByTestId('s50-sec-link').click()
+  await page.getByTestId('s50-camera-url').fill('http://192.168.5.129/')
+  await page.getByTestId('s50-camera-reason').fill('元に戻す')
+  await page.getByTestId('s50-save-camera').click()
+  await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values).at(-1))
+    .toEqual({ camera_ui_url: 'http://192.168.5.129/' })
 })

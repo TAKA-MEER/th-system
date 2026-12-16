@@ -42,13 +42,15 @@ import {
   S30_ITEM_ORDER, S30_ITEM_LABELS, S30_RESULT_OK, S30_RESULT_WARN, S30_RESULT_NG, S30_RESULT_UNKNOWN,
   S30_DETAIL_PLACEHOLDER, S30_ABORT_NOTE, S30_GOTO_CALIB, S30_GOTO_REPAIR, S30_RESULT_BACK,
   S30_MOTOR_FORWARD, S30_MOTOR_BACK, S30_MOTOR_LEFT, S30_MOTOR_RIGHT,
-  S30_STATUS_DETAIL_TITLE, S30_STATUS_WAITING,
+  S30_STATUS_DETAIL_TITLE, S30_STATUS_WAITING, S30_STATUS_MEASURING, S30_NO_REPLY,
   S30_IMU_CALIB_TITLE, S30_IMU_CALIB_LABELS, S30_LIDAR_VIEW_TITLE, S30_LIDAR_NO_SCAN, S30_LIDAR_MASK_UNKNOWN,
   S30_BASIS_TITLE, S30_BASIS_VALUE, S30_BASIS_THRESHOLD, S30_BASIS_LABELS,
   s30BasisValueText, s30BasisThresholdText,
   S30_BACK, S30_CONFIRM, S30_ABORT2, S30_STEPS, s30StepIndex,
 } from '../i18n/screens.js'
 import { WIN_RESUME_YES, WIN_RESUME_NO } from '../i18n/states.js'
+
+const NO_REPLY_MS = 5000
 
 function resultKind(result) {
   return result ?? 'UNKNOWN'
@@ -183,6 +185,19 @@ export default function S30Opcheck() {
   useEffect(() => {
     if (stateName === 'LIST') { setStartedItem(null) }
   }, [stateName])
+
+  // 確かめている間、機体の点検ノードは約 10 Hz で知らせを出す。途切れたら「応答なし」を出す
+  // （点検ノードが動いていないと、いつまでも結果が来ない。Spec-webui.md §3.12）。
+  const [noReply, setNoReply] = useState(false)
+  useEffect(() => {
+    setNoReply(false)
+    if (!running) return undefined
+    const t = setTimeout(() => setNoReply(true), NO_REPLY_MS)
+    return () => clearTimeout(t)
+  }, [running, startedItem, status])
+  const runningText = noReply
+    ? <span className="note warn" role="alert" data-testid="s30-no-reply">{S30_NO_REPLY}</span>
+    : <span>{S30_STATUS_MEASURING}</span>
 
   const currentResult = (it) => results[it]?.result ?? 'UNKNOWN'
   const activeItem = running ? (startedItem || status?.item || null) : null
@@ -367,7 +382,7 @@ export default function S30Opcheck() {
       else if (!pressAnswered) { msg = '押されていることが画面に出ています。実物と一致していますか'; asking = 'press' }
       else if (!sawRelease) msg = '非常停止ボタンを解除してください'
       else if (!releaseAnswered) { msg = '解除されたことが画面に出ています。一致していますか'; asking = 'release' }
-      else msg = S30_STATUS_WAITING
+      else msg = S30_STATUS_MEASURING
       return (
         <div data-testid="s30-estop-step" className="s30-estop-step">
           <div className="fig">
@@ -411,7 +426,7 @@ export default function S30Opcheck() {
       if (verdict) return <VerdictPanel item="IMU" verdict={verdict} onGotoCalib={() => handleGotoCalib('IMU', verdict)} onGotoRepair={handleGotoRepair} />
       return (
         <div>
-          <div className="row"><ResultMark result="UNKNOWN" testId="s30-running-mark" /><span>{S30_STATUS_WAITING}</span></div>
+          <div className="row"><ResultMark result="UNKNOWN" testId="s30-running-mark" />{runningText}</div>
           <ImuLive ros={ros} />
         </div>
       )
@@ -421,7 +436,7 @@ export default function S30Opcheck() {
     if (verdict) return <VerdictPanel item="LIDAR" verdict={verdict} onGotoCalib={() => handleGotoCalib('LIDAR', verdict)} onGotoRepair={handleGotoRepair} />
     return (
       <div>
-        <div className="row"><ResultMark result="UNKNOWN" testId="s30-running-mark" /><span>{S30_STATUS_WAITING}</span></div>
+        <div className="row"><ResultMark result="UNKNOWN" testId="s30-running-mark" />{runningText}</div>
         <LidarLive ros={ros} />
       </div>
     )

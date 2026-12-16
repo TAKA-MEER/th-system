@@ -253,8 +253,8 @@
   <div class="cols">
     <div><figure class="shot" data-shot="s01-drive"><figcaption>走行 ▸ を押したとき</figcaption></figure><ol class="legend one" data-shot="s01-drive">
     <li data-n="1"><b>戻る</b>上の階層へ。</li>
-    <li data-n="2"><b>追従走行</b>前提を満たさないものは押せない見た目で、押すと理由（例：追従は人検出が止まっています）。</li>
-    <li data-n="3"><b>教示再生</b>教示済みの経路が無いと押せない。</li>
+    <li data-n="2"><b>追従走行</b>押せないものは押すと理由が出る。人検出は入ると自動で始まる。</li>
+    <li data-n="3"><b>教示再生</b>教示済みの経路が無いと押せない（「教示した経路がありません」）。</li>
   </ol></div>
     <div><figure class="shot" data-shot="s01-field-maint"><figcaption>試験場 ▸ を押したとき</figcaption></figure><ol class="legend one" data-shot="s01-field-maint">
     <li data-n="1"><b>試験準備</b>前日に地図とピンを作る。</li>
@@ -367,8 +367,8 @@
   <div class="cols r6040">
     <div><figure class="shot" data-shot="s12-entry"><figcaption>入口：経路を選ぶ</figcaption></figure></div>
     <div><ol class="legend one" data-shot="s12-entry">
-    <li data-n="1"><b>新しい経路</b>名前を入れて押すと記録が始まり、選んだ人について行く。<b>記録が実際に始まるまで機体は動かない。</b></li>
-    <li data-n="2"><b>録り直す</b>既存の経路を上書き。二段階（黄の「もう一度押すと上書き」）。経路が多いときは一覧だけをスクロールする（「新しい経路」は固定）。</li>
+    <li data-n="1"><b>新しい経路を記録する</b>名前を入れて押すと記録が始まり、選んだ人について行く。<b>記録が実際に始まるまで機体は動かない。</b></li>
+    <li data-n="2"><b>録り直す</b>既存の経路を上書き。二段階（黄の「もう一度押すと上書き」）。経路が多いときは一覧だけをスクロールする（「新しい経路を記録する」は固定）。</li>
     <li data-n="3"><b>レーダー</b>先に、ついて行く人を選ぶ。<b>選ぶまで 1・2 は押せない。</b></li>
   </ol></div>
   </div>
@@ -390,8 +390,8 @@
   <div class="cols r6040">
     <div><figure class="shot" data-shot="s13-entry"><figcaption>入口：経路を選ぶ</figcaption></figure></div>
     <div><ol class="legend one" data-shot="s13-entry">
-    <li data-n="1"><b>新しい経路</b>名前を入れて選ぶと記録が始まる（「記録開始」ボタンは無い）。</li>
-    <li data-n="2"><b>録り直す</b>上書き。二段階。経路が多いときは一覧だけをスクロールする（「新しい経路」は固定）。</li>
+    <li data-n="1"><b>新しい経路を記録する</b>名前を入れて選ぶと記録が始まる（「記録開始」ボタンは無い）。</li>
+    <li data-n="2"><b>録り直す</b>上書き。二段階。経路が多いときは一覧だけをスクロールする（「新しい経路を記録する」は固定）。</li>
   </ol><p>教示に入ると、機体は地図をまっさらに作り直します（数秒〜十数秒。故障ではない）。</p></div>
   </div>
   <figure class="shot full" data-shot="s13-rec" data-alt="教示（手動）の記録中"><figcaption>記録中</figcaption></figure>
@@ -456,7 +456,7 @@
   <ol class="legend" data-shot="s14-search">
     <li data-n="1"><b>① 確度の印</b>「! 探しています」。決まると「✓ 位置が決まりました」。</li>
     <li data-n="2"><b>② 停止│再生</b>押せない見た目。押すと「押せません　探しています」。</li>
-    <li data-n="3"><b>完全グローバルで探す</b>位置を探す間だけ押せる。地図全体を探す（数秒〜十数秒）。地図の画像が無い経路では押せない。</li>
+    <li data-n="3"><b>地図全体から探す</b>位置を探す間だけ押せる。地図全体を探す（数秒〜十数秒）。地図の画像が無い経路では押せない。</li>
   </ol>
   <div class="cols">
     <div><figure class="shot" data-shot="s14-loading"><figcaption>読み込み中（地図の上に出る）</figcaption></figure><ol class="legend one" data-shot="s14-loading">
@@ -468,10 +468,10 @@
   </ol></div>
   </div>
   <table class="t"><tr><th style="width:30%">位置が決まらないとき（右列 ①）</th><th></th></tr>
-    <tr><td>見つかりません</td><td>機体は動かない。置き直して経路を選び直すか、完全グローバルで探す</td></tr>
-    <tr><td>経路から離れています</td><td>経路の近く（2 m 以内）に置き直して選び直すか、完全グローバルで探す</td></tr>
+    <tr><td>見つかりません</td><td>機体は動かない。置き直して経路を選び直すか、地図全体から探す</td></tr>
+    <tr><td>経路から離れています</td><td>経路の近く（2 m 以内）に置き直して選び直すか、地図全体から探す</td></tr>
   </table>
-  <p>経路の途中（経路の上 2 m 以内）に置いて始めると、始点へ戻らずその場所から続きを走ります（向きは問いません）。始点から 10 m 以上離れた途中に置いたときは、「完全グローバルで探す」を押します。</p>
+  <p>経路の途中（経路の上 2 m 以内）に置いて始めると、始点へ戻らずその場所から続きを走ります（向きは問いません）。始点から 10 m 以上離れた途中に置いたときは、「地図全体から探す」を押します。</p>
   <div class="ref push">詳しくは：使い方.md §3-4「初期姿勢の確度と、途中からの再開」</div>
 </section>
 
@@ -578,7 +578,7 @@
   </ol>
   <table class="t"><tr><th style="width:24%">方式</th><th>内容</th></tr>
     <tr><td>人の位置で</td><td>レーダーで試験員を選び、①②の 2 点で位置と向きを与える。人検出が止まっていると押せない（押すと理由）</td></tr>
-    <tr><td>いまの姿勢で</td><td>機体を登録したい場所・向きへ動かしてから押す。機体の現在位置・向きがそのまま登録される。人物追跡が不安定なときはこちら</td></tr>
+    <tr><td>いまの姿勢で</td><td>機体を登録したい場所・向きへ動かしてから押す。機体の現在位置・向きがそのまま登録される。人検出が不安定なときはこちら</td></tr>
     <tr><td>地図をタップして</td><td>地図上を押して、そのまま向けたい方へドラッグして離す（押した所が位置、離した所が向き）</td></tr>
   </table>
   <div class="ref push">詳しくは：使い方.md §3-4b「試験準備（S-20）」手順 3</div>
@@ -637,7 +637,7 @@
     <li data-n="5"><b>② 停止│走行</b>待機中は押せない。</li>
     <li data-n="6"><b>手動</b>手動操作パネル（停止│走行のすぐ下）。</li>
     <li data-n="7"><b>中断</b>移動中・一時停止中・経路待ち・呼び寄せの位置指定中に押せる。</li>
-    <li data-n="8"><b>次の配電盤</b>行き先の名前入りで幅いっぱい。押すとそのまま出発する。最後の配電盤の前では「次の行き先（待機場所 へ）」になる。</li>
+    <li data-n="8"><b>次の配電盤</b>行き先の名前入りで幅いっぱい。押すとそのまま出発する。最後の配電盤の前では「次の行き先（最後の盤なので 待機場所 へ）」になる。</li>
     <li data-n="9"><b>待機場所</b>待機場所にいる間も押せる。</li>
     <li data-n="10"><b>呼び寄せ</b>人検出が止まっていれば押せない（理由が出る）。</li>
     <li data-n="11"><b>測定機能へ</b>機体が止まっているとき（盤前・待機場所・ジョグ中・移動の一時停止中）に押せる。</li>
@@ -652,8 +652,8 @@
   <h2>試験（当日）② 会場地図を開く・行き先を選ぶ <span class="chip ">S-21</span></h2>
   <div class="cols">
     <div><figure class="shot" data-shot="s21-unloaded"><figcaption>会場地図を開く前</figcaption></figure><ol class="legend one" data-shot="s21-unloaded">
-    <li data-n="1"><b>会場地図を開く</b>機体を待機場所に置いてから押す。押しても機体は動かないので塗らない。</li>
-    <li data-n="2"><b>右列</b>ボタンの位置は変わらない。行き先は押せない（理由「会場地図がありません。待機場所へ手で戻して、地図を開き直してください」）。</li>
+    <li data-n="1"><b>会場地図を開く</b>機体を待機場所に置いてから押す（離れていれば「手動」で動かすか、手で押して移す）。押しても機体は動かないので塗らない。</li>
+    <li data-n="2"><b>右列</b>ボタンの位置は変わらない。行き先は押せない（理由「会場地図を開いてから選べます」）。</li>
   </ol></div>
     <div><figure class="shot" data-shot="s21-pin"><figcaption>ピンを押したとき</figcaption></figure><ol class="legend one" data-shot="s21-pin">
     <li data-n="1"><b>吹き出し</b>ピン以外を押すと消える（取り消し）。</li>

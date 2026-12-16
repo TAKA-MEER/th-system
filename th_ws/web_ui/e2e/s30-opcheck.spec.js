@@ -481,3 +481,14 @@ test('一覧: 開いたときにまだ OK でない最初の項目が選ばれ�
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
   expect(calls.some((c) => c.trigger === 'ui.check_item' && c.argJson?.item === 'ESTOP')).toBeTruthy()
 })
+
+test('LiDAR: 機体の知らせが 5 秒途切れたら、応答なしと次にすることを出す（届いている間は出さない）', async ({ page }) => {
+  await gotoS30(page, { state: { state: 'RUNNING_CHECK' }, opcheckStatus: RUNNING('LIDAR') })
+  await expect(page.getByTestId('s30-body')).toContainText('測っています')
+  for (let i = 0; i < 7; i += 1) {
+    await page.waitForTimeout(1000)
+    await page.evaluate((s) => window.__thSetTestOpcheckStatus({ ...s }), RUNNING('LIDAR'))
+  }
+  await expect(page.getByTestId('s30-no-reply')).toHaveCount(0)
+  await expect(page.getByTestId('s30-no-reply')).toContainText('やめる', { timeout: 8000 })
+})

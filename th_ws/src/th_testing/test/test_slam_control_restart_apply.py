@@ -41,7 +41,7 @@ def slam(monkeypatch):
         wait_for_service=lambda timeout_sec=0: svc['ready'])
     calls = []
     monkeypatch.setattr(node, '_set_localization',
-                        lambda enabled: calls.append(enabled) or None)
+                        lambda enabled, *a: calls.append(enabled) or None)
     # /system/state を受けない試験なので、停止中ガードは通す（ここで縛るのは再起動の扱い）
     monkeypatch.setattr(node, '_stop_only_reject_reason', lambda: None)
     node._slam_ready = True

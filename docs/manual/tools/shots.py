@@ -104,7 +104,7 @@ SHOTS = [
     ]),
     S("s14-loading", "st('replay','loading')", [(1, "#dev .mainv", "tl")]),
     S("s14-search", "st('replay','search')", [
-        (1, "#dev .rcol .where", "l"), (2, "#dev .rcol .tg", "l"), (3, "#dev .rcol .b::完全グローバルで探す", "l"),
+        (1, "#dev .rcol .where", "l"), (2, "#dev .rcol .tg", "l"), (3, "#dev .rcol .b::地図全体から探す", "l"),
     ]),
     S("s14-ready", "st('replay','ready')", [(1, "#dev .rcol .where", "l"), (2, "#dev .rcol .tg .go-run", "l")], clip="#dev .rcol .rops", pad=8),
     S("s14-run", "st('replay','run')", [

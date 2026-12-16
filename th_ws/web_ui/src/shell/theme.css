@@ -1113,6 +1113,7 @@ table.lst td.r{text-align:right}
 #s01 .tile .tile-ic svg{width:64px;height:64px}
 #s01 .tile .nm{font-size:24px;font-weight:800}
 #s01 .tile .nm .ar{font-size:18px;color:var(--mut);margin-left:4px}
+#s01 .tile .sub{font-size:16px;color:var(--mut);padding:0 8px;text-align:center}
 #s01 .tile.l .tile-ic svg{width:92px;height:92px}
 #s01 .tile.l .nm{font-size:32px}
 #s01 .tile.s{flex-direction:row;gap:14px}
