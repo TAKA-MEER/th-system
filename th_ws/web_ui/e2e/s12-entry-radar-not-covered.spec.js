@@ -153,6 +153,113 @@ for (const size of [SIZES[0], SIZES[2]]) {
   })
 }
 
+// 差し戻し: 「新しい経路を記録する」の語尾が右の名前欄に切られていた。
+// ボタン・一覧行の文字が要素からはみ出さず名前欄とも重ならないこと、および
+// 名前欄に8文字分の幅が残ることを、対象の有無・同名の二段階（arm後）でも縛る。
+async function openS12ForName(page, { size, selectedIndex, routes }) {
+  await page.setViewportSize({ width: size.width, height: size.height })
+  await page.addInitScript(({ s, r, tg }) => {
+    window.__thTestState = s
+    window.__thTestScreen = 'S12'
+    window.__thTestRouteCatalog = r
+    window.__thTestPersonTargets = tg
+  }, {
+    s: { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true },
+    r: routes,
+    tg: { candidates: CANDIDATES, selected_index: selectedIndex, confidence: 0.8, is_lost: false, lost_reason: '' },
+  })
+  await page.goto('/')
+  await page.locator('#s12').waitFor()
+  await expect(page.getByTestId('s12-route-list')).toBeVisible()
+}
+
+async function textFit(page, locator, label) {
+  const m = await locator.evaluate((el) => {
+    const er = el.getBoundingClientRect()
+    let u = null
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let node
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue.trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const r = range.getBoundingClientRect()
+      if (r.width === 0 && r.height === 0) continue
+      u = u === null
+        ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+        : {
+            left: Math.min(u.left, r.left), top: Math.min(u.top, r.top),
+            right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom),
+          }
+    }
+    return {
+      scrollW: el.scrollWidth, clientW: el.clientWidth,
+      el: { left: er.left, top: er.top, right: er.right, bottom: er.bottom },
+      text: u,
+    }
+  })
+  expect(m.text, `${label}: 文字の矩形が取れない`).not.toBeNull()
+  expect(m.scrollW, `${label}: scrollWidth(${m.scrollW}) > clientWidth(${m.clientW})`).toBeLessThanOrEqual(m.clientW + 1)
+  expect(m.text.left, `${label}: 文字が左にはみ出している`).toBeGreaterThanOrEqual(m.el.left - 1)
+  expect(m.text.right, `${label}: 文字が右にはみ出している ${JSON.stringify(m)}`).toBeLessThanOrEqual(m.el.right + 1)
+  expect(m.text.top, `${label}: 文字が上にはみ出している`).toBeGreaterThanOrEqual(m.el.top - 1)
+  expect(m.text.bottom, `${label}: 文字が下にはみ出している`).toBeLessThanOrEqual(m.el.bottom + 1)
+  return m
+}
+
+async function inputRect(page) {
+  return page.getByTestId('s12-route-name').evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, clientW: el.clientWidth, fontPx: parseFloat(getComputedStyle(el).fontSize) }
+  })
+}
+
+function expectDisjoint(a, b, label) {
+  expect(rectsOverlap(a, b), `${label}: 名前欄と重なっている a=${JSON.stringify(a)} b=${JSON.stringify(b)}`).toBe(false)
+}
+
+const NAME_ROUTES = [
+  { id: '廊下の往復', name: '廊下の往復', length_m: 12.3, point_count: 40, start_yaw: 0, recorded_at: 0 },
+  { id: 'route_b', name: '試験ブロックC2', length_m: 5.1, point_count: 20, start_yaw: 0, recorded_at: 0 },
+  { id: 'route_c', name: '経路 2', length_m: 3.2, point_count: 10, start_yaw: 0, recorded_at: 0 },
+]
+
+for (const size of SIZES) {
+  for (const [label, selectedIndex] of [['対象なし', -1], ['対象あり', 0]]) {
+    test(`S-12 入口: 新規ボタンの文字が切れない（${size.name}・${label}）`, async ({ page }) => {
+      await openS12ForName(page, { size, selectedIndex, routes: NAME_ROUTES })
+      const btn = page.locator('[data-testid="s12-new-start"] button')
+      await expect(btn).toHaveText('新しい経路を記録する')
+      const fit = await textFit(page, btn, '新しい経路ボタン')
+      expectDisjoint(fit.text, await inputRect(page), '新しい経路ボタン')
+      const rows = page.getByTestId('s12-route-row')
+      for (let i = 0; i < await rows.count(); i++) {
+        await textFit(page, rows.nth(i), `一覧行${i}`)
+      }
+      const inp = await inputRect(page)
+      expect(inp.clientW, `名前欄が8文字分ない (${inp.clientW}px, font ${inp.fontPx}px)`).toBeGreaterThanOrEqual(inp.fontPx * 8 - 1)
+    })
+  }
+
+  test(`S-12 入口: 同名の二段階でも文字が切れない（${size.name}）`, async ({ page }) => {
+    await openS12ForName(page, { size, selectedIndex: 0, routes: NAME_ROUTES })
+    await page.getByTestId('s12-route-name').fill('廊下の往復')
+    const btn = page.locator('[data-testid="s12-new-start"] button')
+    await expect(btn).toContainText('録り直す')
+    let fit = await textFit(page, btn, '同名ボタン(1段目)')
+    expectDisjoint(fit.text, await inputRect(page), '同名ボタン(1段目)')
+    await btn.click()
+    await expect(btn).toContainText('もう一度押すと上書き')
+    fit = await textFit(page, btn, '同名ボタン(arm後)')
+    expectDisjoint(fit.text, await inputRect(page), '同名ボタン(arm後)')
+    // 一覧の行も、arm後の長い文字で確かめる
+    const firstRow = page.getByTestId('s12-route-row').first()
+    await firstRow.click()
+    await expect(firstRow).toContainText('もう一度押すと上書き')
+    await textFit(page, firstRow, '一覧行(arm後)')
+  })
+}
+
 test('S-12 入口のスクリーンショット（横長・縦長）', async ({ page }) => {
   await openS12Entry(page, { size: SIZES[0], routes: 20 })
   await page.screenshot({ path: 'test-results/s12-entry-landscape.png' })
