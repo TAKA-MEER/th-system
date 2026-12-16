@@ -11,16 +11,16 @@ export const FAULT_LABELS = {
   // 回復フォルト（Spec-safety.md §3.5）
   LIDAR_LOST: 'LiDARからの点群が途絶えています。LiDARの電源とケーブル接続を確認してください',
   ESP32_DISCONNECTED: 'ESP32との通信が途絶えています。ESP32の電源とラズパイとのシリアルケーブルを確認してください',
-  PERSON_TRACKER_LOST: '対象の人物追跡が途絶えています。試験員がLiDARの見える範囲にいるか確認してください',
+  PERSON_TRACKER_LOST: '対象の人検出が途絶えています。試験員がLiDARの見える範囲にいるか確認してください',
   UI_DISCONNECTED: 'タブレットとの接続が途切れています。通信状態を確認してください',
   // 重大フォルト（Spec-safety.md §3.5。非常停止に落ちる）
-  LIMITER_DEAD: '障害物リミッタが応答していません。システムを再起動してください',
-  MUX_DEAD: '速度指令の経路が途絶えています。システムを再起動してください',
+  LIMITER_DEAD: '自動ブレーキの機能が応答していません。PC の start.sh を Ctrl+C で止めて、もう一度起動してください',
+  MUX_DEAD: '速度指令の経路が途絶えています。PC の start.sh を Ctrl+C で止めて、もう一度起動してください',
   DRIVE_RUNAWAY: '駆動が指令と異なる動きをしました。車輪まわりを確認し、安全を確かめてください',
-  STATE_INCONSISTENT: 'システムの状態が食い違っています。システムを再起動してください',
+  STATE_INCONSISTENT: 'システムの状態が食い違っています。PC の start.sh を Ctrl+C で止めて、もう一度起動してください',
   LOCALIZATION_LOST: '自己位置を見失いました。メインメニューから位置を合わせ直してください',
   ESTOP_BYPASS_ACTIVE: '非常停止の回避設定が有効になっています。ESP32のファームウェア設定を確認してください',
-  CONTROLLER_CONFLICT: '別の PC の制御系が同時に動いています。そちらの bringup を止めてから再起動してください',
+  CONTROLLER_CONFLICT: '別の PC の制御系が同時に動いています。もう一方の PC の制御系を止めてから、この PC の start.sh を起動し直してください',
 }
 
 export const FAULT_UNKNOWN_LABEL = '異常が発生しています（種別不明）'
@@ -45,9 +45,9 @@ export function faultAction(faultType) {
 export const FAULT_SHORT_LABELS = {
   LIDAR_LOST: 'LiDAR 途絶',
   ESP32_DISCONNECTED: 'ESP32 切断',
-  PERSON_TRACKER_LOST: '人物追跡 途絶',
+  PERSON_TRACKER_LOST: '人検出 途絶',
   UI_DISCONNECTED: 'タブレット切断',
-  LIMITER_DEAD: 'リミッタ無応答',
+  LIMITER_DEAD: '自動ブレーキ無応答',
   MUX_DEAD: '速度指令経路 途絶',
   DRIVE_RUNAWAY: '駆動の暴走',
   STATE_INCONSISTENT: '状態の食い違い',

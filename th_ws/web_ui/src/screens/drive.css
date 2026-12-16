@@ -25,6 +25,8 @@
 .drv-entry .rt-new { padding: 0; flex: 0 0 auto; }
 .drv-entry .rt-new > .help-wrap { flex: 1; min-width: 0; align-self: stretch; display: flex; }
 .drv-entry .rt-new .rt-go { flex: 1; min-height: 58px; padding: 0 14px; border: 0; border-radius: 4px 0 0 4px; background: transparent; font-size: 19px; font-weight: 700; color: var(--tx); justify-content: flex-start; box-shadow: none; }
+.drv-entry .rt-new .rt-go.primary { border: 3px solid var(--tx); }
+.drv-entry .rt-new .rt-go.primary:disabled { border-color: var(--bd); }
 .drv-entry .rt-new .rt-go.danger { background: var(--jis-y); color: #161b22; }
 .drv-entry .rt-new small { padding-right: 14px; }
 .drv-entry .rt-new input { width: 9em; font: inherit; color: var(--tx); background: transparent; border: 0; border-bottom: 1px solid var(--bd-hi); padding: 2px 0; }

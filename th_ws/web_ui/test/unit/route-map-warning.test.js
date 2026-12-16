@@ -1,5 +1,5 @@
 // A-21: 地図の画像（pgm/yaml）が無いことの表示判定（screens/routeMapWarning.js）。
-// 保存の警告（S-13）と、'unknown' での案内・「完全グローバルで探す」の無効化（S-14）。
+// 保存の警告（S-13）と、'unknown' での案内・「地図全体から探す」の無効化（S-14）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -36,5 +36,5 @@ test('文言定数が空でない', () => {
   assert.ok(S13_MAP_SAVE_WARNING.includes('始点に置けば再生はできます'))
   assert.equal(typeof S14_NO_MAP_GUIDE, 'string')
   assert.ok(S14_NO_MAP_GUIDE.includes('始点の印に置いて再生してください'))
-  assert.ok(S14_NO_MAP_GUIDE.includes('完全グローバル'))
+  assert.ok(S14_NO_MAP_GUIDE.includes('地図全体から探す'))
 })

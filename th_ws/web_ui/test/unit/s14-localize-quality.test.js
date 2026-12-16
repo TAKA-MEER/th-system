@@ -75,5 +75,5 @@ test('文言定数が空でない（ボタンを含む）', () => {
     assert.equal(typeof s, 'string')
     assert.ok(s.length > 0)
   }
-  assert.equal(S14_GLOBAL_BUTTON, '完全グローバルで探す')
+  assert.equal(S14_GLOBAL_BUTTON, '地図全体から探す')
 })

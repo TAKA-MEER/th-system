@@ -44,6 +44,7 @@ export function jogAllowedForMode(mode, attributes) {
  *   PAUSE なら 'goto_paused'、それ以外は 'goto_moving' を返す
  *   （SM-3.1.2-118。transitions.yaml T-NAV-goto-reject と同じ集合）。
  *   行き先を選べるのは AT_HOME の IDLE_H / PAUSE、AT_PANEL の IDLE_P、IDLE だけ。
+ *   mapOpened が false（主表示が「会場地図を開く」の間）で mode が IDLE / AT_HOME なら 4 つ全部 'open_venue_first'。
  *   venueUnloaded（会場地図を持たない。SM-3.1.2-119）が真で mode が IDLE / AT_HOME / AT_PANEL /
  *   PANEL_NAV / SUMMON / HOME_NAV なら、上のどれより先に 4 つ全部へ 'venue_not_loaded'。
  * @param {{mode?: string|null, stateName?: string|null, attributes?: Object,
@@ -78,7 +79,7 @@ export function abortAvailable(mode, stateName) {
 }
 
 export function onsiteReasons({
-  mode, stateName, attributes, pins = [], working = false, venueUnloaded = false,
+  mode, stateName, attributes, pins = [], working = false, venueUnloaded = false, mapOpened = true,
 } = {}) {
   const reasons = {}
   if (working) {
@@ -97,6 +98,13 @@ export function onsiteReasons({
     reasons.destNextPanel = 'venue_not_loaded'
     reasons.destSummonHere = 'venue_not_loaded'
     reasons.destMove = 'venue_not_loaded'
+  } else if (!mapOpened && ['IDLE', 'AT_HOME'].includes(mode) && !working) {
+    // 主表示が「会場地図を開く」の間。機体は試験準備の地図のままでも行き先を受けうるが、
+    // 地図を見ずに出発させない（Spec-webui.md §3.11。2026-12-16）。
+    reasons.destHome = 'open_venue_first'
+    reasons.destNextPanel = 'open_venue_first'
+    reasons.destSummonHere = 'open_venue_first'
+    reasons.destMove = 'open_venue_first'
   } else if (GOTO_BLOCKED_MODES.includes(mode)) {
     const key = stateName === 'PAUSE' ? 'goto_paused' : 'goto_moving'
     reasons.destHome = key

@@ -224,6 +224,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .tile{background:var(--panel);border:1px solid var(--bd-hi);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;position:relative;padding:10px;text-align:center}
 .tile svg{width:64px;height:64px}
 .tile .nm{font-size:24px;font-weight:800}
+.tile .sub{font-size:16px;color:var(--mut);margin-top:6px}
 .tile .nm .ar{font-size:18px;color:var(--mut);margin-left:4px}
 .tile .why{font-size:13px;color:var(--warn-tx);min-height:18px}
 .tile.dis{opacity:.38;cursor:not-allowed;border-style:dashed}
@@ -662,6 +663,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .center .card .entry-fixed{display:flex;flex-direction:column;gap:12px}
 .rtl{display:flex;flex-direction:column;gap:8px;text-align:left;flex:1 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-gutter:stable}
 .rtl .rt,.center .card>.rt{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 14px;border:1px solid var(--bd-hi);border-radius:4px;cursor:pointer;font-size:19px;font-weight:700;background:var(--panel)}
+.center .card>.rt.fwd{border:3px solid var(--tx)}
 .rtl .rt span,.center .card>.rt span{flex:1}
 .rtl .rt small,.center .card>.rt small{font-size:15px;color:var(--mut);font-weight:400}
 .rtl .rt.on{background:var(--sel-bg);color:var(--sel-tx)}
@@ -1039,9 +1041,9 @@ const LAYOUT = {
   maint:{ L:{cols:'1.4fr 1fr', rows:'1fr'}, P:{cols:'1fr', rows:'1.3fr 1fr'} },
 }
 const TOP_TILES = [
-  {act:'go:field', icon:'field', name:'試験場', sub:true, g:'field', size:'l', L:'1/1/4/2', P:'1/1/2/3'},
-  {act:'go:drive', icon:'drive', name:'走行', sub:true, g:'drive', size:'', L:'1/2/3/3', P:'2/1/3/2'},
-  {act:'go:maint', icon:'maint', name:'点検と校正', sub:true, g:'maint', size:'', L:'1/3/3/4', P:'2/2/3/3'},
+  {act:'go:field', icon:'field', name:'試験場', sub:'試験準備・試験（当日）', g:'field', size:'l', L:'1/1/4/2', P:'1/1/2/3'},
+  {act:'go:drive', icon:'drive', name:'走行', sub:'追従・手動・教示・再生', g:'drive', size:'', L:'1/2/3/3', P:'2/1/3/2'},
+  {act:'go:maint', icon:'maint', name:'点検と校正', sub:'始業点検・校正', g:'maint', size:'', L:'1/3/3/4', P:'2/2/3/3'},
   {act:'autoask', icon:'measure', name:'自律測定', size:'s', L:'3/2/4/3', P:'3/1/4/2'},
   {act:'openx:settings', icon:'gear', name:'設定', size:'s', L:'3/3/4/4', P:'3/2/4/3'},
 ]
@@ -1062,7 +1064,7 @@ const GROUPS = {
 }
 function tileHTML({act, icon, name, sub, color, size, area, why, dis}){
   return `<div class="tile g ${size} ${dis?'dis':''}" data-btn ${dis?'data-dis':''} data-act="${dis?'':act}" ${dis&&why?`data-why="${why}"`:''} style="grid-area:${area};border-left-color:${color||'var(--bd-hi)'};--gc:${color||'var(--panel)'}">
-    <span style="color:${color||'var(--tx)'}">${ic(icon)}</span><div><div class="nm">${name}${sub?'<span class="ar">▸</span>':''}</div></div></div>`
+    <span style="color:${color||'var(--tx)'}">${ic(icon)}</span><div><div class="nm">${name}${sub?'<span class="ar">▸</span>':''}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div>`
 }
 function menuView(){
   const m=S.menu, lvl=m.lvl, o=S.ori
@@ -1125,7 +1127,7 @@ function dayView(){
   const robot = ROBOT[d.robot]
   const path = (s==='moving'||s==='paused'||s==='blocked') ? [C(175,176),C(172,120),C(172,76),C(130,70),C(102,58),C(96,49)] : null
   if (s==='unloaded'){
-    mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}</div></div>`
+    mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">離れているときは、この画面の「手動」で動かすか、手で押して移します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}</div></div>`
   } else if (s==='unloaded_loading'){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">会場地図を読み込んでいます…</p></div></div>`
   } else {
@@ -1832,7 +1834,7 @@ function followView(){
   let main = radarSVG(true).replace('class="radar big"','class="radar big full"')
   if (T && s!=='entry') main += `<div class="minimap" data-act="toast:押すと地図とレーダーの大きさを入れ替える（案）"><span class="cap">地図と経路</span>${mapSVG({robot:C(150,90,-90), path:[C(175,176),C(172,120),C(150,90)], pins:[], scan:false, costmap:false, kit:false})}</div>`
   if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
-      <div class="rt" data-mc="entry-new" data-act="startRec"><span>新しい経路</span><small>名前　経路 4</small></div>
+      <div class="rt fwd" data-mc="entry-new" data-act="startRec"><span>新しい経路を記録する</span><small>名前　経路 4</small></div>
       <div class="rtl" data-mc="entry-list">${S.many ? manyReRecs() : reRec('R','廊下の往復','12.3 m')+reRec('C2','試験ブロックC2','5.1 m')}</div></div></div>`
   const st = {entry:'', pick:'対象選択中', ready:'', run:T?'記録中':'追従中', paused:'一時停止中'}[s]
   const stCls = T && s==='run' ? ' rec-'+S.rec.col : s==='run' ? ' run' : undefined
@@ -1909,7 +1911,7 @@ function manualView(){
   if (T && s!=='entry') main = mapSVG({robot:C(160,110,-60), path:[C(175,176),C(172,140),C(160,110)], partial:true, pins:[], scan:true}) + (s==='near'?`<div class="nearlab">前方 12 cm</div>`:'')
   else main = surroundSVG({near:s==='near', blind:m.blind, moving, motion: moving ? {v:(TELEM[s]||TELEM.idle).act, w:(TELEM[s]||TELEM.idle).w, blocked:s==='near'} : null}) + (T ? '' : telemHTML(s))   // 計器は手動走行だけ（D81）
   if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
-      <div class="rt" data-mc="entry-new" data-act="startRec"><span>新しい経路</span><small>名前　経路 4</small></div>
+      <div class="rt fwd" data-mc="entry-new" data-act="startRec"><span>新しい経路を記録する</span><small>名前　経路 4</small></div>
       <div class="rtl" data-mc="entry-list">${S.many ? manyReRecs() : reRec('R','廊下の往復','12.3 m')}</div></div></div>`
   const st = {entry:'', idle:T?'記録中':'', drive:T?'記録中':'走行中', back:T?'記録中':'走行中', spin:T?'記録中':'走行中', near:T?'記録中':'走行中', paused:'一時停止中', saved:'保存済み'}[s]
   const stCls = T && (s==='idle'||moving) ? ' rec-'+S.rec.col : moving ? ' run' : undefined
@@ -1941,12 +1943,12 @@ function replayView(){
   const where = Q[s] ? `<span class="mkline">${mk(Q[s][0])}${Q[s][1]}</span>`
     : (s==='run'||s==='paused') ? `<span>ずれ</span><b>いま 0.08 m　最大 0.21 m</b>`
     : s==='end' ? `<span>${route.name}</span><b>終点</b>` : s==='loading' ? `<span>${route.name}</span>` : ''
-  const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「完全グローバルで探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す', end:'終点です。「終了」で抜けます'}[s] || ''
+  const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「地図全体から探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す', end:'終点です。「終了」で抜けます'}[s] || ''
   let stop='cur', run='dis'
   if (s==='ready'||s==='paused') run='en'; if (s==='run'){ stop='en'; run='cur' }
   const toggle = tog(stop, run, {runLabel: s==='paused'?'再開':'再生', note:why, big:true, help:'toggle'})
   const searching = s==='search'||s==='notfound'||s==='far'
-  const ops = `<div class="row">${btn('global','完全グローバルで探す',{dis:!searching,why:'位置を探している間に使えます',help:'global'})}</div>
+  const ops = `<div class="row">${btn('global','地図全体から探す',{dis:!searching,why:'位置を探している間に使えます',help:'global'})}</div>
     <div class="mseg" style="margin:0" data-btn data-help="speed">${[['low','低速'],['mid','中速'],['high','高速']].map(([k,n])=>`<div class="${r.speed===k?'on':''}" data-act="speed" data-id="${k}">${n}</div>`).join('')}</div>
     <div class="row">${btn('reselect','経路を選び直す',{dis:!(s==='paused'),why:'一時停止中に選び直せます',help:'reselect'})}</div>`
   const st = {select:'', loading:'読み込み中', search:'位置合わせ中', notfound:'位置合わせ中', far:'位置合わせ中', ready:'', run:'再生中', paused:'一時停止中', end:'終点'}[s]
@@ -2310,7 +2312,7 @@ Object.assign(HELP, {
   brake:['自動ブレーキ','障害物に近づくと自動で減速・停止します。「切」にすると減速せず、近づいたことだけを知らせます。'],
   look:['向く','対象の方へ向きを変えます。移動はしません。'],
   save:['保存','記録した経路を確定します。保存のあとは記録を続けません。'],
-  global:['完全グローバルで探す','地図の全体から機体の位置を探し直します。'],
+  global:['地図全体から探す','地図の全体から機体の位置を探し直します。'],
   speed:['再生速度','再生の速さを変えます。走っている間も変えられます。'],
   reselect:['経路を選び直す','再生する経路と向きを選び直します。'],
   quit:['やめる','いまの手順をやめて一覧へ戻ります。結果は記録しません。'],

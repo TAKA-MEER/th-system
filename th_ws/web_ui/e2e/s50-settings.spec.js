@@ -142,8 +142,8 @@ test('速度プリセット区画は効き値と次回反映の差を出し、�
   await expect(page.locator('#s50')).toBeVisible()
 
   await expect(page.getByTestId('s50-save-run')).toBeVisible()
-  await expect(page.getByTestId('s50-preset-pending')).toContainText('次回から')
-  await expect(page.getByTestId('s50-preset-pending')).toContainText('speed_preset_mid')
+  await expect(page.getByTestId('s50-preset-pending')).toContainText('次の起動から 中速')
+  await expect(page.getByTestId('s50-preset-pending')).not.toContainText('speed_preset_mid')
 
   // 理由なしでは送らない。
   await page.getByTestId('s50-save-run').click()

@@ -68,6 +68,11 @@ async function triggers(page) {
   return page.evaluate(() => window.__thTriggerCalls ?? [])
 }
 
+// 機体が会場地図を開いている状態で始める（開くまでは行き先を選べない。Spec-webui §3.11）。
+async function venueOpened(page) {
+  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'LOCALIZING' } })
+}
+
 async function goto21(page, state = IDLE, extra = {}) {
   // brief-tracker-default-off §3.4: 人検出が走っている前提で seed する
   // （既定 OFF の挙動は tracker-toggle スペックで検証する）。
@@ -337,6 +342,7 @@ test('会場地図なし: PANEL_NAV/PAUSE の再開するは押せない（読�
 
 test('次の配電盤: 順番が次に来る盤へそのまま出発する（行き先の名前入り）', async ({ page }) => {
   // 機体が p1（盤 A-1）の上に居る（到着）ので次は p2（盤 A-2）。
+  await venueOpened(page)
   await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0 }, selectPin: { success: true, message: '' } })
   await expect(page.locator('[data-testid="s21-next-panel-name"]')).toContainText('盤 A-2')
   await page.locator('[data-testid="s21-dest-next-panel"]').click()
@@ -357,7 +363,7 @@ const nextBtn = (page) => page.locator('[data-testid="s21-dest-next-panel"]')
 test('次の配電盤: 最後の盤の上では「次の行き先」「待機場所 へ」になり、押すと待機場所へ（select_pin なし）', async ({ page }) => {
   await goto21(page, ATP, atLast)
   await expect(nextBtn(page)).toContainText('次の行き先')
-  await expect(nameOf(page)).toHaveText('待機場所 へ')
+  await expect(nameOf(page)).toHaveText('最後の盤なので 待機場所 へ')
   await nextBtn(page).click()
   const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
   expect(gotos).toHaveLength(1)
@@ -380,6 +386,7 @@ test('次の配電盤: 待機場所の上では最寄りが 2 番の盤でも先
     pin('p2', '盤 A-2', 'PANEL', 70, 195),
     pin('p3', '待機場所', 'HOME', 70, 190, 274),
   ]
+  await venueOpened(page)
   await goto21(page, { mode: 'AT_HOME', state: 'IDLE_H' },
     { pins, pose: { x: 70, y: 190, yaw: 0 }, selectPin: { success: true, message: '' } })
   await expect(nameOf(page)).toContainText('盤 A-1')
@@ -402,6 +409,7 @@ test('次の配電盤: 最後の盤の上でも測定中（WORKING）は押せ�
 })
 
 test('次の行き先: 待機場所→ui.goto{HOME}、呼び寄せ→ui.goto{SUMMON}', async ({ page }) => {
+  await venueOpened(page)
   await goto21(page)
   await page.locator('[data-testid="s21-dest-home"]').click()
   let gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
@@ -864,4 +872,20 @@ test('ボタンに矢印・四角の印は付かない（アイコンは例外�
   const ops = page.locator('[data-testid="s21-dest-home"], [data-testid="s21-dest-next-panel"], [data-testid="s21-dest-summon-here"], [data-testid="s21-measure"], [data-testid="s21-camera-open"], [data-testid="s21-abort"]')
   await expect(ops.locator('svg')).toHaveCount(0)
   await expect(page.locator('[data-testid="s21-dest-summon-here"]')).toContainText('呼び寄せ')
+})
+
+test('会場地図を開くまで行き先は押せず、理由と置き直し方が出る。失敗したら次にすることを言う', async ({ page }) => {
+  await goto21(page, { mode: 'AT_HOME', state: 'IDLE_H' }, {
+    openVenueMap: { success: false, message: 'localization モード切替失敗' },
+  })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'MAPPING' }))
+  await expect(page.locator('[data-testid="s21-map-gate-how"]')).toContainText('「手動」')
+  for (const id of ['s21-dest-next-panel', 's21-dest-home']) await expectUnpressable(page.locator(`[data-testid="${id}"]`))
+  await expect(page.locator('[data-testid="s21-dest-next-panel"]')).not.toHaveClass(/go-paint/)
+  await page.locator('[data-testid="s21-dest-home"]').click({ force: true })
+  await expect(page.locator('[data-testid="reason-s21-dest-home"]')).toContainText('会場地図を開いてから')
+  expect((await triggers(page)).filter((c) => c.trigger === 'ui.goto')).toHaveLength(0)
+  await unlockOnsiteVenueMap(page)
+  await expect(page.locator('[data-testid="s21-open-venue-msg"]')).toContainText('「もう一度」を押してください')
+  await expect(page.locator('[data-testid="s21-open-venue-detail"]')).toHaveText('localization モード切替失敗')
 })

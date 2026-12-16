@@ -11,7 +11,7 @@ export function mapSaveWarningVisible(status) {
 }
 
 // S-14: 地図の画像を持たない経路か。このとき案内を出し、
-// 「完全グローバルで探す」を押せなくする（押しても効かないため）。
+// 「地図全体から探す」を押せなくする（押しても効かないため）。
 export function noMapRoute(status) {
   return status?.localize_quality === 'unknown'
 }

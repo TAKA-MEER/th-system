@@ -47,7 +47,7 @@ import {
   IconBack,
 } from '../parts/icons.jsx'
 import {
-  S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_SETTINGS,
+  S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_SETTINGS, S01_TILE_SUB,
   S01_BACK, S01_AUTO_TITLE, S01_AUTO_NO, S01_AUTO_YES,
   S01_FINISH_ESCAPE,
   S01_NET_TITLE, S01_NET_WARN, S01_BATTERY_TITLE, S01_BATTERY_NA,
@@ -405,6 +405,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
         >
           <span className="tile-ic" aria-hidden="true">{TILE_ICONS[tile.icon]}</span>
           <span className="nm">{name}{isGroup && <span className="ar">▸</span>}</span>
+          {isGroup && <span className="sub">{S01_TILE_SUB[tile.key]}</span>}
         </button>
       </HelpTip>
     )

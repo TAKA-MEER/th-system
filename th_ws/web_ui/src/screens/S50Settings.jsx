@@ -501,7 +501,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
           {presetDiffs.length > 0 && (
             <p className="note" data-testid="s50-preset-pending">
               {presetDiffs.map(({ name, effective, pending }) => (
-                `${S50_PRESET_NEXT_PREFIX} ${name}: ${effective} → ${pending}`
+                `${S50_PRESET_NEXT_PREFIX} ${PRESET_FIELDS.find((f) => f.name === name)?.label ?? name}: ${effective} → ${pending}`
               )).join(' ／ ')}
             </p>
           )}

@@ -1,8 +1,8 @@
 // parts/RouteEntryCard.jsx — 教示（S-12・S-13）の入口のカード（Spec-webui §3.6「入口」。D106・D120）。
 //
 // モックアップの .center .card.wide と同じ形: 主表示の中央に 1 枚のカード。
-// 行は高さ 60 の「新しい経路」（右に名前）と「録り直す　〈経路名〉」（右に長さ）。
-// D120: 既存の経路の一覧だけをカードの中でスクロールし、「新しい経路」はスクロールの外に固定する
+// 行は高さ 60 の「新しい経路を記録する」（右に名前）と「録り直す　〈経路名〉」（右に長さ）。
+// D120: 既存の経路の一覧だけをカードの中でスクロールし、「新しい経路を記録する」はスクロールの外に固定する
 // （経路が多いと一覧が主表示を押し出して下の方を選べなかった実機の指摘）。
 // 録り直す（既存の上書き）と、同じ名前での新規は二段階（1 回目で黄の「もう一度押すと上書き」）。
 // 選んだらすぐに記録が始まる（SM-3.1.2-012。「記録開始」ボタンは無い）。
@@ -31,7 +31,7 @@ export default function RouteEntryCard({
         {denyReason && (
           <div className="note" data-testid={`${prefix}-entry-reason`}>押せません　{denyReason}</div>
         )}
-        {/* D120: 「新しい経路」はスクロールの外に固定（カードの上）。一覧だけが下でスクロールする。 */}
+        {/* D120: 「新しい経路を記録する」はスクロールの外に固定（カードの上）。一覧だけが下でスクロールする。 */}
         <div className="rt rt-new" data-mc="entry-new" data-testid={`${prefix}-new-start`}>
             <HelpTip helpKey={newCollides ? `${prefix}-reselect` : `${prefix}-new-start`}>
               {newCollides ? (
@@ -43,7 +43,7 @@ export default function RouteEntryCard({
                   disabled={startDisabled}
                 />
               ) : (
-                <button type="button" className="btn rt-go" disabled={startDisabled} onClick={onNew}>
+                <button type="button" className="btn rt-go primary" disabled={startDisabled} onClick={onNew}>
                   <span>{S13_NEW_START}</span>
                 </button>
               )}
