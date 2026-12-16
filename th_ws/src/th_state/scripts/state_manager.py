@@ -43,7 +43,7 @@ from th_state.onsite_context import derive_person_ctx, derive_pin_kinds
 from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
                                    OPCHECK_MODE, PREP_MODE, Context, Decision, Effect,
                                    REPLAY_MODE, StateCore, TEACH_MODES, is_driving,
-                                   is_manual_run, manual_run_jog_lease_expired)
+                                   manual_run_jog_lease_expired)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
 # 集約して import する（このファイルにモード名リテラルを書かない。N-1）。
 from th_state.estop_release_fault import effective_fault_on_ui_release
@@ -750,13 +750,6 @@ class StateManager(Node):
         _old_state = self.state
         self.mode = decision.to_mode
         self.state = decision.to_state
-
-        # #43: MANUAL/RUN に入った直後に古いリース時刻で満了させない。
-        # ui.jog.hold 経由の入口は _process 冒頭で更新済みだが、ESTOP/CARRY からの
-        # 復帰のようにリースを伴わず RUN へ戻る入口があるため、入った契機で取り直す。
-        if (decision.accepted and is_manual_run(self.mode, self.state)
-                and not is_manual_run(old_mode, _old_state)):
-            self._last_jog_ms = self._now_ms()
 
         # 8-g P3（§6.4）: ADJUST の入り・出たときの台帳処理。
         # - 入った時刻を覚える（締め切りタイマの起点）。
