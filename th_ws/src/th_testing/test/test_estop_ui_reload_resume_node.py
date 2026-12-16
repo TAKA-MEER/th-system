@@ -147,6 +147,7 @@ class TestEstopUiReloadResumeNode(unittest.TestCase):
 
         self._timers = []
         self._heartbeat_timer = None
+        self._jog_timer = None
 
     def tearDown(self):
         for t in self._timers:
@@ -217,7 +218,22 @@ class TestEstopUiReloadResumeNode(unittest.TestCase):
         def pub():
             self.pub_jog.publish(String(data='test'))
         pub()
-        self._timers.append(self.node.create_timer(0.1, pub))
+        timer = self.node.create_timer(0.1, pub)
+        self._timers.append(timer)
+        self._jog_timer = timer
+
+    def _stop_jog(self):
+        """ジョグから手を離す（/ui/jog_lease を流し続けるのを止める）。
+
+        流し続けると「戻る」で MANUAL/PAUSE に戻った直後に RUN へ入ってしまい、
+        PAUSE に留まることを縛れない（Docker での失敗の原因）。"""
+        timer = getattr(self, '_jog_timer', None)
+        if timer is not None:
+            timer.cancel()
+            self.node.destroy_timer(timer)
+            if timer in self._timers:
+                self._timers.remove(timer)
+            self._jog_timer = None
 
     def _start_ui_heartbeat(self):
         """画面が非常停止中に送り続ける true（2 Hz）。"""
@@ -259,6 +275,11 @@ class TestEstopUiReloadResumeNode(unittest.TestCase):
             f'押下前がラッチされていない: {snap.prev_mode}/{snap.prev_state}'
         self._spin(1.0)  # ラッチが確立し、心拍で UI_DISCONNECTED が立たない間
 
+        # ジョグから手を離す。このあと jog_lease_ms を過ぎてから解除するため、
+        # リース切れ（jog_active=false）が済んでから次の段階へ進む。
+        self._stop_jog()
+        self._spin(JOG_LEASE_MS / 1000.0 + 0.7)
+
         # 画面を読み込み直す：true を止める → UI_DISCONNECTED が立つ（ラッチは保つ）。
         self._stop_ui_heartbeat()
         assert self._wait_until(
@@ -297,3 +318,12 @@ class TestEstopUiReloadResumeNode(unittest.TestCase):
             f'「戻る」が拒否された: {res.reject_reason_key if res else None}'
         assert self._wait_state('MANUAL', 'PAUSE'), \
             '「戻る」で MANUAL/PAUSE に戻らない（#64）'
+        # 勝手に RUN へ戻らないことまで見る（ジョグは止めてある）。
+        pause_idx = len(self._state_history) - 1
+        self._spin(1.0)
+        snap = self._latest()
+        assert (snap.mode, snap.state) == ('MANUAL', 'PAUSE'), \
+            f'「戻る」のあと PAUSE に留まらない: {snap.mode}/{snap.state}'
+        assert not any((s.mode, s.state) == ('MANUAL', 'RUN')
+                       for s in self._state_history[pause_idx:]), \
+            '「戻る」のあと勝手に RUN へ戻った'
