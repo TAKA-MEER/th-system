@@ -1193,6 +1193,13 @@ class TestStateManagerNode(unittest.TestCase):
             screen_id='S-11', client_id=client, interacting=interacting,
             last_input=self.node.get_clock().now().to_msg()))
 
+    def _publish_jog(self):
+        """スティックのリース（/ui/jog_lease）を1通送る。
+
+        MANUAL/RUN はリースが切れると PAUSE へ戻る（#43・T-MANUAL-02）ため、
+        走行中であり続けたい間は画面と同じ 0.2 秒間隔で流し続ける必要がある。"""
+        self.pub_jog.publish(String(data='presence-test'))
+
     def _wait_mode_state(self, mode, state, timeout=3.0):
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -1214,21 +1221,39 @@ class TestStateManagerNode(unittest.TestCase):
         assert self._trigger('ui.enter_mode', {'mode': 'MANUAL'}).accepted
         assert self._wait_mode_state('MANUAL', 'PAUSE')
         # スティック（jog lease）で走行に入る（T-MANUAL-01）。
-        self.pub_jog.publish(String(data='presence-test'))
+        self._publish_jog()
         assert self._wait_mode_state('MANUAL', 'RUN', timeout=3.0), \
             'MANUAL/RUN に入らない'
+        self._publish_jog()
         assert self._latest().pause_reason == ''
-        # 流し続けている間は走行のまま。
-        for _ in range(4):
+        # 在席とリースの両方を流し続けている間は走行のまま（#43 でリース切れも
+        # PAUSE に落とすため、0.2 秒ごとに両方を送る）。
+        deadline = time.time() + 4.0
+        while time.time() < deadline:
             self._publish_presence()
-            self._spin(1.0)
-        assert (self._latest().mode, self._latest().state) == ('MANUAL', 'RUN')
+            self._publish_jog()
+            self._spin(0.2)
+        snap = self._state_history[-1]
+        assert (snap.mode, snap.state) == ('MANUAL', 'RUN'), (snap.mode, snap.state)
 
-        # 流すのを止める → 窓の経過後に PAUSE＋理由。速度上限は stop。
-        assert self._wait_mode_state(
-            'MANUAL', 'PAUSE', timeout=UI_ACTIVE_WINDOW_S + 5.0), \
-            '在席喪失で PAUSE に落ちない（SG-A12）'
+        # 在席だけを止める（リースは流し続ける。スティックは握ったまま端末の
+        # 在席だけが途絶える場面）。窓の経過後に PAUSE＋理由。速度上限は stop。
+        # リースも止めると #43 のリース切れで先に PAUSE に落ち、在席喪失の
+        # 理由つき停止を縛れない。PAUSE＋presence_lost を履歴で見つけた時点で
+        # リースを止める（流し続けると T-MANUAL-01 で RUN に戻ってしまう）。
+        found = None
+        deadline = time.time() + UI_ACTIVE_WINDOW_S + 5.0
+        while time.time() < deadline and found is None:
+            self._publish_jog()
+            self._spin(0.1)
+            for s in reversed(self._state_history):
+                if (s.mode, s.state, s.pause_reason) == (
+                        'MANUAL', 'PAUSE', 'presence_lost'):
+                    found = s
+                    break
+        assert found is not None, '在席喪失で PAUSE＋presence_lost に落ちない（SG-A12）'
         snap = self._latest()
+        assert (snap.mode, snap.state) == ('MANUAL', 'PAUSE'), (snap.mode, snap.state)
         assert snap.pause_reason == 'presence_lost', snap.pause_reason
         assert snap.speed_limit == 'stop', snap.speed_limit
 
