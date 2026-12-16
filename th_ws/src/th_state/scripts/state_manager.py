@@ -45,6 +45,7 @@ from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE,
                                    REPLAY_MODE, StateCore, TEACH_MODES, is_driving)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
 # 集約して import する（このファイルにモード名リテラルを書かない。N-1）。
+from th_state.estop_release_fault import effective_fault_on_ui_release
 from th_state.map_update_policy import (MAP_UPDATE_ON_DENIED_REASON,
                                          map_update_on_denied)
 from th_state.tracker_policy import (TRACKER_OFF_DENIED_REASON,
@@ -592,6 +593,12 @@ class StateManager(Node):
         check_result = str((arg or {}).get('result') or '') if event == 'evt.check_result' else ''
         # 8-g P5a: 自律測定の入口ガード（-120）と入り直し拒否（-130・-142）の材料。
         link_ok, link_reason = self._measure_link_check()
+        # #64: UI 非常停止の解除を判定するときだけ、UI_DISCONNECTED を
+        # 解消済みとして数える（解除の合図自体が疎通の証拠。ラッチ自体は
+        # 書き換えない。他のフォルトが残れば active のまま）。
+        eff_fault = effective_fault_on_ui_release(
+            event, self._fault_active, self._fault_severity,
+            self._fault_type, self._active_fault_types)
         return Context(
             prev_mode=self.prev_mode,
             prev_state=self.prev_state,
@@ -601,9 +608,9 @@ class StateManager(Node):
             candidate_count=self._candidate_count,
             target_selected=self._target_selected,
             target_confident=self._target_confident,
-            fault_active=self._fault_active,
-            fault_severity=self._fault_severity,
-            fault_type=self._fault_type,
+            fault_active=eff_fault.active,
+            fault_severity=eff_fault.severity,
+            fault_type=eff_fault.fault_type,
             hw_estop=self._hw_estop,
             ui_estop=self._ui_estop,
             route_ids=tuple(self._route_ids),
