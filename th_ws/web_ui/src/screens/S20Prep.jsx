@@ -171,15 +171,20 @@ export default function S20Prep() {
   // 押したあと（mapUnlocked）か、機体が本当に地図作成（PREP/MAPPING）へ
   // 入ったとき（別の状態から MAPPING への遷移）だけ消える。
   // 初期値は「入った時点で入口が出ていたか」= mappingActive が true でないこと。
+  // fix-37 (#38): mode が ESTOP・CARRY の間の状態は「直前の状態」として
+  // 覚えない。非常停止を挟んで PREP/MAPPING へ戻っても、入口は入口のまま
+  // （開いていたら開いたまま）で、押していないのに地図が開かない。
   const [entryLatch, setEntryLatch] = useState(() => mappingActive !== true)
   // stateName は下で定義されるので、ここでは state から直接読む（TDZ 回避）。
   const latchStateName = state?.state ?? null
+  const latchMode = state?.mode ?? null
   const prevStateNameRef = useRef(latchStateName)
   useEffect(() => {
+    if (latchMode === 'ESTOP' || latchMode === 'CARRY') return
     const prev = prevStateNameRef.current
     prevStateNameRef.current = latchStateName
     if (prev !== 'MAPPING' && latchStateName === 'MAPPING') setEntryLatch(false)
-  }, [latchStateName])
+  }, [latchStateName, latchMode])
   // WS-9Y: 前回セッションの地図・ピンをまとめて消す「新しい試験日として開始」。
   // discard_map（slam_toolbox 再起動）→ reset_pins（pins.yaml を空にする）の順。
   const discardMap = useStdTrigger('/slam_control/discard_map')
@@ -298,29 +303,31 @@ export default function S20Prep() {
   }, [ordering, pins])
 
   // ── 操作 ─────────────────────────────────────────────
-  // 「地図作成を開始」／「続きから再開」。mappingActive===false のときだけ
-  // set_mapping{data:true} を呼ぶ。起動時から動いている通常ケース（true）は
-  // すでに showMap（入口カードは出ない）。
+  // 「地図作成を開始」／「続きから再開」。mappingActive が true でも false でも
+  // set_mapping{data:true} を呼ぶ。機体側は受理で未保存（dirty）を立てるので、
+  // 地図作成が起動時から動いていて入口がラッチで残っている場合（true）も呼ばないと、
+  // 終了ときに保存の確認が出ないままになる（fix-37 #37）。true で呼んでも機体側は
+  // 幂等で、地図作成は止まらない。null（未受信）のときは今までどおり送らない
+  // （入口ボタンも非活性）。
   async function handleStartMapping() {
     if (!mapOpAllowed) return   // 停止中以外は送らない（サーバ側も拒否する）
+    if (mappingActive == null) return   // 不明の間は送らない（ボタンも非活性）
     if (startingRef.current) return   // 応答待ちの間の重ねて押下は送らない
     setEntryBusy(true)
     setEntryErr(null)
     try {
-      if (mappingActive === false) {
-        startingRef.current = true
-        try {
-          const res = await setMapping(true)
-          if (res?.success === false) {
-            setEntryErr(res?.message || S20_RESET_FAIL)
-            return
-          }
-        } catch {
-          setEntryErr(S20_RESET_FAIL)
+      startingRef.current = true
+      try {
+        const res = await setMapping(true)
+        if (res?.success === false) {
+          setEntryErr(res?.message || S20_RESET_FAIL)
           return
-        } finally {
-          startingRef.current = false
         }
+      } catch {
+        setEntryErr(S20_RESET_FAIL)
+        return
+      } finally {
+        startingRef.current = false
       }
       setMapUnlocked(true)
     } finally {
