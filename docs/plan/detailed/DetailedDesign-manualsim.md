@@ -41,6 +41,7 @@
 | 部品 | 置き場 | 役割 |
 | --- | --- | --- |
 | 起動 | `th_ws/scripts/manual_sim.sh`（Linux／WSL）・`th_ws/manual_sim.cmd`（Windows。WSL の `.sh` を呼ぶだけ） | 引数の確認・WebUI のビルド・コンテナの起動。前景で動き、Ctrl-C で全部止まる |
+| ふだんの入口 | 直下の `sim.cmd`（Windows）・`sim.sh`（Linux）。初回の Docker の導入は `th_ws/scripts/sim_setup_docker.sh` | WSL と Docker の有無を確かめ（無ければ聞いてから入れる）、`--scene default --open` を付けて上の起動を呼ぶ。説明書は [シミュレーションの始め方.md](../../シミュレーションの始め方.md) |
 | コンテナの中 | `th_ws/sim_viewer/container_entry.sh` | `src` をボリュームへ写す → `colcon build` → ワールドの前処理 → launch とサーバ |
 | ワールドの前処理 | `th_ws/sim_viewer/world_prep.py`（ROS 非依存） | §3 |
 | 中継サーバ | `th_ws/sim_viewer/sim_view_server.py`（配線）・`sim_view_core.py`（ROS 非依存） | §4 |

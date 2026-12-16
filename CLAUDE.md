@@ -252,7 +252,7 @@ ros2 launch th_bringup teleop.launch.py direct:=true  # /cmd_vel 直接（予備
   # UI 非常停止も障害物の停止も効かない。「速度指令の流れ」の既知の例外）
 ```
 
-**人が WebUI で操作して 3D で動きを見るなら `th_ws\manual_sim.cmd`**（Linux／WSL は `th_ws/scripts/manual_sim.sh`。`docs/simulation.md`「人が操作するシミュレーション」）。
+**人が WebUI で操作して 3D で動きを見るなら直下の `sim.cmd`**（Linux は `sim.sh`。説明書は `docs/シミュレーションの始め方.md`。現場のシーンを使うときは `th_ws\manual_sim.cmd`＝`docs/simulation.md`「人が操作するシミュレーション」）。
 
 `gazebo.launch.py` は現行の `state_manager`・`venue_navigator`・`measure_*`・rosbridge も起動するので、WebUI や測定機能の sim から操作できる（`docs/simulation.md`）。**旧 FSM（`/mode_manager/set_mode`）を CLI で追従に切り替えても機体は走らない**（`state_manager` が `IDLE` のままで速度上限が `stop`。地図なし追従は出力先の `/cmd_vel_retreat` が twist_mux に届かない）。`docs/simulation.md` の追従のシナリオは旧設計の記録。
 
