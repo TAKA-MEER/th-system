@@ -55,6 +55,9 @@ export const S00_DIAG_FIX_LIDAR = 'LiDAR の電源とケーブルを確かめる
 export const S00_DIAG_FIX_ESP32 = 'ESP32 の電源とケーブルを確かめる'
 export const S00_DIAG_FIX_PC = 'PC 側のノードの起動を確かめる'
 export const S00_DIAG_FIX_AP = 'タブレットを AP に近づけて確かめる'
+// #36: 機体側が「PC からラズパイへ届く経路が無い・口が落ちている」と言うとき（pc_link.up が false）。
+export const S00_DIAG_FIX_AP_DOWN = 'PC がラズパイの Wi-Fi AP につながっていません。AP の電源・ケーブル・PC のつなぎ先を確かめる'
+export const S00_DIAG_AP_DOWN_DETAIL = 'PC から届かない'
 export const S00_DIAG_FIX_CAM = 'カメラの電源を確かめる（なくても運用に入れます）'
 export const S00_CHECK_TITLE = '疎通確認'
 export const S00_COL_DEVICE = '機器'

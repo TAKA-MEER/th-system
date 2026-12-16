@@ -545,6 +545,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(link_medium_node
     test/test_link_medium_node.py
     TIMEOUT 120)
+  # #36: sim=true では pc_link.up を出さない（up は null）。
+  ament_add_pytest_test(link_medium_sim_node
+    test/test_link_medium_sim_node.py
+    TIMEOUT 120)
   # 8-g P6（DetailedDesign-measure.md §6.7）: sim=true のときは
   # /safety/estop_hw 未受信でも evt.link_ok が出る（esp32_bridge は sim に居ない）。
   # 押下中は sim でも出さない。本物の connectivity_checker の launch_testing。

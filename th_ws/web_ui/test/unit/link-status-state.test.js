@@ -1,7 +1,7 @@
 // S-00 の機器別の行（/system/link_status）の純粋部 ros/linkStatusState.js の試験。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseLinkStatus, linkRowView, LINK_ITEMS, isWiredPcLink } from '../../src/ros/linkStatusState.js'
+import { parseLinkStatus, linkRowView, LINK_ITEMS, isWiredPcLink, isApDown } from '../../src/ros/linkStatusState.js'
 
 const SAMPLE = {
   items: {
@@ -132,15 +132,37 @@ test('bridge_blocked が無い（古い機体側）ときは blocked=false', () 
 // F-69: pc_link の判定。wired のときだけ真、無線・不明・欄なしは偽。
 test('pc_link: wired のときだけ isWiredPcLink が真', () => {
   const wired = parseLinkStatus({ ...SAMPLE, pc_link: { medium: 'wired', iface: 'br0' } })
-  assert.deepEqual(wired.pcLink, { medium: 'wired', iface: 'br0' })
+  assert.deepEqual(wired.pcLink, { medium: 'wired', iface: 'br0', up: null })
   assert.equal(isWiredPcLink(wired), true)
   const wireless = parseLinkStatus({ ...SAMPLE, pc_link: { medium: 'wireless', iface: 'wlan0' } })
   assert.equal(isWiredPcLink(wireless), false)
   const unknown = parseLinkStatus({ ...SAMPLE, pc_link: { medium: null, iface: null } })
-  assert.deepEqual(unknown.pcLink, { medium: null, iface: null })
+  assert.deepEqual(unknown.pcLink, { medium: null, iface: null, up: null })
   assert.equal(isWiredPcLink(unknown), false)
   const absent = parseLinkStatus(SAMPLE)
-  assert.deepEqual(absent.pcLink, { medium: null, iface: null })
+  assert.deepEqual(absent.pcLink, { medium: null, iface: null, up: null })
   assert.equal(isWiredPcLink(absent), false)
   assert.equal(isWiredPcLink(null), false)
+})
+
+// #36: pc_link.up。false のときだけ AP 断。null・欄なし・古い機体側は今までどおり。
+test('pc_link: up が false のときだけ isApDown が真', () => {
+  const down = parseLinkStatus({ ...SAMPLE, pc_link: { medium: null, iface: null, up: false } })
+  assert.equal(down.pcLink.up, false)
+  assert.equal(isApDown(down), true)
+  const up = parseLinkStatus({ ...SAMPLE, pc_link: { medium: 'wired', iface: 'br0', up: true } })
+  assert.equal(up.pcLink.up, true)
+  assert.equal(isApDown(up), false)
+  const unknown = parseLinkStatus({ ...SAMPLE, pc_link: { medium: null, iface: null, up: null } })
+  assert.equal(unknown.pcLink.up, null)
+  assert.equal(isApDown(unknown), false)
+  const noUp = parseLinkStatus({ ...SAMPLE, pc_link: { medium: 'wired', iface: 'br0' } })
+  assert.equal(noUp.pcLink.up, null)
+  assert.equal(isApDown(noUp), false)
+  // 真偽以外は不明扱い（偽として読まない）
+  const junk = parseLinkStatus({ ...SAMPLE, pc_link: { up: 'false' } })
+  assert.equal(junk.pcLink.up, null)
+  assert.equal(isApDown(junk), false)
+  assert.equal(isApDown(parseLinkStatus({ ...SAMPLE })), false)
+  assert.equal(isApDown(null), false)
 })

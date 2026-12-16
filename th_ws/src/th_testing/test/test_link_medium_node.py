@@ -52,9 +52,17 @@ def _generated_yaml(name):
     return os.path.join(out_dir, name)
 
 
+def _set_operstate(iface, state):
+    os.makedirs(os.path.join(_SYSFS, iface), exist_ok=True)
+    with open(os.path.join(_SYSFS, iface, 'operstate'), 'w', encoding='utf-8') as f:
+        f.write(state + '\n')
+
+
 def _write_fakes():
     os.makedirs(os.path.join(_SYSFS, 'wlan0', 'wireless'), exist_ok=True)
     os.makedirs(os.path.join(_SYSFS, 'br0'), exist_ok=True)
+    _set_operstate('br0', 'up')
+    _set_operstate('wlan0', 'up')
     with open(_ROUTE_FILE, 'w', encoding='utf-8') as f:
         f.write(_route('br0'))
 
@@ -67,7 +75,7 @@ def generate_test_description():
         executable='connectivity_checker.py',
         name='connectivity_checker',
         parameters=[_generated_yaml('connectivity_checker.yaml'), {
-            'sim': True,
+            'sim': False,  # sim=True は up を出さない（test_link_medium_sim_node.py）
             'pc_link_route_file': _ROUTE_FILE,
             'pc_link_sysfs_net_dir': _SYSFS,
         }],
@@ -130,17 +138,27 @@ class TestLinkMediumNode(unittest.TestCase):
         # 1) br0（無線でない）への /24 経路 → wired
         with open(_ROUTE_FILE, 'w', encoding='utf-8') as f:
             f.write(_route('br0'))
-        self._wait_for(lambda v: v == {'medium': 'wired', 'iface': 'br0'})
+        self._wait_for(lambda v: v == {'medium': 'wired', 'iface': 'br0', 'up': True})
 
         # 2) wlan0（wireless の印あり）への /24 経路に書き換える → wireless
         with open(_ROUTE_FILE, 'w', encoding='utf-8') as f:
             f.write(_route('wlan0'))
-        self._wait_for(lambda v: v == {'medium': 'wireless', 'iface': 'wlan0'})
+        self._wait_for(lambda v: v == {'medium': 'wireless', 'iface': 'wlan0', 'up': True})
+
+        # 2b) 口が落ちる（operstate=down）→ up が false・medium は null（#36）
+        _set_operstate('wlan0', 'down')
+        self._wait_for(lambda v: v == {'medium': None, 'iface': None, 'up': False})
+        _set_operstate('wlan0', 'up')
+
+        # 2c) 既定の経路（別の無線）だけ → up が false（#36）
+        with open(_ROUTE_FILE, 'w', encoding='utf-8') as f:
+            f.write(_HEADER + "wlan0\t00000000\t00000000\t0003\t0\t0\t0258\t00000000\t0\t0\t0\n")
+        self._wait_for(lambda v: v == {'medium': None, 'iface': None, 'up': False})
 
         # 3) ファイルを消しても null になり、link_status 自体は出続ける
         before = len(self.history)
         os.remove(_ROUTE_FILE)
-        payloads = self._wait_for(lambda v: v == {'medium': None, 'iface': None})
+        payloads = self._wait_for(lambda v: v == {'medium': None, 'iface': None, 'up': None})
         assert any('items' in p for p in payloads)
         self._spin(2.5)
         assert len(self.history) > before, 'ファイルが無いと link_status が止まった'

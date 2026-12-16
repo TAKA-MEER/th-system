@@ -520,9 +520,10 @@ class ConnectivityChecker(Node):
             return read_pc_link(
                 str(self.get_parameter('pc_link_route_file').value),
                 str(self.get_parameter('pc_link_sysfs_net_dir').value),
-                str(self.get_parameter('esp32_ws_host').value))
+                str(self.get_parameter('esp32_ws_host').value),
+                sim=bool(self.get_parameter('sim').value))
         except Exception:  # noqa: BLE001 — 判定の失敗で link_status を止めない
-            return {"medium": None, "iface": None}
+            return {"medium": None, "iface": None, "up": None}
 
     def _publish_link_ok(self):
         msg = StateEvent()
