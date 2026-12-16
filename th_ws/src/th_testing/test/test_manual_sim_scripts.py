@@ -14,9 +14,13 @@ import pytest
 
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 _TH_WS = os.path.abspath(os.path.join(_TEST_DIR, '..', '..', '..'))
+_REPO = os.path.dirname(_TH_WS)
 _SH = os.path.join(_TH_WS, 'scripts', 'manual_sim.sh')
 _CMD = os.path.join(_TH_WS, 'manual_sim.cmd')
 _ENTRY = os.path.join(_TH_WS, 'sim_viewer', 'container_entry.sh')
+_SIM_SH = os.path.join(_REPO, 'sim.sh')
+_SIM_CMD = os.path.join(_REPO, 'sim.cmd')
+_SIM_SETUP = os.path.join(_TH_WS, 'scripts', 'sim_setup_docker.sh')
 BASH = shutil.which('bash')
 
 
@@ -171,7 +175,7 @@ def scene_dir(tmp_path):
 @pytest.mark.skipif(BASH is None, reason='bash が無い')
 class TestManualSimSh:
     def test_bash_syntax(self):
-        for path in (_SH, _ENTRY):
+        for path in (_SH, _ENTRY, _SIM_SH, _SIM_SETUP):
             if not os.path.exists(path):
                 pytest.skip(f'{path} が無い（ホストで実行すること）')
             result = subprocess.run(
