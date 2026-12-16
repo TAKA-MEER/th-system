@@ -71,7 +71,8 @@ export default function S10Follow({ onFinish }) {
     || (stateName === 'PAUSE' && hasTarget)
   )
   const runLabel = stateName === 'PAUSE' ? TOGGLE_RESUME : TOGGLE_RUN
-  const runDenyReason = stateName === 'SELECT' && !hasTarget
+  // 一時停止中も対象が無ければ「再開する」は押せない（#48）。理由を出す。
+  const runDenyReason = (stateName === 'SELECT' || stateName === 'PAUSE') && !hasTarget
     ? S10_RUN_DENY_TARGET
     : (stateName === 'SELECT' ? S10_RUN_DENY_FACE : null)
 

@@ -1925,6 +1925,7 @@
   - name: guide
     args:
       key: register_rejected
+      detail: $arg.reason
   spec_ref: SM-3.1.2-044
 - id: T-PREP-05
   layer: 10

@@ -543,7 +543,7 @@ export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // 同じ文言だと「2 回目も同じ場所で押せばよい」と誤解される
 // （実機 2026-09-09。two_point_too_close の連発の原因）。
 export const S20_WIZ_MSG_STEP1 = '登録したい場所に立って押してください'
-export const S20_WIZ_MSG_STEP2 = '機体に向いてほしい方向へ一歩進んで押してください'
+export const S20_WIZ_MSG_STEP2 = '機体に向いてほしい方向へ、人が一歩進んで押してください'
 export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記録」（S-21 の呼び寄せと同じ語）
 // WS-9AB (2026-09-10): 壁近接警告の 3 択ダイアログ。
 export const S20_PINWARN_MSG = (near, min) =>
@@ -801,7 +801,7 @@ export const S21_WHERE_AT_PANEL = (name) => `${name} の前`
 export const S21_WHERE_TO = (name) => `${name} へ`
 export const S21_SUMMON_POS = '呼び寄せの位置'
 export const S21_WIZ_STEP1 = '機体に来てほしい位置に立って「記録」'
-export const S21_WIZ_STEP2 = '機体に向いてほしい方向へ 1 歩動いて「記録」'
+export const S21_WIZ_STEP2 = '機体に向いてほしい方向へ、人が 1 歩動いて「記録」'
 
 // ---------------------------------------------------------------- S-50 設定（WS-9X） ----
 // screens/S50Settings.jsx の表示文字列。Spec-webui.md §3.15 のタブ構成。
