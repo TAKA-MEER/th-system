@@ -33,6 +33,7 @@ import threading
 import time
 
 import rclpy
+import measure_sim_fake_core as core
 from rclpy.node import Node
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
@@ -147,7 +148,36 @@ class FakeMeasureFunction(Node):
         return future.result() if future.done() else None
 
 
-def main(args=None):
+def goto_step(node, deadline, out, clock=time.monotonic, sleep=time.sleep):
+    """機体が心拍を認める（link_ok）のを待ち、ui.goto を送る。
+
+    measure_link_lost で断られる間だけ 0.2 s おきに送り直す（上限 10 s）。
+    待つ間も心拍は node のタイマーが出し続ける。
+    """
+    while clock() < deadline and not core.link_ready(node.latest_status()):
+        sleep(0.1)
+    if not core.link_ready(node.latest_status()):
+        out['error'] = 'link_not_ok'
+        return False
+    out['link_ok'] = True
+    last = {}
+
+    def send():
+        resp = node.call_trigger('ui.goto', '{"kind": "AUTO_MEASURE"}')
+        last['resp'] = resp
+        if resp is None:
+            return False, None
+        return bool(resp.accepted), resp.reject_reason_key
+
+    core.send_goto_with_retry(send, clock, sleep)
+    resp = last['resp']
+    out['goto_accepted'] = bool(resp and resp.accepted)
+    if resp is not None:
+        out['goto_reject_reason'] = resp.reject_reason_key
+    return True
+
+
+def parse_args(args=None):
     ap = argparse.ArgumentParser(description='測定機能の代役（Gazebo 自律測定の確認）')
     ap.add_argument('--timeout', type=float, default=180.0,
                     help='全体の制限時間 [s]（既定 180）')
@@ -159,8 +189,15 @@ def main(args=None):
                     help='目的地の y [m]（map フレーム。指定すると前方距離より優先）')
     ap.add_argument('--goal-yaw', type=float, default=None,
                     help='目的地の向き [rad]（未指定は現在向きのまま）')
-    ap.add_argument('--cid', default='sim-goal-1')
+    ap.add_argument('--cid', default=None,
+                    help='meas.goal の command_id（既定は起動ごとに違う番号）')
     ns, _ = ap.parse_known_args(args)
+    ns.cid = core.resolve_cid(ns.cid)
+    return ns
+
+
+def main(args=None):
+    ns = parse_args(args)
 
     rclpy.init()
     node = FakeMeasureFunction()
@@ -193,10 +230,9 @@ def main(args=None):
         out['idle_reached'] = True
 
         # 2. ui.goto AUTO_MEASURE。
-        resp = node.call_trigger('ui.goto', '{"kind": "AUTO_MEASURE"}')
-        out['goto_accepted'] = bool(resp and resp.accepted)
-        if resp is not None:
-            out['goto_reject_reason'] = resp.reject_reason_key
+        if not goto_step(node, deadline, out):
+            print(json.dumps(out))
+            return 1
         while time.monotonic() < deadline:
             st = node.latest_state()
             if st is not None and st.mode == 'AUTO_MEASURE' and st.state == 'WAIT':
