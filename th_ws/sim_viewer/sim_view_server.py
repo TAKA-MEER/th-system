@@ -24,9 +24,9 @@ import socket
 import sys
 import threading
 import time
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
-from html import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sim_view_core as core  # noqa: E402
@@ -58,9 +58,9 @@ def _measure_unavailable_response(connection, request, webui_port):
         return None
 
     host_header = request.headers.get('Host', '')
-    parsed = urlparse(f'//{host_header}')
-    hostname = parsed.hostname
     try:
+        parsed = urlparse(f'//{host_header}')
+        hostname = parsed.hostname
         parsed.port  # 不正なポート表記を拒否する。
         valid_host = (hostname is not None and '@' not in host_header
                       and not any(ch in host_header for ch in '/\\?#\r\n'))

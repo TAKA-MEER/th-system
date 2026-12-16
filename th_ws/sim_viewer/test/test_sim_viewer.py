@@ -431,6 +431,48 @@ class TestMeasurementFallbackOnRealServer:
             assert '<script>' not in page
             assert 'http://localhost:5173/' in page
 
+    @pytest.mark.parametrize('host, expected', [
+        ('[abc', 'http://localhost:5173/'),
+        ('localhost:99999', 'http://localhost:5173/'),
+        ('', 'http://localhost:5173/'),
+        ('[::1]:8091', 'http://[::1]:5173/'),
+    ])
+    def test_broken_host_header_falls_back_without_error(self, host, expected):
+        with _server_module() as server:
+            class Request:
+                method = 'GET'
+                headers = {'Host': host}
+
+            response = server._measure_unavailable_response(
+                None, Request(), 5173)
+            assert response.status_code == 200
+            assert expected in response.body.decode('utf-8')
+
+    def test_client_session_sends_notice(self):
+        with _server_module() as server:
+            sent = []
+
+            class FakeWebSocket:
+                async def send(self, data):
+                    sent.append(json.loads(data))
+
+                async def close(self, **kwargs):
+                    pass
+
+            async def scenario():
+                session = server.ClientSession(FakeWebSocket())
+                task = asyncio.ensure_future(session.run())
+                session.offer('notice', {'type': 'notice', 'text': 'x'})
+                for _ in range(100):
+                    if sent:
+                        break
+                    await asyncio.sleep(0.01)
+                session.request_close()
+                await asyncio.wait_for(task, timeout=2)
+
+            asyncio.run(scenario())
+            assert sent == [{'type': 'notice', 'text': 'x'}]
+
     def test_websocket_upgrade_is_not_replaced_with_html(self):
         with _server_module() as server:
             class Request:
