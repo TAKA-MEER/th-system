@@ -1,9 +1,9 @@
 @echo off
-setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
-rem manual_sim.cmd — Windows から WSL の manual_sim.sh を呼ぶだけの入口。
-rem WebUI の dist は Windows の node で作り、.sh には --no-webui-build を渡す。
-rem 配布先は WSL の Ubuntu（TH_WSL_DISTRO で変更可）。
+setlocal EnableExtensions DisableDelayedExpansion
+rem manual_sim.cmd - entry point from Windows to manual_sim.sh in WSL.
+rem The WebUI dist is built by Windows node; --no-webui-build is passed to .sh.
+rem The distro is WSL Ubuntu (override with TH_WSL_DISTRO).
 
 set "TH_WSL_DISTRO=%TH_WSL_DISTRO%"
 if "%TH_WSL_DISTRO%"=="" set "TH_WSL_DISTRO=Ubuntu"
@@ -22,8 +22,10 @@ rem If npm is missing on Windows, skip the Windows build and pass
 rem --webui-docker so the .sh side builds the WebUI in the node container.
 set "BUILD_FLAG=--no-webui-build"
 where npm >nul 2>&1
-if errorlevel 1 set "BUILD_FLAG=--webui-docker"
-if errorlevel 1 goto :args_start
+if errorlevel 1 (
+    set "BUILD_FLAG=--webui-docker"
+    goto :args_start
+)
 
 rem WebUI の dist が無いか src / package-lock.json より古ければ Windows の npm で作る。
 powershell -NoProfile -Command "$dist = Join-Path $env:WIN_ROOT 'web_ui\dist\index.html'; $src = Join-Path $env:WIN_ROOT 'web_ui\src'; $lock = Join-Path $env:WIN_ROOT 'web_ui\package-lock.json'; $old = $true; if (Test-Path -LiteralPath $dist) { $dt = (Get-Item -LiteralPath $dist).LastWriteTime; $newest = Get-ChildItem -LiteralPath $src -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($newest -and $newest.LastWriteTime -le $dt) { $old = $false }; if ((Test-Path -LiteralPath $lock) -and ((Get-Item -LiteralPath $lock).LastWriteTime -gt $dt)) { $old = $true } }; if ($old) { exit 10 } else { exit 0 }"

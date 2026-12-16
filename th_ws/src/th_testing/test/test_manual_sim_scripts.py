@@ -183,6 +183,16 @@ class TestManualSimSh:
                 stderr=subprocess.PIPE, text=True, timeout=30)
             assert result.returncode == 0, result.stderr
 
+    def test_sim_cmd_is_crlf(self):
+        with open(_SIM_CMD, 'rb') as f:
+            data = f.read()
+        assert not data.startswith(b'\xef\xbb\xbf'), 'BOM なし'
+        assert b'\r\n' in data
+        assert b'\n' not in data.replace(b'\r\n', b''), 'CRLF だけ'
+        lines = data.decode('utf-8').splitlines()
+        assert lines[0].strip() == '@echo off'
+        assert 'chcp 65001 >nul' in lines[1]
+
     def test_dry_run_prints_docker_run(self, scene_dir):
         result = _run_bash(['--scene', scene_dir, '--dry-run'])
         assert result.returncode == 0, result.stderr
@@ -1011,3 +1021,128 @@ class TestCmdAndEntry:
         assert os.stat(dest / 'pkg' / 'a.txt').st_mtime_ns == \
             os.stat(src / 'pkg' / 'a.txt').st_mtime_ns
         assert os.stat(dest / 'pkg' / 'same.txt').st_mtime_ns == same_mtime
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='cmd の実走は Windows だけで行う')
+class TestSimCmd:
+    def _make_fake_wsl(self, tmp_path):
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir()
+        (fakebin / 'wsl.cmd').write_text(
+            '@echo off\r\n'
+            '>>"%FAKE_WSL_RECORD%" echo %*\r\n'
+            'if "%~4"=="true" (\r\n'
+            '    if defined FAKE_WSL_TRUE_FAIL exit /b 1\r\n'
+            '    exit /b 0\r\n'
+            ')\r\n'
+            'if "%~4"=="docker" (\r\n'
+            '    if exist "%FAKE_WSL_DOCKER_BAD%" exit /b 1\r\n'
+            '    exit /b 0\r\n'
+            ')\r\n'
+            'if "%~4"=="whoami" (\r\n'
+            '    echo %FAKE_WSL_WHOAMI%\r\n'
+            '    exit /b 0\r\n'
+            ')\r\n'
+            'if "%~4"=="wslpath" (\r\n'
+            '    for %%F in ("%~6") do echo /mnt/c/fake/%%~nxF\r\n'
+            '    exit /b 0\r\n'
+            ')\r\n'
+            'if "%~6"=="bash" (\r\n'
+            '    if exist "%FAKE_WSL_DOCKER_BAD%" del "%FAKE_WSL_DOCKER_BAD%"\r\n'
+            '    exit /b %FAKE_WSL_BASH_EXIT%\r\n'
+            ')\r\n'
+            'if "%~4"=="bash" exit /b %FAKE_WSL_BASH_EXIT%\r\n'
+            'exit /b 0\r\n',
+            encoding='utf-8')
+
+        record = tmp_path / 'wsl-record.txt'
+        docker_bad = tmp_path / 'docker-bad'
+
+        def run_sim(args, env_extra=None, stdin_text=''):
+            env = dict(os.environ)
+            path = str(fakebin) + os.pathsep + env.get('PATH', '')
+            path = os.pathsep.join(
+                part for part in path.split(os.pathsep)
+                if 'node' not in part.lower() and 'npm' not in part.lower())
+            env['PATH'] = path
+            env['FAKE_WSL_RECORD'] = str(record)
+            env['FAKE_WSL_WHOAMI'] = 'simuser'
+            env['FAKE_WSL_BASH_EXIT'] = '0'
+            env['FAKE_WSL_DOCKER_BAD'] = str(docker_bad)
+            env['TH_SIM_NO_PAUSE'] = '1'
+            for key in ('TH_SIM_SCENE_DIR', 'TH_WSL_DISTRO',
+                        'FAKE_WSL_TRUE_FAIL'):
+                env.pop(key, None)
+            if env_extra:
+                env.update(env_extra)
+            if record.exists():
+                record.unlink()
+            result = subprocess.run(
+                ['cmd.exe', '/c', _SIM_CMD] + args,
+                input=stdin_text,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace',
+                env=env, timeout=60)
+            lines = (record.read_text(encoding='utf-8', errors='replace')
+                     .splitlines() if record.exists() else [])
+            return result, lines
+
+        return run_sim, docker_bad, record
+
+    def test_manual_sim_gets_default_scene_and_open(self, tmp_path):
+        run_sim, _, _ = self._make_fake_wsl(tmp_path)
+        result, lines = run_sim([])
+        assert result.returncode == 0, result.stdout + result.stderr
+        bash_lines = [line for line in lines if ' bash ' in line]
+        assert bash_lines, lines
+        assert '--scene default' in bash_lines[-1], lines
+        assert '--open' in bash_lines[-1], lines
+        assert '--webui-docker' in bash_lines[-1], lines
+
+    def test_user_scene_comes_last(self, tmp_path):
+        run_sim, _, _ = self._make_fake_wsl(tmp_path)
+        scene_dir = tmp_path / 'my scene dir'
+        scene_dir.mkdir()
+        result, lines = run_sim(['--scene', str(scene_dir)])
+        assert result.returncode == 0, result.stdout + result.stderr
+        bash_lines = [line for line in lines if ' bash ' in line]
+        assert bash_lines, lines
+        line = bash_lines[-1]
+        assert '--scene default' in line, line
+        assert '/mnt/c/fake/my scene dir' in line, line
+        assert line.index('--scene default') < \
+            line.index('/mnt/c/fake/my scene dir'), line
+        assert '--open' in line
+
+    def test_docker_missing_and_answer_n_exits_1_without_running(
+            self, tmp_path):
+        run_sim, docker_bad, _ = self._make_fake_wsl(tmp_path)
+        docker_bad.write_text('x')
+        result, lines = run_sim([], stdin_text='N\n')
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert not any(' bash ' in line for line in lines), lines
+
+    def test_docker_missing_and_answer_y_runs_setup_as_root(self, tmp_path):
+        run_sim, docker_bad, _ = self._make_fake_wsl(tmp_path)
+        docker_bad.write_text('x')
+        result, lines = run_sim([], stdin_text='Y\n')
+        assert result.returncode == 0, result.stdout + result.stderr
+        setup_lines = [line for line in lines if '-u root' in line]
+        assert setup_lines, lines
+        setup = setup_lines[0]
+        assert 'bash' in setup and 'sim_setup_docker.sh' in setup, setup
+        assert 'simuser' in setup, setup
+        assert any(' bash ' in line and '--scene default' in line
+                   for line in lines), lines
+
+    def test_exit_code_from_sh_is_returned(self, tmp_path):
+        run_sim, _, _ = self._make_fake_wsl(tmp_path)
+        result, _ = run_sim([], env_extra={'FAKE_WSL_BASH_EXIT': '7'})
+        assert result.returncode == 7, result.stdout + result.stderr
+        assert 'エラーで止まりました。上の文とログを見てください' in result.stdout
+
+    def test_exit_code_130_is_returned_without_error_message(self, tmp_path):
+        run_sim, _, _ = self._make_fake_wsl(tmp_path)
+        result, _ = run_sim([], env_extra={'FAKE_WSL_BASH_EXIT': '130'})
+        assert result.returncode == 130, result.stdout + result.stderr
+        assert 'エラーで止まりました' not in result.stdout
