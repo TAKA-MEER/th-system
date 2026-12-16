@@ -29,6 +29,8 @@ export function useTrigger() {
       window.__thTriggerCalls = window.__thTriggerCalls ?? []
       window.__thTriggerCalls.push({ trigger, argJson, requester })
       const stub = window.__thTestTrigger?.[trigger]
+      // 関数スタブ（遅れて状態を変える機体の代役など）も受け付ける。
+      if (typeof stub === 'function') return Promise.resolve(stub(trigger, argJson, requester))
       if (stub) return Promise.resolve(stub)
       return Promise.resolve({ accepted: false, reject_reason_key: null })
     }

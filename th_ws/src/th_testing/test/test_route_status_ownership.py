@@ -27,7 +27,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..', '..', '..', '..'))
 sys.path.insert(0, os.path.join(_ROOT, 'th_ws', 'src', 'th_planning'))
 
-from th_planning.route_record_core import owns_route_status  # noqa: E402
+from th_planning.route_record_core import (  # noqa: E402
+    owns_route_status, replay_route_should_release)
 
 _RECORDER = os.path.join(
     _ROOT, 'th_ws', 'src', 'th_planning', 'scripts', 'route_recorder.py')
@@ -60,6 +61,46 @@ def test_replay_owns_status_in_replay_mode():
 def test_nobody_owns_status_outside_those_modes(mode):
     assert owns_route_status(mode, recorder=True) is False
     assert owns_route_status(mode, recorder=False) is False
+
+
+@pytest.mark.parametrize('prev_mode,prev_state,mode,state,expected', [
+    # #47 / SM-3.1.2-160: 開いている経路の削除の確定だけが手放しの合図。
+    ('REPLAY', 'PAUSE', 'REPLAY', 'ROUTE_SEL', True),
+    # 終点到達後も同じ PAUSE なので上の 1 行に含まれる。ほかの状態から
+    # ROUTE_SEL へ戻っても、読み込んだ経路は手放さない。
+    ('REPLAY', 'RUN', 'REPLAY', 'ROUTE_SEL', False),
+    ('REPLAY', 'LOCALIZE', 'REPLAY', 'ROUTE_SEL', False),
+    ('REPLAY', 'READY', 'REPLAY', 'ROUTE_SEL', False),
+    ('REPLAY', 'ROUTE_SEL', 'REPLAY', 'ROUTE_SEL', False),
+    # 経路を選び直す（PAUSE → LOCALIZE）は新しい load_route が上書きする。
+    ('REPLAY', 'PAUSE', 'REPLAY', 'LOCALIZE', False),
+    # モードを抜ける／非常停止へ落とすでは手放さない（戻って再開できる）。
+    ('REPLAY', 'PAUSE', 'IDLE', 'NONE', False),
+    ('REPLAY', 'PAUSE', 'ESTOP', 'NONE', False),
+    ('TEACH_FOLLOW', 'PAUSE', 'TEACH_FOLLOW', 'ROUTE_SEL', False),
+])
+def test_replay_route_should_release_only_on_pause_to_route_sel(
+        prev_mode, prev_state, mode, state, expected):
+    assert replay_route_should_release(
+        prev_mode, prev_state, mode, state) is expected
+
+
+def test_replay_runner_releases_route_on_state_change():
+    """配線: replay_runner._on_state が述語で手放し、_release_loaded_route が
+    経路と到着の印を消す（中身の検証はノード試験。ここは呼び出し側の配線）。"""
+    tree = ast.parse(_read(_REPLAY))
+    bodies = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in (
+                '_on_state', '_release_loaded_route'):
+            bodies[node.name] = '\n'.join(ast.unparse(n) for n in node.body)
+    assert 'replay_route_should_release' in bodies['_on_state'], (
+        '_on_state が手放しの述語を読んでいない（#47 の配線漏れ）')
+    assert '_release_loaded_route' in bodies['_on_state']
+    release = bodies['_release_loaded_route']
+    for needle in ('self._route = None', 'self._points = []',
+                   'self._arrived_sent = False', 'self._search_gen += 1'):
+        assert needle in release, f'_release_loaded_route に {needle} が無い'
 
 
 def test_the_two_never_publish_at_the_same_time():

@@ -1861,6 +1861,21 @@
     args:
       key: route_unreadable
   spec_ref: SM-3.1.2-020
+# T-REPLAY-14: いま開いている経路の削除の確定（SM-3.1.2-160。#47）。
+# 一時停止中（終端到達後を含む）に画面が ui.route_close を送ると、再生を
+# 自動で終えて ROUTE_SEL へ戻す。読み込んだ経路の手放しは replay_runner が
+# PAUSE → ROUTE_SEL の遷移を見て行う（機体は動かさない）。ほかの状態では
+# 既存の「該当なし」の拒否になる。
+- id: T-REPLAY-14
+  layer: 10
+  mode: REPLAY
+  state: PAUSE
+  event: ui.route_close
+  guard: null
+  to_mode: '='
+  to_state: ROUTE_SEL
+  effects: []
+  spec_ref: SM-3.1.2-160
 - id: T-PREP-01
   layer: 10
   mode: PREP

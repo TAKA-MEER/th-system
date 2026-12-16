@@ -19,8 +19,11 @@ export function useRouteDelete() {
     if (TEST_MODE) {
       window.__thRouteDeleteCalls = window.__thRouteDeleteCalls ?? []
       window.__thRouteDeleteCalls.push({ id: routeId })
+      const stub = window.__thTestDeleteRoute
+      // 関数スタブ（1 回目だけ断る等）も受け付ける。
       return Promise.resolve(
-        window.__thTestDeleteRoute ?? { success: false, message: '' })
+        (typeof stub === 'function' ? stub(routeId) : stub)
+        ?? { success: false, message: '' })
     }
     return new Promise((resolve, reject) => {
       const ROSLIB = window.ROSLIB

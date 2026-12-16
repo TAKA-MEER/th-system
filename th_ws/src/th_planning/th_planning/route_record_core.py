@@ -194,6 +194,19 @@ def owns_route_status(mode: str, *, recorder: bool) -> bool:
     return mode == 'REPLAY'
 
 
+def replay_route_should_release(prev_mode: str, prev_state: str,
+                                mode: str, state: str) -> bool:
+    """読み込んだ経路を手放すべき遷移か（#47 / SM-3.1.2-160）。
+
+    `REPLAY/PAUSE` → `REPLAY/ROUTE_SEL`（いま開いている経路の削除の確定）
+    のときだけ真。再生側がこの遷移を見て、読み込んだ経路・位置合わせの
+    結果・到着の印・進行中の探索を手放す。 ESTOP/CARRY への退出や、
+    `PAUSE` への復帰では経路を残すので真にしない。
+    """
+    return (prev_mode == 'REPLAY' and prev_state == 'PAUSE'
+            and mode == 'REPLAY' and state == 'ROUTE_SEL')
+
+
 # ──────────────────────────────────────────────────────────────────
 # 経路ファイルの保存（WS-9H。ROS2 非依存・os/json のみで完結）
 # ──────────────────────────────────────────────────────────────────

@@ -4,7 +4,8 @@ test_follow_runner_node.py — follow_runner 本体の launch_testing（WP-TRANS
 本物の follow_runner を生成 yaml 先渡しで起動し、/system/state・
 /person/targets・/scan_filtered・/odom を偽装して配線を見る:
   SELECT で沈黙／PAUSE で沈黙／CONFIRM は回るだけ（v=0）／RUN で前進／
-  is_lost で即停止して evt を重ねない／データ途絶で停止＋evt.target_lost 1 回
+  is_lost で即停止し短い間は evt を出さず stale を過ぎれば保険で 1 回／
+  データ途絶で停止＋evt.target_lost 1 回
   （CONFIRM・PAUSE でも）／入った時点で既に is_lost なら入室時に evt 1 回／
   同じ stamp の再送は鮮度を更新しない／スキャン途絶で停止／state 途絶で停止／
   laser→base の TF 変換（回転+平行移動）で手前の障害物が効く・脚は効かない。
@@ -281,14 +282,64 @@ class TestFollowRunnerNode(unittest.TestCase):
     def test_c_run_moves_forward(self):
         self._to_running((2.0, 0.0))
 
-    def test_d_is_lost_stops_without_duplicate_event(self):
+    def test_d_is_lost_stops_and_insurance_emits_once_after_stale(self):
+        # #61/#62: 設計変更。従来は「is_lost の evt は bridge の担当で
+        # follow_runner は出さない」前提だったが、bridge の evt を取りこぼすと
+        # 選び直しへ移らないまま走り出すため、stale を過ぎた保険を足した。
+        # ここでは bridge の代役（試験の publish）しか evt を出さない条件で、
+        # 保険がちょうど 1 回だけ出すことを縛る。短い is_lost では出さない
+        # ことは test_d2 が縛る。
         self._to_running((2.0, 0.0))
         self._targets_timer.cancel()
+        self._events.clear()
         self._publish_targets(is_lost=True)
         self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0, 5.0, 'is_lost 停止')
-        self._spin(1.5)  # stale 時間を過ぎても evt を重ねない（bridge の担当）
+        deadline = time.time() + 4.0
+        while time.time() < deadline and not self._lost_events():
+            self._spin(0.1)
+        self._spin(1.2)  # 見失い続けても保険は 1 回だけ
+        assert len(self._lost_events()) == 1, \
+            f'保険の evt が {len(self._lost_events())} 回（1 回だけのはず）'
+
+    def test_d2_short_is_lost_does_not_emit(self):
+        # follow_target_stale_ms（800ms）より短い is_lost では evt を出さない。
+        self._to_running((2.0, 0.0))
+        self._targets_timer.cancel()
+        self._events.clear()
+        self._publish_targets(is_lost=True)
+        self._spin(0.3)
+        # 見え直したあとは対象を送り続ける（0.1 秒周期のタイマーを作り直す）。
+        # 1 回送ったきり 1.5 秒待つと、そちらの途絶（800ms）で正しく evt が
+        # 出てしまい、本試験の対象（短い is_lost）とは無関係に落ちる。
+        # 作り直したタイマーは self._targets_timer に入れるので tearDown で片付く。
+        self._publish_targets(is_lost=False)
+        old_timer = self._targets_timer
+        old_timer.cancel()
+        self.node.destroy_timer(old_timer)
+        self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
+        self._spin(1.5)
         assert self._lost_events() == [], \
-            f'is_lost で follow_runner が evt を出した: {self._lost_events()}'
+            f'短い is_lost で evt が出た: {self._lost_events()}'
+        self._wait_cmd(lambda c: c.linear.x > 0.02, 3.0, '見え直したあとの前進')
+
+        # 2 回目の短い見失いでも evt を出さない。is_lost=False に戻ったら
+        # 保険の起点（_lost_since_ms）は計り直されるはずで、計り直さない
+        # 実装だと起点が 1 回目の見失いのままになり、2 回目で即座に出る。
+        self._targets_timer.cancel()
+        self._publish_targets(is_lost=True)
+        self._spin(0.3)
+        assert self._lost_events() == [], \
+            f'2 回目の短い is_lost で evt が出た（起点が計り直されていない）: {self._lost_events()}'
+        # 見え直して周期送信を再開する（タイマーの片付けは tearDown のまま）。
+        self._publish_targets(is_lost=False)
+        old_timer = self._targets_timer
+        old_timer.cancel()
+        self.node.destroy_timer(old_timer)
+        self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
+        self._spin(1.0)
+        assert self._lost_events() == [], \
+            f'見え直したあと evt が出た: {self._lost_events()}'
+        self._wait_cmd(lambda c: c.linear.x > 0.02, 3.0, '2 回目の見え直し後の前進')
 
     def test_e_target_outage_stops_and_emits_once(self):
         self._to_running((2.0, 0.0))
@@ -331,10 +382,14 @@ class TestFollowRunnerNode(unittest.TestCase):
         self.pub_targets.publish(self._target_message(is_lost=True))
         self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
                        5.0, '同一 stamp の is_lost 停止')
-        # 途絶の判定（800ms）で遅れて止まったのではないこと。is_lost を
-        # 読み捨てると、ここで follow_runner の evt.target_lost が出る。
+        # 途絶の判定（800ms）で遅れて止まったのではないこと（上の即停止で縛る）。
+        # #61/#62 の保険で、stale を過ぎれば evt がちょうど 1 回出る。
+        # 同一 stamp の is_lost を読み捨てると _last_is_lost が立たず、
+        # この保険の経路では出ない（途絶側の evt は別経路で出るため、
+        # 即停止の速さとあわせて見る）。
         self._spin(1.2)
-        assert self._lost_events() == [], '同一 stamp の is_lost を読み捨てた'
+        assert len(self._lost_events()) == 1, \
+            f"同一 stamp の is_lost で保険の evt が {len(self._lost_events())} 回（1 回のはず）"
         self.pub_targets.publish(self._target_message(is_lost=False))
         self._spin(0.3)
         assert not any(c.linear.x > 0.02 for c in self._cmds[-6:]), \
@@ -354,7 +409,9 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._wait_cmd(lambda c: c.linear.x == 0.0 and c.angular.z == 0.0,
                        3.0, '古い stamp の is_lost 停止')
         self._spin(1.2)
-        assert self._lost_events() == [], '古い stamp の is_lost を読み捨てた'
+        # #61/#62 の保険で stale を過ぎればちょうど 1 回（即停止は上で縛る）。
+        assert len(self._lost_events()) == 1, \
+            f"古い stamp の is_lost で保険の evt が {len(self._lost_events())} 回（1 回のはず）"
 
     def test_j_same_stamp_invalid_then_valid_refreshes_once(self):
         self._to_running((2.0, 0.0))

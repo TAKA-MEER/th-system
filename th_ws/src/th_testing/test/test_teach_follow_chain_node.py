@@ -206,10 +206,12 @@ class TestTeachFollowChainNode(unittest.TestCase):
         self._effects = []
         self._status = []
         self._behavior = []
+        self._events = []
         self.node.create_subscription(SystemState, '/system/state', self._states.append, _STATE_QOS)
         self.node.create_subscription(StateEffect, '/system/effect', self._effects.append, 10)
         self.node.create_subscription(RouteStatus, '/route/status', self._status.append, 10)
         self.node.create_subscription(Twist, '/cmd_vel_behavior', self._behavior.append, 50)
+        self.node.create_subscription(StateEvent, '/system/event', self._events.append, 10)
         self.pub_event = self.node.create_publisher(StateEvent, '/system/event', 10)
         self.pub_screen = self.node.create_publisher(ActiveScreen, '/ui/active_screen', 5)
         self.pub_estop = self.node.create_publisher(Bool, '/safety/estop', 1)
@@ -555,6 +557,38 @@ class TestTeachFollowChainNode(unittest.TestCase):
         self._spin(1.0)
         assert all(c.linear.x == 0.0 for c in self._behavior[marker:]), \
             'SAVED でも前進している'
+
+
+    # ── 7. evt なしで見失い → PAUSE・evt は合計 1 回・見え直しても出ない ──
+    def test_7_lost_without_event_pauses_once_and_stays(self):
+        # #61/#62: REC 中に is_lost=True を流し続けるだけで、evt.target_lost は
+        # 試験側からは出さない。follow_runner の保険で PAUSE へ移り、
+        # 見失ったままの間 evt は合計 1 回で、見え直しても走り出さない。
+        self._enter_teach()
+        self._selected = 0
+        self._spin(0.5)
+        self._start_recording('follow_tf_7')
+        self._drive(10)
+        ev_marker = len(self._events)
+        self._is_lost = True
+        self._selected = -1
+        # evt.target_lost は誰も出さない（_publish_event を呼ばない）。
+        self._wait_state('TEACH_FOLLOW', 'PAUSE', timeout=10.0)
+        self._spin(1.5)
+        lost = [e for e in self._events[ev_marker:]
+                if e.event == 'evt.target_lost' and e.source_node == 'follow_runner']
+        assert len(lost) == 1, \
+            f'見失ったままの PAUSE で evt.target_lost が {len(lost)} 回（合計 1 回のはず）'
+        assert self._cur() == ('TEACH_FOLLOW', 'PAUSE')
+        # 見え直しても、選び直して「開始」し直していないので走り出さない。
+        beh_marker = len(self._behavior)
+        self._is_lost = False
+        self._selected = 0
+        self._spin(2.0)
+        assert self._cur() == ('TEACH_FOLLOW', 'PAUSE'), \
+            f'見え直したら PAUSE を抜けた: {self._cur()}'
+        assert all(c.linear.x == 0.0 for c in self._behavior[beh_marker:]), \
+            '見え直しただけで前進した（選び直していない）'
 
 
 if __name__ == '__main__':

@@ -277,7 +277,8 @@ python3 -m pytest src/th_testing/test/test_scenario_configs.py -v
 `lost_reacquire` では `gazebo_person_relay.py` がロボット→人物の視線と
 `occlusion_segments`（遮蔽板の壁線分）の交差を判定し、遮られている間は位置更新を
 止める。`lost_timeout_sec`（1.0 秒）経過で自然に `is_lost: true` となり、
-人物が再び見えると自動で再捕捉する。
+人物が再び見えると自動で再捕捉する。`is_lost` が見えている状態から見失いに変わった瞬間に
+`evt.target_lost` を 1 回だけ出す（実機の `person_tracker_bridge` と同じ意味）。
 **ワールドの遮蔽板を動かしたら、シナリオ YAML の `occlusion_segments` も必ず同期**
 させること（`lost_reacquire.world` のヘッダコメントに端点座標一覧あり）。
 

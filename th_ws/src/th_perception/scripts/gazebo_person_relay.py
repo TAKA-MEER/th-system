@@ -20,17 +20,28 @@ Gazebo の Actor（模擬試験員）位置を /person/status に変換して発
   遮蔽チェック有効時は get_entity_state ポーリング（相対座標のみ返却で
   LOS 判定不能）を無効化し、world 座標を持つ model_states / link_states
   経路のみ使用する。
+
+is_lost が False→True に変わった瞬間に evt.target_lost を 1 回だけ出す
+（person_tracker_bridge と同じ意味。起動直後から見えていない場合は出さない）。
 """
 
 import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))  # gazebo_person_relay_core.py と同じディレクトリ
+
 import rclpy
 from rclpy.node import Node
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
+from rclpy.qos import QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
 
 from gazebo_msgs.srv import GetEntityState
 from gazebo_msgs.msg import ModelStates, LinkStates
 from geometry_msgs.msg import Point
-from th_system_msgs.msg import PersonStatus, PersonTargets
+from th_system_msgs.msg import PersonStatus, PersonTargets, StateEvent
+
+from gazebo_person_relay_core import LostEdgeState, lost_edge_step
 
 
 class GazeboPersonRelay(Node):
@@ -78,6 +89,12 @@ class GazeboPersonRelay(Node):
         # WP-TRANSIT-03: /person/targets も出す（候補 1 人・選択中。stub と同じ形）。
         # 既存の /person/status の出力は変えない。
         self._pub_targets = self.create_publisher(PersonTargets, '/person/targets', 10)
+        # person_tracker_bridge と同じ意味で、is_lost の False→True の変わり目に
+        # evt.target_lost を 1 回だけ出す（sim では bridge が居ないため relay が出す）。
+        _event_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
+                                history=QoSHistoryPolicy.KEEP_LAST)
+        self._pub_event = self.create_publisher(StateEvent, '/system/event', _event_qos)
+        self._lost_edge = LostEdgeState()
 
         # ── Callback Groups ─────────────────────────────────
         self._srv_cb_group = MutuallyExclusiveCallbackGroup()
@@ -303,6 +320,7 @@ class GazeboPersonRelay(Node):
             msg.confidence  = 0.0
             self._pub.publish(msg)
             self._publish_targets(msg, None)
+            self._emit_lost_on_edge(True)
             return
 
         rel_x = self._rel_x
@@ -323,6 +341,19 @@ class GazeboPersonRelay(Node):
 
         self._pub.publish(msg)
         self._publish_targets(msg, None if msg.is_lost else (rel_x, rel_y))
+        self._emit_lost_on_edge(bool(msg.is_lost))
+
+    def _emit_lost_on_edge(self, is_lost: bool):
+        """is_lost の False→True の変わり目だけ evt.target_lost を出す。"""
+        self._lost_edge, should_emit = lost_edge_step(self._lost_edge, is_lost)
+        if not should_emit:
+            return
+        ev = StateEvent()
+        ev.header.stamp = self.get_clock().now().to_msg()
+        ev.event = 'evt.target_lost'
+        ev.source_node = self.get_name()
+        ev.arg_json = '{}'
+        self._pub_event.publish(ev)
 
     def _publish_targets(self, status_msg, rel_pos):
         """/person/targets を出す（候補 1 人・選択中。stub と同じ形）。"""
