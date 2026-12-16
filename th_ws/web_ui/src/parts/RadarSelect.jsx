@@ -21,7 +21,7 @@ import {
   RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_LOST,
   RADAR_LOST_RESELECT, RADAR_SELECTED, TRACKER_BOOTING,
 } from '../i18n/screens.js'
-import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarToSvg, radarViewBox } from './radarGeometry.js'
+import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarLabelPlacements, radarToSvg, radarViewBox } from './radarGeometry.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 
 // 論理 viewBox は基準 240x240（radarGeometry はこの座標系が前提。変更禁止）。
@@ -45,13 +45,21 @@ export default function RadarSelect({
   pad = 0,
 }) {
   const ax = RADAR_PX_PER_M * 2 + (pad > 0 ? 10 : 0)
+  const viewBox = radarViewBox(candidates, pad)
+  const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
+  const coordList = candidates.map((c) => radarToSvg(c?.x ?? 0, c?.y ?? 0))
+  const confText = typeof confidence === 'number' ? RADAR_CONFIDENCE(Math.round(confidence * 100)) : null
+  const labelPlace = radarLabelPlacements(coordList, selectedIndex, {
+    selectedText: RADAR_SELECTED, confidenceText: confText,
+    bounds: { minX: vbX, minY: vbY, maxX: vbX + vbW, maxY: vbY + vbH },
+  })
   return (
     <div className="card">
       <svg
         className="radar"
         // H1-4: 候補が外の輪より遠くても全部見えるよう viewBox を候補に合わせる
         // （基準内なら従来どおり。SVG が枠に合わせて縮むので縦長・横長とも見切れない）。
-        viewBox={radarViewBox(candidates, pad)}
+        viewBox={viewBox}
         role="group"
         aria-label={RADAR_ARIA}
         data-testid="radar"
@@ -71,7 +79,7 @@ export default function RadarSelect({
             strokeLinejoin="round"
           />
           <circle cx={CX} cy={CY} r={6} fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth="1.5" />
-          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO}>
+          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO} data-testid="radar-heading-text">
             {RADAR_HEADING}
           </text>
         </g>
@@ -122,13 +130,15 @@ export default function RadarSelect({
                   <circle r={10} />
                   {sel && <circle r={15} fill="none" stroke={MAP_PIN} strokeWidth="2.5" />}
                   <text y={4} textAnchor="middle" className="rv-num">{i + 1}</text>
-                  {sel && <text y={-18} textAnchor="middle" className="rv-sel">{RADAR_SELECTED}</text>}
+                  {sel && labelPlace.selected && (
+                    <text x={labelPlace.selected.x - sx} y={labelPlace.selected.y - sy} textAnchor={labelPlace.selected.anchor} className="rv-sel" data-testid="radar-selected-label">{RADAR_SELECTED}</text>
+                  )}
                   {/* 確信度は選択中の候補にだけ添える。confidence は追跡中の対象 1 つを
                       表すスカラなので、未選択の先頭候補に出すと「確信度 0%」が
                       対象未選択なだけで出て誤解を招く（2026-09-10 実機フィードバック）。 */}
-                  {sel && typeof confidence === 'number' && (
-                    <text y={26} textAnchor="middle" className="rv-cnf">
-                      {RADAR_CONFIDENCE(Math.round(confidence * 100))}
+                  {sel && confText && labelPlace.confidence && (
+                    <text x={labelPlace.confidence.x - sx} y={labelPlace.confidence.y - sy} textAnchor={labelPlace.confidence.anchor} className="rv-cnf" data-testid="radar-confidence">
+                      {confText}
                     </text>
                   )}
                 </g>
