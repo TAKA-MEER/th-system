@@ -65,7 +65,7 @@ def _points_to_path(points, frame_id='odom', stamp=None):
 from th_planning.odom_source import pick_odom_source
 from th_planning.route_record_core import (
     _safe_id, can_replay_route, finalized_path, owns_route_status, polyline_length,
-    route_from_dict)
+    replay_route_should_release, route_from_dict)
 from th_planning.route_replay_core import (
     ReplayParams, advance_index, align_path_to_current, cross_track_error,
     nearest_point_distance, pure_pursuit, ramp_toward, reverse_points,
@@ -564,9 +564,52 @@ class ReplayRunner(Node):
         else:
             self.get_logger().debug(f'無視する effect: {name}')
 
+    def _release_loaded_route(self):
+        """読み込んだ経路と再生の途中状態を手放す（#47 / SM-3.1.2-160）。
+
+        `REPLAY/PAUSE` → `ROUTE_SEL`（いま開いている経路の削除の確定）で呼ぶ。
+        手放したあとは `/route/status` に古い経路の id・点数・arrived を載せない
+        （点数 0・current なしになるため、state_manager の `route_loaded` も
+        古いまま残らない）。速度指令は出さない。進行中の探索は世代を進めて
+        無効化し、結果を捨てる（load_route と同じ扱い）。
+        """
+        released_id = self._route_id
+        self._route = None
+        self._route_id = None
+        self._points = []
+        self._route_frame = 'odom'
+        self._route_has_map = False
+        self._start_yaw = 0.0
+        self._from_index = 0
+        self._target_index = -1
+        self._need_rotate = False
+        self._rotated = False
+        self._arrived_sent = False
+        self._cross_track_m = 0.0
+        self._cross_track_max_m = 0.0
+        self._localize_pending = False
+        self._localize_deadline = 0.0
+        self._localize_pending_arg = '{}'
+        self._localize_quality = ''
+        self._localize_score = 0.0
+        self._localize_margin = 0.0
+        self._last_best_laser = None
+        self._search_gen += 1
+        with self._search_lock:
+            self._search_result = None
+        self._set_localizing(False)
+        self.get_logger().info(
+            f'開いていた経路を手放した（{released_id}）: ROUTE_SEL へ戻る')
+        # 次の周期 publish（500ms）を待たず、空の status をすぐ出す。
+        self._status_timer()
+
     def _on_state(self, msg: SystemState):
+        prev_mode, prev_state = self._mode, self._state
         self._mode = msg.mode
         self._state = msg.state
+        if replay_route_should_release(prev_mode, prev_state,
+                                       self._mode, self._state):
+            self._release_loaded_route()
 
     def _on_speed_scale(self, msg: Float32):
         """WS-9T: 再生速度の比率（0..1）を受けて pure-pursuit パラメータを作り直す。"""
