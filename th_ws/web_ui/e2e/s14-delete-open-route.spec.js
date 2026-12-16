@@ -119,9 +119,12 @@ test('(d) route_close が断られたら削除を呼ばず理由を出す', asyn
     window.__thTestDeleteRoute = { success: true, message: '' }
   })
 
+  const started = Date.now()
   await armAndConfirmDelete(page, 'route_r1')
 
   await expect(page.getByTestId('s14-delete-msg')).toContainText('削除できませんでした')
+  // 断られたら ROUTE_SEL の待ち（上限 3 秒）に入らず、すぐ理由を出す。
+  expect(Date.now() - started, '拒否のあと待ちに入っている').toBeLessThan(2500)
   expect(await routeCloseCalls(page)).toHaveLength(1)
   expect(await deleteCalls(page)).toEqual([])
   await expect(page.getByTestId('s14-select-route_r1')).toBeVisible()
