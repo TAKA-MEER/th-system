@@ -3,16 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   speedOfSample, latestSpeed, angularFromWheels, history5,
-  limitOf, brakeCutOf, gapOf, guideFor, nearTextLines, GUIDE_LENGTH_M,
+  limitOf, brakeCutOf, gapOf, guideFor, GUIDE_LENGTH_M,
 } from '../../src/parts/surroundGeom.js'
-
-test('#46: nearTextLines は「cm」までを 1 行目にする', () => {
-  assert.deepEqual(nearTextLines('機体の周囲から 27 cm に障害物（警告）'), ['機体の周囲から 27 cm', 'に障害物（警告）'])
-  assert.deepEqual(nearTextLines('機体から前方 12 cm に障害物（警告）'), ['機体から前方 12 cm', 'に障害物（警告）'])
-  assert.deepEqual(nearTextLines('障害物'), ['障害物'])
-  assert.deepEqual(nearTextLines(''), [])
-  assert.deepEqual(nearTextLines(null), [])
-})
 
 test('speedOfSample は左右の平均、欠けたサンプルは null', () => {
   assert.equal(speedOfSample({ left: 0.4, right: 0.6 }), 0.5)

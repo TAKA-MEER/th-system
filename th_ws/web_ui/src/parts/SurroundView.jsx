@@ -7,7 +7,7 @@
 import { scanToPoints } from './scanToPoints.js'
 import { sectorWidthDeg } from '../screens/calibCore.js'
 import { MAP_NEAR, MAP_SCAN, MAP_GO, MAP_WARN, SLOWDOWN_DISTANCE_M, ROBOT_HALF_M, ROBOT_SIZE_M } from './mapColors.js'
-import { GUIDE_LENGTH_M, nearTextLines } from './surroundGeom.js'
+import { GUIDE_LENGTH_M } from './surroundGeom.js'
 
 // モックアップの surroundSVG と同じ座標（viewBox 600×620・機体の中心 300,320・1 m＝120）。D106
 const VB_W = 600
@@ -135,12 +135,11 @@ export default function SurroundView({
         {/* 前向きの三角（モックアップと同じく機体の中心に 28×34） */}
         <path d={`M${CX - 14} ${CY + 12}L${CX} ${CY - 22}L${CX + 14} ${CY + 12}Z`} fill="#2e7d32" stroke="#fff" strokeWidth="2" />
       </g>
-      {/* #46: 警告文は図の左上隅で 2 行に折る（右端で切れない・機体と近くの点は中心側なので覆わない） */}
+      {/* #46: 警告文は図の左上隅に 1 行で出す（元の右側の位置では右端で切れていた）。
+          最長の文（周囲・3 桁 cm）でも viewBox 幅 600 に収まることを e2e で縛る */}
       {nearText && (
         <text x={16} y={38} textAnchor="start" fontSize="26" fontWeight="800" fill="var(--warn-tx)" data-testid="surround-near-label">
-          {nearTextLines(nearText).map((line, i) => (
-            <tspan key={i} x={16} dy={i === 0 ? 0 : 34}>{line}</tspan>
-          ))}
+          {nearText}
         </text>
       )}
     </svg>

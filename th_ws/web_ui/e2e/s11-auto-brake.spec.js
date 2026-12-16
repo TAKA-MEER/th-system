@@ -94,9 +94,7 @@ test('approach warning appears while OFF when the limiter reports it', async ({ 
   await expect(page.getByTestId('s11-auto-brake-off-hint')).toBeVisible()
   // OFF 中は action が PASS のままでも「障害物なし」と出さない。
   await expect(page.locator('#s11')).not.toContainText('障害物なし')
-  // #46: 警告文は 2 行に分けて出す（1 行目に距離、2 行目に続き）
-  await expect(page.getByTestId('surround-near-label')).toContainText('機体から前方 50 cm')
-  await expect(page.locator('#s11')).toContainText('に障害物')
+  await expect(page.locator('#s11')).toContainText('機体から前方 50 cm に障害物')
 })
 
 test('stopped: warning shows the surrounding distance as "周囲"', async ({ page }) => {
@@ -108,8 +106,7 @@ test('stopped: warning shows the surrounding distance as "周囲"', async ({ pag
       approach_clearance_m: 0.35, approach_warning: true, approach_warning_moving: false })
   await page.locator('#s11').waitFor()
   await expect(page.getByTestId('surround-near-label')).toBeVisible()
-  await expect(page.getByTestId('surround-near-label')).toContainText('機体の周囲から 35 cm')
-  await expect(page.locator('#s11')).toContainText('に障害物')
+  await expect(page.locator('#s11')).toContainText('機体の周囲から 35 cm に障害物')
   await expect(page.locator('#s11')).not.toContainText('前方 30')
 })
 
