@@ -238,7 +238,7 @@ PREP で地図作成・待機場所（機体姿勢）・配電盤（地図タッ
 正本は `DetailedDesign-onsite.md` §9.1、使い方は [simulation.md](simulation.md)。
 
 **人が操作するシミュレーション（manual sim）**: `manual_sim.sh` / `manual_sim.cmd` が
-専用コンテナ `th_manual_sim`（`ROS_DOMAIN_ID=81`、名前付きボリューム）で
+（ふだんの入口は直下の `sim.cmd` / `sim.sh`）専用コンテナ `th_manual_sim`（`ROS_DOMAIN_ID=81`、名前付きボリューム）で
 `gazebo.launch.py operator:=true` と 3D ビューア中継サーバ
 （`th_ws/sim_viewer/sim_view_server.py`、HTTP 8090/5173・WebSocket 8091）を起こす。
 `operator:=true` のときだけ実機と同じ定義で `jog_gate`・教示再生・地図表示・

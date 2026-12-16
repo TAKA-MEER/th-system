@@ -60,6 +60,10 @@ BOOT_MODE: str = "INIT"
 # 運用の終了（/shutdown/execute）を受け付ける唯一のモード（Spec-ops.md §4・Spec-webui.md §3.2.1）。
 IDLE_MODE: str = "IDLE"
 
+# state_manager.py が手動走行のリース判定で使う参照点（N-1 と同じ理由で
+# ノード側にモード名リテラルを書かない。#43。SM-3.1.2-011）。
+MANUAL_MODE: str = "MANUAL"
+
 # state_manager.py が UI 非常停止起因の ESTOP ラッチ判定で使う参照点（N-1 と同じ理由で
 # ノード側にモード名リテラルを書かない。2026-09-01。SM-3.1.1-11）。
 ESTOP_MODE: str = "ESTOP"
@@ -160,6 +164,26 @@ def is_driving(mode: str, state: str, attrs: Dict[str, dict],
     if jog_active and mode == "MANUAL":
         return True
     return False
+
+
+def is_manual_run(mode: str, state: str) -> bool:
+    """手動走行の RUN かどうか（#43）。MANUAL の RUN はスティック操作そのもので、
+    ジョグ介入（jog_active）の対象ではないため、別の参照点としてここに置く。"""
+    return mode == MANUAL_MODE and state == "RUN"
+
+
+def manual_run_jog_lease_expired(mode: str, state: str, jog_active: bool,
+                                 now_ms: int, last_jog_ms: Optional[int],
+                                 jog_lease_ms: int) -> bool:
+    """MANUAL/RUN でリースが満了したか（SM-3.1.2-011・#43）。
+
+    境界は既存のジョグ介入のリース満了と同じで `>= jog_lease_ms`。
+    `jog_active` の間は呼び出し側の既存経路（C-01／C-02）が扱うので、ここでは流さない
+    （二重に `sys.jog_lease_expired` を出さない）。`last_jog_ms` が無ければ満了扱いしない。
+    """
+    if jog_active or last_jog_ms is None:
+        return False
+    return is_manual_run(mode, state) and now_ms - last_jog_ms >= jog_lease_ms
 
 
 # 2026-10-22（SM-3.1.1-11・-14）— 押下前が BLOCKED／ALIGN のときも、走行中と同じく

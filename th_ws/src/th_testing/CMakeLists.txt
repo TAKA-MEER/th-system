@@ -232,6 +232,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_state_core
     test/test_state_core.py
     TIMEOUT 60)
+  # 手動走行のリース満了（#43。SM-3.1.2-011。純粋単体テスト）
+  ament_add_pytest_test(test_manual_jog_lease_core
+    test/test_manual_jog_lease_core.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_transition_table
     test/test_transition_table.py
     TIMEOUT 60)
@@ -1184,6 +1188,12 @@ if(BUILD_TESTING)
   # LimiterStatus.applied_limit_mps の両方で縛る。rclpy 要＝ホスト除外。
   ament_add_pytest_test(test_athome_jog_speed_node
     test/test_athome_jog_speed_node.py
+    TIMEOUT 240)
+
+  # 手動走行のリース満了で PAUSE へ戻る（#43。SM-3.1.2-011）。本物の state_manager を
+  # 起動し /ui/jog_lease で RUN→PAUSE→RUN と jog_active が立たないことを縛る。rclpy 要。
+  ament_add_pytest_test(test_manual_jog_lease_node
+    test/test_manual_jog_lease_node.py
     TIMEOUT 240)
 
   # 別の PC の制御系の同時起動の検知（Spec-safety §6.4）。本物の safety_monitor を
