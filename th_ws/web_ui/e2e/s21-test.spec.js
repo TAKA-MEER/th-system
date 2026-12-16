@@ -381,6 +381,63 @@ test('次の配電盤: 順番が次に来る盤へそのまま出発する（行
   expect(gotos[0].argJson).toMatchObject({ kind: 'PANEL' })
 })
 
+// #66: 会場地図を開いた直後は、古い位置が 2 番目の盤の近くでも順番の先頭。
+// 名前の表示と select_pin の行き先が同じ決め方になることまで見る。
+test('#66: 次の配電盤: 会場地図を開いた直後は 2 番目の盤の近くの位置でも先頭の盤（名前と行き先が同じ）', async ({ page }) => {
+  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' }, openVenueMap: { success: true, message: '' }, selectPin: { success: true, message: '' } })
+  await unlockOnsiteVenueMap(page)
+  await expect(nameOf(page)).toContainText('盤 A-1')
+  await nextBtn(page).click()
+  const sel = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
+  expect(sel).toHaveLength(1)
+  expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
+})
+
+test('#66: 未受信のあと機体状態が届いてもオープンとは数えず、従来どおり位置で決める', async ({ page }) => {
+  await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0, frame: 'map' } })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(page.locator('[data-testid="s21-map"]')).toBeVisible()
+  await expect(nameOf(page)).toContainText('盤 A-2')
+})
+
+test('#66: 未開状態から開いたら位置に関わらず先頭の盤', async ({ page }) => {
+  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'UNLOADED' } })
+  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' } })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(page.locator('[data-testid="s21-map"]')).toBeVisible()
+  await expect(nameOf(page)).toContainText('盤 A-1')
+})
+
+test('#66: 開いたあと切断して再接続しても先頭に戻らない', async ({ page }) => {
+  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'UNLOADED' } })
+  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' } })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(nameOf(page)).toContainText('盤 A-1')
+  await page.evaluate(() => window.__thSetTestMapSession(null))
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(nameOf(page)).toContainText('盤 A-1')
+})
+
+test('#66: 出発したあとは従来どおり位置で決める', async ({ page }) => {
+  await goto21(page, IDLE, { pose: { x: 170, y: 88, yaw: 0, frame: 'map' }, openVenueMap: { success: true, message: '' }, selectPin: { success: true, message: '' } })
+  await unlockOnsiteVenueMap(page)
+  await expect(nameOf(page)).toContainText('盤 A-1')
+  // 移動のモードに入ったのを見て「出発した」とする（ボタンを押しただけでは数えない）。
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await setTestState(page, { mode: 'AT_HOME', state: 'IDLE_H' })
+  await expect(nameOf(page)).toContainText('盤 A-2')
+})
+
+test('#66: 次の配電盤: frame が odom の位置は分からないものとして先頭の盤', async ({ page }) => {
+  await venueOpened(page)
+  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'odom' }, selectPin: { success: true, message: '' } })
+  await expect(nameOf(page)).toContainText('盤 A-1')
+  await nextBtn(page).click()
+  const sel = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
+  expect(sel).toHaveLength(1)
+  expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
+})
+
 // 最後の配電盤の次は待機場所（Spec-webui §3.11「次の配電盤」。2026-12-15）。
 const ATP = { mode: 'AT_PANEL', state: 'IDLE_P' }
 const atLast = { pose: { x: 176, y: 88, yaw: 0 }, selectPin: { success: true, message: '' } }

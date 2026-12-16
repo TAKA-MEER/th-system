@@ -37,6 +37,8 @@ export default function Header({
   recentFaultText,
   onRecentFaultClick,
   autoBrakeOff = false,
+  stopBanner = null,
+  stopBannerWarn = false,
   chipOverride = null,
 }) {
   // §1: the header reports the current state, never merely the mode.  A
@@ -116,6 +118,11 @@ export default function Header({
           )}
           {autoBrakeOff && !stale && mode !== 'ESTOP' && mode !== 'CARRY' && (
             <span id="autoBrakeOff" role="alert">{WARN_ICON}{AUTO_BRAKE_OFF_LABEL}</span>
+          )}
+          {stopBanner && (
+            <div className={`stop-banner${stopBannerWarn ? ' warn' : ''}`} role="status" data-testid="stop-banner">
+              {stopBanner}
+            </div>
           )}
           <span className="spacer grow" />
           {faultBadgeVisible && (

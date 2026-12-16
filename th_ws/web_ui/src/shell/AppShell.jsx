@@ -16,7 +16,7 @@ import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
 import { stampToMs } from './effectDispatch.js'
-import { isW1Active, isWorkingActive, stopReason, showEstopRelease } from './limits.js'
+import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
@@ -263,7 +263,43 @@ function AppShellInner({ screenName, screenId, children }) {
   // これ以降に起きて解消した記録だけ（Spec-webui.md §4.1。2026-11-10）。
   const w1SinceSec = Number(state?.since?.sec) || 0
   // WS-9R: 速度上限が 0 に落ちている理由（在席未確認・障害物・指令途絶など）。
-  const stopReasonKey = stopReason(state, limiterStatus, fault, attributes)
+  // #49: obstacle だけはスティックを離したあとも 5 秒残す（残す判断は limits.js の純関数）。
+  const rawStopReasonKey = stopReason(state, limiterStatus, fault, attributes)
+  const obstacleHoldRef = useRef(null)
+  const canMoveSinceRef = useRef(null)
+  const [, setObstacleTick] = useState(0)
+  const canMoveNow = !!limiterStatus && limiterStatus.action !== 'STOP'
+    && ((attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true)
+  useEffect(() => {
+    const now = Date.now()
+    if (rawStopReasonKey === 'obstacle') {
+      obstacleHoldRef.current = { untilMs: now + OBSTACLE_HOLD_MS, mode, screenId }
+      canMoveSinceRef.current = null
+    } else if (canMoveNow) {
+      if (canMoveSinceRef.current == null) canMoveSinceRef.current = now
+    } else {
+      canMoveSinceRef.current = null
+    }
+  }, [rawStopReasonKey, canMoveNow, mode, screenId, limiterStatus, stateName])
+  const stopReasonKey = obstacleHoldReason({
+    reason: rawStopReasonKey, nowMs: Date.now(),
+    holdUntilMs: obstacleHoldRef.current?.untilMs ?? null,
+    heldMode: obstacleHoldRef.current?.mode ?? null,
+    heldScreenId: obstacleHoldRef.current?.screenId ?? null,
+    mode, screenId, canMove: canMoveNow, canMoveSinceMs: canMoveSinceRef.current,
+    estopOrFault: mode === 'ESTOP' || mode === 'CARRY' || !!fault?.active,
+  })
+  useEffect(() => {
+    if (rawStopReasonKey === 'obstacle' || stopReasonKey !== 'obstacle') return undefined
+    const hold = obstacleHoldRef.current
+    if (!hold) return undefined
+    let wake = hold.untilMs
+    if (canMoveNow && canMoveSinceRef.current != null) {
+      wake = Math.min(wake, canMoveSinceRef.current + OBSTACLE_MOVING_CLEAR_MS)
+    }
+    const t = setTimeout(() => setObstacleTick((x) => x + 1), Math.max(0, wake - Date.now()) + 1)
+    return () => clearTimeout(t)
+  }, [stopReasonKey, rawStopReasonKey, canMoveNow])
   const stopBanner = stopReasonLabel(stopReasonKey)
   // 経路が塞がれた（再試行中）は注意の帯にする（明るい地・濃い文字）。
   const stopBannerWarn = stopReasonKey === 'blocked'
@@ -358,6 +394,8 @@ function AppShellInner({ screenName, screenId, children }) {
         })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
         autoBrakeOff={state?.auto_brake === false}
+        stopBanner={!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') ? stopBanner : null}
+        stopBannerWarn={stopBannerWarn}
         chipOverride={chipOverride}
       />
       {/* Screens (WP-UI-02+) read mode/state/stale themselves via
@@ -374,11 +412,6 @@ function AppShellInner({ screenName, screenId, children }) {
               非常停止・フォルトは W-1 の窓が別に説明するので、窓が出ている間は
               二重に出さない。 */}
           {/* S-21 の経路が塞がれた窓（W-5）が出ている間は帯を出さない（§4: 窓が説明するものは二重に出さない）。 */}
-          {!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') && stopBanner && (
-            <div className={`stop-banner${stopBannerWarn ? ' warn' : ''}`} role="status" data-testid="stop-banner">
-              {stopBanner}
-            </div>
-          )}
           {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
               走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
           <HeaderChipContext.Provider value={setChipOverride}>
