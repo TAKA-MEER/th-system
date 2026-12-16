@@ -16,10 +16,15 @@
 # （replay_runner と同じ作法）。/cmd_vel へは出さない。
 #
 # ロストの扱い（DetailedDesign-transit §1.5 / Spec §1.2 / brief §6）:
-#   - is_lost=True は直ちに停止する。evt.target_lost は bridge が出すので
+#   - is_lost=True は直ちに停止する。evt.target_lost は通常 bridge が出すので
 #     重ねて出さない。ただし ESTOP/CARRY の間に bridge の evt が捨てられる
 #     ため、CONFIRM/RUN/PAUSE に入った時点で既に is_lost かデータ途絶なら
 #     ここで 1 回出す。
+#   - 保険: confirm/run/pause の間に is_lost=True を受け続け、
+#     follow_target_stale_ms を過ぎてもその状態に留まっていれば
+#     evt.target_lost を 1 回だけ出す（bridge の evt を取りこぼしても
+#     選び直しへ移れるように）。bridge の evt が時間内に届いて状態が移れば
+#     二重には出さない。is_lost=False に戻ったら計り直す。
 #   - is_lost でないのに有効な対象が follow_target_stale_ms 来なければ停止し、
 #     CONFIRM/RUN/PAUSE で evt.target_lost を 1 回だけ出す。入った直後に
 #     /person/targets を 1 件も受けていないだけなら、その時間待ってから判定。
@@ -142,6 +147,7 @@ class FollowRunner(Node):
         self._last_seen_stamp = None      # (sec, nanosec) で再送判定
         self._same_stamp_valid_seen = False
         self._last_is_lost = False
+        self._lost_since_ms: int | None = None  # trio 内で is_lost が続いている起点
         self._has_targets_msg = False
         self._targets_any_rx_ms: int | None = None
 
@@ -526,6 +532,18 @@ class FollowRunner(Node):
             and self._last_valid_rx_ms is not None
             and now_ms - self._last_valid_rx_ms <= self._target_stale_ms
             and not self._last_is_lost)
+        # 保険: is_lost=True が follow_target_stale_ms を超えて続いたら 1 回出す。
+        # bridge の evt が届いて SELECT 等へ移れば trio でなくなるので出ない。
+        # TEACH_FOLLOW の PAUSE は同じ状態に留まるが、出すのは 1 回だけ
+        # （_lost_emitted で縛る。clear_selection 後も _lost_emitted が立つ）。
+        if self._last_is_lost:
+            if self._lost_since_ms is None:
+                self._lost_since_ms = now_ms
+            elif (not self._lost_emitted
+                    and now_ms - self._lost_since_ms > self._target_stale_ms):
+                self._emit_lost()
+        else:
+            self._lost_since_ms = None
         if not valid_fresh and not self._lost_emitted and not self._last_is_lost:
             if self._last_valid_rx_ms is not None:
                 if now_ms - self._last_valid_rx_ms > self._target_stale_ms:
