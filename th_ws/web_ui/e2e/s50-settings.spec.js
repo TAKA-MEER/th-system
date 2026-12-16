@@ -283,3 +283,34 @@ test('画面の区分で音声・縦横・文字・ヘルプを変えると記�
   await page.getByTestId('s50-help-on').click()
   expect(await page.evaluate(() => window.localStorage.getItem('th.helpShown'))).toBe('1')
 })
+
+// プリセットと同じ「次に効く値と比べる」を、自動ブレーキとカメラでも縛る。
+test('保存済みで未反映の自動ブレーキ・カメラを、いま効いている値へ戻す保存も送る', async ({ page }) => {
+  await gotoScreenWithParams(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, {
+    get: {
+      effective: {
+        speed_preset_low: 0.27, speed_preset_mid: 0.55, speed_preset_high: 1.0,
+        auto_brake_default_outdoor: 'off', auto_brake_default_indoor: 'on',
+        camera_ui_url: 'http://192.168.5.129/',
+      },
+      pending: { auto_brake_default_outdoor: 'on', camera_ui_url: 'http://192.168.5.10/cam' },
+      origins: {},
+      restart_required: true,
+    },
+    set: { success: true, message: 'OK' },
+  })
+  await page.getByTestId('s01-open-settings').click()
+  await expect(page.getByTestId('s50-brake-outdoor')).toHaveValue('on')
+  await page.getByTestId('s50-brake-outdoor').selectOption('off')
+  await page.getByTestId('s50-preset-reason').fill('元に戻す')
+  await page.getByTestId('s50-save-run').click()
+  await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values))
+    .toEqual([{ auto_brake_default_outdoor: 'off' }])
+
+  await page.getByTestId('s50-sec-link').click()
+  await page.getByTestId('s50-camera-url').fill('http://192.168.5.129/')
+  await page.getByTestId('s50-camera-reason').fill('元に戻す')
+  await page.getByTestId('s50-save-camera').click()
+  await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values).at(-1))
+    .toEqual({ camera_ui_url: 'http://192.168.5.129/' })
+})
