@@ -650,7 +650,19 @@ class TestManualSimOpenAndLog:
             text = logs[0].read_text(encoding='utf-8', errors='replace')
             assert 'fake docker run' in text
             assert 'docker-msg' in text
-            assert 'コミット:' in text
+            git = shutil.which('git')
+            expected = None
+            if git:
+                commit = subprocess.run(
+                    [git, '-C', _REPO, 'rev-parse', '--short', 'HEAD'],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, timeout=30)
+                if commit.returncode == 0:
+                    expected = commit.stdout.strip()
+            if expected:
+                assert f'コミット: {expected}' in text, text
+            else:
+                assert 'コミット:' in text
             assert '引数:' in text
             assert 'ログ:' in result.stdout
             assert logs[0].name in result.stdout
