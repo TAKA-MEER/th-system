@@ -117,6 +117,25 @@ def test_route_can_be_reselected_from_pause(core):
     assert d.effects[0].args["route_id"] == "R1"
 
 
+# ── #47 / SM-3.1.2-160: 開いている経路の削除は再生を自動で終える ──
+@pytest.mark.rule("T-REPLAY-14")
+def test_route_close_from_pause_returns_to_route_selection(core):
+    """一時停止中（終端到達後も同じ PAUSE）だけ ui.route_close を受ける。"""
+    d = core.step("REPLAY", "PAUSE", "ui.route_close", _ctx())
+    assert d.accepted
+    assert d.to_mode == "REPLAY"
+    assert d.to_state == "ROUTE_SEL"
+    # 機体は動かさない（effect なし。手放しは replay_runner が遷移を見て行う）。
+    assert list(d.effects) == []
+
+
+@pytest.mark.parametrize("state", ["RUN", "LOCALIZE", "READY", "ROUTE_SEL", "SAVED"])
+def test_route_close_is_rejected_outside_pause(core, state):
+    """RUN・LOCALIZE・READY など PAUSE 以外では受けない（該当なしの拒否）。"""
+    d = core.step("REPLAY", state, "ui.route_close", _ctx())
+    assert not d.accepted, f"{state} で ui.route_close が受理された"
+
+
 # ── 実機で踏んだ手順そのもの ────────────────────────────────────
 def test_full_repro_sequence_no_longer_skips_route_loading(core):
     """実機の再現手順を通しで流し、経路選択を飛ばせないことを確かめる。"""
