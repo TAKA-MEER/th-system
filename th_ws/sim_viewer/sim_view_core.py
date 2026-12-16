@@ -105,8 +105,12 @@ def bounds_from_primitives(primitives, margin_m=1.0):
             min(ys) - margin_m, max(ys) + margin_m)
 
 
-def point_in_obstacle(x, y, primitives, radius_m=PERSON_RADIUS_M):
-    """半径つきの点が障害物（高さの重なる当たり判定）に重なるか。"""
+def obstacle_overlap_state(x, y, primitives, radius_m=PERSON_RADIUS_M):
+    """障害物ごとの重なりの深さ。外側・非衝突なら 0。
+
+    箱は x と y の重なり量の小さいほう、円柱は半径の食い込み。
+    """
+    depths = []
     for prim in primitives or []:
         pose = prim.get('pose') or [0, 0, 0, 0, 0, 0]
         z = float(pose[2]) if len(pose) > 2 else 0.0
@@ -116,8 +120,7 @@ def point_in_obstacle(x, y, primitives, radius_m=PERSON_RADIUS_M):
             if z + half <= 0.0 or z - half >= 1.7:
                 continue
             reach = float(prim.get('radius', 0.0)) + radius_m
-            if dx * dx + dy * dy < reach * reach:
-                return True
+            depths.append(max(0.0, reach - math.hypot(dx, dy)))
         elif prim.get('kind') == 'box':
             size = prim.get('size') or [0.0, 0.0, 0.0]
             if z + size[2] / 2.0 <= 0.0 or z - size[2] / 2.0 >= 1.7:
@@ -125,10 +128,21 @@ def point_in_obstacle(x, y, primitives, radius_m=PERSON_RADIUS_M):
             yaw = float(pose[5]) if len(pose) > 5 else 0.0
             lx = dx * math.cos(yaw) + dy * math.sin(yaw)
             ly = -dx * math.sin(yaw) + dy * math.cos(yaw)
-            if (abs(lx) < size[0] / 2.0 + radius_m
-                    and abs(ly) < size[1] / 2.0 + radius_m):
-                return True
-    return False
+            depths.append(min(
+                max(0.0, size[0] / 2.0 + radius_m - abs(lx)),
+                max(0.0, size[1] / 2.0 + radius_m - abs(ly))))
+    return depths
+
+
+def obstacle_penetration(x, y, primitives, radius_m=PERSON_RADIUS_M):
+    """障害物ごとの深さの最大値。外側・非衝突なら 0。"""
+    return max(obstacle_overlap_state(
+        x, y, primitives, radius_m), default=0.0)
+
+
+def point_in_obstacle(x, y, primitives, radius_m=PERSON_RADIUS_M):
+    """半径つきの点が障害物（高さの重なる当たり判定）に重なるか。"""
+    return obstacle_penetration(x, y, primitives, radius_m) > 0.0
 
 
 def validate_point(msg, bounds, robot_xy, radius_m=PERSON_RADIUS_M,
@@ -186,6 +200,7 @@ class PersonMotion:
         self.pose = [0.0, 0.0, 0.0]  # [x, y, yaw]
         self.target = None           # (x, y)
         self.speed = 0.8
+        self.stop_reason = None
 
     @property
     def moving(self):
@@ -198,9 +213,11 @@ class PersonMotion:
     def set_target(self, x, y, speed):
         self.target = (float(x), float(y))
         self.speed = clamp_person_speed(speed)
+        self.stop_reason = None
 
     def stop(self):
         self.target = None
+        self.stop_reason = None
 
     def step(self, dt, primitives=None, robot_xy=None):
         """dt 秒進める。動いた（または止まった）ら現在の姿勢を返す。"""
@@ -219,15 +236,34 @@ class PersonMotion:
         move = min(self.speed * dt, dist)
         nx = x + dx / dist * move
         ny = y + dy / dist * move
-        # 壁・箱の手前と機体の手前で止まる（すり抜けさせない）。
-        if primitives is not None and point_in_obstacle(
-                nx, ny, primitives, PERSON_RADIUS_M):
-            self.target = None
-            return list(self.pose)
-        if robot_xy is not None and math.hypot(
-                nx - robot_xy[0], ny - robot_xy[1]) < ROBOT_STOP_DIST_M:
-            self.target = None
-            return list(self.pose)
+        # 箱・壁の中では重なりが減る一歩だけ、機体の近くでは距離が
+        # 増える一歩だけ許す。外から入る一歩や中を横切る一歩は止める。
+        if primitives is not None:
+            before = obstacle_overlap_state(
+                x, y, primitives, PERSON_RADIUS_M)
+            after = obstacle_overlap_state(
+                nx, ny, primitives, PERSON_RADIUS_M)
+            blocked = False
+            for old, new in zip(before, after):
+                if old <= 0.0:
+                    if new > 0.0:
+                        blocked = True
+                        break
+                elif not (new < old):
+                    blocked = True
+                    break
+            if blocked:
+                self.target = None
+                self.stop_reason = '障害物があるので止まりました'
+                return list(self.pose)
+        if robot_xy is not None:
+            before = math.hypot(x - robot_xy[0], y - robot_xy[1])
+            after = math.hypot(nx - robot_xy[0], ny - robot_xy[1])
+            if after < ROBOT_STOP_DIST_M and not (
+                    before < ROBOT_STOP_DIST_M and after > before):
+                self.target = None
+                self.stop_reason = '機体が近いので止まりました'
+                return list(self.pose)
         self.pose = [nx, ny, math.atan2(dy, dx)]
         if move >= dist - 1e-9:
             self.target = None

@@ -11,6 +11,7 @@ const uiPane = $('uiPane')
 const divider = $('divider')
 const canvasWrap = $('canvasWrap')
 const staleBanner = $('staleBanner')
+const noticeBanner = $('noticeBanner')
 const statusMode = $('statusMode')
 const statusCmd = $('statusCmd')
 const statusVel = $('statusVel')
@@ -292,6 +293,11 @@ function connect() {
     } else if (msg.type === 'scan') {
       lastScan = msg
       if (scanPoints.visible) updateScanPoints()
+    } else if (msg.type === 'notice') {
+      noticeBanner.textContent = msg.text
+      noticeBanner.hidden = false
+      clearTimeout(noticeBanner.hideTimer)
+      noticeBanner.hideTimer = setTimeout(() => { noticeBanner.hidden = true }, 3000)
     } else if (msg.type === 'status') {
       statusMode.textContent = msg.mode
         ? `${msg.mode}${msg.state ? ` / ${msg.state}` : ''}${msg.estop ? '（非常停止）' : ''}`

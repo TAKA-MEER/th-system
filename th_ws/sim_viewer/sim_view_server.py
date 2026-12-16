@@ -26,6 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+from html import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sim_view_core as core  # noqa: E402
@@ -47,6 +48,45 @@ from websockets.asyncio.server import serve as ws_serve  # noqa: E402
 VIEWER_HTTP_PORT = 8090
 WEBUI_HTTP_PORT = 5173
 WEBSOCKET_PORT = 8091
+
+
+def _measure_unavailable_response(connection, request, webui_port):
+    """HTTP GET に案内を返す。WebSocket の upgrade 要求は変更しない。"""
+    if request.headers.get('Upgrade', '').lower() == 'websocket':
+        return None
+    if getattr(request, 'method', 'GET') != 'GET':
+        return None
+
+    host_header = request.headers.get('Host', '')
+    parsed = urlparse(f'//{host_header}')
+    hostname = parsed.hostname
+    try:
+        parsed.port  # 不正なポート表記を拒否する。
+        valid_host = (hostname is not None and '@' not in host_header
+                      and not any(ch in host_header for ch in '/\\?#\r\n'))
+    except ValueError:
+        valid_host = False
+    if valid_host:
+        safe_hostname = f'[{hostname}]' if ':' in hostname else hostname
+        return_host = f'http://{safe_hostname}:{int(webui_port)}/'
+    else:
+        return_host = f'http://localhost:{int(webui_port)}/'
+    body = ('<!doctype html><html lang="ja"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>測定機能</title><style>body{font:18px sans-serif;margin:2rem}'
+            'a{display:inline-block;padding:1rem 1.5rem;margin-top:1rem;'
+            'background:#1f4f96;color:white;border-radius:.5rem;text-decoration:none}'
+            '</style></head><body><p>シミュレーションには測定機能の画面がありません</p>'
+            f'<a href="{escape(return_host, quote=True)}">操作画面へ戻る</a>'
+            '</body></html>').encode('utf-8')
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+    headers = Headers([
+        ('Content-Type', 'text/html; charset=utf-8'),
+        ('Content-Length', str(len(body))),
+        ('Cache-Control', 'no-store'),
+    ])
+    return Response(200, 'OK', headers, body)
 
 
 def _load_primitives(scene_dir):
@@ -184,7 +224,7 @@ class ClientSession:
     """相手ごとの送信者。種類別（pose/scan/status）に最新 1 件だけ持ち、
     送信タスクは 1 本。溜めず、失敗・時間切れなら接続を閉じる。"""
 
-    _ORDER = ('pose', 'scan', 'status')
+    _ORDER = ('pose', 'scan', 'status', 'notice')
 
     def __init__(self, websocket, send_timeout_s=0.5):
         self.websocket = websocket
@@ -450,6 +490,7 @@ class SimViewNode(Node):
             self._handle_message(message)
         if not self._person.moving:
             return
+        self._person.stop_reason = None
         with self._lock:
             robot = self._models.get('th_robot')
             robot_xy = [robot[0], robot[1]] if robot else None
@@ -457,6 +498,9 @@ class SimViewNode(Node):
         if new_pose is not None:
             self._set_entity('inspector', new_pose[0], new_pose[1],
                              self._person_base_z(), new_pose[2])
+            if self._person.stop_reason:
+                self.broadcast({'type': 'notice',
+                                'text': self._person.stop_reason})
 
     def _person_base_z(self):
         """既存の inspector（中心が地面から浮いたモデル）と新設モデルを両立させる。"""
@@ -551,7 +595,13 @@ async def _main_async(args, node, shutdown_event=None):
         finally:
             node.remove_client(websocket)
 
-    async with ws_serve(handler, host, getattr(args, 'ws_port', WEBSOCKET_PORT)):
+    async def process_request(connection, request):
+        return _measure_unavailable_response(
+            connection, request, getattr(args, 'webui_port', WEBUI_HTTP_PORT))
+
+    async with ws_serve(
+            handler, host, getattr(args, 'ws_port', WEBSOCKET_PORT),
+            process_request=process_request):
         if shutdown_event is None:
             await asyncio.Future()  # 終わらない（SIGINT で止まる）
         else:
