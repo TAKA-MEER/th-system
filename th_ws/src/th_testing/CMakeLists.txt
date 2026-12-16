@@ -1177,6 +1177,12 @@ if(BUILD_TESTING)
     test/test_athome_jog_speed_node.py
     TIMEOUT 240)
 
+  # 手動走行のリース満了で PAUSE へ戻る（#43。SM-3.1.2-011）。本物の state_manager を
+  # 起動し /ui/jog_lease で RUN→PAUSE→RUN と jog_active が立たないことを縛る。rclpy 要。
+  ament_add_pytest_test(test_manual_jog_lease_node
+    test/test_manual_jog_lease_node.py
+    TIMEOUT 240)
+
   # 別の PC の制御系の同時起動の検知（Spec-safety §6.4）。本物の safety_monitor を
   # 起動し、/cmd_vel に 2 つ目の publisher を出したときの振る舞い（止める側と
   # 記録だけ）を縛る。rclpy 要＝ホスト除外。
