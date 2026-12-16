@@ -1824,6 +1824,36 @@ def test_prep_save_failed_event_stays_and_guides_with_reason(state_core_bundle, 
     assert guide[0].args["detail"] == "ポーズグラフが更新されませんでした"
 
 
+@pytest.mark.rule("T-PREP-04")
+@pytest.mark.parametrize("reason", [
+    "target_lost", "low_confidence", "no_target", "no_map_tf",
+    "two_point_too_close", "pin_close_to_wall_cancelled",
+])
+def test_prep_register_rejected_guide_carries_reason_key(state_core_bundle, reason):
+    """#65: 拒否の理由（キー）が guide の detail に載る。画面が日本語にする。"""
+    core = state_core_bundle[0]
+    d = core.step("PREP", "REGISTER", "evt.register_rejected", _mk_ctx(arg={"reason": reason}))
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == ("PREP", "MAPPING")
+    guide = [e for e in d.effects if e.name == "guide"]
+    assert len(guide) == 1
+    assert guide[0].args["key"] == "register_rejected"
+    assert guide[0].args["detail"] == reason
+
+
+@pytest.mark.rule("T-PREP-04")
+def test_prep_register_rejected_without_reason_still_guides(state_core_bundle):
+    """理由の無い evt.register_rejected（arg_json が空）でも壊れず、理由なしで案内する。"""
+    core = state_core_bundle[0]
+    d = core.step("PREP", "REGISTER", "evt.register_rejected", _mk_ctx(arg={}))
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == ("PREP", "MAPPING")
+    guide = [e for e in d.effects if e.name == "guide"]
+    assert len(guide) == 1
+    assert guide[0].args["key"] == "register_rejected"
+    assert not guide[0].args.get("detail")
+
+
 # ============================================================
 # A-11 ③ / SM-3.1.2-144: PREP の「待機場所へ」は戻る先の地図が無いと拒否する
 # ============================================================

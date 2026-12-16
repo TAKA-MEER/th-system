@@ -60,7 +60,9 @@ export const REJECT_REASONS = {
   no_map_tf: '自己位置（地図座標）が取得できません',
   no_pending: '登録を開始してから押してください',
   no_first_point: '1 回目を押してから 2 回目を押してください',
-  two_point_too_close: '1 回目からほとんど動いていません。向きたい方向へ一歩進んでから押してください',
+  two_point_too_close: '人がほとんど動いていません。機体に向いてほしい方向へ、人が一歩進んでから押してください',
+  // 壁の警告で人が「やめる」を選んだ（pin_registrar が evt.register_rejected に載せる。拒否ではなく取りやめ）。
+  pin_close_to_wall_cancelled: '登録をやめました',
   // 8-g P5a-ui: 自律測定の入口の拒否（Spec-modes.md SM-3.1.2-120）。
   measure_link_lost: '測定機能と通信できません（生存確認が届いていません）',
   measure_version_mismatch: '測定機能との確認版が一致しません',

@@ -1,3 +1,5 @@
+import { REJECT_REASONS } from './reasons.js'
+
 // i18n/guides.js — guide{key} -> Japanese (W-3 banner text).
 // Source of truth: th_ws/src/th_state/config/transitions.yaml の guide の
 // `key` (遷移表が正。DetailedDesign-names.md §4.2 の一覧は古い)。
@@ -9,7 +11,7 @@ export const GUIDES = {
   home_arrived: '待機場所に到着しました',
   leash_not_connected: 'リードデバイスが接続されていません',
   target_lost: '対象を見失いました。立ってほしい位置に立ってください',
-  register_rejected: '対象の登録が拒否されました',
+  register_rejected: '登録できませんでした',
   register_target_lost: '登録中に対象を見失いました。立ってほしい位置に立ってください',
   line_lost: '誘導線を見失いました',
   summon_clear_timeout: '退避待ちが時間切れになりました',
@@ -30,4 +32,22 @@ export const GUIDES = {
 export function guideLabel(key) {
   if (!key) return null
   return GUIDES[key] ?? null
+}
+
+// 帯に出す文。detail は、保存失敗などは機体が日本語で渡す。register_rejected だけは
+// 理由の「キー」（pin_registrar の reason）で届くので reasons.js で日本語にする。
+// 知らないキー・無いときは生のまま出さず、見出しだけにする。
+// 壁の警告で人が「やめる」を選んだときは拒否ではないので「登録をやめました」。
+export const REGISTER_CANCELLED_REASON = 'pin_close_to_wall_cancelled'
+
+export function guideText(key, detail) {
+  const label = guideLabel(key)
+  if (!label) return null
+  if (key === 'register_rejected') {
+    if (detail === REGISTER_CANCELLED_REASON) return REJECT_REASONS[REGISTER_CANCELLED_REASON]
+    const reason = typeof detail === 'string' && Object.hasOwn(REJECT_REASONS, detail)
+      ? REJECT_REASONS[detail] : null
+    return reason ? `${label}（${reason}）` : label
+  }
+  return detail ? `${label}（${detail}）` : label
 }
