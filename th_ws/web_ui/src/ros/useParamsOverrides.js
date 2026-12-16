@@ -12,9 +12,9 @@
 import { useMemo } from 'react'
 import { SERVICES, SRV_TYPES } from './topics.js'
 import { withTimeout } from './paramCodec.js'
-import { pendingDiff } from './paramsPending.js'
+import { pendingDiff, saveChanges } from './paramsPending.js'
 
-export { pendingDiff }
+export { pendingDiff, saveChanges }
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 
