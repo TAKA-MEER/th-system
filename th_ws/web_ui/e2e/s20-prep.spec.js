@@ -723,11 +723,15 @@ test('F-6: mappingActive 不明の間は「地図作成開始」が非活性', a
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
   await expect(page.locator('[data-testid="s20-map-gate-start"]')).toBeDisabled()
+  // fix-37: null のときは押せず set_mapping も 0 回。
+  expect(await stdSetBoolCalls(page)).toEqual([])
 })
 
 // 画面の作り直し: mappingActive===true（起動時から動いている通常ケース）は
-// 入口カードが出ずに地図が直接出る。set_mapping / toggle_mapping は呼ばない。
-test('F-6: mappingActive===true なら入口カードが出ず地図が直接出る（何も呼ばない）', async ({ page }) => {
+// 入口カードが出ずに地図が直接出る。押す経路が無いので set_mapping /
+// toggle_mapping は呼ばれない（fix-37 で直すのは「入口が出ていて true の
+// ときに押す」場合で、下の fix-37 の試験が縛る）。
+test('F-6: mappingActive===true なら入口カードが出ず地図が直接出る（押す経路が無く何も呼ばない）', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     { pins: PINS, targets: TARGETS, mappingActive: true },
@@ -784,6 +788,104 @@ test('F-6: mappingActive===false なら toggle_mapping を呼んでから表示�
     'toggle_mapping は使わない（A-11）').toBe(false)
   // A-11: 冪等な set_mapping{data:true} で開始する（トグルは重なると停止へ反転する）。
   expect(await stdSetBoolCalls(page)).toEqual([{ service: '/slam_control/set_mapping', data: true }])
+})
+
+// fix-37 (#37): 入口が出たあと mappingActive が true になっても（ラッチで入口が
+// 残る。地図作成が起動時から動いている通常ケース）押せば set_mapping{data:true}
+// をちょうど 1 回呼んで地図を開く。false のときだけ呼んでいた旧挙動では、機体側が
+// 未保存（dirty）を立てず、終了しても保存の確認が出なかった。
+test('fix-37: 入口で mappingActive===true でも押すと set_mapping が 1 回呼ばれて地図が開く', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: [], targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  await expect(gate).toBeVisible()
+  await setTestMappingActive(page, true)
+  await page.waitForTimeout(300)
+  await expect(gate).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await gate.click()
+  await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
+  expect(await stdSetBoolCalls(page)).toEqual([{ service: '/slam_control/set_mapping', data: true }])
+})
+
+// fix-37 (#37): mappingActive===true で set_mapping が失敗したら、入口のまま
+// 理由（と「もう一度」）が出て地図は開かない。呼ばれたのはちょうど 1 回。
+test('fix-37: mappingActive===true で set_mapping が失敗したら入口のまま理由が出る', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: [], targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  await expect(gate).toBeVisible()
+  await setTestMappingActive(page, true)
+  await expect(gate).toBeVisible()
+  await page.evaluate(() => {
+    window.__thTestServices = { '/slam_control/set_mapping': { success: false, message: '機体側が忙しい' } }
+  })
+  await gate.click()
+  await expect(page.locator('[data-testid="s20-map-gate-err"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-gate-err"]')).toContainText('機体側が忙しい')
+  await expect(page.locator('[data-testid="s20-map-gate-retry"]')).toBeVisible()
+  await expect(gate).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  expect(await stdSetBoolCalls(page)).toEqual([{ service: '/slam_control/set_mapping', data: true }])
+})
+
+// fix-37 (#38): 入口で非常停止（ESTOP）→ 解除して PREP/MAPPING に戻っても
+// 入口のまま。押していないのに地図作成中の画面にならない。入口が出ている間は
+// mappingActive が true になっていてもラッチで入口が残っている状態を再現する。
+test('fix-37: 入口で ESTOP → PREP/MAPPING に戻っても入口のまま', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: [], targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  await expect(gate).toBeVisible()
+  await setTestMappingActive(page, true)
+  await page.waitForTimeout(300)
+  await expect(gate).toBeVisible()
+  await setTestState(page, { mode: 'ESTOP', state: 'NONE' })
+  await setTestState(page, { mode: 'PREP', state: 'MAPPING' })
+  await expect(gate).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+})
+
+// fix-37 (#38): CARRY（手押し）でも同じ。ESTOP とは別の条件なので別々に縛る。
+test('fix-37: 入口で CARRY → PREP/MAPPING に戻っても入口のまま', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: [], targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  const gate = page.locator('[data-testid="s20-map-gate-start"]')
+  await expect(gate).toBeVisible()
+  await setTestMappingActive(page, true)
+  await page.waitForTimeout(300)
+  await expect(gate).toBeVisible()
+  await setTestState(page, { mode: 'CARRY', state: 'NONE' })
+  await setTestState(page, { mode: 'PREP', state: 'MAPPING' })
+  await expect(gate).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+})
+
+// fix-37 (#38): 地図を開いたあとの ESTOP → 復帰では地図のまま（入口に戻らない）。
+test('fix-37: 地図を開いたあとの ESTOP → 復帰では地図のまま', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    { pins: [], targets: TARGETS, mappingActive: false },
+  )
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
+  await setTestState(page, { mode: 'ESTOP', state: 'NONE' })
+  await setTestState(page, { mode: 'PREP', state: 'MAPPING' })
+  await expect(page.locator('[data-testid="s20-map"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-gate-start"]')).toHaveCount(0)
 })
 
 // WS-9Y: 前回セッションのピンが残っていれば入口カードに「新しい試験日として開始」を出す。
