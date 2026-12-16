@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
+import { useTrackerBooting } from '../ros/useTrackerBooting.js'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useRoutePreview } from '../ros/useRoutePreview.js'
@@ -49,6 +50,8 @@ export default function S12TeachFollow({ onFinish }) {
   const { ros, state, stale } = useSystemState()
   const sendTrigger = useTrigger()
   const personTargets = usePersonTargets(ros)
+  // 「起動中…」は人検出を入にしてから最初の検出が届くまでだけ（Spec-webui §3.5）。
+  const booting = useTrackerBooting(state?.tracker_enabled, personTargets)
   const routeStatus = useRouteStatus(ros)
   const routes = useRouteCatalog(ros)
   const routePreview = useRoutePreview(ros)
@@ -175,7 +178,7 @@ export default function S12TeachFollow({ onFinish }) {
                   selectedIndex={selectedIndex}
                   isLost={personTargets?.is_lost ?? false}
                   confidence={personTargets?.confidence}
-                  booting={state?.tracker_enabled === true && candidates.length === 0}
+                  booting={booting}
                   onSelect={handleSelectTarget}
                   pad={30}
                 />

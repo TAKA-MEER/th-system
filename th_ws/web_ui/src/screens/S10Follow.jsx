@@ -15,6 +15,7 @@
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
+import { useTrackerBooting } from '../ros/useTrackerBooting.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
@@ -35,6 +36,8 @@ export default function S10Follow({ onFinish }) {
   const { ros, state, stale } = useSystemState()
   const sendTrigger = useTrigger()
   const personTargets = usePersonTargets(ros)
+  // 「起動中…」は人検出を入にしてから最初の検出が届くまでだけ（Spec-webui §3.5）。
+  const booting = useTrackerBooting(state?.tracker_enabled, personTargets)
   const disabledAll = stale || state?.mode == null
 
   const stateName = state?.state ?? null
@@ -112,7 +115,7 @@ export default function S10Follow({ onFinish }) {
                 selectedIndex={selectedIndex}
                 isLost={personTargets?.is_lost ?? false}
                 confidence={personTargets?.confidence}
-                booting={state?.tracker_enabled === true && candidates.length === 0}
+                booting={booting}
                 onSelect={handleSelectTarget}
                 pad={30}
               />
