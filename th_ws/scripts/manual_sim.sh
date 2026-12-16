@@ -2,7 +2,7 @@
 # manual_sim.sh — 人が操作するシミュレーション（manual sim）の起動口。
 #
 #   th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME]
-#                               [--no-webui-build] [--dry-run]
+#                               [--no-webui-build] [--dry-run] [--open]
 #
 # --scene DIR は world.world と scene.json（robot.pose = [x, y, yaw]）と
 # 任意の scene.glb を持つフォルダ。--scene default で panel_room を強制する。
@@ -10,6 +10,7 @@
 # fk-simulation の既定シーン（あれば）、最後に panel_room（機体 -4,-3,0）。
 # コンテナ th_manual_sim（ROS_DOMAIN_ID=81）の中で launch とビューアを
 # 起こす。詳しい使い方は docs/simulation.md「人が操作するシミュレーション」。
+# --open は画面の準備ができた行（開く:）を見てブラウザを 1 回だけ開く。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 TH_WS_DIR="$(dirname "$SCRIPT_DIR")"
@@ -20,10 +21,12 @@ LAN=0
 IMAGE="th-manual-sim:latest"
 NO_WEBUI_BUILD=0
 DRY_RUN=0
+OPEN=0
+ORIGINAL_ARGS=("$@")
 
 usage() {
     cat <<'EOF'
-使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run]
+使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open]
 
   --scene DIR        シーンのフォルダ（world.world / scene.json / 任意で scene.glb）
                      default で既定の panel_room を強制する
@@ -31,6 +34,7 @@ usage() {
   --image NAME       像の名前（既定 th-manual-sim:latest。無ければ Dockerfile から作る）
   --no-webui-build   WebUI の dist を作らない（Windows では cmd 側で作る）
   --dry-run          起動せず、実行するコマンドを表示するだけ
+  --open             画面の準備ができたらブラウザを 1 回だけ開く
 EOF
 }
 
@@ -49,6 +53,7 @@ while [ $# -gt 0 ]; do
         --lan) LAN=1; shift ;;
         --no-webui-build) NO_WEBUI_BUILD=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
+        --open) OPEN=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "知らない引数です: $1"; usage >&2; exit 2 ;;
     esac
@@ -58,12 +63,41 @@ done
 
 # ── シーンの解決 ───────────────────────────────────────────────
 STAGING_DIR=""
+LOG_FILE=""
+OUT_FILE=""
+TMP_OUT=""
+WATCH_PID=""
+WATCH_FLAG=""
 cleanup() {
     if [ -n "$STAGING_DIR" ] && [ -d "$STAGING_DIR" ]; then
         rm -rf "$STAGING_DIR"
     fi
 }
-trap cleanup EXIT
+finish() {
+    if [ -n "$WATCH_FLAG" ]; then
+        : > "$WATCH_FLAG" 2>/dev/null || true
+    fi
+    if [ -n "$WATCH_PID" ]; then
+        wait "$WATCH_PID" 2>/dev/null || true
+        WATCH_PID=""
+    fi
+    cleanup
+    if [ -n "$WATCH_FLAG" ]; then
+        rm -f "$WATCH_FLAG" 2>/dev/null || true
+    fi
+    if [ -n "$TMP_OUT" ]; then
+        rm -f "$TMP_OUT" 2>/dev/null || true
+    fi
+    if [ -n "$LOG_FILE" ]; then
+        shown="$LOG_FILE"
+        if grep -qi microsoft /proc/version 2>/dev/null \
+                && command -v wslpath >/dev/null 2>&1; then
+            shown="$(wslpath -w "$LOG_FILE" 2>/dev/null || echo "$LOG_FILE")"
+        fi
+        echo "ログ: $shown"
+    fi
+}
+trap finish EXIT
 
 FORCE_PANEL=0
 FK_SCENE_DIR=""
@@ -357,8 +391,126 @@ if [ "$DRY_RUN" -eq 1 ]; then
     exit 0
 fi
 
-echo "起動します（Ctrl-C で止まります）…"
-"${DOCKER_RUN[@]}" &
+# ── ログと画面出力 ─────────────────────────────────────────────
+# 実走のたびにログを作り、画面と同じ内容を書く。docker の出力は
+# ログ（作れなければ一時ファイル）へ書き、監視プロセスが画面へ流す。
+# ログの置き場が作れなくても起動する（注意を出すだけ）。
+# 監視は --open のとき、出力に「開く: <URL>」が現れたら一度だけ
+# ブラウザを開く（接続で空きを確かめない。mirrored の WSL では
+# 空きポートへの接続が長く待たされるため）。
+LOG_DIR="${TH_SIM_LOG_DIR:-$TH_WS_DIR/sim_logs}"
+LOG_STAMP="$(date '+%Y%m%d-%H%M%S')"
+if mkdir -p "$LOG_DIR" 2>/dev/null; then
+    candidate="$LOG_DIR/$LOG_STAMP.log"
+    if : >> "$candidate" 2>/dev/null; then
+        LOG_FILE="$candidate"
+    fi
+fi
+if [ -n "$LOG_FILE" ]; then
+    OUT_FILE="$LOG_FILE"
+else
+    echo "注意: ログの置き場を作れません: $LOG_DIR" >&2
+    TMP_OUT="$(mktemp "${TMPDIR:-/tmp}/manual_sim_out.XXXXXXXX" 2>/dev/null || true)"
+    OUT_FILE="$TMP_OUT"
+fi
+
+if [ -n "$OUT_FILE" ]; then
+    COMMIT="$(git -c safe.directory='*' -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+    [ -n "$COMMIT" ] || COMMIT="不明"
+    {
+        echo "日時: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "コミット: $COMMIT"
+        echo "引数: ${ORIGINAL_ARGS[*]}"
+        echo "---"
+    } >> "$OUT_FILE"
+    WATCH_FLAG="${TMPDIR:-/tmp}/manual_sim_done.$$.$RANDOM"
+    "$PYBIN" - "$OUT_FILE" "$WATCH_FLAG" "$OPEN" <<'PY' &
+import os
+import re
+import subprocess
+import sys
+import time
+
+path, flag, open_flag = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+pos = 0
+carry = ''
+opened = False
+
+
+def emit(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+def open_browser(url):
+    command = os.environ.get('TH_SIM_OPEN_CMD')
+    if command:
+        argv = [command, url]
+    else:
+        try:
+            with open('/proc/version', encoding='utf-8', errors='replace') as f:
+                version = f.read().lower()
+        except OSError:
+            version = ''
+        if 'microsoft' in version:
+            argv = ['powershell.exe', '-NoProfile', '-Command',
+                    "Start-Process '%s'" % url.replace("'", "''")]
+        else:
+            argv = ['xdg-open', url]
+    try:
+        subprocess.Popen(argv, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    except OSError as e:
+        print(f'ブラウザを開けませんでした: {url} ({e})',
+              file=sys.stderr, flush=True)
+
+
+def read_new():
+    global pos
+    try:
+        with open(path, 'rb') as f:
+            f.seek(pos)
+            data = f.read()
+            pos = f.tell()
+    except OSError:
+        return ''
+    return data.decode('utf-8', errors='replace')
+
+
+def maybe_open(text):
+    global opened, carry
+    if not open_flag or opened:
+        return
+    match = re.search(r'開く:\s*(https?://\S+)', carry + text)
+    if match:
+        opened = True
+        open_browser(match.group(1))
+    carry = (carry + text)[-200:]
+
+
+while True:
+    chunk = read_new()
+    if chunk:
+        emit(chunk)
+        maybe_open(chunk)
+    if os.path.exists(flag):
+        chunk = read_new()
+        if chunk:
+            emit(chunk)
+            maybe_open(chunk)
+        break
+    time.sleep(0.1)
+PY
+    WATCH_PID=$!
+fi
+
+if [ -n "$OUT_FILE" ]; then
+    echo "起動します（Ctrl-C で止まります）…" >> "$OUT_FILE"
+    "${DOCKER_RUN[@]}" >> "$OUT_FILE" 2>&1 &
+else
+    echo "起動します（Ctrl-C で止まります）…"
+    "${DOCKER_RUN[@]}" &
+fi
 DOCKER_PID=$!
 
 forward_stop() {

@@ -48,6 +48,86 @@ def _run_bash(args, cwd=None, env=None):
         text=True, encoding='utf-8', errors='replace', timeout=60)
 
 
+def _free_ports(count):
+    held = []
+    ports = []
+    try:
+        for _i in range(count):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.bind(('127.0.0.1', 0))
+            held.append(sock)
+            ports.append(sock.getsockname()[1])
+        return ports
+    finally:
+        for sock in held:
+            sock.close()
+
+
+def _make_fake_docker(tmp_path, run_body):
+    fakebin = tmp_path / 'fakebin'
+    fakebin.mkdir(exist_ok=True)
+    shim = fakebin / 'docker'
+    shim.write_text(
+        '#!/bin/sh\n'
+        'case "$1" in\n'
+        '  ps) exit 0 ;;\n'
+        '  image) exit 0 ;;\n'
+        f'  run) {run_body} ;;\n'
+        '  stop) exit 0 ;;\n'
+        'esac\n'
+        'exit 0\n', encoding='utf-8')
+    subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(shim))}'],
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+    return fakebin
+
+
+def _run_real(tmp_path, fakebin, scene_dir, args, env_extra=None):
+    wrapper = tmp_path / 'run_manual_sim.sh'
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+        f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+    env = dict(os.environ)
+    env['PYTHONIOENCODING'] = 'utf-8'
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [BASH, _bash_path(str(wrapper)), '--scene', scene_dir,
+         '--no-webui-build'] + args,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding='utf-8', errors='replace',
+        env=env, timeout=60)
+
+
+def _ensure_dist():
+    dist_index = os.path.join(_TH_WS, 'web_ui', 'dist', 'index.html')
+    created = False
+    if not os.path.exists(dist_index):
+        os.makedirs(os.path.dirname(dist_index), exist_ok=True)
+        with open(dist_index, 'w', encoding='utf-8') as f:
+            f.write('<html></html>')
+        created = True
+    return dist_index, created
+
+
+def _cleanup_dist(dist_index, created):
+    if created:
+        os.remove(dist_index)
+        try:
+            os.rmdir(os.path.dirname(dist_index))
+        except OSError:
+            pass
+
+
+def _wait_for_record(path, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.exists() and path.stat().st_size > 0:
+            return True
+        time.sleep(0.05)
+    return False
+
+
 @pytest.fixture()
 def scene_dir(tmp_path):
     (tmp_path / 'world.world').write_text(
@@ -369,6 +449,121 @@ class TestManualSimSh:
         text = open(_SH, encoding='utf-8').read()
         assert 'trap forward_stop INT TERM HUP' in text
         assert 'docker stop th_manual_sim' in text
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestManualSimOpenAndLog:
+    def _make_opener(self, tmp_path, record):
+        if os.name == 'nt':
+            opener = tmp_path / 'opener.cmd'
+            opener.write_text(
+                '@echo off\r\n'
+                'echo %1 >> "%FAKE_OPEN_RECORD%"\r\n', encoding='utf-8')
+        else:
+            opener = tmp_path / 'opener.sh'
+            opener.write_text(
+                '#!/bin/sh\n'
+                'echo "$1" >> "$FAKE_OPEN_RECORD"\n', encoding='utf-8')
+            subprocess.run(
+                [BASH, '-c', f'chmod +x {_bash_path(str(opener))}'],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        return opener
+
+    def test_open_only_once_with_open_flag(self, scene_dir, tmp_path):
+        record = tmp_path / 'opened.txt'
+        opener = self._make_opener(tmp_path, record)
+        port, = _free_ports(1)
+        common = {
+            'TH_MANUAL_SIM_PORTS': str(port),
+            'TH_SIM_OPEN_CMD': str(opener),
+            'FAKE_OPEN_RECORD': str(record),
+            'TH_SIM_LOG_DIR': _bash_path(str(tmp_path / 'logs')),
+        }
+        dist_index, created = _ensure_dist()
+        try:
+            # 開く: が 2 回出ても、開くのは 1 回だけ。
+            fakebin = _make_fake_docker(
+                tmp_path,
+                'echo "fake docker run $*"; '
+                'echo "開く: http://localhost:8090/"; '
+                'echo "開く: http://localhost:8090/"; exit 0')
+            result = _run_real(tmp_path, fakebin, scene_dir, ['--open'], common)
+            assert result.returncode == 0, result.stderr
+            assert _wait_for_record(record), 'ブラウザを開くコマンドが呼ばれない'
+            lines = [line.strip() for line in
+                     record.read_text(encoding='utf-8').splitlines()
+                     if line.strip()]
+            assert lines == ['http://localhost:8090/'], lines
+
+            # --open なしでは開かない。
+            if record.exists():
+                record.unlink()
+            fakebin = _make_fake_docker(
+                tmp_path,
+                'echo "fake docker run $*"; '
+                'echo "開く: http://localhost:8090/"; exit 0')
+            result = _run_real(tmp_path, fakebin, scene_dir, [], common)
+            assert result.returncode == 0, result.stderr
+            time.sleep(0.5)
+            assert not record.exists()
+            assert '開く: http://localhost:8090/' in result.stdout
+
+            # 開く: が出ないまま終わったら開かず、見張りのプロセスも残らない
+            # （残っていれば標準出力のパイプが閉じず、ここで止まる）。
+            if record.exists():
+                record.unlink()
+            fakebin = _make_fake_docker(
+                tmp_path, 'echo "fake docker run $*"; exit 0')
+            start = time.monotonic()
+            result = _run_real(tmp_path, fakebin, scene_dir, ['--open'], common)
+            elapsed = time.monotonic() - start
+            assert result.returncode == 0, result.stderr
+            assert elapsed < 20, f'見張りが残って終わらない（{elapsed:.1f} 秒）'
+            assert not record.exists()
+        finally:
+            _cleanup_dist(dist_index, created)
+
+    def test_log_contains_output_and_exit_code(self, scene_dir, tmp_path):
+        log_dir = tmp_path / 'logs'
+        port, = _free_ports(1)
+        common = {
+            'TH_MANUAL_SIM_PORTS': str(port),
+            'TH_SIM_LOG_DIR': _bash_path(str(log_dir)),
+        }
+        dist_index, created = _ensure_dist()
+        try:
+            fakebin = _make_fake_docker(
+                tmp_path,
+                'echo "fake docker run $*"; echo "docker-msg"; exit 3')
+            result = _run_real(tmp_path, fakebin, scene_dir, [], common)
+            # 終了コードは docker のものがそのまま返る（0 以外でも）。
+            assert result.returncode == 3, result.stderr
+            assert 'fake docker run' in result.stdout
+            assert 'docker-msg' in result.stdout
+            logs = sorted(log_dir.glob('*.log'))
+            assert len(logs) == 1, logs
+            text = logs[0].read_text(encoding='utf-8', errors='replace')
+            assert 'fake docker run' in text
+            assert 'docker-msg' in text
+            assert 'コミット:' in text
+            assert '引数:' in text
+            assert 'ログ:' in result.stdout
+            assert logs[0].name in result.stdout
+
+            # 置き場が作れなくても起動する（注意を出すだけ）。
+            blocker = tmp_path / 'blocker'
+            blocker.write_text('not a dir', encoding='utf-8')
+            env = dict(common)
+            env['TH_SIM_LOG_DIR'] = _bash_path(str(blocker / 'sub'))
+            fakebin = _make_fake_docker(
+                tmp_path, 'echo "fake docker run $*"; exit 0')
+            result = _run_real(tmp_path, fakebin, scene_dir, [], env)
+            assert result.returncode == 0, result.stderr
+            assert 'fake docker run' in result.stdout
+            assert 'ログの置き場を作れません' in result.stderr
+            assert 'ログ:' not in result.stdout
+        finally:
+            _cleanup_dist(dist_index, created)
 
 
 class TestCmdAndEntry:
