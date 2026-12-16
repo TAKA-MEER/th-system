@@ -322,6 +322,25 @@ class TestFollowRunnerNode(unittest.TestCase):
             f'短い is_lost で evt が出た: {self._lost_events()}'
         self._wait_cmd(lambda c: c.linear.x > 0.02, 3.0, '見え直したあとの前進')
 
+        # 2 回目の短い見失いでも evt を出さない。is_lost=False に戻ったら
+        # 保険の起点（_lost_since_ms）は計り直されるはずで、計り直さない
+        # 実装だと起点が 1 回目の見失いのままになり、2 回目で即座に出る。
+        self._targets_timer.cancel()
+        self._publish_targets(is_lost=True)
+        self._spin(0.3)
+        assert self._lost_events() == [], \
+            f'2 回目の短い is_lost で evt が出た（起点が計り直されていない）: {self._lost_events()}'
+        # 見え直して周期送信を再開する（タイマーの片付けは tearDown のまま）。
+        self._publish_targets(is_lost=False)
+        old_timer = self._targets_timer
+        old_timer.cancel()
+        self.node.destroy_timer(old_timer)
+        self._targets_timer = self.node.create_timer(0.1, self._publish_targets)
+        self._spin(1.0)
+        assert self._lost_events() == [], \
+            f'見え直したあと evt が出た: {self._lost_events()}'
+        self._wait_cmd(lambda c: c.linear.x > 0.02, 3.0, '2 回目の見え直し後の前進')
+
     def test_e_target_outage_stops_and_emits_once(self):
         self._to_running((2.0, 0.0))
         self._targets_timer.cancel()
