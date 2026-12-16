@@ -237,7 +237,7 @@ def test_k_teach_reset_restarts_in_mapping_mode(slam, probe, monkeypatch):
     monkeypatch.setattr(slam, '_kill_slam_toolbox', fake_kill)
     monkeypatch.setattr(slam, '_wait_for_slam_restart', lambda *a: None)
     monkeypatch.setattr(slam, '_set_localization',
-                        lambda enabled: calls.append(('loc', enabled)))
+                        lambda enabled, *a: calls.append(('loc', enabled)))
     slam._open_route_base = '/x/前の経路'
     slam._set_active(False)       # 直前の再生で凍結されていた状況
     old_instance = slam._instance_id
