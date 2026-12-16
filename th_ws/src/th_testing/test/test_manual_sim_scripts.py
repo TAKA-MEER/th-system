@@ -1121,8 +1121,9 @@ class TestSimCmd:
             '    exit /b 0\r\n'
             ')\r\n'
             'if "%~6"=="bash" (\r\n'
-            '    if exist "%FAKE_WSL_DOCKER_BAD%" del "%FAKE_WSL_DOCKER_BAD%"\r\n'
-            '    exit /b %FAKE_WSL_BASH_EXIT%\r\n'
+            '    if not defined FAKE_WSL_KEEP_BAD '
+            'del "%FAKE_WSL_DOCKER_BAD%" 2>nul\r\n'
+            '    exit /b %FAKE_WSL_SETUP_EXIT%\r\n'
             ')\r\n'
             'if "%~4"=="bash" exit /b %FAKE_WSL_BASH_EXIT%\r\n'
             'exit /b 0\r\n',
@@ -1141,10 +1142,12 @@ class TestSimCmd:
             env['FAKE_WSL_RECORD'] = str(record)
             env['FAKE_WSL_WHOAMI'] = 'simuser'
             env['FAKE_WSL_BASH_EXIT'] = '0'
+            env['FAKE_WSL_SETUP_EXIT'] = '0'
             env['FAKE_WSL_DOCKER_BAD'] = str(docker_bad)
             env['TH_SIM_NO_PAUSE'] = '1'
             for key in ('TH_SIM_SCENE_DIR', 'TH_WSL_DISTRO',
-                        'FAKE_WSL_TRUE_FAIL'):
+                        'FAKE_WSL_TRUE_FAIL', 'FAKE_WSL_SETUP_EXIT',
+                        'FAKE_WSL_KEEP_BAD'):
                 env.pop(key, None)
             if env_extra:
                 env.update(env_extra)
@@ -1207,6 +1210,44 @@ class TestSimCmd:
         assert 'simuser' in setup, setup
         assert any(' bash ' in line and '--scene default' in line
                    for line in lines), lines
+
+    def test_setup_exit_100_shows_network_error_without_reboot(self,
+                                                               tmp_path):
+        run_sim, docker_bad, _ = self._make_fake_wsl(tmp_path)
+        docker_bad.write_text('x')
+        result, lines = run_sim(
+            [], env_extra={'FAKE_WSL_SETUP_EXIT': '100',
+                           'FAKE_WSL_KEEP_BAD': '1'},
+            stdin_text='Y\n')
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert ('Docker を入れられませんでした。インターネットにつながっているか'
+                '確かめて、もう一度 sim.cmd を開いてください。'
+                ) in result.stdout, result.stdout
+        assert '再起動' not in result.stdout
+        assert not any('--scene default' in line for line in lines), lines
+
+    def test_setup_exit_3_shows_reboot_message(self, tmp_path):
+        run_sim, docker_bad, _ = self._make_fake_wsl(tmp_path)
+        docker_bad.write_text('x')
+        result, lines = run_sim(
+            [], env_extra={'FAKE_WSL_SETUP_EXIT': '3',
+                           'FAKE_WSL_KEEP_BAD': '1'},
+            stdin_text='Y\n')
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert ('PC を再起動してもう一度 sim.cmd を開いてください。'
+                ) in result.stdout
+        assert not any('--scene default' in line for line in lines), lines
+
+    def test_setup_exit_0_rechecks_docker_and_shows_reboot(self, tmp_path):
+        run_sim, docker_bad, _ = self._make_fake_wsl(tmp_path)
+        docker_bad.write_text('x')
+        result, lines = run_sim(
+            [], env_extra={'FAKE_WSL_KEEP_BAD': '1'}, stdin_text='Y\n')
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert ('PC を再起動してもう一度 sim.cmd を開いてください。'
+                ) in result.stdout
+        version_calls = [line for line in lines if ' docker version' in line]
+        assert len(version_calls) == 2, lines
 
     def test_exit_code_from_sh_is_returned(self, tmp_path):
         run_sim, _, _ = self._make_fake_wsl(tmp_path)

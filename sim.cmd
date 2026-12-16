@@ -58,8 +58,17 @@ if "%WSL_ROOT%"=="" (
 )
 set "WSL_SETUP=%WSL_ROOT%/th_ws/scripts/sim_setup_docker.sh"
 call wsl -d %TH_WSL_DISTRO% -u root -- bash "%WSL_SETUP%" "%WSL_USER%"
+set "SETUP_RC=%ERRORLEVEL%"
+if "%SETUP_RC%"=="0" goto :setup_ok
+if "%SETUP_RC%"=="3" goto :setup_reboot
+echo Docker を入れられませんでした。インターネットにつながっているか確かめて、もう一度 sim.cmd を開いてください。
+set "EXIT_CODE=1"
+goto :end
+
+:setup_ok
 call wsl -d %TH_WSL_DISTRO% -- docker version >nul 2>&1
 if not errorlevel 1 goto :run_sim
+:setup_reboot
 echo PC を再起動してもう一度 sim.cmd を開いてください。
 set "EXIT_CODE=1"
 goto :end
