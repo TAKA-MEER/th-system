@@ -10,7 +10,7 @@
 //
 // Spec-webui §3.2 (2026-11-27 作り直し): ライン誘導・電子リードの入口は消えた。
 import { test, expect } from '@playwright/test'
-import { gotoScreen, gotoScreenWithRouteCatalog, setTestState } from './helpers.js'
+import { gotoScreen, gotoScreenWithRouteCatalog, stubTrigger } from './helpers.js'
 
 test('M-1: every menu tile is disabled while mode is INIT', async ({ page }) => {
   await gotoScreen(page, 'S01', { mode: 'INIT' })
@@ -62,17 +62,25 @@ test('mode ESTOP: 入れないタイルは dis 表示で、押すと mode_entry_
   await expect(page.getByTestId('s01-reason-window')).toContainText('今のモードからは移動できません')
 })
 
-test('tracker_disabled: FOLLOW shows its own reason text, distinct from mode_entry_denied', async ({ page }) => {
-  await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: true })
-  await setTestState(page, { tracker_enabled: false })
+// Spec-webui §3.2 / Spec-modes §9: 人検出が止まっていても追従走行は押せて、
+// 入ると機体側が自動で起動する。押すと ui.enter_mode{mode:FOLLOW} が送られる。
+test('人検出が止まった IDLE から追従走行を押すと ui.enter_mode(FOLLOW) が送られる', async ({ page }) => {
+  await stubTrigger(page, { 'ui.enter_mode': { accepted: true, reject_reason_key: null } })
+  await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: false })
 
   await page.getByTestId('s01-group-drive').click()
   const follow = page.getByTestId('s01-mode-FOLLOW')
-  await expect(follow).toHaveClass(/dis/)
+  await expect(follow).not.toHaveClass(/\bdis\b/)
   await follow.click()
-  await expect(page.getByTestId('s01-reason-window')).toContainText('人物追跡がOFFです')
-
-  // Closing returns to a clean state (no lingering modal / backdrop).
-  await page.getByTestId('s01-reason-window').getByRole('button', { name: '確認' }).click()
+  const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
+  const enter = calls.find((c) => c.trigger === 'ui.enter_mode')
+  expect(enter, 'ui.enter_mode が送られていない').toBeTruthy()
+  expect(enter.argJson, 'ui.enter_mode の mode が FOLLOW でない').toEqual({ mode: 'FOLLOW' })
   await expect(page.getByTestId('s01-reason-window')).toHaveCount(0)
+
+  // 教示（追従）も人検出が止まっていても押せる
+  await page.getByTestId('s01-mode-TEACH_FOLLOW').click()
+  const calls2 = await page.evaluate(() => window.__thTriggerCalls ?? [])
+  expect(calls2.some((c) => c.trigger === 'ui.enter_mode' && c.argJson?.mode === 'TEACH_FOLLOW'),
+    '教示（追従）の ui.enter_mode が送られていない').toBe(true)
 })

@@ -175,6 +175,7 @@ export default function S12TeachFollow({ onFinish }) {
                   selectedIndex={selectedIndex}
                   isLost={personTargets?.is_lost ?? false}
                   confidence={personTargets?.confidence}
+                  booting={state?.tracker_enabled === true && candidates.length === 0}
                   onSelect={handleSelectTarget}
                   pad={30}
                 />

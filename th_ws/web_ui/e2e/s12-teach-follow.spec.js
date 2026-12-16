@@ -44,6 +44,16 @@ test('S-12: ROUTE_SEL では入口のカードが出て新規で記録を始め�
   expect(calls.map((c) => c.trigger), '新規開始が ui.route_select を送っていない').toContain('ui.route_select')
 })
 
+// Spec-webui §3.5: 入った直後、最初の検出が届くまでレーダー中心に「起動中…」を出す。
+test('S-12: 人検出の起動中（候補なし）はレーダー中心に「起動中…」が出る', async ({ page }) => {
+  await openS12(page, { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, {
+    targets: { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' },
+  })
+  await expect(page.locator('[data-testid="radar-booting"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-booting"]')).toContainText('起動中')
+  await expect(page.locator('[data-testid="radar-empty"]')).toHaveCount(0)
+})
+
 test('S-12: REC で停止、PAUSE で再開、REC/PAUSE で保存を送る', async ({ page }) => {
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true })
   await page.locator('[data-testid="s12-stop-run-stop"]').click()

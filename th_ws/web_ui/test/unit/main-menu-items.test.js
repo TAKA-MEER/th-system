@@ -51,17 +51,15 @@ test('mode IDLE with tracker enabled: every menu mode is enabled (mode_entry.yam
   assert.equal('LEASH' in items, false)
 })
 
-test('mode IDLE with tracker disabled: FOLLOW/TEACH_FOLLOW blocked (needs_tracker: required), PREP exempt', () => {
+// Spec-webui.md §3.2 / Spec-modes.md §9 / Spec-transit.md §0.6: 追従走行・教示（追従）は
+// 人検出が止まっていても押せる（入ると機体側が自動で起動する）。
+test('mode IDLE with tracker disabled: FOLLOW/TEACH_FOLLOW still enabled (auto-start on entry)', () => {
   const items = byMode(menuItems({ mode: 'IDLE', tracker_enabled: false }, modeEntry, attributes))
-  assert.equal(items.FOLLOW.enabled, false)
-  assert.equal(items.FOLLOW.reasonKey, 'tracker_disabled')
-  assert.equal(items.TEACH_FOLLOW.enabled, false)
-  assert.equal(items.TEACH_FOLLOW.reasonKey, 'tracker_disabled')
-  // PREP's needs_tracker is 'required' too, but only inside its REGISTER
-  // sub-state (DetailedDesign-state.md §8.2 footnote ※※) -- must not be
-  // gated at menu level.
+  assert.equal(items.FOLLOW.enabled, true)
+  assert.equal(items.FOLLOW.reasonKey, null)
+  assert.equal(items.TEACH_FOLLOW.enabled, true)
+  assert.equal(items.TEACH_FOLLOW.reasonKey, null)
   assert.equal(items.PREP.enabled, true)
-  // Unrelated modes are unaffected.
   assert.equal(items.MANUAL.enabled, true)
   assert.equal(items.OPCHECK.enabled, true)
 })

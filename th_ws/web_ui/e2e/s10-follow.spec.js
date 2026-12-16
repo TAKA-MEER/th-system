@@ -95,6 +95,22 @@ test('S-10: 状態を変えても右列の位置が動かない', async ({ page 
   expect(runBg).not.toBe(stopBg)
 })
 
+// Spec-webui §3.5: 入った直後、最初の検出が届くまでレーダー中心に「起動中…」を出す。
+test('S-10: 人検出の起動中（候補なし）はレーダー中心に「起動中…」が出て、候補が届くと退く', async ({ page }) => {
+  await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
+  await page.evaluate(() => window.__thSetTestPersonTargets({
+    candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '',
+  }))
+  await expect(page.locator('[data-testid="radar-booting"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-booting"]')).toContainText('起動中')
+  await expect(page.locator('[data-testid="radar-empty"]')).toHaveCount(0)
+  await page.evaluate(() => window.__thSetTestPersonTargets({
+    candidates: [{ x: 1.2, y: 0.4 }], selected_index: -1, confidence: 0.5, is_lost: false, lost_reason: '',
+  }))
+  await expect(page.locator('[data-testid="radar-booting"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
+})
+
 test('S-10: 終了が ui.finish を送る', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   await page.locator('[data-testid="s10-finish"]').click()
