@@ -398,6 +398,8 @@ function AppShellInner({ screenName, screenId, children }) {
         })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
         autoBrakeOff={state?.auto_brake === false}
+        stopBanner={!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') ? stopBanner : null}
+        stopBannerWarn={stopBannerWarn}
         chipOverride={chipOverride}
       />
       {/* Screens (WP-UI-02+) read mode/state/stale themselves via
@@ -414,11 +416,6 @@ function AppShellInner({ screenName, screenId, children }) {
               非常停止・フォルトは W-1 の窓が別に説明するので、窓が出ている間は
               二重に出さない。 */}
           {/* S-21 の経路が塞がれた窓（W-5）が出ている間は帯を出さない（§4: 窓が説明するものは二重に出さない）。 */}
-          {!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') && stopBanner && (
-            <div className={`stop-banner${stopBannerWarn ? ' warn' : ''}`} role="status" data-testid="stop-banner">
-              {stopBanner}
-            </div>
-          )}
           {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
               走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
           <HeaderChipContext.Provider value={setChipOverride}>
