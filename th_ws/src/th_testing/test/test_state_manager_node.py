@@ -37,7 +37,7 @@ from th_system_msgs.msg import (ActiveScreen, CalibStatus, FaultStatus, PersonTa
 from th_system_msgs.srv import SetFlag, UiTrigger
 
 
-JOG_LEASE_MS = 300
+JOG_LEASE_MS = 1200
 LINK_WAIT_TIMEOUT_MS = 60_000   # テスト中に誤発火して他ケースを汚さないよう十分大きく取る
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
@@ -1193,6 +1193,13 @@ class TestStateManagerNode(unittest.TestCase):
             screen_id='S-11', client_id=client, interacting=interacting,
             last_input=self.node.get_clock().now().to_msg()))
 
+    def _publish_jog(self):
+        """スティックのリース（/ui/jog_lease）を1通送る。
+
+        MANUAL/RUN はリースが切れると PAUSE へ戻る（#43・T-MANUAL-02）ため、
+        走行中であり続けたい間は画面と同じ 0.2 秒間隔で流し続ける必要がある。"""
+        self.pub_jog.publish(String(data='presence-test'))
+
     def _wait_mode_state(self, mode, state, timeout=3.0):
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -1214,21 +1221,53 @@ class TestStateManagerNode(unittest.TestCase):
         assert self._trigger('ui.enter_mode', {'mode': 'MANUAL'}).accepted
         assert self._wait_mode_state('MANUAL', 'PAUSE')
         # スティック（jog lease）で走行に入る（T-MANUAL-01）。
-        self.pub_jog.publish(String(data='presence-test'))
+        self._publish_jog()
         assert self._wait_mode_state('MANUAL', 'RUN', timeout=3.0), \
             'MANUAL/RUN に入らない'
+        self._publish_jog()
         assert self._latest().pause_reason == ''
-        # 流し続けている間は走行のまま。
-        for _ in range(4):
+        # 在席とリースの両方を流し続けている間は走行のまま（#43 でリース切れも
+        # PAUSE に落とすため、0.2 秒ごとに両方を送る）。
+        deadline = time.time() + 4.0
+        while time.time() < deadline:
             self._publish_presence()
-            self._spin(1.0)
-        assert (self._latest().mode, self._latest().state) == ('MANUAL', 'RUN')
+            self._publish_jog()
+            self._spin(0.2)
+        snap = self._state_history[-1]
+        assert (snap.mode, snap.state) == ('MANUAL', 'RUN'), (snap.mode, snap.state)
 
-        # 流すのを止める → 窓の経過後に PAUSE＋理由。速度上限は stop。
-        assert self._wait_mode_state(
-            'MANUAL', 'PAUSE', timeout=UI_ACTIVE_WINDOW_S + 5.0), \
-            '在席喪失で PAUSE に落ちない（SG-A12）'
+        # 在席を最後に送った時刻 t0 から、在席窓の 0.4 秒前までリースを流し、
+        # そこで止める。リース期限が在席窓より後であることを検証し、先に通常の
+        # リース満了で PAUSE になる競り合いを避ける。
+        self._publish_presence()
+        presence_sent_at = time.time()
+        last_jog_sent_at = None
+        jog_send_until = presence_sent_at + UI_ACTIVE_WINDOW_S - 0.4
+        while time.time() < jog_send_until:
+            self._publish_jog()
+            last_jog_sent_at = time.time()
+            self._spin(0.1)
+        assert last_jog_sent_at is not None
+        lease_expires_at = last_jog_sent_at + JOG_LEASE_MS / 1000.0
+        presence_expires_at = presence_sent_at + UI_ACTIVE_WINDOW_S
+        assert lease_expires_at > presence_expires_at, (
+            f'リース期限が在席窓より後でない: lease={JOG_LEASE_MS}ms, '
+            f'window={UI_ACTIVE_WINDOW_S}s')
+
+        # リースを止めて、在席窓の経過後に PAUSE＋理由。速度上限は stop。
+        # リース期限は在席窓より後なので、#43 の満了による先行停止を避けられる。
+        found = None
+        deadline = time.time() + UI_ACTIVE_WINDOW_S + 5.0
+        while time.time() < deadline and found is None:
+            self._spin(0.1)
+            for s in reversed(self._state_history):
+                if (s.mode, s.state, s.pause_reason) == (
+                        'MANUAL', 'PAUSE', 'presence_lost'):
+                    found = s
+                    break
+        assert found is not None, '在席喪失で PAUSE＋presence_lost に落ちない（SG-A12）'
         snap = self._latest()
+        assert (snap.mode, snap.state) == ('MANUAL', 'PAUSE'), (snap.mode, snap.state)
         assert snap.pause_reason == 'presence_lost', snap.pause_reason
         assert snap.speed_limit == 'stop', snap.speed_limit
 

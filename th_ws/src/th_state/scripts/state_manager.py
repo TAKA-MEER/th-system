@@ -42,7 +42,8 @@ from th_state import guards as guards_module
 from th_state.onsite_context import derive_person_ctx, derive_pin_kinds
 from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
                                    OPCHECK_MODE, PREP_MODE, Context, Decision, Effect,
-                                   REPLAY_MODE, StateCore, TEACH_MODES, is_driving)
+                                   REPLAY_MODE, StateCore, TEACH_MODES, is_driving,
+                                   is_manual_run, manual_run_jog_lease_expired)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
 # 集約して import する（このファイルにモード名リテラルを書かない。N-1）。
 from th_state.estop_release_fault import effective_fault_on_ui_release
@@ -1523,6 +1524,16 @@ class StateManager(Node):
                 # リースが切れたのに遷移で下ろされなかったときは、ここで下ろす。
                 if self._jog_active:
                     self._eff_set_jog({'on': False}, "")
+        elif is_manual_run(self.mode, self.state):
+            # #43（SM-3.1.2-011）: MANUAL/RUN では jog_active が立たないため、
+            # 上の介入側の経路だけでは満了が一度も出なかった。MANUAL/RUN に限って
+            # リース値を読み、未設定の起動構成を他モードで落とさない。
+            if manual_run_jog_lease_expired(
+                    self.mode, self.state, self._jog_active, now,
+                    self._last_jog_ms,
+                    self.get_parameter('jog_lease_ms').value):
+                # RUN の間だけ流し、T-MANUAL-02 で PAUSE へ移す。jog_active は立てない。
+                self._process("sys.jog_lease_expired", {}, "")
 
         # 8-g P3（§6.4）: ADJUST の締め切り。measure_adjuster が落ちても
         # ADJUST に閉じ込められない。

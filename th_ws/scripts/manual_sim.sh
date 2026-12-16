@@ -2,7 +2,7 @@
 # manual_sim.sh — 人が操作するシミュレーション（manual sim）の起動口。
 #
 #   th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME]
-#                               [--no-webui-build] [--dry-run]
+#                               [--no-webui-build] [--dry-run] [--open]
 #
 # --scene DIR は world.world と scene.json（robot.pose = [x, y, yaw]）と
 # 任意の scene.glb を持つフォルダ。--scene default で panel_room を強制する。
@@ -10,6 +10,7 @@
 # fk-simulation の既定シーン（あれば）、最後に panel_room（機体 -4,-3,0）。
 # コンテナ th_manual_sim（ROS_DOMAIN_ID=81）の中で launch とビューアを
 # 起こす。詳しい使い方は docs/simulation.md「人が操作するシミュレーション」。
+# --open は画面の準備ができた行（開く:）を見てブラウザを 1 回だけ開く。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 TH_WS_DIR="$(dirname "$SCRIPT_DIR")"
@@ -20,10 +21,14 @@ LAN=0
 IMAGE="th-manual-sim:latest"
 NO_WEBUI_BUILD=0
 DRY_RUN=0
+OPEN=0
+RESET_DATA=0
+WEBUI_DOCKER=0
+ORIGINAL_ARGS=("$@")
 
 usage() {
     cat <<'EOF'
-使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run]
+使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open] [--reset-data] [--webui-docker]
 
   --scene DIR        シーンのフォルダ（world.world / scene.json / 任意で scene.glb）
                      default で既定の panel_room を強制する
@@ -31,6 +36,9 @@ usage() {
   --image NAME       像の名前（既定 th-manual-sim:latest。無ければ Dockerfile から作る）
   --no-webui-build   WebUI の dist を作らない（Windows では cmd 側で作る）
   --dry-run          起動せず、実行するコマンドを表示するだけ
+  --open             画面の準備ができたらブラウザを 1 回だけ開く
+  --reset-data       起動の前にデータのボリューム th_manual_sim_data を消す
+  --webui-docker     WebUI の dist を node のコンテナで作る
 EOF
 }
 
@@ -49,6 +57,9 @@ while [ $# -gt 0 ]; do
         --lan) LAN=1; shift ;;
         --no-webui-build) NO_WEBUI_BUILD=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
+        --open) OPEN=1; shift ;;
+        --reset-data) RESET_DATA=1; shift ;;
+        --webui-docker) WEBUI_DOCKER=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "知らない引数です: $1"; usage >&2; exit 2 ;;
     esac
@@ -58,12 +69,45 @@ done
 
 # ── シーンの解決 ───────────────────────────────────────────────
 STAGING_DIR=""
+OUT_DIR=""
+LOG_FILE=""
+OUT_FILE=""
+TMP_OUT=""
+WATCH_PID=""
+WATCH_FLAG=""
 cleanup() {
     if [ -n "$STAGING_DIR" ] && [ -d "$STAGING_DIR" ]; then
         rm -rf "$STAGING_DIR"
     fi
+    if [ -n "$OUT_DIR" ] && [ -d "$OUT_DIR" ]; then
+        rm -rf "$OUT_DIR"
+    fi
 }
-trap cleanup EXIT
+finish() {
+    if [ -n "$WATCH_FLAG" ]; then
+        : > "$WATCH_FLAG" 2>/dev/null || true
+    fi
+    if [ -n "$WATCH_PID" ]; then
+        wait "$WATCH_PID" 2>/dev/null || true
+        WATCH_PID=""
+    fi
+    cleanup
+    if [ -n "$WATCH_FLAG" ]; then
+        rm -f "$WATCH_FLAG" 2>/dev/null || true
+    fi
+    if [ -n "$TMP_OUT" ]; then
+        rm -f "$TMP_OUT" 2>/dev/null || true
+    fi
+    if [ -n "$LOG_FILE" ]; then
+        shown="$LOG_FILE"
+        if grep -qi microsoft /proc/version 2>/dev/null \
+                && command -v wslpath >/dev/null 2>&1; then
+            shown="$(wslpath -w "$LOG_FILE" 2>/dev/null || echo "$LOG_FILE")"
+        fi
+        echo "ログ: $shown"
+    fi
+}
+trap finish EXIT
 
 FORCE_PANEL=0
 FK_SCENE_DIR=""
@@ -284,12 +328,60 @@ print_cmd() {
     printf '\n'
 }
 
+# --webui-docker があるか、npm が無いときは node のコンテナで作る。
+USE_DOCKER_BUILD=0
+if [ "$WEBUI_DOCKER" -eq 1 ]; then
+    USE_DOCKER_BUILD=1
+elif ! command -v npm >/dev/null 2>&1; then
+    USE_DOCKER_BUILD=1
+fi
+
 if [ "$needs_build" -eq 1 ] && [ "$NO_WEBUI_BUILD" -eq 0 ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
-        if [ "$needs_ci" -eq 1 ]; then
-            echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm ci)  # node_modules を用意する"
+        if [ "$USE_DOCKER_BUILD" -eq 1 ]; then
+            echo "+ docker run --rm -v \"$TH_WS_DIR/web_ui:/src:ro\" -v <一時フォルダ>:/out node:20-bookworm-slim bash -c '(写して npm ci && npm run build)'  # WebUI の dist をコンテナで作る"
+        else
+            if [ "$needs_ci" -eq 1 ]; then
+                echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm ci)  # node_modules を用意する"
+            fi
+            echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm run build)  # WebUI の dist を作る"
         fi
-        echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm run build)  # WebUI の dist を作る"
+    elif [ "$USE_DOCKER_BUILD" -eq 1 ]; then
+        echo "WebUI をコンテナ（node:20-bookworm-slim）で作ります…"
+        OUT_DIR="$(mktemp -d "$TH_WS_DIR/web_ui/.dist.XXXXXXXX" 2>/dev/null || true)"
+        if [ -z "$OUT_DIR" ]; then
+            err "WebUI の一時フォルダを作れません"
+            exit 1
+        fi
+        # 読み取り専用の写しから /work へ写し（node_modules・dist は写さない）、
+        # ビルドできたときだけ /out へ出す。失敗したら前の dist を残す。
+        if ! docker run --rm \
+                -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+                -v "$TH_WS_DIR/web_ui:/src:ro" \
+                -v "$OUT_DIR:/out" \
+                node:20-bookworm-slim \
+                bash -c '
+                    set -e
+                    mkdir -p /work
+                    cd /src
+                    tar --exclude=./node_modules --exclude=./dist -cf - . \
+                        | (cd /work && tar -xf -)
+                    cd /work
+                    npm ci
+                    npm run build
+                    cp -a /work/dist/. /out/
+                    chown -R "$HOST_UID:$HOST_GID" /out
+                '; then
+            rm -rf "$OUT_DIR"
+            OUT_DIR=""
+            err "WebUI のビルドが失敗しました（前の dist を残します）"
+            exit 1
+        fi
+        rm -rf "$DIST_DIR"
+        mv "$OUT_DIR" "$DIST_DIR" \
+            || { err "WebUI の dist を入れ替えられません"; exit 1; }
+        OUT_DIR=""
+        echo "WebUI の dist を作りました"
     else
         command -v npm >/dev/null 2>&1 \
             || { err "npm が見つかりません（WebUI をビルドできません）"; exit 1; }
@@ -352,13 +444,158 @@ DOCKER_RUN=(
     bash /manual_src/sim_viewer/container_entry.sh
 )
 
+# ── データの初期化（--reset-data）──────────────────────────────
+# WebUI と像の用意が済んだ後、コンテナを起動する直前に、名前付き
+# ボリューム th_manual_sim_data を消す（地図・経路・配電盤の登録が
+# 初期状態に戻る）。th_manual_sim_ws は消さない。ボリュームが無ければ
+# 何もしない。
+if [ "$RESET_DATA" -eq 1 ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "+ docker volume rm th_manual_sim_data  # データのボリュームを消す"
+    elif docker volume inspect th_manual_sim_data >/dev/null 2>&1; then
+        docker volume rm th_manual_sim_data >/dev/null \
+            || { err "データのボリューム th_manual_sim_data を消せません（使っているコンテナが無いか確認してください）"; exit 1; }
+        echo "データのボリューム th_manual_sim_data を消しました"
+    fi
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then
     print_cmd "${DOCKER_RUN[@]}"
     exit 0
 fi
 
-echo "起動します（Ctrl-C で止まります）…"
-"${DOCKER_RUN[@]}" &
+# ── ログと画面出力 ─────────────────────────────────────────────
+# 実走のたびにログを作り、画面と同じ内容を書く。docker の出力は
+# ログ（作れなければ一時ファイル）へ書き、監視プロセスが画面へ流す。
+# ログの置き場が作れなくても起動する（注意を出すだけ）。
+# 監視は --open のとき、出力に「開く: <URL>」が現れたら一度だけ
+# ブラウザを開く（接続で空きを確かめない。mirrored の WSL では
+# 空きポートへの接続が長く待たされるため）。
+LOG_DIR="${TH_SIM_LOG_DIR:-$TH_WS_DIR/sim_logs}"
+LOG_STAMP="$(date '+%Y%m%d-%H%M%S')"
+if mkdir -p "$LOG_DIR" 2>/dev/null; then
+    candidate="$LOG_DIR/$LOG_STAMP.log"
+    if : >> "$candidate" 2>/dev/null; then
+        LOG_FILE="$candidate"
+    fi
+fi
+if [ -n "$LOG_FILE" ]; then
+    OUT_FILE="$LOG_FILE"
+else
+    echo "注意: ログの置き場を作れません: $LOG_DIR" >&2
+    TMP_OUT="$(mktemp "${TMPDIR:-/tmp}/manual_sim_out.XXXXXXXX" 2>/dev/null || true)"
+    OUT_FILE="$TMP_OUT"
+fi
+
+if [ -n "$OUT_FILE" ]; then
+    COMMIT="$(git -c safe.directory='*' -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+    [ -n "$COMMIT" ] || COMMIT="不明"
+    {
+        echo "日時: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "コミット: $COMMIT"
+        echo "引数: ${ORIGINAL_ARGS[*]}"
+        echo "---"
+    } >> "$OUT_FILE"
+    WATCH_FLAG="${TMPDIR:-/tmp}/manual_sim_done.$$.$RANDOM"
+    "$PYBIN" - "$OUT_FILE" "$WATCH_FLAG" "$OPEN" <<'PY' &
+import os
+import re
+import subprocess
+import sys
+import time
+
+path, flag, open_flag = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+pos = 0
+opened = False
+
+
+def emit(data):
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+
+
+def open_browser(url):
+    command = os.environ.get('TH_SIM_OPEN_CMD')
+    if command:
+        argv = [command, url]
+    else:
+        try:
+            with open('/proc/version', encoding='utf-8', errors='replace') as f:
+                version = f.read().lower()
+        except OSError:
+            version = ''
+        if 'microsoft' in version:
+            argv = ['powershell.exe', '-NoProfile', '-Command',
+                    "Start-Process '%s'" % url.replace("'", "''")]
+        else:
+            argv = ['xdg-open', url]
+    try:
+        subprocess.Popen(argv, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    except OSError as e:
+        print(f'ブラウザを開けませんでした: {url} ({e})',
+              file=sys.stderr, flush=True)
+
+
+def read_new():
+    global pos
+    try:
+        with open(path, 'rb') as f:
+            f.seek(pos)
+            data = f.read()
+            pos = f.tell()
+    except OSError:
+        return b''
+    return data
+
+
+def check_line(line):
+    global opened
+    if not open_flag or opened:
+        return
+    match = re.search(r'開く:\s*(https?://\S+)',
+                      line.decode('utf-8', errors='replace'))
+    if match:
+        opened = True
+        open_browser(match.group(1))
+
+
+def check_lines(buf):
+    while True:
+        idx = buf.find(b'\n')
+        if idx < 0:
+            return buf
+        check_line(buf[:idx + 1])
+        buf = buf[idx + 1:]
+
+
+buf = b''
+while True:
+    chunk = read_new()
+    if chunk:
+        emit(chunk)
+        buf = check_lines(buf + chunk)
+    if os.path.exists(flag):
+        chunk = read_new()
+        if chunk:
+            emit(chunk)
+            buf += chunk
+        buf = check_lines(buf)
+        if buf:
+            check_line(buf)
+        break
+    time.sleep(0.1)
+PY
+    WATCH_PID=$!
+fi
+
+if [ -n "$OUT_FILE" ]; then
+    echo "起動します（Ctrl-C で止まります）…" >> "$OUT_FILE"
+    "${DOCKER_RUN[@]}" >> "$OUT_FILE" 2>&1 &
+else
+    echo "起動します（Ctrl-C で止まります）…"
+    "${DOCKER_RUN[@]}" &
+fi
 DOCKER_PID=$!
 
 forward_stop() {

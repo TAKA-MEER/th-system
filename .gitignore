@@ -78,6 +78,8 @@ th_ws/data/vibe/
 
 # 図解マニュアルの PDF（docs/manual/tools/make_pdf.py が作る。配るときに作り直す）
 docs/manual/*.pdf
+# manual sim の実走ログ（実行のたびに th_ws/scripts/manual_sim.sh が作る）
+th_ws/sim_logs/
 # 実装管理担当の Docker 試験スクリプト（ビルド・試験のログ）の出力
 th_ws/data/vt-*
 # th_ws/data 直下に置いた使い捨ての調査スクリプト（rosbridge の覗き見など。コンテナから
