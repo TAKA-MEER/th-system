@@ -11,6 +11,7 @@ ROS2 不要・ホストの素の pytest で走る。合成した cmd／wheel／e
   4. 非常停止の記録が無い即 0 は「即0停止」で、ランプ停止とは別
   5. 定常が短いジョグは数えない
   6. 11-10 の実記録（brake_070617.csv）から期待どおりの本数・近い値が出る
+  7. 止まったあとの逆向きの小さな揺り戻しでは停止を数え直さない（#26）
 """
 import os
 import sys
@@ -21,7 +22,21 @@ import pytest
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _TH_WS = os.path.abspath(os.path.join(_HERE, '..', '..', '..'))
 _SCRIPT = os.path.join(_TH_WS, 'scripts', 'meas07_analyze.py')
-_DATA = os.path.join(_TH_WS, 'data')
+
+
+def _find_data_dir():
+    """実記録（brake_*.csv）の置き場。環境変数 TH_DATA_DIR、リポジトリの th_ws/data、
+    コンテナの /root/th_data（`th_ws/data` のバインド先）の順。brake_*.csv が見つかった
+    最初のものを返す。どこにも無ければ落とす（黙って飛ばさない）。"""
+    cands = [os.environ.get('TH_DATA_DIR', ''), os.path.join(_TH_WS, 'data'),
+             '/root/th_data']
+    for d in cands:
+        if d and os.path.exists(os.path.join(d, 'brake_070617.csv')):
+            return d
+    raise AssertionError(f'実記録 brake_*.csv の置き場が無い: {cands}')
+
+
+_DATA = _find_data_dir()
 
 _spec = importlib.util.spec_from_file_location('meas07_analyze_under_test', _SCRIPT)
 ana = importlib.util.module_from_spec(_spec)
@@ -218,3 +233,79 @@ def test_real_1110_coast_is_short():
 def test_old_august_records_still_analyzable(name):
     rows = _real(name)
     assert ana.find_events(rows)       # 壊れず、事象が 1 件以上出る
+
+
+# ── 停止後の揺り戻し（#26） ─────────────────────────────────
+
+T0 = 1000.0
+
+
+def _wheel(series, sign=1.0):
+    """(t0 からの秒, 進行方向の速さ) の並びを wheel の行にする。sign=-1 で後退。"""
+    return [(T0 + t, sign * v, sign * v, sign * v) for t, v in series]
+
+
+# 0.3 秒で止まり（0.3 の標本が最初の停止）、0.6 に逆向き −0.04 の揺り戻し
+_REBOUND = [(0.0, 0.3), (0.1, 0.3), (0.2, 0.15), (0.3, 0.0), (0.4, 0.0),
+            (0.5, 0.0), (0.6, -0.04), (0.7, 0.0), (0.8, 0.0), (1.0, 0.0)]
+# 台形積分: 0→0.1 で 0.03、0.1→0.2 で 0.0225、0.2→0.3 で 0.0075。あとは 0
+_REBOUND_DIST = 0.03 + 0.0225 + 0.0075
+
+
+@pytest.mark.parametrize('sign', [1.0, -1.0])
+def test_rebound_after_stop_does_not_restart_stop_confirmation(sign):
+    m = ana.measure(_wheel(_REBOUND, sign), T0)
+    assert m is not None
+    v0, t_stop, dist, _decel, _n = m
+    assert v0 == pytest.approx(0.3)
+    assert t_stop == pytest.approx(0.3)           # 最初に止まった時刻（0.3 の標本）
+    assert dist == pytest.approx(_REBOUND_DIST)   # 揺り戻しの距離は足さない
+
+
+@pytest.mark.parametrize('sign', [1.0, -1.0])
+def test_without_rebound_result_is_unchanged(sign):
+    plain = [(t, 0.0 if v < 0 else v) for t, v in _REBOUND]
+    m = ana.measure(_wheel(plain, sign), T0)
+    assert m[1] == pytest.approx(0.3)
+    assert m[2] == pytest.approx(_REBOUND_DIST)
+
+
+@pytest.mark.parametrize('sign', [1.0, -1.0])
+def test_same_direction_restart_after_brief_zero_still_restarts(sign):
+    # 0.3 で一瞬 0 → 0.4 で進んでいた向きへ 0.05 動き出した（まだ止まっていない）。
+    # 揺り戻しではないので確定をやり直し、本当に止まった 0.5 が停止になる
+    series = [(0.0, 0.3), (0.1, 0.3), (0.2, 0.15), (0.3, 0.0), (0.4, 0.05),
+              (0.5, 0.0), (0.6, 0.0), (0.7, 0.0), (0.8, 0.0), (1.0, 0.0)]
+    m = ana.measure(_wheel(series, sign), T0)
+    assert m[1] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize('sign', [1.0, -1.0])
+def test_momentary_zero_while_still_running_is_not_a_stop(sign):
+    series = [(0.0, 0.3), (0.1, 0.3), (0.2, 0.0), (0.3, 0.3), (0.4, 0.3),
+              (0.5, 0.15), (0.6, 0.0), (0.7, 0.0), (0.8, 0.0), (0.9, 0.0), (1.0, 0.0)]
+    m = ana.measure(_wheel(series, sign), T0)
+    assert m[1] == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize('sign', [1.0, -1.0])
+def test_large_reverse_motion_after_stop_is_real_motion(sign):
+    # 逆向きでも REBOUND_MAX_MPS を超える動きは本当に動いたので数え直す
+    series = [(0.0, 0.3), (0.1, 0.3), (0.2, 0.15), (0.3, 0.0), (0.4, 0.0),
+              (0.5, -0.2), (0.6, 0.0), (0.7, 0.0), (0.8, 0.0), (0.9, 0.0), (1.0, 0.0)]
+    m = ana.measure(_wheel(series, sign), T0)
+    assert m[1] == pytest.approx(0.6)
+
+
+def test_rebound_threshold_is_named_and_above_observed_rebounds():
+    assert ana.REBOUND_MAX_MPS > 0.043    # 実記録の最大の揺り戻し
+    assert ana.REBOUND_MAX_MPS < ana.MIN_V0
+
+
+def test_real_rebound_stop_is_read_at_first_stop():
+    # brake_070617.csv の空走（初速 0.541）。止まった 0.4 秒後の標本は 0.004、
+    # 0.7 秒後に −0.040 の揺り戻し。旧版はこれで確定をやり直し 0.898 秒と読んだ
+    rows = _real('brake_070617.csv')
+    hits = [m for m in _measured(rows, '空走') if 0.53 < m[0] < 0.55]
+    assert len(hits) == 1
+    assert hits[0][1] == pytest.approx(0.403, abs=0.01)

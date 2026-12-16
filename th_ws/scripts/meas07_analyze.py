@@ -33,6 +33,12 @@ PLATEAU_TOL = 0.01      # 定常とみなす幅 m/s
 PLATEAU_MIN_S = 1.0     # 定常がこれ以上続いた停止だけを「ランプ停止」に数える
 DEDUP_BEFORE_S = 0.3    # 非常停止の要求の前後これだけ以内に起点がある cmd の落ち方は
 DEDUP_AFTER_S = 1.0     #   その非常停止の結果なので「ランプ停止」に数えない
+REBOUND_MAX_MPS = 0.08  # 止まったあとの「進んでいた向きと逆向き」の動きがこれ以下なら、停止の
+                        # 揺り戻し（駆動輪のバックラッシュ・エンコーダの符号の揺れ）とみなす。
+                        # 実記録の揺り戻しは最大 −0.043 m/s（0.4 秒後に出る）で、STOPPED_MPS を
+                        # 超えるため「動き出した」と読んで停止の確定をやり直し、停止を遅く読んだ
+                        # （0.63 秒を 1.13 秒。#26）。これを超える逆向きは本当に動いたとして数え直す。
+                        # 進んでいた向きへの動きは大きさによらず数え直す（まだ止まっていない）。
 MIN_SAMPLES = 5         # 減速中の車輪標本がこれ未満なら、値は量子化の産物とみなす
                         # （/esp32/wheel_feedback は 10Hz。0.3m/s からの停止は
                         #   0.2〜0.4 秒＝2〜4 点しか無く、減速度を分解できない）
@@ -144,20 +150,31 @@ def find_events(rows):
 
 
 def measure(wheel, t0):
-    """起点 t0 からの停止時間と積分距離。"""
+    """起点 t0 からの停止時間と積分距離。
+
+    停止の時刻は「最初に止まった時刻」。止まったあと（STOPPED_HOLD_S の確定の前）に、
+    進んでいた向きと逆向きで REBOUND_MAX_MPS 以下の動きが来ても、揺り戻しとして
+    無視する（確定をやり直さない）。その標本は速度 0 として積分し、距離に足さない。
+    向きは起点の車輪速度 v0 の符号（後退からの停止でも同じ）。
+    """
     v0 = speed_at(wheel, t0)
     if v0 is None or abs(v0) < MIN_V0:
         return None
+    sign = 1.0 if v0 > 0 else -1.0
     dist = 0.0
     n_samples = 0
     n_at_stop = 0
     t_prev = t0
     v_prev = abs(v0)
     stopped_since = None
-    for ts, _l, _r, v in wheel:
+    for ts, _l, _r, v_raw in wheel:
         if ts <= t0:
             continue
-        v = abs(v)
+        v = abs(v_raw)
+        rebound = (stopped_since is not None and v_raw * sign < 0
+                   and v <= REBOUND_MAX_MPS)
+        if rebound:
+            v = 0.0       # 揺り戻しは動きに数えない。距離にも足さない
         dt = ts - t_prev
         if dt <= 0 or dt > 1.0:      # 欠測をまたいだら積分しない
             t_prev, v_prev = ts, v

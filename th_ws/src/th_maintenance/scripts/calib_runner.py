@@ -566,16 +566,11 @@ class CalibRunner(Node):
         ideal = calib_core.rotation_ideal_seconds(
             self._commanded(item), w, _TAPER_ANGLE_RAD,
             self._p("turn_in_place_w_min_rps"))
-        msg = f"ROTATION の走行時間 {elapsed:.1f} 秒（指令どおりなら {ideal:.1f} 秒）"
-        # 所要時間は無効の判定には使わない（車輪が目標の 9 割に届くまで 5〜7 秒
-        # かかるので、時間の比較は毎回超え得る）。警告はログに残すだけ。
-        if ideal > 0.0 and elapsed > 1.3 * ideal:
-            self.get_logger().warn(
-                msg + " → 角速度が絞られた疑い（前方が obstacle_floor_distance_m より近いと"
-                " obstacle_limiter が旋回を w_align_max に制限する。"
-                f"/cmd_vel の比較で {_THROTTLE_REASON} にならなければ、周囲を空けて測り直す）")
-        else:
-            self.get_logger().info(msg)
+        # 所要時間は情報のログだけ。車輪が目標の速さに乗るまで 5〜7 秒かかるので、
+        # 目安（指令どおりの理想値）との比では絞られたかどうかは分からない（毎回
+        # 超える。#25）。絞られたかどうかは _rotation_throttled の /cmd_vel の比較で判定する。
+        self.get_logger().info(
+            f"ROTATION の走行時間 {elapsed:.1f} 秒（立ち上がりを含まない目安 {ideal:.1f} 秒）")
 
     def _run_finished(self):
         item = self._item

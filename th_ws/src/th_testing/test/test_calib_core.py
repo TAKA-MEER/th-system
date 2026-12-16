@@ -202,3 +202,22 @@ class TestRotationIdealSeconds:
                 r -= ww * dt
                 ref += dt
             assert abs(t - ref) < 0.05
+
+
+def test_rotation_duration_log_does_not_warn_on_elapsed_time_ratio():
+    """#25: 車輪の立ち上がりで所要時間は毎回目安を超える。時間の比での「絞られた疑い」の
+    警告は出さない（絞られたかは _rotation_throttled の /cmd_vel の比較だけで判定する）。
+    ノードは rclpy が要るのでホストではソースで縛る（実起動の試験は無い）。"""
+    import os
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..',
+                       'th_maintenance', 'scripts', 'calib_runner.py')
+    text = open(src, encoding='utf-8').read()
+    start = text.index('def _log_run_duration')
+    end = text.index('def _run_finished')
+    body = text[start:end]
+    assert '.warn' not in body
+    assert '絞られた疑い' not in body
+    assert '1.3 *' not in body
+    assert '.info' in body
+    # 判定の側は残っている
+    assert '_rotation_throttled' in text and '_THROTTLE_REASON' in text
