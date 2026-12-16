@@ -150,7 +150,7 @@ export default function S20Prep() {
   const { twoPoint, editPin, registerPinHere, registerPinMapTap, resolvePin } = useOnsiteService()
   const pinWarn = usePinWarning(ros)
   // /slam_control/mapping_active: 地図作成中か（入口かどうかは機体の状態から導く。A-9）。
-  // 押したときは set_mapping{data:true} で開始する（幂等。toggle は押下が重なると反転する）。
+  // 押したときは set_mapping{data:true} で開始する（冪等。toggle は押下が重なると反転する）。
   const mappingActive = useMappingActive(ros)
   // D118: 機体に保存済みの会場地図の表示の向きを受けて同じ向きで出す。
   // ユーザーが回したらその向きを機体へ送る（publisher は初回 null の間送らない）。
@@ -306,8 +306,8 @@ export default function S20Prep() {
   // 「地図作成を開始」／「続きから再開」。mappingActive が true でも false でも
   // set_mapping{data:true} を呼ぶ。機体側は受理で未保存（dirty）を立てるので、
   // 地図作成が起動時から動いていて入口がラッチで残っている場合（true）も呼ばないと、
-  // 終了ときに保存の確認が出ないままになる（fix-37 #37）。true で呼んでも機体側は
-  // 幂等で、地図作成は止まらない。null（未受信）のときは今までどおり送らない
+  // 終了のときに保存の確認が出ないままになる（fix-37 #37）。true で呼んでも機体側は
+  // 冪等で、地図作成は止まらない。null（未受信）のときは今までどおり送らない
   // （入口ボタンも非活性）。
   async function handleStartMapping() {
     if (!mapOpAllowed) return   // 停止中以外は送らない（サーバ側も拒否する）
