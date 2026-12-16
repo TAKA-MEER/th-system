@@ -72,7 +72,9 @@ Attributes load_attributes_jog_lenient(const std::string& yaml_path);
 // WP-SAFE-04 §4.1 の 3 条件の AND で判定する。
 //   1. state_stale_sec 以内に /system/state を受信している（未受信は不合格）
 //   2. attrs[st.mode].jog != "denied"（is_drive は通す）
-//   3. (st.mode, st.state) が除外表に当たらない（SUMMON/WAIT_CLEAR）
+//   3. (st.mode, st.state) が除外表に当たらない
+//      （SUMMON/WAIT_CLEAR、および TEACH_FOLLOW / TEACH_MANUAL の
+//        FINISH / SAVING / SAVING_EXIT / SAVED）
 //
 // 戻り値 true = 通す（比率に上限を掛けて転送）、false = 沈黙する（publish しない）。
 // 不変条件 J-1（通さないときはゼロを撃たず沈黙する）の判定の本体。

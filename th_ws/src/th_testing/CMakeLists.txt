@@ -43,6 +43,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_teach_record_broken
     test/test_teach_record_broken.py
     TIMEOUT 30)
+  # #45: 遷移表の TEACH_* ジョグ拒否集合と jog_gate 除外表の突き合わせ（ROS2 不要）
+  ament_add_pytest_test(test_jog_gate_teach_exclusion
+    test/test_jog_gate_teach_exclusion.py
+    TIMEOUT 30)
   # WS-9K-B: 地図セッション ID。経路に記録セッションの印を付け、別セッションの
   # map 経路を再生に進ませない判定 (can_replay_route) を固定。ROS2 不要
   ament_add_pytest_test(test_route_map_session

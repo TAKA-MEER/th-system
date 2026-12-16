@@ -42,6 +42,15 @@ bool jog_passes(const JogGateStateView& st, const Attributes& attrs,
   if (st.mode == "SUMMON" && st.state == "WAIT_CLEAR") {
     return false;
   }
+  // 除外表（TEACH_* の保存待ち・保存済み・終了確認待ち。#45）:
+  // 状態機械は ui.jog.hold を拒否するが、速度指令は /cmd_vel_manual_raw から
+  // 直接ここへ来るため、機体側でも塞ぐ。塞ぐときは従来どおり沈黙する（J-1）。
+  // ほかのモードの同名の状態（REPLAY/SAVED・PREP/SAVED 等）は塞がない。
+  if ((st.mode == "TEACH_FOLLOW" || st.mode == "TEACH_MANUAL") &&
+      (st.state == "FINISH" || st.state == "SAVING" ||
+       st.state == "SAVING_EXIT" || st.state == "SAVED")) {
+    return false;
+  }
   return true;
 }
 

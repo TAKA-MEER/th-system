@@ -24,6 +24,11 @@ DetailedDesign-wp2.md WP-SAFE-04 §7 のノード統合テスト。
   /cmd_vel_manual へ出すこと。旧 J-3「値を変えずそのまま転送」からの仕様変更
   （W-07。旧 test_forwards_unchanged_when_allowed を置き換えた）。
 
+`test_teach_manual_saved_stops_jog`（#45）:
+  TEACH_MANUAL/REC で比率を流すと /cmd_vel_manual に出ることを先に確かめ、
+  流し続けたまま SAVED に切り替えて（切り替え直後の 0.3 秒は数えない）
+  1 通も出なくなること、REC に戻すとまた出ることを見る。
+
 `test_ratio_scaling`（W-07。ブリーフ §4 のノード試験）:
   jog_gate を起動し /cmd_vel_manual_raw に比率 1.0／0.5／2.0（範囲外）を流して、
   /cmd_vel_manual が 上限×1.0／上限×0.5／上限×1.0 になることを見る（前進・旋回の両方）。
@@ -248,6 +253,44 @@ class TestJogGateNode(unittest.TestCase):
             msg=f'behavior が /cmd_vel_muxed に出ていない: linear.x={out.linear.x:.3f}。'
                 f'jog_gate がゼロを撃つと priority 30 が常に非タイムアウトになり、'
                 f'twist_mux は priority 20/10 を永久に選ばない（J-1 の理由そのもの）')
+
+    # ════════════════════════════════════════════════════════
+    # #45: TEACH_MANUAL の保存済みではスティックを通さない
+    # （流し続けたまま SAVED へ切り替えて沈黙を確認する）
+    # ════════════════════════════════════════════════════════
+    def test_teach_manual_saved_stops_jog(self):
+        raw = self._twist(0.5, 0.3)
+
+        # REC では出る（先に確かめる。塞ぎっぱなしの偽陰性を排除する）
+        self._state.mode = 'TEACH_MANUAL'
+        self._state.state = 'REC'
+        self._pump(0.5)
+        self._manual.clear()
+        self._pump(0.8, raw=raw)
+        self.assertTrue(
+            self._manual,
+            'TEACH_MANUAL/REC なのに /cmd_vel_manual に 1 通も出ていない。'
+            'SAVED で塞がることだけを見ても、REC で出ない故障を区別できない（#45）')
+
+        # 流し続けたまま SAVED に切り替える。切り替え直後 0.3 秒は、
+        # 在飛行中の指令・状態購読の追いつきを数えない。
+        self._state.state = 'SAVED'
+        self._pump(0.3, raw=raw)
+        self._manual.clear()
+        self._pump(1.0, raw=raw)
+        self.assertEqual(
+            len(self._manual), 0,
+            f'TEACH_MANUAL/SAVED なのに /cmd_vel_manual に '
+            f'{len(self._manual)} 通出ている（#45・SM-3.1.2-018）')
+
+        # REC に戻すとまた出る（切り替えでノードが死んでいないこと）
+        self._state.state = 'REC'
+        self._pump(0.3, raw=raw)
+        self._manual.clear()
+        self._pump(0.8, raw=raw)
+        self.assertTrue(
+            self._manual,
+            'REC に戻したのに /cmd_vel_manual に 1 通も出ていない（#45）')
 
     # ════════════════════════════════════════════════════════
     # W-07: 通す場面では比率に上限を掛けて転送する
