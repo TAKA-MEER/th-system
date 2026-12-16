@@ -95,6 +95,48 @@ test('S-10: 状態を変えても右列の位置が動かない', async ({ page 
   expect(runBg).not.toBe(stopBg)
 })
 
+// Spec-webui §3.5: 「起動中…」は人検出を入にしてから最初の検出（1通）が届くまでだけ。
+// 1通届いたあとの候補0人は「試験員が検出されていません」。入→切→入で起動中に戻る。
+test('S-10: 最初の1通が届くまで「起動中…」、届いたあとは候補0人でも検出なし表示、入→切→入で戻る', async ({ page }) => {
+  // 途中で開いた画面（すでにONだが、まだ1通も届いていない）から始める
+  await page.addInitScript(() => {
+    window.__thTestState = { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true }
+    window.__thTestScreen = 'S10'
+    window.__thTestPersonTargets = {
+      candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '',
+    }
+  })
+  await page.goto('/')
+  await page.locator('#s10').waitFor()
+  const empty = { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' }
+  await expect(page.locator('[data-testid="radar-booting"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-booting"]')).toContainText('起動中')
+  await expect(page.locator('[data-testid="radar-empty"]')).toHaveCount(0)
+
+  // 1通届く（候補0人でも）→ 起動中は消えて「検出されていません」になる
+  await page.evaluate((t) => window.__thSetTestPersonTargets(t), empty)
+  await expect(page.locator('[data-testid="radar-booting"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+
+  // 切のあいだに届いた1通は数えない。入にし直したら起動中から始める
+  await page.evaluate(() => window.__thSetTestState({ tracker_enabled: false }))
+  await page.evaluate((t) => window.__thSetTestPersonTargets(t), empty)
+  await page.evaluate(() => window.__thSetTestState({ tracker_enabled: true }))
+  await expect(page.locator('[data-testid="radar-booting"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-empty"]')).toHaveCount(0)
+
+  // 次の1通で消える
+  await page.evaluate((t) => window.__thSetTestPersonTargets(t), empty)
+  await expect(page.locator('[data-testid="radar-booting"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+
+  // 候補が届けば従来どおりレーダーに出る
+  await page.evaluate(() => window.__thSetTestPersonTargets({
+    candidates: [{ x: 1.2, y: 0.4 }], selected_index: -1, confidence: 0.5, is_lost: false, lost_reason: '',
+  }))
+  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
+})
+
 test('S-10: 終了が ui.finish を送る', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   await page.locator('[data-testid="s10-finish"]').click()

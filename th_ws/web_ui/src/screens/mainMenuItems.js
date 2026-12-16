@@ -88,13 +88,10 @@ export const TILE_ICONS = Object.fromEntries([
   ...Object.values(GROUP_TILES).flatMap((tiles) => tiles.map((t) => [t.key, t.icon])),
 ])
 
-// attributes.yaml marks PREP's needs_tracker as "required", but per
-// DetailedDesign-state.md §8.2's footnote ※※ that's only true once inside
-// PREP's REGISTER sub-state -- not on entry. Gating the S-01 button on
-// tracker_enabled would block PREP for a reason that doesn't apply yet, so
-// it's excluded from that particular local check (the server-side guard
-// still applies once inside PREP; this module only affects display).
-const TRACKER_GATE_EXEMPT = new Set(['PREP'])
+// 人検出（tracker_enabled）は S-01 のボタン可否を決めない。追従走行・教示（追従）は
+// 人検出が止まっていても押せ、入ると機体側（tracker_policy）が自動で起動する
+// （Spec-webui.md §3.2・Spec-modes.md §9・Spec-transit.md §0.6）。
+// attributes の needs_tracker も入口の可否には使わない（機械側の遷移で自動起動するため）。
 
 // menuItems(systemState, modeEntry, attributes, preconds) -> [{mode, enabled, reasonKey}]
 //
@@ -123,10 +120,6 @@ export function menuItems(systemState, modeEntry, attributes, preconds = {}) {
     // 本数がまだ分からない（undefined）間は止めない。
     if (m === 'REPLAY' && typeof routeCount === 'number' && routeCount === 0) {
       return { mode: m, enabled: false, reasonKey: 'no_route_recorded' }
-    }
-    const attrs = attributes?.[m]
-    if (attrs?.needs_tracker === 'required' && !TRACKER_GATE_EXEMPT.has(m) && !systemState.tracker_enabled) {
-      return { mode: m, enabled: false, reasonKey: 'tracker_disabled' }
     }
     return { mode: m, enabled: true, reasonKey: null }
   })

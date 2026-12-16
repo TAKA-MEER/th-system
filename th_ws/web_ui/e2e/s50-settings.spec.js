@@ -161,6 +161,32 @@ test('速度プリセット区画は効き値と次回反映の差を出し、�
   expect(calls[0].values).toEqual({ speed_preset_mid: 0.65 })
 })
 
+// 既往の不具合: pending（0.45）がある状態で effective（0.55）へ戻して保存すると、
+// effective と同じ値なので送られず「保存しました」と出て、次の起動で 0.45 になっていた。
+test('pending がある状態で effective の値へ戻すと /params/set がその値で呼ばれる', async ({ page }) => {
+  await gotoScreenWithParams(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, {
+    get: {
+      effective: { speed_preset_low: 0.27, speed_preset_mid: 0.55, speed_preset_high: 1.0 },
+      pending: { speed_preset_mid: 0.45 },
+      origins: {},
+      restart_required: true,
+    },
+    set: { success: true, message: 'OK' },
+  })
+  await page.getByTestId('s01-open-settings').click()
+  await expect(page.locator('#s50')).toBeVisible()
+  // 画面には「次に効く値」0.45 が出ている
+  await expect(page.getByLabel(/中速/)).toHaveValue('0.45')
+
+  await page.getByLabel(/中速/).fill('0.55')
+  await page.getByLabel(/中速/).press('Tab')
+  await page.getByTestId('s50-preset-reason').fill('0.45 にした保存を取り消す')
+  await page.getByTestId('s50-save-run').click()
+  const calls = await paramsSetCalls(page)
+  expect(calls.some((c) => c.values?.speed_preset_mid === 0.55 && Object.keys(c.values).length === 1),
+    `0.55 へ戻す保存が送られていない: ${JSON.stringify(calls)}`).toBe(true)
+})
+
 test('速度プリセットの順序違反は保存不可で理由を表示する', async ({ page }) => {
   await gotoScreenWithParams(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, {
     get: {

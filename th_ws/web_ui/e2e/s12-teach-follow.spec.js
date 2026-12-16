@@ -44,6 +44,22 @@ test('S-12: ROUTE_SEL では入口のカードが出て新規で記録を始め�
   expect(calls.map((c) => c.trigger), '新規開始が ui.route_select を送っていない').toContain('ui.route_select')
 })
 
+// Spec-webui §3.5: 「起動中…」は人検出を入にしてから最初の検出（1通）が届くまでだけ。
+// 1通届いたあとの候補0人は「試験員が検出されていません」。
+test('S-12: 最初の1通が届くまで「起動中…」、届いたあとは候補0人でも検出なし表示', async ({ page }) => {
+  await openS12(page, { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, {
+    targets: { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' },
+  })
+  await expect(page.locator('[data-testid="radar-booting"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-booting"]')).toContainText('起動中')
+  await expect(page.locator('[data-testid="radar-empty"]')).toHaveCount(0)
+  await page.evaluate(() => window.__thSetTestPersonTargets({
+    candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '',
+  }))
+  await expect(page.locator('[data-testid="radar-booting"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+})
+
 test('S-12: REC で停止、PAUSE で再開、REC/PAUSE で保存を送る', async ({ page }) => {
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'REC', tracker_enabled: true })
   await page.locator('[data-testid="s12-stop-run-stop"]').click()
