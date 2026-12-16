@@ -200,8 +200,10 @@ export function stopReason(state, limiterStatus, fault, attributes) {
   // ゲートより先にモード非依存で見る。
   if (state.state === 'BLOCKED') return 'blocked'
   // 走るはずでないなら何も出さない（待機・経路選択・準備完了・一時停止中）。
+  // ただしジョグ中は run_state と一致しなくても「動かそうとしている間」として通す（#79）。
   const runState = attributes?.[state.mode]?.run_state
-  if (!runState || state.state !== runState) return null
+  const jogging = state.jog_active === true
+  if (!jogging && (!runState || state.state !== runState)) return null
 
   // 非常停止（ESTOP / CARRY）の分岐はここに要らない。どちらも attributes.yaml の
   // run_state が null なので、上の走行状態ゲートが先に null を返す。W-1 の窓が
@@ -217,4 +219,27 @@ export function stopReason(state, limiterStatus, fault, attributes) {
   if (limiterStatus.action === 'STOP') return 'obstacle'
   if (limiterStatus.action === 'BLOCKED_UNCALIBRATED') return 'uncalibrated'
   return null
+}
+
+
+// ── #49: 障害物の帯をスティック離したあとも残す（2026-12-16） ──
+ // obstacle の間だけ、最後に obstacle だった時刻から 5 秒残す。動けるようになった
+ // （走行中・ジョグ中で limiter が STOP でない状態が movingClearMs 続いた）・
+ // モード／画面が変わった・非常停止／フォルトになったら消す。短い STOP/PASS の
+ // 点滅ではちらつかないよう、一瞬の PASS だけでは消さない。
+export const OBSTACLE_HOLD_MS = 5000
+export const OBSTACLE_MOVING_CLEAR_MS = 1000
+
+export function obstacleHoldReason({
+  reason = null, nowMs = 0, holdUntilMs = null, heldMode = null, heldScreenId = null,
+  mode = null, screenId = null, canMove = false, canMoveSinceMs = null,
+  movingClearMs = OBSTACLE_MOVING_CLEAR_MS, estopOrFault = false,
+} = {}) {
+  if (reason === 'obstacle') return 'obstacle'
+  if (reason != null) return reason
+  if (holdUntilMs == null || nowMs >= holdUntilMs) return null
+  if (estopOrFault) return null
+  if (mode !== heldMode || screenId !== heldScreenId) return null
+  if (canMove && canMoveSinceMs != null && nowMs - canMoveSinceMs >= movingClearMs) return null
+  return 'obstacle'
 }

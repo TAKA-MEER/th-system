@@ -16,7 +16,7 @@ import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
 import { stampToMs } from './effectDispatch.js'
-import { isW1Active, isWorkingActive, stopReason, showEstopRelease } from './limits.js'
+import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
@@ -263,7 +263,47 @@ function AppShellInner({ screenName, screenId, children }) {
   // これ以降に起きて解消した記録だけ（Spec-webui.md §4.1。2026-11-10）。
   const w1SinceSec = Number(state?.since?.sec) || 0
   // WS-9R: 速度上限が 0 に落ちている理由（在席未確認・障害物・指令途絶など）。
-  const stopReasonKey = stopReason(state, limiterStatus, fault, attributes)
+  // #49: obstacle だけはスティックを離したあとも 5 秒残す（残す判断は limits.js の純関数）。
+  const rawStopReasonKey = stopReason(state, limiterStatus, fault, attributes)
+  const obstacleHoldRef = useRef(null)
+  const canMoveSinceRef = useRef(null)
+  const [, setObstacleTick] = useState(0)
+  const canMoveNow = !!limiterStatus && limiterStatus.action !== 'STOP'
+    && ((attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true)
+  useEffect(() => {
+    const now = Date.now()
+    if (rawStopReasonKey === 'obstacle') {
+      obstacleHoldRef.current = { untilMs: now + OBSTACLE_HOLD_MS, mode, screenId }
+      canMoveSinceRef.current = null
+    } else if (canMoveNow) {
+      if (canMoveSinceRef.current == null) canMoveSinceRef.current = now
+    } else {
+      canMoveSinceRef.current = null
+    }
+    const hold = obstacleHoldRef.current
+    if (hold && rawStopReasonKey !== 'obstacle' && (hold.mode !== mode || hold.screenId !== screenId)) {
+      obstacleHoldRef.current = null
+    }
+  }, [rawStopReasonKey, canMoveNow, mode, screenId, limiterStatus, stateName])
+  const stopReasonKey = obstacleHoldReason({
+    reason: rawStopReasonKey, nowMs: Date.now(),
+    holdUntilMs: obstacleHoldRef.current?.untilMs ?? null,
+    heldMode: obstacleHoldRef.current?.mode ?? null,
+    heldScreenId: obstacleHoldRef.current?.screenId ?? null,
+    mode, screenId, canMove: canMoveNow, canMoveSinceMs: canMoveSinceRef.current,
+    estopOrFault: mode === 'ESTOP' || mode === 'CARRY' || !!fault?.active,
+  })
+  useEffect(() => {
+    if (rawStopReasonKey === 'obstacle' || stopReasonKey !== 'obstacle') return undefined
+    const hold = obstacleHoldRef.current
+    if (!hold) return undefined
+    let wake = hold.untilMs
+    if (canMoveNow && canMoveSinceRef.current != null) {
+      wake = Math.min(wake, canMoveSinceRef.current + OBSTACLE_MOVING_CLEAR_MS)
+    }
+    const t = setTimeout(() => setObstacleTick((x) => x + 1), Math.max(0, wake - Date.now()) + 1)
+    return () => clearTimeout(t)
+  }, [stopReasonKey, rawStopReasonKey, canMoveNow])
   const stopBanner = stopReasonLabel(stopReasonKey)
   // 経路が塞がれた（再試行中）は注意の帯にする（明るい地・濃い文字）。
   const stopBannerWarn = stopReasonKey === 'blocked'
