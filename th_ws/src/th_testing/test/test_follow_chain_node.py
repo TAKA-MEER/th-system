@@ -116,8 +116,10 @@ class TestFollowChainNode(unittest.TestCase):
         self.node = rclpy.create_node('test_follow_chain_client')
         self._states = []
         self._cmd_vel = []
+        self._behavior = []
         self.node.create_subscription(SystemState, '/system/state', self._states.append, _STATE_QOS)
         self.node.create_subscription(Twist, '/cmd_vel', self._cmd_vel.append, 10)
+        self.node.create_subscription(Twist, '/cmd_vel_behavior', self._behavior.append, 10)
         self.pub_event = self.node.create_publisher(StateEvent, '/system/event', 10)
         self.pub_screen = self.node.create_publisher(ActiveScreen, '/ui/active_screen', 5)
         self.pub_estop = self.node.create_publisher(Bool, '/safety/estop', 1)
@@ -133,6 +135,7 @@ class TestFollowChainNode(unittest.TestCase):
         assert self.cli_trigger.wait_for_service(timeout_sec=15.0)
         assert self.cli_set_flag.wait_for_service(timeout_sec=15.0)
         self._person_xy = (1.0, 1.0)
+        self._target_is_lost = False
         self._estop_ui_on = False
         self._timer = self.node.create_timer(0.05, self._publish_inputs)
         self._spin(0.5)
@@ -179,10 +182,17 @@ class TestFollowChainNode(unittest.TestCase):
         tg.header.frame_id = 'base_link'
         p = Point()
         p.x, p.y = self._person_xy
-        tg.candidates.append(p)
-        tg.selected_index = 0
-        tg.confidence = 0.9
-        tg.is_lost = False
+        if self._target_is_lost:
+            # relay の見失い時と同じ形（候補なし・選択なし・is_lost）。
+            tg.selected_index = -1
+            tg.confidence = 0.0
+            tg.is_lost = True
+            tg.lost_reason = 'DETECTION_LOST'
+        else:
+            tg.candidates.append(p)
+            tg.selected_index = 0
+            tg.confidence = 0.9
+            tg.is_lost = False
         self.pub_targets.publish(tg)
 
     def _drive_to_idle(self):
@@ -318,6 +328,54 @@ class TestFollowChainNode(unittest.TestCase):
         assert res.accepted, f'finish が拒否された: {res.reject_reason_key}'
         st = self._wait_state('IDLE')
         assert not st.tracker_enabled, 'IDLE 復帰で tracker_enabled が自動停止していない'
+
+
+    def test_lost_without_event_stays_in_select(self):
+        # #61/#62: 走行中に is_lost=True を流し続け、evt.target_lost は誰も
+        # 出さない条件で、follow_runner の保険が FOLLOW/SELECT へ移すこと、
+        # そのあと見え直しても（選び直していないのに）走り出さないことを縛る。
+        res = self._trigger('ui.enter_mode', {'mode': 'FOLLOW'})
+        assert res.accepted, f'FOLLOW に入れない: {res.reject_reason_key}'
+        self._wait_state('FOLLOW', 'SELECT')
+        res = self._trigger('ui.select_target', {'index': 0})
+        assert res.accepted, f'select_target が拒否された: {res.reject_reason_key}'
+        res = self._trigger('ui.confirm')
+        assert res.accepted, f'confirm が拒否された: {res.reject_reason_key}'
+        self._wait_state('FOLLOW', 'CONFIRM')
+        self._person_xy = (2.0, 0.0)
+        res = self._trigger('ui.run')
+        assert res.accepted, f'run が拒否された: {res.reject_reason_key}'
+        self._wait_state('FOLLOW', 'RUN')
+        self._wait_cmd(lambda c: c.linear.x > 0.02, 6.0, 'RUN 前進')
+
+        # evt は出さない。is_lost を流し続けるだけ。
+        self._target_is_lost = True
+        self._wait_state('FOLLOW', 'SELECT', timeout=10.0)
+        st_marker = len(self._states)
+
+        # 見え直しても選び直していないので走り出さない（2 秒以上見る）。
+        self._target_is_lost = False
+        beh_marker = len(self._behavior)
+        vel_marker = len(self._cmd_vel)
+        self._spin(2.5)
+        assert (self._states[-1].mode, self._states[-1].state) == ('FOLLOW', 'SELECT'), \
+            f"見え直したら SELECT を抜けた: {_state_summary(self._states)}"
+        assert all((s.mode, s.state) == ('FOLLOW', 'SELECT')
+                   for s in self._states[st_marker:]), \
+            'SELECT へ移ったあと状態が SELECT でなくなった'
+        assert all(c.linear.x == 0.0 and c.angular.z == 0.0
+                   for c in self._behavior[beh_marker:]), \
+            '/cmd_vel_behavior が 0 でなくなった（選び直していないのに再開した）'
+        assert all(c.linear.x == 0.0 and c.angular.z == 0.0
+                   for c in self._cmd_vel[vel_marker:]), \
+            '/cmd_vel が 0 でなくなった（選び直していないのに再開した）'
+        res = self._trigger('ui.finish')
+        assert res.accepted, f'finish が拒否された: {res.reject_reason_key}'
+        self._wait_state('IDLE')
+
+
+def _state_summary(states):
+    return [(s.mode, s.state) for s in states[-3:]]
 
 
 if __name__ == '__main__':
