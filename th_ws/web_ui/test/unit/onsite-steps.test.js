@@ -459,6 +459,41 @@ test('nextDest: 最後の盤の次は待機場所、待機場所からは先頭�
   assert.equal(nextDest([], null), null)
 })
 
+// ── #66: frame が map でない位置・開いた直後は順番の先頭 ──
+test('#66: nextDest は frame が odom の位置を位置不明として先頭にする', () => {
+  const P = (id, x) => ({ id, kind: 'PANEL', pose: { position: { x, y: 0 } } })
+  const H = (x) => ({ id: 'h1', kind: 'HOME', pose: { position: { x, y: 0 } } })
+  const pins = [P('p1', 0), P('p2', 10), P('p3', 20), H(30)]
+  // odom の位置は p2 の真上でも、盤の順番によらず先頭
+  assert.equal(nextDest(pins, { x: 10, y: 0, frame: 'odom' }).pin.id, 'p1')
+  assert.equal(nextDest(pins, { x: 19.9, y: 0, frame: 'odom' }).pin.id, 'p1')
+  // odom で待機場所の真上でも先頭（HOME の決まりより frame を先に見る）
+  assert.equal(nextDest(pins, { x: 30, y: 0, frame: 'odom' }).pin.id, 'p1')
+  // frame が map なら従来どおり位置で決める
+  assert.equal(nextDest(pins, { x: 0.1, y: 0, frame: 'map' }).pin.id, 'p2')
+  assert.equal(nextDest(pins, { x: 9, y: 0, frame: 'map' }).pin.id, 'p2')
+  // frame の無い位置（従来の呼び出し・試験の種）は従来どおり
+  assert.equal(nextDest(pins, { x: 0.1, y: 0 }).pin.id, 'p2')
+  // nextPanelPin も同じ（表示の「いまいる盤」側）
+  assert.equal(nextPanelPin(pins, { x: 10, y: 0, frame: 'odom' }).id, 'p1')
+})
+
+test('#66: 会場地図を開いた直後（forceFirstPanel）は 2 番目の盤が近くても先頭、出すと従来どおり', () => {
+  const P = (id, x) => ({ id, kind: 'PANEL', pose: { position: { x, y: 0 } } })
+  const H = (x) => ({ id: 'h1', kind: 'HOME', pose: { position: { x, y: 0 } } })
+  const pins = [P('p1', 0), P('p2', 10), P('p3', 20), H(30)]
+  const nearP2 = { x: 9.9, y: 0, frame: 'map' }
+  assert.equal(nextDest(pins, nearP2, { forceFirstPanel: true }).pin.id, 'p1')
+  // 最後の盤の近くでも先頭（HOME にならない）
+  assert.equal(nextDest(pins, { x: 19.9, y: 0, frame: 'map' }, { forceFirstPanel: true }).pin.id, 'p1')
+  // 出発後は従来どおり（近くて盤の上に居れば次）
+  assert.equal(nextDest(pins, nearP2).pin.id, 'p3')
+  assert.equal(nextDest(pins, nearP2, {}).pin.id, 'p3')
+  assert.equal(nextDest(pins, nearP2, { forceFirstPanel: false }).pin.id, 'p3')
+  // 盤が無ければ従来どおり null
+  assert.equal(nextDest([H(0)], nearP2, { forceFirstPanel: true }), null)
+})
+
 // ── SM-3.1.2-119: 会場地図を持たない間は行き先と「走行」を塞ぐ ───────────────
 test('SM-3.1.2-119: VENUE_GATED_MODES は transitions.yaml T-VUL-* と同じ 6 モード', () => {
   assert.deepEqual([...VENUE_GATED_MODES].sort(), ['AT_HOME', 'AT_PANEL', 'HOME_NAV', 'IDLE', 'PANEL_NAV', 'SUMMON'])

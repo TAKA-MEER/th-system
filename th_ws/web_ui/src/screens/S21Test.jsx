@@ -257,7 +257,7 @@ export default function S21Test({ onExit }) {
 
   // 「次の配電盤」→ 順番が次に来る盤へそのまま出発。
   async function handleNextPanel() {
-    const dest = nextDest(pins, routePose)
+    const dest = nextDest(pins, routePose, { forceFirstPanel: nextForceFirstPanel })
     if (!dest) return
     setGoErr(null)
     if (destMoveReason) {
@@ -437,6 +437,25 @@ export default function S21Test({ onExit }) {
   const venueUnloaded = mapSession?.slot === 'VENUE' && mapSession?.mode === 'UNLOADED'
   // 「会場地図を開く」が出ている間（試験準備の地図のまま・経路の地図を含む）は行き先を選ばせない。
   const mapOpened = resolveMapOpened(mapSession, venueMsg?.ok)
+  // #66: 会場地図を開いてから一度も出発していない間は「次の配電盤」を順番の先頭にする。
+  // 「出発した」は移動のモード（PANEL_NAV等）に入ったのを見て判断する（ボタンを押した
+  // だけでは数えない）。盤の前（AT_PANEL）に居ることも出発した証拠として扱う。
+  // 地図を開き直すたびに覚えを戻す。読み込み直して覚えが無くなったときは、移動中・
+  // 盤の前に居る場合を除き従来の位置での決め方に戻ってよい（この画面の開き直しでも
+  // mapOpened の立ち上がりで戻る）。表示（nextD）と行き先（handleNextPanel）は同じ
+  // nextForceFirstPanel を渡す。
+  // 覚えはこの画面を開いている間に地図が開いたのを見たときだけ作る。最初から開いて
+  // いた場合（読み込み直し等）は作らない＝従来の位置での決め方に戻る（ブリーフ許容）。
+  const [firstPanelSinceOpen, setFirstPanelSinceOpen] = useState(false)
+  const mapOpenedPrevRef = useRef(mapOpened)
+  useEffect(() => {
+    const wasOpened = mapOpenedPrevRef.current
+    mapOpenedPrevRef.current = mapOpened
+    const travelled = NAV_MODES.includes(mode) || mode === 'AT_PANEL'
+    if (mapOpened && travelled) setFirstPanelSinceOpen(false)
+    else if (mapOpened && !wasOpened) setFirstPanelSinceOpen(true)
+  }, [mapOpened, mode])
+  const nextForceFirstPanel = mapOpened && firstPanelSinceOpen
   const reasons = onsiteReasons({
     mode, stateName, attributes, pins, working, venueUnloaded, mapOpened,
   })
@@ -743,7 +762,7 @@ export default function S21Test({ onExit }) {
     return null
   }
 
-  const nextD = nextDest(pins, routePose)
+  const nextD = nextDest(pins, routePose, { forceFirstPanel: nextForceFirstPanel })
   const nextIsHome = nextD?.kind === 'HOME' && !destNextPanelReason
   const nextHomeMissing = nextIsHome && !nextD.pin
   const nextPin = nextD?.pin ?? null
