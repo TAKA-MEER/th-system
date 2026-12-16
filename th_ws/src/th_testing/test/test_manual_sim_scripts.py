@@ -93,7 +93,8 @@ def _make_fake_docker(tmp_path, run_body):
     return fakebin
 
 
-def _run_real(tmp_path, fakebin, scene_dir, args, env_extra=None):
+def _run_real(tmp_path, fakebin, scene_dir, args, env_extra=None,
+              no_webui_build=True):
     wrapper = tmp_path / 'run_manual_sim.sh'
     wrapper.write_text(
         '#!/usr/bin/env bash\n'
@@ -103,12 +104,30 @@ def _run_real(tmp_path, fakebin, scene_dir, args, env_extra=None):
     env['PYTHONIOENCODING'] = 'utf-8'
     if env_extra:
         env.update(env_extra)
+    base = [BASH, _bash_path(str(wrapper)), '--scene', scene_dir]
+    if no_webui_build:
+        base.append('--no-webui-build')
     return subprocess.run(
-        [BASH, _bash_path(str(wrapper)), '--scene', scene_dir,
-         '--no-webui-build'] + args,
+        base + args,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding='utf-8', errors='replace',
         env=env, timeout=60)
+
+
+def _backup_dist(tmp_path):
+    dist_dir = os.path.join(_TH_WS, 'web_ui', 'dist')
+    backup = tmp_path / 'dist-backup'
+    had = os.path.isdir(dist_dir)
+    if had:
+        shutil.move(dist_dir, str(backup))
+    return dist_dir, backup, had
+
+
+def _restore_dist(dist_dir, backup, had):
+    if os.path.isdir(dist_dir):
+        shutil.rmtree(dist_dir)
+    if had:
+        shutil.move(str(backup), dist_dir)
 
 
 def _ensure_dist():
@@ -652,6 +671,105 @@ class TestManualSimResetData:
             _cleanup_dist(dist_index, created)
 
 
+def _run_without_npm(tmp_path, fakebin, scene_dir, args, env_extra=None):
+    wrapper = tmp_path / 'run_no_npm.sh'
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+        'export PATH="$(printf "%s" "$PATH" | tr ":" "\\n" '
+        '| grep -vi node | paste -sd: -)"\n'
+        f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+    env = dict(os.environ)
+    env['PYTHONIOENCODING'] = 'utf-8'
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [BASH, _bash_path(str(wrapper)), '--scene', scene_dir] + args,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding='utf-8', errors='replace',
+        env=env, timeout=60)
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestManualSimWebuiDocker:
+    _BUILD_BODY = (
+        '__out=""\n'
+        'for __a in "$@"; do\n'
+        '  case "$__a" in *:/out) __out="${__a%:/out}" ;; esac\n'
+        'done\n'
+        'if [ -n "$__out" ]; then\n'
+        '  echo "<html>new-dist</html>" > "$__out/index.html"\n'
+        'fi\n'
+        'exit 0\n')
+
+    def _common(self, tmp_path, record):
+        port, = _free_ports(1)
+        return {
+            'TH_MANUAL_SIM_PORTS': str(port),
+            'FAKE_DOCKER_RECORD': str(record),
+            'TH_SIM_LOG_DIR': _bash_path(str(tmp_path / 'logs')),
+        }
+
+    def test_webui_built_in_node_container(self, scene_dir, tmp_path):
+        dist_dir, backup, had = _backup_dist(tmp_path)
+        record = tmp_path / 'docker-record.txt'
+        common = self._common(tmp_path, record)
+        try:
+            fakebin = _make_fake_docker(tmp_path, self._BUILD_BODY)
+            result = _run_real(
+                tmp_path, fakebin, scene_dir, ['--webui-docker'], common,
+                no_webui_build=False)
+            assert result.returncode == 0, result.stdout + result.stderr
+            index = os.path.join(dist_dir, 'index.html')
+            assert os.path.isfile(index), result.stdout + result.stderr
+            assert 'new-dist' in open(index, encoding='utf-8').read()
+            text = record.read_text(encoding='utf-8')
+            assert 'node:20-bookworm-slim' in text, text
+            assert 'npm ci' in text and 'npm run build' in text, text
+            assert ':ro' in text and ':/out' in text, text
+            assert 'run --rm --name th_manual_sim' in text, text
+        finally:
+            _restore_dist(dist_dir, backup, had)
+
+    def test_webui_failure_keeps_old_dist(self, scene_dir, tmp_path):
+        dist_dir, backup, had = _backup_dist(tmp_path)
+        record = tmp_path / 'docker-record.txt'
+        common = self._common(tmp_path, record)
+        try:
+            os.makedirs(dist_dir, exist_ok=True)
+            old = os.path.join(dist_dir, 'index.html')
+            with open(old, 'w', encoding='utf-8') as f:
+                f.write('<html>old-dist</html>')
+            old_time = time.time() - 100000
+            os.utime(old, (old_time, old_time))
+            fakebin = _make_fake_docker(tmp_path, 'exit 1')
+            result = _run_real(
+                tmp_path, fakebin, scene_dir, ['--webui-docker'], common,
+                no_webui_build=False)
+            assert result.returncode != 0
+            assert 'old-dist' in open(old, encoding='utf-8').read()
+            text = record.read_text(encoding='utf-8')
+            assert 'run --rm --name th_manual_sim' not in text, text
+        finally:
+            _restore_dist(dist_dir, backup, had)
+
+    def test_without_npm_uses_docker(self, scene_dir, tmp_path):
+        dist_dir, backup, had = _backup_dist(tmp_path)
+        record = tmp_path / 'docker-record.txt'
+        common = self._common(tmp_path, record)
+        try:
+            fakebin = _make_fake_docker(tmp_path, self._BUILD_BODY)
+            result = _run_without_npm(
+                tmp_path, fakebin, scene_dir, [], common)
+            assert result.returncode == 0, result.stdout + result.stderr
+            index = os.path.join(dist_dir, 'index.html')
+            assert os.path.isfile(index), result.stdout + result.stderr
+            text = record.read_text(encoding='utf-8')
+            assert 'node:20-bookworm-slim' in text, text
+        finally:
+            _restore_dist(dist_dir, backup, had)
+
+
 class TestCmdAndEntry:
     def test_cmd_converts_paths_and_passes_no_webui_build(self):
         text = open(_CMD, encoding='utf-8').read()
@@ -742,9 +860,14 @@ class TestCmdAndEntry:
             'exit /b 0\r\n', encoding='utf-8')
         record = tmp_path / 'wsl-record.txt'
 
-        def run_cmd(args, env_extra=None):
+        def run_cmd(args, env_extra=None, strip_node=False):
             env = dict(os.environ)
-            env['PATH'] = str(fakebin) + os.pathsep + env.get('PATH', '')
+            path = str(fakebin) + os.pathsep + env.get('PATH', '')
+            if strip_node:
+                path = os.pathsep.join(
+                    part for part in path.split(os.pathsep)
+                    if 'node' not in part.lower())
+            env['PATH'] = path
             env['FAKE_WSL_RECORD'] = str(record)
             env.pop('TH_SIM_SCENE_DIR', None)
             env.pop('TH_WSL_DISTRO', None)
@@ -796,6 +919,16 @@ class TestCmdAndEntry:
             assert result.returncode == 0, result.stdout + result.stderr
             exec_lines = [line for line in lines if ' bash ' in line]
             assert exec_lines and '/mnt/c/fake/my scene dir' in exec_lines[-1], lines
+
+            # Windows に npm が無ければビルドを飛ばし、--webui-docker を渡す。
+            result, lines = run_cmd(
+                [], {'TH_SIM_SCENE_DIR': str(space_dir)}, strip_node=True)
+            assert result.returncode == 0, result.stdout + result.stderr
+            exec_lines = [line for line in lines if ' bash ' in line]
+            assert exec_lines, lines
+            assert '--webui-docker' in exec_lines[-1], lines
+            assert '--no-webui-build' not in exec_lines[-1], lines
+            assert 'WebUI をビルドします' not in result.stdout
         finally:
             if created_index:
                 os.remove(dist_index)

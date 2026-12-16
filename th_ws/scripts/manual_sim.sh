@@ -23,11 +23,12 @@ NO_WEBUI_BUILD=0
 DRY_RUN=0
 OPEN=0
 RESET_DATA=0
+WEBUI_DOCKER=0
 ORIGINAL_ARGS=("$@")
 
 usage() {
     cat <<'EOF'
-使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open] [--reset-data]
+使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open] [--reset-data] [--webui-docker]
 
   --scene DIR        シーンのフォルダ（world.world / scene.json / 任意で scene.glb）
                      default で既定の panel_room を強制する
@@ -37,6 +38,7 @@ usage() {
   --dry-run          起動せず、実行するコマンドを表示するだけ
   --open             画面の準備ができたらブラウザを 1 回だけ開く
   --reset-data       起動の前にデータのボリューム th_manual_sim_data を消す
+  --webui-docker     WebUI の dist を node のコンテナで作る
 EOF
 }
 
@@ -57,6 +59,7 @@ while [ $# -gt 0 ]; do
         --dry-run) DRY_RUN=1; shift ;;
         --open) OPEN=1; shift ;;
         --reset-data) RESET_DATA=1; shift ;;
+        --webui-docker) WEBUI_DOCKER=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "知らない引数です: $1"; usage >&2; exit 2 ;;
     esac
@@ -335,12 +338,58 @@ print_cmd() {
     printf '\n'
 }
 
+# --webui-docker があるか、npm が無いときは node のコンテナで作る。
+USE_DOCKER_BUILD=0
+if [ "$WEBUI_DOCKER" -eq 1 ]; then
+    USE_DOCKER_BUILD=1
+elif ! command -v npm >/dev/null 2>&1; then
+    USE_DOCKER_BUILD=1
+fi
+
 if [ "$needs_build" -eq 1 ] && [ "$NO_WEBUI_BUILD" -eq 0 ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
-        if [ "$needs_ci" -eq 1 ]; then
-            echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm ci)  # node_modules を用意する"
+        if [ "$USE_DOCKER_BUILD" -eq 1 ]; then
+            echo "+ docker run --rm -v \"$TH_WS_DIR/web_ui:/src:ro\" -v <一時フォルダ>:/out node:20-bookworm-slim bash -c '(写して npm ci && npm run build)'  # WebUI の dist をコンテナで作る"
+        else
+            if [ "$needs_ci" -eq 1 ]; then
+                echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm ci)  # node_modules を用意する"
+            fi
+            echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm run build)  # WebUI の dist を作る"
         fi
-        echo "+ (cd \"$TH_WS_DIR/web_ui\" && npm run build)  # WebUI の dist を作る"
+    elif [ "$USE_DOCKER_BUILD" -eq 1 ]; then
+        echo "WebUI をコンテナ（node:20-bookworm-slim）で作ります…"
+        OUT_DIR="$(mktemp -d "$TH_WS_DIR/web_ui/.dist.XXXXXXXX" 2>/dev/null || true)"
+        if [ -z "$OUT_DIR" ]; then
+            err "WebUI の一時フォルダを作れません"
+            exit 1
+        fi
+        # 読み取り専用の写しから /work へ写し（node_modules・dist は写さない）、
+        # ビルドできたときだけ /out へ出す。失敗したら前の dist を残す。
+        if ! docker run --rm \
+                -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+                -v "$TH_WS_DIR/web_ui:/src:ro" \
+                -v "$OUT_DIR:/out" \
+                node:20-bookworm-slim \
+                bash -c '
+                    set -e
+                    mkdir -p /work
+                    cd /src
+                    tar --exclude=./node_modules --exclude=./dist -cf - . \
+                        | (cd /work && tar -xf -)
+                    cd /work
+                    npm ci
+                    npm run build
+                    cp -a /work/dist/. /out/
+                    chown -R "$HOST_UID:$HOST_GID" /out
+                '; then
+            rm -rf "$OUT_DIR"
+            err "WebUI のビルドが失敗しました（前の dist を残します）"
+            exit 1
+        fi
+        rm -rf "$DIST_DIR"
+        mv "$OUT_DIR" "$DIST_DIR" \
+            || { err "WebUI の dist を入れ替えられません"; exit 1; }
+        echo "WebUI の dist を作りました"
     else
         command -v npm >/dev/null 2>&1 \
             || { err "npm が見つかりません（WebUI をビルドできません）"; exit 1; }

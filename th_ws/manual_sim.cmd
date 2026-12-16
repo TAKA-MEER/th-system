@@ -18,6 +18,13 @@ if "%WSL_ROOT%"=="" (
 )
 set "WSL_SCRIPT=%WSL_ROOT%/scripts/manual_sim.sh"
 
+rem If npm is missing on Windows, skip the Windows build and pass
+rem --webui-docker so the .sh side builds the WebUI in the node container.
+set "BUILD_FLAG=--no-webui-build"
+where npm >nul 2>&1
+if errorlevel 1 set "BUILD_FLAG=--webui-docker"
+if errorlevel 1 goto :args_start
+
 rem WebUI の dist が無いか src / package-lock.json より古ければ Windows の npm で作る。
 powershell -NoProfile -Command "$dist = Join-Path $env:WIN_ROOT 'web_ui\dist\index.html'; $src = Join-Path $env:WIN_ROOT 'web_ui\src'; $lock = Join-Path $env:WIN_ROOT 'web_ui\package-lock.json'; $old = $true; if (Test-Path -LiteralPath $dist) { $dt = (Get-Item -LiteralPath $dist).LastWriteTime; $newest = Get-ChildItem -LiteralPath $src -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($newest -and $newest.LastWriteTime -le $dt) { $old = $false }; if ((Test-Path -LiteralPath $lock) -and ((Get-Item -LiteralPath $lock).LastWriteTime -gt $dt)) { $old = $true } }; if ($old) { exit 10 } else { exit 0 }"
 if not errorlevel 10 goto :args_start
@@ -112,5 +119,5 @@ if "%WSL_SCENE%"=="" (
 set "WSL_ARGS=--scene "%WSL_SCENE%" %WSL_ARGS%"
 :exec
 rem 変数が空に展開されないよう、WSL へは引数を直接渡す（bash -lc の文字列にはしない）。
-wsl -d %TH_WSL_DISTRO% -- bash "%WSL_SCRIPT%" --no-webui-build %WSL_ARGS%
+wsl -d %TH_WSL_DISTRO% -- bash "%WSL_SCRIPT%" %BUILD_FLAG% %WSL_ARGS%
 exit /b %ERRORLEVEL%
