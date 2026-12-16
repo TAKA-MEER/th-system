@@ -393,7 +393,32 @@ test('#66: 次の配電盤: 会場地図を開いた直後は 2 番目の盤の�
   expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
 })
 
-test('#66: 次の配電盤: 出発したあとは従来どおり位置で決める', async ({ page }) => {
+test('#66: 未受信のあと機体状態が届いてもオープンとは数えず、従来どおり位置で決める', async ({ page }) => {
+  await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0, frame: 'map' } })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(page.locator('[data-testid="s21-map"]')).toBeVisible()
+  await expect(nameOf(page)).toContainText('盤 A-2')
+})
+
+test('#66: 未開状態から開いたら位置に関わらず先頭の盤', async ({ page }) => {
+  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'UNLOADED' } })
+  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' } })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(page.locator('[data-testid="s21-map"]')).toBeVisible()
+  await expect(nameOf(page)).toContainText('盤 A-1')
+})
+
+test('#66: 開いたあと切断して再接続しても先頭に戻らない', async ({ page }) => {
+  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'UNLOADED' } })
+  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' } })
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(nameOf(page)).toContainText('盤 A-1')
+  await page.evaluate(() => window.__thSetTestMapSession(null))
+  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
+  await expect(nameOf(page)).toContainText('盤 A-1')
+})
+
+test('#66: 出発したあとは従来どおり位置で決める', async ({ page }) => {
   await goto21(page, IDLE, { pose: { x: 170, y: 88, yaw: 0, frame: 'map' }, openVenueMap: { success: true, message: '' }, selectPin: { success: true, message: '' } })
   await unlockOnsiteVenueMap(page)
   await expect(nameOf(page)).toContainText('盤 A-1')

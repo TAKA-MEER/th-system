@@ -30,7 +30,7 @@ import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
 import { useOnsiteService } from '../ros/useOnsiteService.js'
 import { useMapSessionStatus } from '../ros/useMapSessionStatus.js'
-import { resolveMapOpened } from '../ros/mapSessionState.js'
+import { resolveMapOpened, venueMapJustOpened } from '../ros/mapSessionState.js'
 import { useWaitClearStatus } from '../ros/useWaitClearStatus.js'
 import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
 import { useOnsiteCostmap } from '../ros/useCostmap.js'
@@ -447,14 +447,19 @@ export default function S21Test({ onExit }) {
   // 覚えはこの画面を開いている間に地図が開いたのを見たときだけ作る。最初から開いて
   // いた場合（読み込み直し等）は作らない＝従来の位置での決め方に戻る（ブリーフ許容）。
   const [firstPanelSinceOpen, setFirstPanelSinceOpen] = useState(false)
-  const mapOpenedPrevRef = useRef(mapOpened)
+  const previousMapStatusRef = useRef(mapSession)
+  const previousVenueOkRef = useRef(venueMsg?.ok === true)
   useEffect(() => {
-    const wasOpened = mapOpenedPrevRef.current
-    mapOpenedPrevRef.current = mapOpened
+    const previousStatus = previousMapStatusRef.current
+    const previousVenueOk = previousVenueOkRef.current
+    if (mapSession != null) previousMapStatusRef.current = mapSession
+    previousVenueOkRef.current = venueMsg?.ok === true
     const travelled = NAV_MODES.includes(mode) || mode === 'AT_PANEL'
     if (mapOpened && travelled) setFirstPanelSinceOpen(false)
-    else if (mapOpened && !wasOpened) setFirstPanelSinceOpen(true)
-  }, [mapOpened, mode])
+    else if (venueMapJustOpened(previousStatus, mapSession, previousVenueOk, venueMsg?.ok === true)) {
+      setFirstPanelSinceOpen(true)
+    }
+  }, [mapSession, mapOpened, mode, venueMsg?.ok])
   const nextForceFirstPanel = mapOpened && firstPanelSinceOpen
   const reasons = onsiteReasons({
     mode, stateName, attributes, pins, working, venueUnloaded, mapOpened,

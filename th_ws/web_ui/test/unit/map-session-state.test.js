@@ -1,7 +1,7 @@
 // /map_session/status から「会場地図を開いたか」を導く純関数（Spec-webui §3.11 S-21）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseMapSession, venueMapOpenedFromStatus, resolveMapOpened } from '../../src/ros/mapSessionState.js'
+import { parseMapSession, venueMapOpenedFromStatus, resolveMapOpened, venueMapJustOpened } from '../../src/ros/mapSessionState.js'
 
 const st = (mode, slot = 'VENUE') => parseMapSession({ slot, mode, dirty: false, instance_id: 'x' })
 
@@ -33,4 +33,15 @@ test('resolveMapOpened: 機体の値を優先し、届く前だけローカル�
   assert.equal(resolveMapOpened(st('MAPPING'), true), false)
   assert.equal(resolveMapOpened(null, true), true)                     // 届く前は従来どおり
   assert.equal(resolveMapOpened(null, undefined), false)
+})
+
+test('venueMapJustOpened: false から true だけを新規オープンとして数える', () => {
+  assert.equal(venueMapJustOpened(null, st('LOCALIZING')), false) // 未受信→開は再読込
+  assert.equal(venueMapJustOpened(st('UNLOADED'), st('LOCALIZING')), true)
+  assert.equal(venueMapJustOpened(st('MAPPING'), st('LOCALIZING')), true)
+  assert.equal(venueMapJustOpened(null, null, false, true), true) // この画面で開く操作が成功
+  assert.equal(venueMapJustOpened(null, null, true, true), false)
+  assert.equal(venueMapJustOpened(st('LOCALIZING'), null), false)
+  assert.equal(venueMapJustOpened(null, st('LOCALIZING')), false) // 開→切断→開
+  assert.equal(venueMapJustOpened(st('UNLOADED'), null), false)
 })
