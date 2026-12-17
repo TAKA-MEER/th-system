@@ -6,7 +6,8 @@ speaker_announce_core と同じ二層）。ROS に触る部分は rpi_speaker_pl
 
 受信する cue JSON（/speaker/cue。PC の speaker_announcer が出す）:
   {"cue": "none"|"drive"|"manual"|"blocked"|"warning", "enabled": bool,
-   "volume": 0〜100, "test": bool, "rpi_ok": str/bool（読まない）}
+   "volume": 0〜100, "test": bool, "boot": bool（起動完了から 10 秒の間 true。#35）,
+   "rpi_ok": str/bool（読まない）}
 
 出す status JSON（/speaker/status。1 Hz）:
   {"cue": 再生中の cue（止まっていたら "none"）, "volume": int, "error": str}
@@ -22,6 +23,7 @@ PC の /speaker/cue の cue 集合には arm/lift を足さない（出す側は
 speaker_announcer のまま）。arm/lift が来るのは status と UDP の返事だけ。
 """
 import json
+import threading
 
 CUE_NONE = "none"
 CUE_DRIVE = "drive"
@@ -39,6 +41,9 @@ CUES = PC_CUES | {CUE_ARM, CUE_LIFT}
 CUE_WAVS = {CUE_DRIVE: "drive.wav", CUE_MANUAL: "manual.wav",
             CUE_BLOCKED: "blocked.wav", CUE_WARNING: "warning.wav",
             CUE_ARM: "arm.wav", CUE_LIFT: "lift.wav"}
+
+# 起動完了の音（#35。最下位。cue の種類ではなく JSON の boot 欄で運ぶ）。
+BOOT_WAV = "boot.wav"
 
 # 配信がこの秒数途絶えたら止める（PC 側は 2 Hz で出す）。
 STALE_S = 1.0
@@ -78,7 +83,8 @@ def parse_cue(data: str):
         return None
     return {'cue': cue, 'enabled': obj.get('enabled') is True,
             'volume': min(100, max(0, volume)),
-            'test': obj.get('test') is True}
+            'test': obj.get('test') is True,
+            'boot': obj.get('boot') is True}
 
 
 def resolve_playback(cue_msg, last_recv_age_s):
@@ -142,6 +148,11 @@ class PlaybackArbiter:
         self._pc_msg = None
         self._pc_at = None
         self._udp = {src: {'on': False, 'last_on': None} for src in UDP_SRCS}
+        # 起動完了の音（#35）。ROS のスレッドと UDP のスレッドの両方から
+        # boot_due が呼ばれるので、構えの確認と解除を 1 つの錠で守る。
+        self._boot_lock = threading.Lock()
+        self._boot_prev = False      # 最後に受けた boot（立ち上がりを見る）
+        self._boot_pending = False   # 「1 回鳴らしたい」
 
     @property
     def volume(self):
@@ -161,6 +172,33 @@ class PlaybackArbiter:
             return
         self._pc_msg = parsed
         self._pc_at = now
+        with self._boot_lock:
+            boot = parsed.get('boot') is True
+            if boot and not self._boot_prev:
+                self._boot_pending = True   # 立ち上がり（最初の受信が True でも）
+            elif not boot:
+                self._boot_pending = False  # 諦める。次の True でまた立てる
+            self._boot_prev = boot
+
+    def boot_due(self, now: float) -> bool:
+        """起動完了の音を、いま鳴らし始めてよいか。True を返したら「鳴らした」にする。
+
+        鳴らしたいが立っていて、ほかに鳴らす音（resolve）が無く、enabled で、
+        最後に受けた boot が True で、PC の配信が途絶えていないときだけ True。
+        ほかの音があれば待つ（立てたまま）。一度 True を返したら、boot が
+        True のまま受信が続いても、いったん False を見るまで返さない。
+        """
+        with self._boot_lock:
+            if not self._boot_pending:
+                return False
+            if not self._boot_prev or not self.enabled:
+                return False
+            if self._pc_at is None or now - self._pc_at >= STALE_S:
+                return False
+            if self.resolve(now) is not None:
+                return False
+            self._boot_pending = False
+            return True
 
     def feed_udp(self, req, now: float):
         """parse_udp_request の結果を取り込む（None は捨てる）。"""
