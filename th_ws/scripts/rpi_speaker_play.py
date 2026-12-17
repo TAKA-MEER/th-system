@@ -35,7 +35,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rpi_speaker_logic import (CUE_DRIVE, CUE_WAVS, UDP_SRCS,  # noqa: E402
+from rpi_speaker_logic import (BOOT_WAV, CUE_DRIVE, CUE_WAVS, UDP_SRCS,  # noqa: E402
                                PlaybackArbiter, make_status, parse_cue,
                                parse_udp_request)
 
@@ -68,6 +68,8 @@ class Player:
         self._volume = -1
         self._error = ''
         self._proc = None
+        # 起動完了の音の 1 回だけの要求（wav のパス。鳴らし終えるか破棄で None）。
+        self._once = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -96,6 +98,21 @@ class Player:
             if self._volume != volume:
                 self._volume = volume
                 self._apply_volume_locked()
+
+    def request_once(self, key: str, volume: int = -1):
+        """起動完了の音を 1 回だけ鳴らす要求（#35）。呼び出し側を塞がない。
+
+        要求を置くだけで即座に返る（再生は _loop のスレッド）。音量は set_want が
+        すでに反映している（ここでは触らない。pactl で塞がないため）。
+        wav が無ければ何もしない（error も立てない）。いま別の音を鳴らす指定
+        （_want が None でない）ときは鳴らさず捨てる。
+        """
+        path = os.path.join(self._wav_dir, BOOT_WAV if key == 'boot' else CUE_WAVS[key])
+        if not os.path.isfile(path):
+            return
+        with self._lock:
+            if self._want is None:
+                self._once = path
 
     def play_once(self, cue: str, volume: int):
         """試し鳴らし。ループを邪魔せず 1 回だけ鳴らす。"""
@@ -156,6 +173,29 @@ class Player:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
+    def _play_boot(self, path):
+        """起動完了の音を 1 回だけ鳴らす（_loop のスレッドで）。
+
+        `playing` は触らない（None のまま。/speaker/status の cue は none）。
+        鳴らしている間に set_want で別の音が指定されたら 0.05 秒刻みで見て、
+        0.2 秒以内に止めて抜ける（_loop が続けてそちらを鳴らす）。
+        """
+        try:
+            proc = subprocess.Popen(self._play_cmd(path), stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL)
+        except OSError:
+            return  # 鳴らせなくても error は立てない（腕・昇降機の返事を汚さない）
+        with self._lock:
+            self._proc = proc
+        while proc.poll() is None and not self._stop.is_set():
+            with self._lock:
+                want = self._want
+            if want is not None:
+                break
+            time.sleep(0.05)
+        if proc.poll() is None:
+            self._terminate()
+
     def _loop(self):
         while not self._stop.is_set():
             with self._lock:
@@ -164,8 +204,15 @@ class Player:
                 self._terminate()
                 with self._lock:
                     self._playing = None
+                    once = self._once
+                    self._once = None
+                if once is not None:
+                    self._play_boot(once)
+                    continue
                 self._stop.wait(0.1)
                 continue
+            with self._lock:
+                self._once = None  # 別の音が先に来た。起動完了の音は諦める
             path = os.path.join(self._wav_dir, CUE_WAVS[want])
             if not os.path.isfile(path):
                 with self._lock:
@@ -298,6 +345,9 @@ class SpeakerPlayer(Node):
         want = self._arbiter.resolve(time.time())
         self._volume = self._arbiter.volume
         self._player.set_want(want, self._volume)
+        # 起動完了の音は最下位。ほかの音が無いときに 1 回だけ要求する（#35）。
+        if want is None and self._arbiter.boot_due(time.time()):
+            self._player.request_once('boot', self._volume)
         return want
 
     def _on_fast_timer(self):

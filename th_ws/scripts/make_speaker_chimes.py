@@ -8,6 +8,8 @@
   warning.wav … 短い断続の警告音（1200 Hz の 3 連）
   arm.wav   … 腕の音（申し送り 34・F-68。440↔587 Hz の短い 2 音を交互に繰り返す）
   lift.wav  … 昇降機の音（同上。700 Hz を 0.24 秒鳴らして 0.16 秒休む、細かい断続ビープ）
+  boot.wav  … 起動完了の音（#35。上がる 4 音の分散和音 523→659→784→1047 Hz。
+              各 0.1 秒、最後だけ 0.4 秒で減衰。1 回だけ鳴らす。最下位の音）
 試し鳴らしは drive.wav を 1 回鳴らす（rpi_speaker_play.py）。
 
 使い方:
@@ -83,6 +85,14 @@ def lift():
     return (_tone([700.0], 0.24, attack=0.005) + _silence(0.16)) * 4
 
 
+def boot():
+    # #35 起動完了の音。C-E-G-C の上がる分散和音を短い間隔なしでつなぐ。
+    # 1 回だけ鳴るので、ループ前提の drive/manual/arm/lift・断続の warning・
+    # 和音の blocked と聞き分けられる（単音が詰まって上がり、最後だけ長く消える）。
+    return (_tone([523.25], 0.1) + _tone([659.25], 0.1) + _tone([783.99], 0.1)
+            + _tone([1046.5], 0.4))
+
+
 def write_wav(path, samples):
     with wave.open(path, 'wb') as w:
         w.setnchannels(1)
@@ -100,7 +110,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     for name, fn in (('drive.wav', drive), ('manual.wav', manual),
                      ('blocked.wav', blocked), ('warning.wav', warning),
-                     ('arm.wav', arm), ('lift.wav', lift)):
+                     ('arm.wav', arm), ('lift.wav', lift), ('boot.wav', boot)):
         path = os.path.join(args.out, name)
         write_wav(path, fn())
         print(f'{path}: {os.path.getsize(path)} bytes')
