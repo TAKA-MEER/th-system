@@ -182,6 +182,7 @@ test('#51: 同じ画面のままモードだけ変わっても ui.screen を送�
   await gotoReopen(page, { mode: 'PANEL_NAV', state: 'NAV' })
   await expect(page.locator('#s21')).toBeVisible()
   await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await page.waitForFunction(() => (window.__thTriggerCalls ?? []).some((c) => c.trigger === 'ui.screen'))
   await freezeClock(page)
   const beforeCalls = (await uiScreenCalls(page)).length
   const beforePubs = (await publishes(page)).length
