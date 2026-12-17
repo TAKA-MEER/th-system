@@ -917,11 +917,9 @@ export default function S20Prep() {
     band = (
       <div className="s20-bandrow" data-testid="s20-tapmode">
         <span className="stp">{reregTargetId ? S20_REREG_TITLE : kindLabel}</span>
-        <span className="msg">{S20_TAPMODE_MSG}
-          {tapDragShort && (
-            <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
-          )}
-        </span>
+        <span className="msg">{tapDragShort ? (
+          <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
+        ) : S20_TAPMODE_MSG}</span>
         <button type="button" className="btn" data-testid="s20-tapmode-cancel" onClick={cancelTap}>{S20_PIN_CANCEL}</button>
       </div>
     )
@@ -933,7 +931,10 @@ export default function S20Prep() {
           <span className="sr" data-testid="s20-maptap-preview">
             {S20_MAPTAP_PREVIEW(pendingTap.tap1.x, pendingTap.tap1.y, Math.round((previewYawRad * 180) / Math.PI))}
           </span>
-          {/* SG-C7: 数値で補正する入力欄（Spec-onsite.md §3.7）。 */}
+          {/* SG-C7: 数値で補正する入力欄（Spec-onsite.md §3.7）。短いドラッグの間は入力欄を出さず、同じ場所に案内の1行だけを出す（#76 差し戻し）。ドラッグし直している間（tapDragShort）も入力欄は出さない。 */}
+          {(pendingShort || tapDragShort) ? (
+            <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
+          ) : (
           <span className="s20-maptap-edit" data-testid="s20-maptap-edit">
             <label>x<input type="number" step="0.01" data-testid="s20-maptap-x" value={tapDraft?.x ?? ''}
               onChange={(e) => setTapDraft((d) => ({ ...d, x: e.target.value }))} />m</label>
@@ -942,8 +943,6 @@ export default function S20Prep() {
             <label>向き<input type="number" step="1" data-testid="s20-maptap-yaw" value={tapDraft?.deg ?? ''}
               onChange={(e) => setTapDraft((d) => ({ ...d, deg: e.target.value }))} />°</label>
           </span>
-          {pendingShort && (
-            <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
           )}
         </span>
         <ReasonButton className="fwd" data-testid="s20-maptap-confirm" disabled={pendingShort}
