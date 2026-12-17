@@ -617,7 +617,7 @@ class StateManager(Node):
             ui_estop=self._ui_estop,
             route_ids=tuple(self._route_ids),
             route_loaded=self._route_loaded,
-            route_at_end=bool(self._route_at_end and self.mode == 'REPLAY'),
+            route_at_end=self._route_at_end,
             pin_kinds=self._pin_kinds,
             venue_unloaded=(self._venue_mode == "UNLOADED"),
             measure_link_ok=link_ok,

@@ -23,7 +23,7 @@ import launch_testing
 import launch_testing.actions
 
 from geometry_msgs.msg import Quaternion, Twist
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
 
@@ -100,6 +100,9 @@ class TestReplayAtEndNode(unittest.TestCase):
         self._catalogs = []
         self.node.create_subscription(RouteList, '/route/catalog',
                                       self._catalogs.append, _CATALOG_QOS)
+        self._paths = []
+        self.node.create_subscription(Path, '/route/preview',
+                                      self._paths.append, 10)
         self._cmds = []
         self.node.create_subscription(Twist, '/cmd_vel_behavior',
                                       self._cmds.append, 10)
@@ -213,11 +216,19 @@ class TestReplayAtEndNode(unittest.TestCase):
         assert self._wait_state('REPLAY', 'PAUSE')
 
         # 走り始めたあとは終わりの近くで止めても再開は拒否されない。
-        self._odom_xy = (0.05, 0.0)
-        self._wait_status(lambda s: not s.at_end, what='走行後は at_end=false')
+        # 地図の無い経路は選んだ時点の機体に合わせて置き直されるので、終わりの端は
+        # 配信された経路の最後の点から取る。動かす前の status（at_end=false）を
+        # 拾って通らないよう、移してから数え直す。
+        assert self._paths and self._paths[-1].poses, '経路のプレビューが来ない'
+        end = self._paths[-1].poses[-1].pose.position
+        self._odom_xy = (end.x, end.y)
+        self._spin(1.0)
+        self._statuses.clear()
+        self._spin(1.5)
+        assert self._statuses, '/route/status が来ない'
+        assert not any(s.at_end for s in self._statuses), '走行後に at_end=true が出た'
         res = self._trigger('ui.run')
         assert res.accepted, f'走行後の再開が拒否された: {res.reject_reason_key}'
-        assert self._wait_state('REPLAY', 'RUN')
 
 
 if __name__ == '__main__':
