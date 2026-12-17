@@ -1133,7 +1133,7 @@ function dayView(){
   if (s==='unloaded'){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">離れているときは、この画面の「手動」で動かすか、手で押して移します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}</div></div>`
   } else if (s==='unloaded_loading'){
-    mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">会場地図を読み込んでいます…</p></div></div>`
+    mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
   } else {
     mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null})
     if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
@@ -1266,7 +1266,7 @@ function prepView(){
   if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
       ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`
-  if (s==='entry_loading') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p class="note">地図を読み込んでいます</p></div></div>`
+  if (s==='entry_loading') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
 
   // ---- 登録の帯（地図の下。D62・D66）。手順と警告はこの帯に重ねて出し、地図の大きさを変えない。出すのは 1 つだけ: 壁に近い ＞ 順番 ＞ 地図タップ ＞ 人の位置で登録 ＞ 登録（ふだん） ----
   let mk='', band='', bandCls=''
@@ -1947,19 +1947,20 @@ function replayView(){
       <div class="mseg" style="margin:0">${[['fwd','順再生'],['rev','逆再生']].map(([k,n])=>`<div class="${r.dir===k?'on':''}" data-act="dir" data-id="${k}">${n}</div>`).join('')}</div>
       ${btn('proceed','この経路で進む',{cls:'fwd'})}
       ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div></div>`
-  if (s==='loading') main += `<div class="maplab">地図を読み込んでいます</div>`
+  if (s==='loading') main += `<div class="maplab">地図を読み込んでいます 0 秒</div>`
+  if (s==='end') main += `<div class="maplab">機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください</div>`
   const Q = {search:['warn','探しています'], notfound:['ng','見つかりません'], far:['ng','経路から離れています'], ready:['ok','位置が決まりました']}
   const where = Q[s] ? `<span class="mkline">${mk(Q[s][0])}${Q[s][1]}</span>`
     : (s==='run'||s==='paused') ? `<span>ずれ</span><b>いま 0.08 m　最大 0.21 m</b>`
     : s==='end' ? `<span>${route.name}</span><b>終点</b>` : s==='loading' ? `<span>${route.name}</span>` : ''
-  const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「地図全体から探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す', end:'終点です。「終了」で抜けます'}[s] || ''
+  const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「地図全体から探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す', end:'機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください'}[s] || ''
   let stop='cur', run='dis'
   if (s==='ready'||s==='paused') run='en'; if (s==='run'){ stop='en'; run='cur' }
   const toggle = tog(stop, run, {runLabel: s==='paused'?'再開':'再生', note:why, big:true, help:'toggle'})
   const searching = s==='search'||s==='notfound'||s==='far'
   const ops = `<div class="row">${btn('global','地図全体から探す',{dis:!searching,why:'位置を探している間に使えます',help:'global'})}</div>
     <div class="mseg" style="margin:0" data-btn data-help="speed">${[['low','低速'],['mid','中速'],['high','高速']].map(([k,n])=>`<div class="${r.speed===k?'on':''}" data-act="speed" data-id="${k}">${n}</div>`).join('')}</div>
-    <div class="row">${btn('reselect','経路を選び直す',{dis:!(s==='paused'),why:'一時停止中に選び直せます',help:'reselect'})}</div>`
+    <div class="row">${btn('reselect','経路を選び直す',{dis:!(s==='paused'||s==='ready'||s==='end'),why:'再生の前か一時停止中に選び直せます',help:'reselect'})}</div>`
   const st = {select:'', loading:'読み込み中', search:'位置合わせ中', notfound:'位置合わせ中', far:'位置合わせ中', ready:'', run:'再生中', paused:'一時停止中', end:'終点'}[s]
   return drvView({title:'教示再生', state:st, stCls: s==='run'?' run':undefined,
     opbar: exitBtn() + (r.devab ? brakeCtl('replay') : ''),
@@ -2302,8 +2303,8 @@ Object.assign(NOTES, {
     look:['死角は 4 本の柱だけを図に細い灰の扇形で描く。「後方は死角があります」の文は出さない（D69）','「記録中」は中立の札＋丸の印（D70）','スティックを右列の残り全部に広げた大きさ'],
     opts:[{q:'画面', k:['manual','teach'], v:[[false,'S-11 手動走行'],[true,'S-13 教示（手動）']], why:''},{q:'計器の位置（S-11）', k:['manual','tpos'], v:[['left','左（横長は決定 D82。縦長も左に並べる案）'],['right','右（11-26 の最初の版。縦長は下）']], why:'横長は計器を左・まわりの図を右に決めた（D82）。縦長は図の左右の余白が大きかったので、横長と同じく左右に並べ、車輪のゲージを縦に伸ばして計器の高さを埋める案'},
       ]},
-  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋順│逆（R-91）＋「この経路で進む」。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に「地図を読み込んでいます」（A-22）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）'],
-    look:['「経路を選ぶ」→「この経路で進む」→ 読み込み → 位置を探す → 決まる、の流れで、次に押すものが目で追えるか','「経路を選び直す」を一時停止中だけにした（SM-3.1.2-103。G3 の B7）'],
+  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋順│逆（R-91）＋「この経路で進む」。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。終わりにいる間は地図の上に「機体は経路の終点にいます…」の帯が出て再生できず、「経路を選び直す」（選べる状態では点滅）で選び直す（#52）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）'],
+    look:['「経路を選ぶ」→「この経路で進む」→ 読み込み → 位置を探す → 決まる、の流れで、次に押すものが目で追えるか','「経路を選び直す」は再生の前・一時停止中・終わりにいる間も押せる（SM-3.1.2-103、SM-3.1.2-161。G3 の B7）'],
     opts:[{q:'開発モードの auto_brake', k:['replay','devab'], v:[[false,'選んでいない'],[true,'選んでいる']], why:'選んでいるときだけ左上に自動ブレーキの切り替え（Spec-webui.md §3.5）。A-18 の「ほかの表示を押しのける」を左上に置いて解く'}]},
   check:{changed:['<b>型: 手順を進める</b>。左＝4 項目と結果の印（✓・×・—。形で区別し赤は使わない。P1）、右＝手順の図','下端: 左「やめる」（確かめている間だけ）／右「確かめる」（位置は固定）','だめのときの「校正へ」「故障診断へ」は結果の表の下（右下のボタンの語を変えない。R2 (a)）','結果は測った値と基準を並べ、外れた値だけ黄の地（P5）','S-31 故障診断も同じ型: 確かめることを並べて押すと ✓（画面の中だけの控え）'],
     look:['非常停止の項目で、機体の非常停止ボタンの絵を押す →「押す」に ✓ → もう一つの絵で「戻す」。この項目の間は非常停止の窓を出さない（D71。D50 の例外）','モーターの矢印は押している間だけ動く（ヘルプの長押しの対象外。P4）'],
