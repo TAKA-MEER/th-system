@@ -1257,6 +1257,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_rpi_speaker_logic
     test/test_rpi_speaker_logic.py
     TIMEOUT 120)
+  # #34 前半: ラズパイの時計の基準を選ぶ純コア（/proc の解析・SNTP・drop-in・
+  # SourceSelector。時計・ソケット・入出力に触れない。ROS2 不要）
+  ament_add_pytest_test(test_rpi_time_source_core
+    test/test_rpi_time_source_core.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_rpi_speaker_shutdown
     test/test_rpi_speaker_shutdown.py
     TIMEOUT 120)
