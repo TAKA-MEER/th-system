@@ -41,7 +41,7 @@ import { scanToPoints } from '../parts/scanToPoints.js'
 import { baseToWorld } from '../mapGeometry.js'
 import './S14Replay.css'
 import {
-  S14_SELECT_TITLE, S14_EMPTY, S14_FWD, S14_REV, S14_PROCEED,
+  S14_SELECT_TITLE, S14_EMPTY, S14_FWD, S14_REV, S14_PROCEED, S14_PROCEED_NO_ROUTE, S14_PROCEED_NO_SELECT,
   S14_POSE_PAUSE, S14_POSE_PAUSE_RESUMABLE,
   S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE, S14_NO_MAP_TAG, S14_NO_MAP_LINE,
   S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON,
@@ -106,6 +106,17 @@ export default function S14Replay({ onFinish }) {
     if (stateName !== 'PAUSE') setReselecting(false)
   }, [stateName])
 
+  // #80: 経路が 1 件だけなら初めから選んでおく。選んだ経路が一覧から消えたら
+  // （削除で 2→1 件など）残りの 1 件を選び直し、消えた id を残さない。
+  // 2 件以上で選択が無いときは自動で選ばない。
+  useEffect(() => {
+    if (routes.length === 1) {
+      if (selectedId !== routes[0].id) setSelectedId(routes[0].id)
+    } else if (selectedId != null && !routes.some((r) => r.id === selectedId)) {
+      setSelectedId(null)
+    }
+  }, [routes, selectedId])
+
   const qualityView = localizeQualityView(routeStatus?.localize_quality)
   const qualityText = localizeQualityText(qualityView.level)
   const showQuality = qualityView.visible
@@ -141,7 +152,7 @@ export default function S14Replay({ onFinish }) {
   }
 
   async function handleProceed() {
-    if (selectedId == null) return
+    if (selectedId == null || !routes.some((r) => r.id === selectedId)) return
     setDeleteMsg(null)
     await sendTrigger('ui.route_select', { id: selectedId, reverse })
   }
@@ -324,15 +335,18 @@ export default function S14Replay({ onFinish }) {
             </HelpTip>
           </div>
           <HelpTip helpKey="s14-proceed">
-            <button
-              type="button"
-              className="btn s14-proceed"
+            <ReasonButton
+              className="s14-proceed"
               data-testid="s14-proceed"
-              disabled={disabledAll || empty || selectedId == null || deleting}
+              disabled={disabledAll || empty || !routes.some((r) => r.id === selectedId) || deleting}
+              reason={disabledAll || deleting ? null
+                : (empty ? S14_PROCEED_NO_ROUTE
+                  : (!routes.some((r) => r.id === selectedId) ? S14_PROCEED_NO_SELECT : null))}
+              reasonTestId="s14-proceed-reason"
               onClick={handleProceed}
             >
               {S14_PROCEED}
-            </button>
+            </ReasonButton>
           </HelpTip>
           <HelpTip helpKey="s14-delete">
             {/* key={selectedId}: 別の経路を選んだら 1 回目の状態は戻る。経路が

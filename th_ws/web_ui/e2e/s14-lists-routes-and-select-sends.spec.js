@@ -80,5 +80,31 @@ test('S-14 shows empty message and disables proceed when no routes', async ({ pa
   await page.locator('#s14').waitFor()
 
   await expect(page.getByTestId('s14-empty')).toBeVisible()
-  await expect(page.getByTestId('s14-proceed')).toBeDisabled()
+  await expect(page.getByTestId('s14-proceed')).toHaveAttribute('aria-disabled', 'true')
+  await page.getByTestId('s14-proceed').click({ force: true })
+  await expect(page.getByTestId('s14-proceed-reason')).toContainText('記録した経路がありません')
+  const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
+  expect(calls.filter((c) => c.trigger === 'ui.route_select')).toHaveLength(0)
+})
+
+test('#80 経路が1件だけなら初めから選ばれ、そのまま進むと正しい id を送る', async ({ page }) => {
+  await gotoScreenWithRouteCatalog(page, 'S14', { mode: 'REPLAY', state: 'ROUTE_SEL' }, [ROUTES[0]])
+  await page.locator('#s14').waitFor()
+  await expect(page.getByTestId('s14-select-route_r1')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('s14-proceed')).not.toHaveAttribute('aria-disabled', 'true')
+  await page.getByTestId('s14-proceed').click()
+  const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
+  const sel = calls.find((c) => c.trigger === 'ui.route_select')
+  expect(sel?.argJson?.id).toBe('route_r1')
+})
+
+test('#80 経路が2件で選んでいなければ理由が出て何も送らない', async ({ page }) => {
+  await gotoScreenWithRouteCatalog(page, 'S14', { mode: 'REPLAY', state: 'ROUTE_SEL' }, ROUTES)
+  await page.locator('#s14').waitFor()
+  await expect(page.getByTestId('s14-select-route_r1')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('s14-proceed')).toHaveAttribute('aria-disabled', 'true')
+  await page.getByTestId('s14-proceed').click({ force: true })
+  await expect(page.getByTestId('s14-proceed-reason')).toContainText('経路を選んでください')
+  const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
+  expect(calls.filter((c) => c.trigger === 'ui.route_select')).toHaveLength(0)
 })
