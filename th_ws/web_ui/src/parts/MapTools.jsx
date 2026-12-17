@@ -2,16 +2,16 @@
 //
 // 右下に置く。右にレーダー・スティックがある画面はその左、下に帯がある画面は
 // その上へ逃がせるように、置き場所は className / style で親から渡せる形にする
-// （既定は右下）。回転と「入れない所」はアイコンだけのボタン（語は aria-label
+// （既定は右下）。回転と「入れない所を表示」はアイコンだけのボタン（語は aria-label
 // と title）。「凡例」は語のボタン（§3.3.7・§6.1）。
-//   - 「入れない所」＝コストマップの入切。入っている間は反転。
+//   - 「入れない所を表示」＝コストマップの入切。入っている間は反転（凡例の中の語は「入れない所」）。
 //   - 「凡例」＝押すと上へ開く 2 列の凡例。× かもう一度押すと閉じる。
 //   - 「左へ回す」「右へ回す」＝地図の向きを 15° ずつ回す（試験準備だけ）。
 // 地図にはカーソルのヘルプを出さないので、この部品にも data-help を付けない。
 import { useState } from 'react'
 import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_UNKNOWN } from './mapColors.js'
 
-export const MAP_TOOLS_COSTMAP_LABEL = '入れない所'
+export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
 export const MAP_TOOLS_LEGEND_LABEL = '凡例'
 export const MAP_TOOLS_ROTATE_LEFT_LABEL = '左へ回す'
 export const MAP_TOOLS_ROTATE_RIGHT_LABEL = '右へ回す'
@@ -183,7 +183,7 @@ export default function MapTools({
         aria-expanded={legendOpen}
         onClick={() => setLegendOpen((v) => !v)}
       >
-        凡例 {/* §3.3.7・§6.1: 「凡例」は語のボタン。アイコンだけは回転と「入れない所」だけ */}
+        凡例 {/* §3.3.7・§6.1: 「凡例」は語のボタン。アイコンだけは回転と「入れない所を表示」だけ */}
       </button>
     </div>
   )
