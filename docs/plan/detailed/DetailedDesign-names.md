@@ -476,6 +476,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/map_live`** | **`nav_msgs/OccupancyGrid`** | **transient_local, depth 1, reliable（`slam_toolbox` の出力。bringup が `/map` から remap する。購読するのは `map_freezer` だけ。Spec-onsite §4.0.2）** |
 | **`/map`** | **`nav_msgs/OccupancyGrid`** | **transient_local, depth 1, reliable（発行者は `map_freezer`。地図更新 ON・PREP・教示・地図を開く前は `/map_live` をそのまま通し、地図を開いて地図更新 OFF の間は取っておいた写しを出し続ける（再配信 5 秒）。購読者 `map_downsampler`・`onsite_map_downsampler`・`pin_registrar`・Nav2 global_costmap の static layer・WebUI は付け替えない）** |
 | **`/map_session/freeze_anchor`** | **`std_msgs/String`（JSON `{boot, seq, event}`。`event` は `opening`/`opened`/`saving`/`saved`/`save_failed`/`unloaded`）** | **transient_local, depth 20, reliable（発行者は `slam_control`。`opening`＝deserialize の直前、`opened`＝成功直後、`saving`＝保存の直前、`saved`＝保存と凍結の成功直後、`unloaded`＝地図作成開始・リセット・破棄・再起動検知・読み直し失敗。`map_freezer` が写しを取る契機に使う。`/map_session/status` は VENUE スロットだけなので経路地図を含められず、別に設けた）** |
+| **`/slam_control/open_stage`** | **`std_msgs/String`** | **transient_local, depth 1, reliable（変化時。発行者は `slam_control`。地図を開く段: `restarting`=推定器の再起動中、`loading`=`deserialize_map` 呼び出し中、空文字=何もしていない。#81）** |
 | **`/slam_control/estimator_restarting`** | **`std_msgs/Bool`** | **transient_local, depth 1, reliable（変化時＋起動時。発行者は `slam_control`。計画的な推定器の再起動中だけ `true`。O-e3）** |
 | **`/replay_runner/localizing`** | **`std_msgs/Bool`** | **transient_local, depth 1, reliable（変化時＋探索開始時。発行者は `replay_runner`。全域ローカライズの探索（初期／widen／global）の最中だけ `true`。`localization_health` が受けて A・C・B′ を保留し `reason=global_localizing` で出す。上限は `localization_restart_max_ms` を流用。W-01 P5）** |
 | `/onsite/pins` | `PinList` | transient_local, depth 1 |
@@ -705,8 +706,9 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `publish_period_ms` | ms | (b)。地図間引きの配信間隔（W-03） |
 | `occupied_threshold` | — | (b)。地図間引きの占有判定閾値（W-03） |
 | `min_confidence` | — | (b)。ピン登録の対象確信度下限（W-13） |
-| `pin_min_clearance_m` | m | (b)。ピン登録の壁クリアランス下限（W-13） |
-| `pin_retreat_m` | m | (b)。ピン登録の退避距離（W-13） |
+| `pin_min_clearance_m` | m | (b)。待機場所（HOME）のピンの壁クリアランス下限（W-13・#33） |
+| `pin_min_clearance_panel_m` | m | (b)。配電盤（PANEL）のピンの壁クリアランス下限（Spec-onsite §3.5・#33） |
+| `pin_retreat_max_m` | m | (b)。壁に近いピン登録時の退避距離の上限（#33） |
 | `pin_lethal_threshold` | — | (b)。ピン登録の壁判定占有値（W-13） |
 | `pin_clearance_search_r_m` | m | (b)。ピン登録のクリアランス探索半径（W-13） |
 | `align_kp` | — | (b)。盤前向き合わせの比例ゲイン（W-13） |

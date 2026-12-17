@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(
 
 from th_onsite.pin_clearance_core import (  # noqa: E402
     cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_helps,
-    retreat_pose)
+    retreat_pose, retreat_search_pose)
 
 
 def _grid(w, h, occupied_cells):
@@ -106,6 +106,69 @@ class TestRetreatHelps:
     def test_no_wall_found_is_ok(self):
         # 計測不能（inf）は min 以上として扱う。
         assert retreat_helps(0.2, float('inf'), 0.45, 0.05) is True
+
+
+class TestRetreatSearch:
+    W = H = 40
+    RES = 0.05
+
+    def _wall_grid(self, wall_from=18, extra=()):
+        g = [0] * (self.W * self.H)
+        for j in range(self.H):
+            for i in range(wall_from, self.W):
+                g[j * self.W + i] = 100
+        for (i, j) in extra:
+            g[j * self.W + i] = 100
+        return g
+
+    def test_reaches_panel_clearance_in_one_retreat(self):
+        # 壁中心 0.925 から 0.325（0.6m）・盤基準 0.81: 後ろへ下がって届く
+        g = self._wall_grid()
+        rx, ry, d = retreat_search_pose(g, self.W, self.H, self.RES, 0, 0,
+                                        0.325, 0.5, 0.0, 0.81, 1.0, 1.2)
+        assert d >= 0.81
+        assert rx < 0.325
+        # 丸めた保存位置でも届く（再判定で warn にならない）
+        assert clearance_verdict(d, 0.81) == 'ok'
+
+    def test_home_clearance_is_045_not_panel(self):
+        g = self._wall_grid()
+        rx, ry, d = retreat_search_pose(g, self.W, self.H, self.RES, 0, 0,
+                                        0.7, 0.5, 0.0, 0.45, 1.0, 1.2)
+        assert d >= 0.45 and rx <= 0.475 + 1e-9
+
+    def test_does_not_cross_thin_wall_behind(self):
+        # 後ろに 1 マス幅の壁列（i=8）。越えて奥へ戻らない。
+        extra = [(8, j) for j in range(self.H)]
+        g = self._wall_grid(extra=extra)
+        rx, ry, d = retreat_search_pose(g, self.W, self.H, self.RES, 0, 0,
+                                        0.7, 0.5, 0.0, 0.45, 1.0, 1.2)
+        assert rx > 0.45, f'薄い壁を越えた退避位置 {rx}'
+
+    def test_unknown_and_outside_truncate(self):
+        g = self._wall_grid()
+        for j in range(self.H):
+            g[j * self.W + 12] = -1  # x=0.6..0.65 未知列
+        rx, ry, d = retreat_search_pose(g, self.W, self.H, self.RES, 0, 0,
+                                        0.7, 0.5, 0.0, 0.81, 1.0, 1.2)
+        assert rx >= 0.65
+
+    def test_max_retreat_best_position(self):
+        g = self._wall_grid()
+        rx, ry, d = retreat_search_pose(g, self.W, self.H, self.RES, 0, 0,
+                                        0.7, 0.5, math.pi / 2, 0.81, 0.5, 1.2)
+        # 壁と平行: 距離は増えない。最も近い候補（最初の半マス）が返る
+        assert rx == 0.7 and ry < 0.5
+
+    def test_registry_search_radius_exceeds_both_thresholds(self):
+        import yaml
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..'))
+        reg = os.path.join(root, 'th_ws', 'src', 'th_params', 'config', 'registry.yaml')
+        rows = {r['name']: r['value'] for r in yaml.safe_load(open(reg))}
+        assert rows['pin_clearance_search_r_m'] > rows['pin_min_clearance_panel_m']
+        assert rows['pin_clearance_search_r_m'] > rows['pin_min_clearance_m']
+        assert rows['pin_min_clearance_panel_m'] == 0.81
+        assert 'pin_retreat_m' not in rows and rows['pin_retreat_max_m'] == 1.0
 
 
 class TestCellOccupied:

@@ -75,6 +75,59 @@ def retreat_helps(now_m, after_m, min_m, resolution_m):
     return (after_m - now_m) >= resolution_m - _EPS_M
 
 
+def _cell_value_at(grid, width, height, resolution, origin_x, origin_y, x, y):
+    """(x, y) のセルの値。範囲外なら None。"""
+    if not grid or width <= 0 or height <= 0 or resolution <= 0:
+        return None
+    cx = int(math.floor((x - origin_x) / resolution))
+    cy = int(math.floor((y - origin_y) / resolution))
+    if cx < 0 or cx >= width or cy < 0 or cy >= height:
+        return None
+    return grid[cy * width + cx]
+
+
+def retreat_search_pose(grid, width, height, resolution, origin_x, origin_y,
+                        x, y, yaw, min_clearance_m, max_retreat_m,
+                        search_r_m, lethal_threshold=100):
+    """向きの真後ろへ半マスずつ進み、基準に届いた最初の位置を返す（#33）。
+
+    戻り値: (rx, ry, nearest_m)。候補は保存時の 3 桁丸めに合わせて丸めてから
+    判定するので、届いた位置が丸めの誤差で再判定「近い」にならない。
+    `max_retreat_m` までに届かなければ、壁からいちばん離れる位置（同じなら
+    いちばん近い候補）。途中で占有セル・未知セル (-1)・地図の外に入ったら
+    そこで打ち切る（薄い壁を越えない）。いまの位置のセルは打ち切りに使わない。
+    候補が 1 つも無いときは元の位置とその最近距離を返す。
+    """
+    orig_d = nearest_lethal_distance(grid, width, height, resolution,
+                                     origin_x, origin_y, x, y, search_r_m,
+                                     lethal_threshold)
+    if (not grid or width <= 0 or height <= 0 or resolution <= 0
+            or max_retreat_m <= 0):
+        return (round(float(x), 3), round(float(y), 3), orig_d)
+    step = resolution / 2.0
+    ux, uy = -math.cos(yaw), -math.sin(yaw)
+    best = None  # (rx, ry, d)
+    dist = step
+    while dist <= max_retreat_m + _EPS_M:
+        cx_raw = x + ux * dist
+        cy_raw = y + uy * dist
+        rx, ry = round(cx_raw, 3), round(cy_raw, 3)
+        v = _cell_value_at(grid, width, height, resolution, origin_x, origin_y, rx, ry)
+        if v is None or v < 0 or v >= lethal_threshold:
+            break
+        d = nearest_lethal_distance(grid, width, height, resolution,
+                                    origin_x, origin_y, rx, ry, search_r_m,
+                                    lethal_threshold)
+        if d >= min_clearance_m - _EPS_M:
+            return (rx, ry, d)
+        if best is None or d > best[2] + _EPS_M:
+            best = (rx, ry, d)
+        dist += step
+    if best is not None:
+        return best
+    return (round(float(x), 3), round(float(y), 3), orig_d)
+
+
 def cell_occupied(grid, width, height, resolution, origin_x, origin_y,
                   x, y, lethal_threshold=100):
     """(x, y)[m] が属するセルが lethal_threshold 以上（占有）なら True。

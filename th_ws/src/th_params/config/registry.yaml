@@ -1956,17 +1956,26 @@
   status: given
   value: 0.45
   consumers: [pin_registrar]
-  spec_ref: "DetailedDesign-names.md §7.2"
-  note: "pin_registrar.py の既定値（変更なし）。暫定値"
+  spec_ref: "Spec-onsite.md §3.5"
+  note: "待機場所（HOME）のピンの壁からの最小距離。盤のピンは pin_min_clearance_panel_m を使う"
 
-- name: pin_retreat_m
+- name: pin_min_clearance_panel_m
   unit: m
   class: b
   status: given
-  value: 0.30
+  value: 0.81
   consumers: [pin_registrar]
-  spec_ref: "DetailedDesign-names.md §7.2"
-  note: "pin_registrar.py の既定値（変更なし）。暫定値"
+  spec_ref: "Spec-onsite.md §3.5"
+  note: "配電盤（PANEL）のピンの壁からの最小距離（#33）"
+
+- name: pin_retreat_max_m
+  unit: m
+  class: b
+  status: given
+  value: 1.0
+  consumers: [pin_registrar]
+  spec_ref: "Spec-onsite.md §3.5"
+  note: "壁に近いピン登録時の退避で下がる距離の上限（#33）"
 
 - name: pin_lethal_threshold
   unit: null
@@ -1981,10 +1990,10 @@
   unit: m
   class: b
   status: given
-  value: 0.8
+  value: 1.2
   consumers: [pin_registrar]
   spec_ref: "DetailedDesign-names.md §7.2"
-  note: "pin_registrar.py の既定値（変更なし）。暫定値"
+  note: "ピン登録のクリアランス探索半径。2 つの基準（0.45 / 0.81）より大きくする（#33）"
 
 - name: align_kp
   unit: null

@@ -210,6 +210,24 @@ class TestPinReregister(unittest.TestCase):
         time.sleep(0.8)
         self.node.destroy_publisher(pub)
 
+    def _publish_fake_map_thin_wall(self):
+        """前方壁 x>=0.9 に加え後ろ（i=8, x 0.40-0.45）に 1 マス幅の壁列。"""
+        pub = self.node.create_publisher(OccupancyGrid, '/map', _tl_qos())
+        w = h = 40
+        msg = OccupancyGrid()
+        msg.info.width = w; msg.info.height = h; msg.info.resolution = 0.05
+        msg.info.origin.position.x = 0.0; msg.info.origin.position.y = 0.0
+        msg.info.origin.orientation.w = 1.0
+        data = [0] * (w * h)
+        for j in range(h):
+            for i in range(18, w):
+                data[j * w + i] = 100
+            data[j * w + 8] = 100
+        msg.data = data
+        pub.publish(msg)
+        time.sleep(0.8)
+        self.node.destroy_publisher(pub)
+
     def _call_service(self, srv_type, name, req):
         cli = self.node.create_client(srv_type, name)
         try:
@@ -239,9 +257,9 @@ class TestPinReregister(unittest.TestCase):
         with self._lock:
             return len(self.pins)
 
-    def _register_map_tap(self, tap1, tap2):
+    def _register_map_tap(self, tap1, tap2, kind='HOME'):
         req = RegisterPin.Request()
-        req.kind = 'HOME'
+        req.kind = kind
         req.name = 'test_home'
         req.method = 'MAP_TAP'
         req.tap1_x, req.tap1_y = tap1
@@ -267,7 +285,7 @@ class TestPinReregister(unittest.TestCase):
         self.assertIsNotNone(warn, 'PinWarning が出ていない')
         self.assertFalse(warn.retreat_ok, '平行な向きで retreat_ok=true')
         self.assertAlmostEqual(warn.retreat_x, 0.7, places=5)
-        self.assertAlmostEqual(warn.retreat_y, 0.2, places=5)
+        self.assertAlmostEqual(warn.retreat_y, 0.45, places=5)
 
         res = self._resolve('retreat')
         self.assertFalse(res.success, '効かない retreat が受けられた')
@@ -295,7 +313,7 @@ class TestPinReregister(unittest.TestCase):
         warn = self._wait_active_warning()
         self.assertIsNotNone(warn, 'PinWarning が出ていない')
         self.assertTrue(warn.retreat_ok, '正対する向きで retreat_ok=false')
-        self.assertAlmostEqual(warn.retreat_x, 0.4, places=5)
+        self.assertAlmostEqual(warn.retreat_x, 0.475, places=5)
         self.assertAlmostEqual(warn.retreat_y, 0.5, places=5)
 
         res = self._resolve('retreat')
@@ -304,13 +322,69 @@ class TestPinReregister(unittest.TestCase):
         found = False
         while time.monotonic() < deadline:
             with self._lock:
-                found = any(abs(p.pose.position.x - 0.4) < 1e-6
+                found = any(abs(p.pose.position.x - 0.475) < 1e-6
                             and abs(p.pose.position.y - 0.5) < 1e-6
                             for p in self.pins)
             if found:
                 break
             time.sleep(0.05)
-        self.assertTrue(found, '退避先 (0.4, 0.5) にピンが登録されていない')
+        self.assertTrue(found, '退避先 (0.475, 0.5) にピンが登録されていない')
+
+    def test_panel_warns_at_06_but_home_passes(self):
+        """盤は 0.6m で警告（基準 0.81）、待機場所は 0.6m で通る（基準 0.45）。"""
+        self._publish_fake_map()
+        # 前方壁中心 0.925 から 0.325 は 0.6m。
+        res = self._register_map_tap((0.325, 0.5), (0.725, 0.5), kind='PANEL')
+        self.assertFalse(res.success, f'盤 0.6m が警告なしに登録された: {res.message}')
+        warn = self._wait_active_warning()
+        self.assertIsNotNone(warn, '盤の PinWarning が出ていない')
+        self.assertAlmostEqual(warn.min_m, 0.81, places=5)
+        self.assertAlmostEqual(warn.nearest_m, 0.6, places=2)
+        res = self._resolve('cancel')
+        self.assertTrue(res.success, f'cancel が拒否された: {res.message}')
+        with self._lock:
+            self._warnings.clear()
+        res = self._register_map_tap((0.325, 0.5), (0.725, 0.5), kind='HOME')
+        self.assertTrue(res.success, f'待機場所 0.6m が拒否された: {res.message}')
+        self.assertIsNotNone(self._wait_pin_pose(0.325, 0.5, 0.0, kind='HOME'),
+                             '待機場所が元の位置に登録されていない')
+
+    def test_panel_retreat_one_time_reaches_081(self):
+        """退避 1 回で盤ピンは 0.81m 以上に登録され、保存位置も基準以上。"""
+        self._publish_fake_map()
+        res = self._register_map_tap((0.325, 0.5), (0.725, 0.5), kind='PANEL')
+        self.assertFalse(res.success)
+        warn = self._wait_active_warning()
+        self.assertIsNotNone(warn)
+        self.assertTrue(warn.retreat_ok)
+        res = self._resolve('retreat')
+        self.assertTrue(res.success, f'retreat が拒否された: {res.message}')
+        deadline = time.monotonic() + 8.0
+        pin = None
+        while time.monotonic() < deadline:
+            with self._lock:
+                for p in self.pins:
+                    if p.kind == 'PANEL' and abs(p.pose.position.y - 0.5) < 1e-9:
+                        pin = p
+            if pin is not None:
+                break
+            time.sleep(0.05)
+        self.assertIsNotNone(pin, '退避後に盤ピンが登録されていない')
+        # 保存される位置（3桁丸め後）が警告位置ではなく退避位置で、壁中心 0.925 から 0.81 以上
+        self.assertAlmostEqual(pin.pose.position.x, warn.retreat_x, places=6)
+        self.assertGreaterEqual(0.925 - pin.pose.position.x, 0.81 - 1e-9)
+
+    def test_retreat_does_not_cross_thin_wall(self):
+        """後ろの薄い壁（1マス）を越えて退避先が決まらない。"""
+        self._publish_fake_map_thin_wall()
+        res = self._register_map_tap((0.7, 0.5), (1.1, 0.5), kind='HOME')
+        self.assertFalse(res.success, f'壁近接で登録された: {res.message}')
+        warn = self._wait_active_warning()
+        self.assertIsNotNone(warn, 'PinWarning が出ていない')
+        self.assertGreater(warn.retreat_x, 0.45,
+                           f'薄い壁を越えた退避先 x={warn.retreat_x}')
+        res = self._resolve('cancel')
+        self.assertTrue(res.success)
 
     def test_reregister_keeps_id_and_name(self):
         """再登録で id と名前は変わらず、位置・向きだけ変わる（/onsite/pins で確認）。"""

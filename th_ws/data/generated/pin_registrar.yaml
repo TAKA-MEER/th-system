@@ -1,8 +1,9 @@
 pin_registrar:
   ros__parameters:
     min_confidence: 0.5
-    pin_clearance_search_r_m: 0.8
+    pin_clearance_search_r_m: 1.2
     pin_lethal_threshold: 65
     pin_min_clearance_m: 0.45
-    pin_retreat_m: 0.3
+    pin_min_clearance_panel_m: 0.81
+    pin_retreat_max_m: 1.0
     two_point_min_spacing_m: 0.3

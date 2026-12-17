@@ -38,7 +38,7 @@ from th_system_msgs.srv import EditPin, RegisterPin, ResolvePin, TwoPointPress
 
 from th_onsite.pin_clearance_core import (
     cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_helps,
-    retreat_pose,
+    retreat_pose, retreat_search_pose,
 )
 from th_onsite.pin_order_core import move_panel, reorder_panels
 from th_onsite.robot_pose_register_core import build_pin_from_robot_pose
@@ -102,9 +102,10 @@ class PinRegistrar(Node):
         # 静的な地図形状の問題なので /map を見るのが筋（Spec-onsite.md §3.5「壁から
         # 0.45m 以上」にしきい値もそのまま合わせられる）。
         self.declare_parameter('pin_min_clearance_m', 0.45)
-        self.declare_parameter('pin_retreat_m', 0.30)
+        self.declare_parameter('pin_min_clearance_panel_m', 0.81)
+        self.declare_parameter('pin_retreat_max_m', 1.0)
         self.declare_parameter('pin_lethal_threshold', 65)  # /map の占有値。一般的な occupied しきい値
-        self.declare_parameter('pin_clearance_search_r_m', 0.8)
+        self.declare_parameter('pin_clearance_search_r_m', 1.2)
 
         venue_dir = self.get_parameter('venue_dir').value
         self._pins_path = os.path.join(venue_dir, 'pins.yaml')
@@ -116,7 +117,10 @@ class PinRegistrar(Node):
         self._base_frame = self.get_parameter('base_frame').value
         self._pin_min_clearance_m = float(
             self.get_parameter('pin_min_clearance_m').value)
-        self._pin_retreat_m = float(self.get_parameter('pin_retreat_m').value)
+        self._pin_min_clearance_panel_m = float(
+            self.get_parameter('pin_min_clearance_panel_m').value)
+        self._pin_retreat_max_m = float(
+            self.get_parameter('pin_retreat_max_m').value)
         self._pin_lethal_threshold = int(
             self.get_parameter('pin_lethal_threshold').value)
         self._pin_search_r_m = float(
@@ -373,7 +377,13 @@ class PinRegistrar(Node):
         self._publish_pins()
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
-    def _check_clearance(self, x, y):
+    def _min_clearance_for(self, kind):
+        """kind ごとの壁からの最小距離（#33: 盤は 0.81、待機場所は 0.45）。"""
+        if kind == 'PANEL':
+            return self._pin_min_clearance_panel_m
+        return self._pin_min_clearance_m
+
+    def _check_clearance(self, x, y, kind=None):
         """(x, y)[map] の壁からの距離[m] と判定を返す。
 
         /map 未受信 → (inf, 'ok')（計測不能で登録を止めない＝fail-open）。
@@ -386,18 +396,32 @@ class PinRegistrar(Node):
             list(m.data), info.width, info.height, info.resolution,
             info.origin.position.x, info.origin.position.y,
             x, y, self._pin_search_r_m, self._pin_lethal_threshold)
-        return d, clearance_verdict(d, self._pin_min_clearance_m)
+        return d, clearance_verdict(d, self._min_clearance_for(kind))
+
+    def _retreat_search(self, x, y, yaw, kind):
+        """退避先を純関数で探す。publish と resolve で同じ結果を使う（#33）。"""
+        m = self._static_map
+        min_m = self._min_clearance_for(kind)
+        if m is None or not m.data:
+            rx, ry = retreat_pose(x, y, yaw, 0.0)
+            return rx, ry, float('inf')
+        info = m.info
+        return retreat_search_pose(
+            list(m.data), info.width, info.height, info.resolution,
+            info.origin.position.x, info.origin.position.y,
+            x, y, yaw, min_m, self._pin_retreat_max_m,
+            self._pin_search_r_m, self._pin_lethal_threshold)
 
     def _map_resolution_m(self):
         m = self._static_map
         return float(m.info.resolution) if m is not None else 0.0
 
-    def _retreat_ok(self, x, y, yaw, nearest_m):
+    def _retreat_ok(self, x, y, yaw, nearest_m, kind=None):
         """退避後の座標で測り直し、「離して登録」が効くか（#74・判定は 1 か所）。"""
-        rx, ry = retreat_pose(x, y, yaw, self._pin_retreat_m)
-        after_m, _verdict = self._check_clearance(rx, ry)
+        rx, ry, after_m = self._retreat_search(x, y, yaw, kind)
         return retreat_helps(float(nearest_m), after_m,
-                             self._pin_min_clearance_m, self._map_resolution_m())
+                             self._min_clearance_for(kind),
+                             self._map_resolution_m())
 
     def _publish_pin_warning(self, pending):
         """pending（{'kind','x','y','yaw','nearest_m'} or None）から PinWarning を出す。"""
@@ -405,17 +429,18 @@ class PinRegistrar(Node):
         if pending is None:
             w.active = False
         else:
-            rx, ry = retreat_pose(pending['x'], pending['y'], pending['yaw'],
-                                  self._pin_retreat_m)
+            kind = pending.get('kind', '')
+            rx, ry, _after_m = self._retreat_search(
+                pending['x'], pending['y'], pending['yaw'], kind)
             w.active = True
-            w.kind = pending.get('kind', '')
+            w.kind = kind
             w.nearest_m = float(pending.get('nearest_m', 0.0))
-            w.min_m = float(self._pin_min_clearance_m)
+            w.min_m = float(self._min_clearance_for(kind))
             w.retreat_x = float(rx)
             w.retreat_y = float(ry)
             w.retreat_yaw = float(pending['yaw'])
             w.retreat_ok = self._retreat_ok(
-                pending['x'], pending['y'], pending['yaw'], w.nearest_m)
+                pending['x'], pending['y'], pending['yaw'], w.nearest_m, kind)
         self._pub_pin_warning.publish(w)
 
     def _hold_pin_warning(self, kind, x, y, yaw, nearest_m, via):
@@ -426,7 +451,7 @@ class PinRegistrar(Node):
         self._publish_pin_warning(self._pending_warn)
         self.get_logger().warn(
             f'pin_warning: {kind} が壁から {nearest_m:.2f}m（推奨 '
-            f'{self._pin_min_clearance_m:.2f}m 以上）。操作者の判断待ち')
+            f'{self._min_clearance_for(kind):.2f}m 以上）。操作者の判断待ち')
 
     def _clear_pin_warning(self):
         self._pending_warn = None
@@ -453,16 +478,16 @@ class PinRegistrar(Node):
             return response
 
         if action == 'retreat':
-            x, y = retreat_pose(pw['x'], pw['y'], pw['yaw'], self._pin_retreat_m)
+            x, y, d = self._retreat_search(pw['x'], pw['y'], pw['yaw'], pw.get('kind', ''))
             # WS-9AC(2026-09-11): 退避後も無条件に登録していた。狭い場所では
             # 1 回の退避（既定 0.30m）でもまだ壁に近いことがあるので、退避後の
             # 座標を新しい基準にして再チェックする。まだ近ければ登録せず、
             # 警告を出し直して操作者にもう一度選ばせる。
-            d, verdict = self._check_clearance(x, y)
+            verdict = clearance_verdict(d, self._min_clearance_for(pw.get('kind', '')))
             # #74: 下がっても離れない向き（壁と平行・後ろにも壁）は、座標も
             # 警告も変えずに拒否する（Publish 側の retreat_ok と同じ判定）。
             if not retreat_helps(float(pw['nearest_m']), d,
-                                 self._pin_min_clearance_m,
+                                 self._min_clearance_for(pw.get('kind', '')),
                                  self._map_resolution_m()):
                 response.success = False
                 response.message = ('下がっても壁から離れません。'
@@ -471,9 +496,10 @@ class PinRegistrar(Node):
             if verdict == 'warn':
                 self._hold_pin_warning(pw['kind'], x, y, pw['yaw'], d, pw['via'])
                 response.success = False
+                min_m = self._min_clearance_for(pw.get('kind', ''))
                 response.message = (
                     f'退避しても壁から {d:.2f}m しか離れません（推奨 '
-                    f'{self._pin_min_clearance_m:.2f}m 以上）。もう一度「離して登録」で'
+                    f'{min_m:.2f}m 以上）。もう一度「離して登録」で'
                     'さらに退避するか、やめてください')
                 return response
         elif action == 'place':
@@ -575,7 +601,7 @@ class PinRegistrar(Node):
         else:
             # WS-9AB: 壁近接チェック。近すぎたら evt.register_ok を出さず、
             # /onsite/pin_warning を立てて操作者の判断待ちにする（FSM は REGISTER のまま）。
-            nearest_m, verdict = self._check_clearance(self._p1[0], self._p1[1])
+            nearest_m, verdict = self._check_clearance(self._p1[0], self._p1[1], self._kind)
             if verdict == 'warn':
                 self._hold_pin_warning(self._kind, self._p1[0], self._p1[1],
                                        float(yaw), nearest_m, 'two_point')
@@ -633,7 +659,7 @@ class PinRegistrar(Node):
             return response
         # WS-9AB: 壁近接チェック（2 点指示と同じ。ROBOT_POSE は FSM を経由しないので
         # /onsite/pin_warning を立てて /onsite/resolve_pin の判断を待つ）。
-        nearest_m, verdict = self._check_clearance(mp[0], mp[1])
+        nearest_m, verdict = self._check_clearance(mp[0], mp[1], request.kind)
         if verdict == 'warn':
             self._hold_pin_warning(request.kind, mp[0], mp[1], mp[2],
                                    nearest_m, 'robot_pose')
@@ -680,7 +706,7 @@ class PinRegistrar(Node):
         yaw = two_point_yaw(request.tap1_x, request.tap1_y,
                             request.tap2_x, request.tap2_y)
 
-        nearest_m, verdict = self._check_clearance(request.tap1_x, request.tap1_y)
+        nearest_m, verdict = self._check_clearance(request.tap1_x, request.tap1_y, request.kind)
         if verdict == 'warn':
             self._hold_pin_warning(request.kind, request.tap1_x, request.tap1_y,
                                    yaw, nearest_m, 'map_tap')
