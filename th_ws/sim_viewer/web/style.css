@@ -47,6 +47,15 @@ body { display: flex; flex-direction: column; }
 .topbar a.status { color: var(--brand); text-decoration: none; }
 .topbar a.status:hover { text-decoration: underline; margin-left: auto; }
 .topbar a.status { margin-left: auto; }
+/* 幅が足りず帯が横にはみ出しても、報告のボタンだけは右端に残す。 */
+.topbar .report {
+  position: sticky;
+  right: 0;
+  display: flex;
+  gap: 6px;
+  padding-left: 8px;
+  background: var(--panel);
+}
 
 .main { display: flex; flex: 1; min-height: 0; }
 
@@ -71,7 +80,7 @@ body { display: flex; flex-direction: column; }
 .toolbar .group-label { color: var(--mut); font-size: 12px; margin: 0 2px; }
 .toolbar .sep { width: 1px; height: 20px; background: var(--bd-hi); margin: 0 6px; }
 
-button.seg, #clearBoxes {
+button.seg, #clearBoxes, .report button {
   font: inherit;
   font-size: 13px;
   padding: 4px 10px;
@@ -82,6 +91,7 @@ button.seg, #clearBoxes {
   cursor: pointer;
 }
 
+.report button { border-color: var(--brand); background: var(--panel); color: var(--brand); font-weight: 700; }
 button.seg.active { background: var(--sel-bg); color: #fff; border-color: var(--sel-bg); }
 button:hover { filter: brightness(0.97); }
 

@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import * as pure from './pure.js'
+import * as report from './report.js'
 
 const $ = (id) => document.getElementById(id)
 const viewerPane = $('viewerPane')
@@ -28,6 +29,10 @@ const orbit = { azimuth: 0.8, elevation: 0.9, distance: 8 }
 const samples = []
 let lastScan = null
 let ws = null
+// 報告のフォームに書く状況（report.js）。
+let config = null
+let lastStatus = null
+let modeHistory = []
 
 // ── three の用意 ───────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -262,7 +267,7 @@ async function init() {
   try {
     const res = await fetch('./config.json')
     if (res.ok) {
-      const config = await res.json()
+      config = await res.json()
       if (Array.isArray(config.bounds)) bounds = config.bounds
     }
   } catch (_e) { /* 既定の範囲で続ける */ }
@@ -299,9 +304,9 @@ function connect() {
       clearTimeout(noticeBanner.hideTimer)
       noticeBanner.hideTimer = setTimeout(() => { noticeBanner.hidden = true }, 3000)
     } else if (msg.type === 'status') {
-      statusMode.textContent = msg.mode
-        ? `${msg.mode}${msg.state ? ` / ${msg.state}` : ''}${msg.estop ? '（非常停止）' : ''}`
-        : '接続中…'
+      lastStatus = msg
+      modeHistory = report.pushModeHistory(modeHistory, msg, new Date())
+      statusMode.textContent = report.modeText(msg) ?? '接続中…'
       const cls = pure.rtfClass(msg.rtf)
       statusRtf.textContent = msg.rtf === null || msg.rtf === undefined
         ? 'RTF: -' : `RTF: ${Number(msg.rtf).toFixed(2)}`
@@ -468,6 +473,20 @@ $('clearBoxes').addEventListener('click', () => send({ type: 'box_clear' }))
 $('showScan').addEventListener('change', (event) => {
   scanPoints.visible = event.target.checked
   if (scanPoints.visible) updateScanPoints()
+})
+
+report.attachReportButtons({
+  bugButton: $('reportBug'),
+  ideaButton: $('reportIdea'),
+  getSnapshot: () => ({
+    now: new Date(),
+    config,
+    status: lastStatus,
+    history: modeHistory,
+    pose: samples[samples.length - 1] ?? null,
+    stale: pure.isStale(samples, performance.now()),
+  }),
+  openWindow: (...args) => window.open(...args),
 })
 
 let dividerStart = null

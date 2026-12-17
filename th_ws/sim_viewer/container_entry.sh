@@ -11,6 +11,9 @@
 #   MANUAL_SIM_ROBOT_X     機体の初期位置 x（scene.json から manual_sim.sh が渡す）
 #   MANUAL_SIM_ROBOT_Y     機体の初期位置 y
 #   MANUAL_SIM_ROBOT_YAW   機体の初期位置 yaw
+#   MANUAL_SIM_DEFAULT_SCENE=1  公開の既定シーン（報告に位置を書いてよい）
+#   MANUAL_SIM_COMMIT      動かしているコミット（報告のフォームに書く）
+#   MANUAL_SIM_LOG_NAME    ログの名前（同上）
 
 set -o pipefail
 
@@ -137,6 +140,11 @@ SERVER_ARGS=(--scene-dir "$PREP_DIR" --web-dir "$WS/sim_viewer/web"
              --webui-dist "$WS/web_ui/dist" --bind 0.0.0.0)
 if [ "${MANUAL_SIM_LAN:-0}" = "1" ]; then
     SERVER_ARGS+=(--lan)
+fi
+SERVER_ARGS+=(--commit "${MANUAL_SIM_COMMIT:-}"
+              --log-name "${MANUAL_SIM_LOG_NAME:-}")
+if [ "${MANUAL_SIM_DEFAULT_SCENE:-0}" = "1" ]; then
+    SERVER_ARGS+=(--default-scene)
 fi
 
 python3 "$WS/sim_viewer/sim_view_server.py" "${SERVER_ARGS[@]}" \
