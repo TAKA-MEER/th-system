@@ -91,18 +91,27 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false,
     const items = saveAskItems(decided, statusRef.current, unsavedRef.current)
     if (items.route || items.venueMap) {
       setError(null)
-      setAsk({ kind: decided.kind, routeId: decided.routeId, ...items })
+      setAsk({
+        kind: decided.kind, routeId: decided.routeId,
+        routeName: statusRef.current?.current?.name ?? null, ...items,
+      })
     }
   }, [effect])
 
   const closeSaveAsk = useCallback(() => { setAsk(null); setError(null) }, [])
 
   const finishAsk = finishPending && !finishAnswered
-    ? { kind: 'finish', finish: true, route: true, venueMap: false, routeId: finishRouteId }
+    ? {
+        kind: 'finish', finish: true, route: true, venueMap: false, routeId: finishRouteId,
+        routeName: routeStatus?.current?.name ?? null,
+      }
     : null
   // 保存の書き出しを待っている間（SAVING_EXIT）。ボタン無しの「保存しています」。
   const savingAsk = savingExit
-    ? { kind: 'saving', saving: true, route: true, venueMap: false, routeId: finishRouteId }
+    ? {
+        kind: 'saving', saving: true, route: true, venueMap: false, routeId: finishRouteId,
+        routeName: routeStatus?.current?.name ?? null,
+      }
     : null
   const shown = savingAsk ?? finishAsk ?? ask
 

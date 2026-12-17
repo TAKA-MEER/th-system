@@ -24,6 +24,8 @@ import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
+import { useRouteStatus } from '../ros/useRouteStatus.js'
+import { routeDisplayName } from '../parts/routeDisplayName.js'
 import { useAutoCheckStatus } from '../ros/useAutoCheckStatus.js'
 import { useMeasureStatus } from '../ros/useMeasureStatus.js'
 import { useLinkStatus } from '../ros/useLinkStatus.js'
@@ -143,6 +145,7 @@ function parseUnsaved(message) {
 export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const { state, stale, ros } = useSystemState()
   const routes = useRouteCatalog(ros)
+  const routeStatus = useRouteStatus(ros)
   const { auto } = useAutoCheckStatus(ros)
   const { measure } = useMeasureStatus(ros)
   const [measureReasonKey, setMeasureReasonKey] = useState(null)
@@ -622,7 +625,9 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
                 <div className="srows">
                   {unsavedItems.map((key) => (
                     <div className="srow" key={key}>
-                      <span className="sname">{unsavedLabel(key)}</span>
+                      <span className="sname">{key === 'route' && (routeStatus?.current?.id || routeStatus?.current?.name)
+                        ? `${unsavedLabel(key)}　${routeDisplayName(routeStatus.current)}`
+                        : unsavedLabel(key)}</span>
                       {resolvedItems.has(key) ? (
                         <span className="sdone">{SHUTDOWN_RESOLVED}</span>
                       ) : !ITEM_ACTIONS[key] ? (

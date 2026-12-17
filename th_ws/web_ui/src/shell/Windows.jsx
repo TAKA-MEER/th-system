@@ -45,6 +45,7 @@ import AutoBrakeToggle from '../parts/AutoBrakeToggle.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { isInZoneScreen } from '../screens/screenZone.js'
 import ArmedButton from '../parts/ArmedButton.jsx'
+import { routeDisplayName } from '../parts/routeDisplayName.js'
 import GuideBanner from './GuideBanner.jsx'
 import WindowShell from './WindowShell.jsx'
 import FaultHistoryList from '../parts/FaultHistoryList.jsx'
@@ -125,6 +126,9 @@ export default function Windows({
   const carryOpen = mode === 'CARRY'
   // W-4（保存確認。1b-7 SG-B3）はシェル所有。W-1／W-2 と同じ modal 扱い。
   const saveOpen = !!saveAsk
+  const saveRouteDisplay = saveAsk && (saveAsk.routeId || saveAsk.routeName)
+    ? routeDisplayName({ id: saveAsk.routeId, name: saveAsk.routeName })
+    : null
   const hasModal = !!w1Open || carryOpen || confirmOpen || saveOpen || historyOpen || !!armPending
 
   // C-09f (ESTOP) / C-04,C-05 (fault-caused PAUSE): once the underlying
@@ -354,8 +358,10 @@ export default function Windows({
             {/* 記録だけのときは経路の名前の 1 行（モックアップ .wl）。地図を含むときは何が捨てられるかを文で */}
             <p className="wl" data-testid="w4-save-body">
               {saveAsk.venueMap
-                ? WIN_SAVE_BODY_MAP({ routeId: saveAsk.routeId, route: saveAsk.route })
-                : WIN_SAVE_BODY(saveAsk.routeId)}
+                ? WIN_SAVE_BODY_MAP({
+                    routeId: saveAsk.routeId, route: saveAsk.route, routeDisplay: saveRouteDisplay,
+                  })
+                : WIN_SAVE_BODY(saveRouteDisplay)}
             </p>
             {saveError && <p className="note" role="alert" data-testid="w4-save-error">{saveError}</p>}
           </WindowShell>

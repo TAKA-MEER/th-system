@@ -404,6 +404,7 @@ export const S13_MAP_SAVE_WARNING =
 export const S13_RECORDED_LABEL = '記録距離'
 export const S13_POINTS_LABEL = '点数'
 export const S13_ELAPSED_LABEL = '経過時間'
+export const ROUTE_UNNAMED_LABEL = '名前なし'
 export const S13_START_YAW_LABEL = '開始時の向き'
 export const S13_SEC = (s) => `${s} 秒`
 export const S13_M = (m) => `${m} m`

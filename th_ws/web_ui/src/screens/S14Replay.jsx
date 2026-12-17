@@ -35,6 +35,7 @@ import ResultMark from '../parts/ResultMark.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import AutoBrakeDevCard from '../parts/AutoBrakeDevCard.jsx'
 import ReplaySpeedControl from '../parts/ReplaySpeedControl.jsx'
+import { routeDisplayName } from '../parts/routeDisplayName.js'
 import { REPLAY_SPEED_RATIOS } from '../parts/replaySpeed.js'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
@@ -250,10 +251,16 @@ export default function S14Replay({ onFinish }) {
   // 機体の状態の名前（PAUSE・LOCALIZE）だけでは分からないので画面が差し替える（shell/headerChip.js）
   useHeaderChip(stateName === 'PAUSE' && arrived ? S14_END
     : (loadingOnly ? S14_LOADING_CHIP : null))
-  const currentRouteName = routeStatus?.current?.name
-    ?? routes.find((r) => r.id === selectedId)?.name
-    ?? routes.find((r) => r.id === routeStatus?.current?.id)?.name
+  const currentRouteSrc = routeStatus?.current
+    ?? routes.find((r) => r.id === selectedId)
+    ?? routes.find((r) => r.id === routeStatus?.current?.id)
     ?? null
+  const currentRouteName = currentRouteSrc
+    ? routeDisplayName({
+        id: currentRouteSrc.id ?? routes.find((r) => r.id === currentRouteSrc.id)?.id,
+        name: currentRouteSrc.name ?? routes.find((r) => r.id === currentRouteSrc.id)?.name,
+      })
+    : null
 
   const mapEl = (
     <div className="mapWrap" data-testid="s14-map-wrap">
@@ -295,7 +302,7 @@ export default function S14Replay({ onFinish }) {
                     }
                   }}
                 >
-                  <span>{r.name}</span>
+                  <span>{routeDisplayName(r)}</span>
                   {currentNoMap && r.id === routeStatus?.current?.id && (
                     <span className="tagx" data-testid="s14-route-no-map">{S14_NO_MAP_TAG}</span>
                   )}
