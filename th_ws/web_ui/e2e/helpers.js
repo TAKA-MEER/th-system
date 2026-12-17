@@ -139,8 +139,8 @@ export async function gotoScreenWithRoutePreview(page, screen, state, { routes, 
 // useRouteStatus / useRouteCatalog / useRouteMap / useRoutePose and
 // RoutePreview's scan all read their window.__thTest<Name> on first render, so
 // every seed must be set via addInitScript.
-export async function gotoScreenWithRouteRobot(page, screen, state, { routes, preview, status, pose, scan, map, routePose }) {
-  await page.addInitScript(({ s, scr, r, pv, st, ps, sc, mp, rp }) => {
+export async function gotoScreenWithRouteRobot(page, screen, state, { routes, preview, status, pose, scan, map, routePose, openStage }) {
+  await page.addInitScript(({ s, scr, r, pv, st, ps, sc, mp, rp, os }) => {
     window.__thTestState = s
     window.__thTestScreen = scr
     window.__thTestRouteCatalog = r
@@ -152,7 +152,8 @@ export async function gotoScreenWithRouteRobot(page, screen, state, { routes, pr
     if (sc) { window.__thTestRouteScan = sc; window.__thTestScan = sc }
     if (mp) window.__thTestRouteMap = mp
     if (rp) window.__thTestRoutePose = rp
-  }, { s: state, scr: screen, r: routes, pv: preview, st: status, ps: pose, sc: scan, mp: map, rp: routePose })
+    if (os !== undefined) window.__thTestOpenStage = os
+  }, { s: state, scr: screen, r: routes, pv: preview, st: status, ps: pose, sc: scan, mp: map, rp: routePose, os: openStage })
   await page.goto('/')
 }
 
@@ -216,10 +217,10 @@ export async function gotoScreenWithOnsite(
   {
     pins, targets, twoPoint, editPin, pose, declareHome, selectPin, homeDeclared, waitClear,
     routeMap, openVenueMap, mappingActive, personStatus, costmap, plannedPath, scan,
-    pinWarning, resolvePin, paramsStubs,
+    pinWarning, resolvePin, paramsStubs, openStage,
   },
 ) {
-  await page.addInitScript(({ s, scr, p, t, tp, ep, ps, dh, sp, hd, wc, rm, ovm, ma, pst, cm, pp, sc, pw, rsp, pstub }) => {
+  await page.addInitScript(({ s, scr, p, t, tp, ep, ps, dh, sp, hd, wc, rm, ovm, ma, pst, cm, pp, sc, pw, rsp, pstub, os }) => {
     window.__thTestState = s
     window.__thTestScreen = scr
     if (p) window.__thTestOnsitePins = p
@@ -240,6 +241,7 @@ export async function gotoScreenWithOnsite(
     if (rm) window.__thTestOnsiteMap = rm
     if (ovm) window.__thTestOpenVenueMap = ovm
     if (ma !== undefined) window.__thTestMappingActive = ma
+    if (os !== undefined) window.__thTestOpenStage = os
     // MAP-1: 地図タブの追従対象者マーカー（ros/usePersonStatus.js）。
     if (pst) window.__thTestPersonStatus = pst
     // brief-MAP-COSTMAP: 地図タブの costmap（/global_costmap/costmap）と直近の
@@ -258,7 +260,7 @@ export async function gotoScreenWithOnsite(
     s: state, scr: screen, p: pins, t: targets, tp: twoPoint, ep: editPin, ps: pose,
     dh: declareHome, sp: selectPin, hd: homeDeclared, wc: waitClear, rm: routeMap, ovm: openVenueMap,
     ma: mappingActive, pst: personStatus, cm: costmap, pp: plannedPath, sc: scan,
-    pw: pinWarning, rsp: resolvePin, pstub: paramsStubs,
+    pw: pinWarning, rsp: resolvePin, pstub: paramsStubs, os: openStage,
   })
   await page.goto('/')
 }

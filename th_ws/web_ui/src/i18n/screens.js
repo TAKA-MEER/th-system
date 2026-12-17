@@ -697,7 +697,7 @@ export const S21_OPEN_VENUE_DONE = '会場地図を開きました'
 export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした。「もう一度」を押してください'
 // WS-9Y: /map_session/open（reload。最大 45s+30s）の間、地図タブに出す
 // オーバーレイ文言。押す前提は「機体を待機場所（HOME ピン）に置いてから」。
-export const S21_MAP_LOADING = '会場地図を読み込んでいます…'
+export const S21_MAP_LOADING = '地図を読み込んでいます'
 export const S21_RETRY = 'もう一度'   // D121: 失敗したら理由と「もう一度」を出す
 export const S21_HEAD_DEST = '行き先'
 export const S21_PREP_CHIP = '準備中'

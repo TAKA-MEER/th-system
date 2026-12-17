@@ -15,6 +15,7 @@
 //           * --ui.finish--> IDLE（終了）
 import { useEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
+import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useRouteDelete } from '../ros/useRouteDelete.js'
@@ -38,6 +39,7 @@ import ReplaySpeedControl from '../parts/ReplaySpeedControl.jsx'
 import { routeDisplayName } from '../parts/routeDisplayName.js'
 import { REPLAY_SPEED_RATIOS } from '../parts/replaySpeed.js'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
+import LoadingNote from '../parts/LoadingNote.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import { baseToWorld } from '../mapGeometry.js'
 import './S14Replay.css'
@@ -72,6 +74,7 @@ const QUALITY_MARK = {
 
 export default function S14Replay({ onFinish }) {
   const { ros, state, stale } = useSystemState()
+  const openStage = useSlamOpenStage(ros)
   const sendTrigger = useTrigger()
   const routes = useRouteCatalog(ros)
   const routeStatus = useRouteStatus(ros)
@@ -281,8 +284,15 @@ export default function S14Replay({ onFinish }) {
         ariaLabel={S20_MAP_ARIA}
         noPoseLabel={S20_MAP_NO_POSE}
         robotLabel={S20_MAP_ROBOT}
-        overlayText={mapLoading ? S14_MAP_LOADING : null}
         testId="s14"
+      />
+      <LoadingNote
+        active={mapLoading}
+        stage={openStage}
+        localizeQuality={routeStatus?.localize_quality}
+        stale={stale}
+        testId="s14-map-overlay"
+        variant="map-overlay"
       />
       {atEndView.atEnd && !selecting && (
         <div className="s14-atend-band" data-testid="s14-at-end" role="alert">{atEndView.text}</div>
