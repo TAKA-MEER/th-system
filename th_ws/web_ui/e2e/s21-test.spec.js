@@ -951,6 +951,24 @@ test('右列 ①: 行き先を特定できないまま NAV でも「呼び寄せ
   await expect(page.locator('[data-testid="s21-where"]')).not.toContainText('呼び寄せの位置')
 })
 
+test('#77 一時停止中（PANEL_NAV/PAUSE）も行き先の盤を出す', async ({ page }) => {
+  await goto21(page, { mode: 'PANEL_NAV', state: 'PAUSE' }, {
+    plannedPath: [{ x: 0, y: 0 }, { x: 86, y: 88 }],
+  })
+  await expect(page.locator('[data-testid="s21-where"]')).toContainText('盤 A-1 へ')
+  await expect(page.locator('[data-testid="s21-where"]')).not.toContainText('行き先を選んでください')
+})
+
+test('#77 一時停止中（HOME_NAV/PAUSE）で行き先のピンを引けないときは待機場所を出す', async ({ page }) => {
+  await goto21(page, { mode: 'HOME_NAV', state: 'PAUSE' })
+  await expect(page.locator('[data-testid="s21-where"]')).toHaveText('待機場所')
+})
+
+test('#77 一時停止中（PANEL_NAV/PAUSE）で行き先のピンを引けないときは空にする', async ({ page }) => {
+  await goto21(page, { mode: 'PANEL_NAV', state: 'PAUSE' })
+  await expect(page.locator('[data-testid="s21-where"]')).toHaveText('')
+})
+
 test('ボタンに矢印・四角の印は付かない（アイコンは例外だけ。§3.3.7）', async ({ page }) => {
   await goto21(page, IDLE)
   const ops = page.locator('[data-testid="s21-dest-home"], [data-testid="s21-dest-next-panel"], [data-testid="s21-dest-summon-here"], [data-testid="s21-measure"], [data-testid="s21-camera-open"], [data-testid="s21-abort"]')

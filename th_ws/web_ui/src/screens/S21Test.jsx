@@ -496,8 +496,18 @@ export default function S21Test({ onExit }) {
     ?? (plannedPath?.length ? pinNearestToPoint(pins, plannedPath[plannedPath.length - 1]) : null)
   const remain = remainingToDest({ plannedPath, robotPose: routePose, destPin })
   let whereText
-  if (isNavMode && MOVING_STATES.includes(stateName)) {
-    whereText = pathDestPin ? S21_WHERE_TO(pathDestPin.name || pathDestPin.id) : S21_SUMMON_POS
+  // #77: 一時停止中も移動中と同じ行き先を出す（MOVING_STATES 自体は停止の判定用に変えない）。
+  if (isNavMode && (MOVING_STATES.includes(stateName)
+    || (stateName === 'PAUSE' && ['SUMMON', 'PANEL_NAV', 'HOME_NAV'].includes(mode)))) {
+    if (pathDestPin) {
+      whereText = S21_WHERE_TO(pathDestPin.name || pathDestPin.id)
+    } else if (mode === 'SUMMON') {
+      whereText = S21_SUMMON_POS
+    } else if (mode === 'HOME_NAV') {
+      whereText = S21_DEST_HOME
+    } else {
+      whereText = ''
+    }
   } else if (mode === 'AT_PANEL') {
     const cur = destPin ?? nextPanelPin(pins, routePose) ?? pins.find((p) => p?.kind === 'PANEL')
     whereText = cur ? S21_WHERE_AT_PANEL(cur.name || cur.id) : S21_SELECT_HINT
