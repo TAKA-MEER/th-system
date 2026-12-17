@@ -222,7 +222,7 @@ test('自動ブレーキで削った分の黄の帯が出る（in_linear > out_l
     },
     twist: { vx: 0.13, wz: 0 },
     scan: null,
-    limiter: { action: 'CLAMP', applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.13 },
+    limiter: { action: 'CLAMP', slowing: true, applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.13 },
   })
   const cutRect = page.getByTestId('gauge-cut')
   await expect(cutRect).toHaveCount(1)
@@ -285,7 +285,7 @@ test('ガイド線は自動ブレーキが効いているとき黄、効いて�
     },
     twist: { vx: 0.13, wz: 0 },
     scan: null,
-    limiter: { action: 'CLAMP', applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.13 },
+    limiter: { action: 'CLAMP', slowing: true, applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.13 },
   })
   await expect(page.getByTestId('surround-guide')).toHaveAttribute('stroke', '#ffd100')
 
@@ -299,4 +299,112 @@ test('ガイド線は自動ブレーキが効いているとき黄、効いて�
     limiter: { action: 'PASS', applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.4 },
   })
   await expect(page.getByTestId('surround-guide')).toHaveAttribute('stroke', '#4caf50')
+})
+
+// ---- #50: 障害物で減速している間の「減速中」（Spec-webui §3.5）----
+const NEAR_SCAN = { ...SCAN, ranges: SCAN.ranges.map((r, i) => (i === 180 ? 0.5 : r)) }
+const SLOW_WHEELS = () => ({
+  measured: [{ t: Date.now() / 1000, left: 0.13, right: 0.13 }],
+  command: [{ t: Date.now() / 1000, left: 0.13, right: 0.13 }],
+})
+const slowLimiter = (over = {}) => ({
+  action: 'CLAMP', slowing: true, applied_limit_mps: 0.5, in_linear: 0.4, out_linear: 0.13, approach_clearance_m: 1.05, ...over,
+})
+
+test('slowing: true で「減速中」と障害物までの距離の文が同時に見える', async ({ page }) => {
+  await openS11(page, { wheels: SLOW_WHEELS(), twist: { vx: 0.13, wz: 0 }, scan: NEAR_SCAN, limiter: slowLimiter() })
+  await expect(page.getByTestId('surround-slowing')).toBeVisible()
+  await expect(page.getByTestId('surround-slowing')).toHaveText('減速中')
+  await expect(page.getByTestId('surround-near-label')).toBeVisible()
+  await expect(page.getByTestId('surround-near-label')).toContainText('105 cm')
+})
+
+test('slowing: false（加速の途中。action CLAMP・in 0.4 / out 0.13）では「減速中」も黄のガイド線も黄の帯も出ない', async ({ page }) => {
+  await openS11(page, { wheels: SLOW_WHEELS(), twist: { vx: 0.13, wz: 0 }, scan: NEAR_SCAN, limiter: slowLimiter({ slowing: false }) })
+  await expect(page.getByTestId('surround-guide')).toBeVisible()
+  await expect(page.getByTestId('surround-slowing')).toHaveCount(0)
+  await expect(page.getByTestId('surround-guide')).toHaveAttribute('stroke', '#4caf50')
+  await expect(page.getByTestId('gauge-cut')).toHaveCount(0)
+})
+
+test('slowing の欄が無い古い機体でも例外を出さず「減速中」を出さない', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const { slowing, ...old } = slowLimiter()
+  await openS11(page, { wheels: SLOW_WHEELS(), twist: { vx: 0.13, wz: 0 }, scan: NEAR_SCAN, limiter: old })
+  await expect(page.getByTestId('surround-guide')).toBeVisible()
+  await expect(page.getByTestId('surround-slowing')).toHaveCount(0)
+  await expect(page.getByTestId('gauge-cut')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('後退で減速中でも黄の帯が出る', async ({ page }) => {
+  const t = Date.now() / 1000
+  await openS11(page, {
+    wheels: { measured: [{ t, left: -0.13, right: -0.13 }], command: [] },
+    twist: { vx: -0.13, wz: 0 }, scan: null,
+    limiter: slowLimiter({ in_linear: -0.4, out_linear: -0.13 }),
+  })
+  await expect(page.getByTestId('gauge-cut')).toHaveCount(1)
+  expect(Number(await page.getByTestId('gauge-cut').getAttribute('width'))).toBeGreaterThan(10)
+})
+
+test('「減速中」は図の描画範囲に収まり、機体・ガイド線・距離の文・近くの点と重ならない（4 つの画面の大きさ）', async ({ page }) => {
+  const hit = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+  for (const vp of WARNING_VIEWPORTS) {
+    const where = `${vp.width}x${vp.height}`
+    await page.setViewportSize(vp)
+    await openS11(page, { wheels: SLOW_WHEELS(), twist: { vx: 0.13, wz: 0 }, scan: NEAR_SCAN, limiter: slowLimiter() })
+    const slow = page.getByTestId('surround-slowing')
+    await expect(slow, where).toBeVisible()
+    await expect(page.getByTestId('surround-near-label'), where).toBeVisible()
+    const r = await page.evaluate(() => {
+      const bb = (el) => { const q = el.getBoundingClientRect(); return { x1: q.x, y1: q.y, x2: q.x + q.width, y2: q.y + q.height } }
+      const id = (k) => document.querySelector(`[data-testid="${k}"]`)
+      const svg = id('s11-surround')
+      const ctm = svg.getScreenCTM()
+      const corner = (x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(ctm); return { x: q.x, y: q.y } }
+      const a = corner(0, 0)
+      const b = corner(600, 620)
+      return {
+        drawn: { x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) },
+        slow: bb(id('surround-slowing')),
+        label: bb(id('surround-near-label')),
+        robot: bb(id('surround-robot')),
+        guide: bb(id('surround-guide')),
+        nearPoints: [...document.querySelectorAll('[data-testid="surround-point-near"]')].map(bb),
+        viewport: { x1: 0, y1: 0, x2: window.innerWidth, y2: window.innerHeight },
+      }
+    })
+    const eps = 1
+    const inside = (i, o) => i.x1 >= o.x1 - eps && i.x2 <= o.x2 + eps && i.y1 >= o.y1 - eps && i.y2 <= o.y2 + eps
+    expect(inside(r.slow, r.drawn), `${where}: 減速中が図の描画範囲の外`).toBe(true)
+    expect(inside(r.slow, r.viewport), `${where}: 減速中が画面の端から出ている`).toBe(true)
+    expect(hit(r.slow, r.robot), `${where}: 減速中が機体を覆っている`).toBe(false)
+    expect(hit(r.slow, r.label), `${where}: 減速中が距離の文と重なっている`).toBe(false)
+    expect(hit(r.slow, r.guide), `${where}: 減速中がガイド線を覆っている`).toBe(false)
+    for (const p of r.nearPoints) expect(hit(r.slow, p), `${where}: 減速中が近くの点を覆っている`).toBe(false)
+    // 文字の大きさは距離の文と同じ 26 以上
+    await expect(slow, where).toHaveAttribute('font-size', '26')
+  }
+})
+
+test('slowing: true から out_linear 0・slowing: false に変わるとすぐ消え、距離の文は残る（止まった）', async ({ page }) => {
+  await openS11(page, { wheels: SLOW_WHEELS(), twist: { vx: 0.13, wz: 0 }, scan: NEAR_SCAN, limiter: slowLimiter() })
+  await expect(page.getByTestId('surround-slowing')).toBeVisible()
+  await page.evaluate((l) => window.__thSetTestLimiterStatus(l), slowLimiter({ slowing: false, in_linear: 0.4, out_linear: 0 }))
+  // 保ちの 0.5 秒を待たずに消える
+  await expect(page.getByTestId('surround-slowing')).toHaveCount(0, { timeout: 200 })
+  await expect(page.getByTestId('surround-near-label')).toBeVisible()
+  await expect(page.getByTestId('surround-near-label')).toContainText('105 cm')
+})
+
+test('slowing を true から false にすると、次の受信が無くても 1 秒以内に消える', async ({ page }) => {
+  await openS11(page, { wheels: SLOW_WHEELS(), twist: { vx: 0.13, wz: 0 }, scan: NEAR_SCAN, limiter: slowLimiter() })
+  await expect(page.getByTestId('surround-slowing')).toBeVisible()
+  await page.evaluate((l) => window.__thSetTestLimiterStatus(l), slowLimiter({ slowing: false, in_linear: 0.4, out_linear: 0.4 }))
+  // 0.5 秒の保ち: 直後はまだ出ていて（細かい点滅を防ぐ）、時間が来たら消える
+  await page.waitForTimeout(100)
+  await expect(page.getByTestId('surround-slowing')).toHaveCount(1, { timeout: 100 })
+  await expect(page.getByTestId('surround-slowing')).toHaveCount(0, { timeout: 1000 })
 })

@@ -347,6 +347,8 @@ export const S11_GAUGE_PERCENT = '%'
 export const S11_GAUGE_PER_SEC = '/秒'
 export const S11_GAUGE_NO_VALUE = '—'
 export const S11_GAUGE_NEAR_LABEL = (text) => text
+// #50: 障害物で速度が落ちている間、機体のそばに出す（Spec-webui §3.5）
+export const S11_SLOWING = '減速中'
 
 // ---------------------------------------------------------------- S-10（追従走行）・S-12（教示（追従））----
 // Spec-webui.md §3.4・§3.6。型「走らせる」。主表示は対象選択レーダー

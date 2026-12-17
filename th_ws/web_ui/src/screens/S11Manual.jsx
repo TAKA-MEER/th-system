@@ -22,7 +22,8 @@ import SpeedGauge from '../parts/SpeedGauge.jsx'
 import SurroundView from '../parts/SurroundView.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
-import { guideFor, brakeCutOf } from '../parts/surroundGeom.js'
+import { guideFor, brakeCutOf, isStoppedOut } from '../parts/surroundGeom.js'
+import { useSlowingHold } from '../parts/useSlowingHold.js'
 import { rangesFromFlat } from './calibCore.js'
 import attributes from '../generated/attributes.json'
 import { S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND } from '../i18n/screens.js'
@@ -72,11 +73,14 @@ export default function S11Manual({ onFinish }) {
   const latestM = measured[measured.length - 1] ?? null
   const v = latestM ? (latestM.left + latestM.right) / 2 : null
   const guide = guideFor(v, twist?.wz)
-  const brakeActive = brakeCutOf(limiter) > 0
+  // #50: 黄のガイド線と「減速中」は、障害物で減速している間（機体の slowing。0.5 秒の保ち付き）だけ。
+  // 加速の途中や速度の段の上限で in > out になっても出さない。
+  const slowing = useSlowingHold(limiter)
+  const brakeActive = slowing
 
   // 近い点の距離（機体の外形から。LimiterStatus の approach_clearance_m など）。
   const nearDist = approachDistance(limiter)
-  const nearText = (showApproachWarning(limiter, brake) || brakeCutOf(limiter) > 0) && nearDist != null && Number.isFinite(nearDist)
+  const nearText = (showApproachWarning(limiter, brake) || slowing || (brakeCutOf(limiter) > 0 && isStoppedOut(limiter))) && nearDist != null && Number.isFinite(nearDist)
     ? (approachIsAround(limiter) ? S11_APPROACH_WARN_AROUND(nearDist) : S11_APPROACH_WARN(nearDist))
     : null
 
@@ -121,6 +125,7 @@ export default function S11Manual({ onFinish }) {
                   blindRanges={blindRanges}
                   guide={guide}
                   brakeActive={brakeActive}
+                  slowing={slowing}
                   nearText={nearText}
                 />
               </HelpTip>

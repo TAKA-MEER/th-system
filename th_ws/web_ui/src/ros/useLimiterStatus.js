@@ -22,10 +22,17 @@ export function useLimiterStatus(ros) {
 
   // TEST_MODE: let e2e mutate the value after mount (same pattern as
   // useSystemState.js's window.__thSetTestState).
+  // この hook は AppShell と S-11 など複数の場所から呼ばれるので、登録は全員分を持つ
+  // （後から mount した 1 つだけが受け取ると、画面側の表示が更新されない。#50）。
   useEffect(() => {
     if (!TEST_MODE) return undefined
-    window.__thSetTestLimiterStatus = (v) => setStatus(v)
-    return () => { delete window.__thSetTestLimiterStatus }
+    const setters = (window.__thLimiterSetters ??= new Set())
+    setters.add(setStatus)
+    window.__thSetTestLimiterStatus = (v) => { for (const set of setters) set(v) }
+    return () => {
+      setters.delete(setStatus)
+      if (setters.size === 0) delete window.__thSetTestLimiterStatus
+    }
   }, [])
 
   // Real mode: hold a rosbridge Topic across re-renders. QoS: the publisher
