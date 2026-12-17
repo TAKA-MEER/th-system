@@ -97,7 +97,7 @@ RPLIDAR S1 → ラズパイの `rplidar_ros` → `/scan` (`ROS_DOMAIN_ID=10`)。
   wlo1 をインターネットに戻すときは `nmcli device set wlo1 autoconnect yes` で NM に選ばせる。
 
 - **固定 IP にしている理由**: ラズパイの時計は PC（`NTP=192.168.5.50`）を時刻源にしているため
-  （**現状残っている**。時刻源の変更は別に扱う）。2026-11-19 までは「ラズパイの
+  （**現状残っている**。「ラズパイ: 時計の基準の導入」の `rpi-time-source` を入れると、制御中の PC など `192.168.5.50` 以外も時刻源に選ぶので、固定でなくても時計は合うようになる。ただし `NTP=192.168.5.50` は予備として残す）。2026-11-19 までは「ラズパイの
   `pi_serial_relay` が `192.168.5.50` 決め打ちで接続しに行く」理由もあったが、向きを逆にしたため
   中継側の理由は消えた（中継は待ち受けで、IP を決め打ちにしない）。
 - `never-default` を付けているのは、ロボット AP（インターネットなし）が既定経路を
@@ -541,6 +541,73 @@ ESP32 の誤リセット（ラッパーの `stty -hupcl` と `open()` 前の DTR
 
 ---
 
+## ラズパイ: 時計の基準の導入
+
+**まだ実機に入れていない（#34）。**導入すると、ラズパイの時計の基準（NTP サーバ）を
+① 機体を制御している PC ② `192.168.5.50` ③ 同じネットワークのほかの PC の順に自動で選ぶ。
+時計を合わせるのは `systemd-timesyncd` で、サービスは `/run` の drop-in に基準を書いて
+`systemd-timesyncd` を再起動するだけ。方針の背景は
+[DetailedDesign-hardware.md](plan/detailed/DetailedDesign-hardware.md) §2.3、挙動は
+[Spec-safety.md](plan/spec/Spec-safety.md) §6.4。
+
+### 置くファイル
+
+| ファイル（リポジトリ `th_ws/scripts/`） | 置き先（ラズパイ） |
+| --- | --- |
+| `rpi_time_source_core.py`・`rpi_time_source.py` | `/home/mirs2602/`（0644） |
+| `rpi-time-source.service` | `/etc/systemd/system/` |
+| `/run/systemd/timesyncd.conf.d/50-th-time-source.conf` | サービスが書く（`/run` なので再起動で消える） |
+
+`rpi-time-source.service` は **`time-sync.target` を `After`・`Before`・`Wants` のどれにも書かない**。
+時刻が合うのを待つと、時刻を合わせる基準を決める側が永遠に始まらないため。
+
+### 導入
+
+PC から送って、ラズパイの上で 1 回実行する（`sudo` は対話の SSH で）。
+
+```bash
+# PC
+scp th_ws/scripts/rpi_time_source_core.py th_ws/scripts/rpi_time_source.py \
+    th_ws/scripts/rpi-time-source.service th_ws/scripts/rpi_install_time_source.sh \
+    mirs2602@192.168.5.1:/tmp/
+ssh -t mirs2602@192.168.5.1 'cd /tmp && sudo bash rpi_install_time_source.sh'
+```
+
+`rpi_install_time_source.sh` は 3 つのファイルを置き（既に unit があればバックアップ）、
+`daemon-reload` → `enable --now` する。`/etc/systemd/timesyncd.conf` に
+`RootDistanceMaxSec=30` が無ければ警告だけ出す（書き換えない）。
+**`/etc` の `NTP=192.168.5.50` は予備として残す。**
+
+導入前に確かめたいときは、ラズパイで `sudo python3 /tmp/rpi_time_source.py --once --dry-run`
+（調べた結果を 1 行出すだけ。書き込みも再起動もしない）。
+
+### 確かめ方
+
+```bash
+# ラズパイ
+systemctl status rpi-time-source          # active (running)
+journalctl -u rpi-time-source -n 20       # 基準が変わったとき・使える相手が居ないときだけ 1 行出る
+cat /run/systemd/timesyncd.conf.d/50-th-time-source.conf   # NTP=<選ばれた相手>
+timedatectl timesync-status               # Server: が選ばれた相手
+```
+
+制御中の PC（8766 につながっている相手）が 2 周期続けて見えて、その PC が時刻を返すなら
+`Server` がその PC になる。基準を替えて時計が 1 秒以上飛んだら、60 秒の間に 1 回だけ
+`rplidar.service`・`rpi_speaker.service` を `try-restart` する（動いていなければ何もしない）。
+
+### 戻し方
+
+```bash
+# ラズパイ
+sudo systemctl disable --now rpi-time-source
+sudo rm /etc/systemd/system/rpi-time-source.service
+sudo rm -f /run/systemd/timesyncd.conf.d/50-th-time-source.conf
+sudo systemctl daemon-reload
+sudo systemctl restart systemd-timesyncd   # /etc の NTP=192.168.5.50 に戻る
+```
+
+---
+
 ## ラズパイ: 2 バンド AP の導入
 
 2026-10-21 に導入した。構成と理由は冒頭の「構成の全体像」。**作業の前に有線の退路
@@ -612,7 +679,7 @@ bash ap_band_switch.sh status
 | NM の AP だと 20MHz にしかならない | NM 1.36 の AP は幅を指定できない | hostapd の `ht_capab=[HT40-]`（ch48 指定で 44+48 の 40MHz。ドライバを読み直すと主チャネルの表示が 44 になることがあるが同じ帯域） |
 | 2.4GHz 側に誰も繋がれない（`denied association (code=38)`） | hostapd に `ieee80211w=0` を明示すると brcmfmac のファームウェアが拒否する | 内蔵側の設定からその行を消す（Elecom 側は書いてあっても繋がる） |
 | ラズパイ再起動後、PC が 2.4GHz を拾って 5GHz に戻らない | 5GHz の AP の起動が遅い。予備の 2.4GHz が自動接続だった | 予備を `autoconnect no`、5GHz 側を `autoconnect-retries 0` |
-| 再起動後に `rplidar.service` が起動しない | `time-sync.target` 待ち。ラズパイの時刻源は PC（`NTP=192.168.5.50`、PC の chrony）で、PC に届くまで待ち続ける | PC が AP につながれば同期して起動する。`timedatectl` の `System clock synchronized` を見る |
+| 再起動後に `rplidar.service` が起動しない | `time-sync.target` 待ち。ラズパイの時刻源は PC（`NTP=192.168.5.50`、PC の chrony）で、PC に届くまで待ち続ける | PC が AP につながれば同期して起動する。`timedatectl` の `System clock synchronized` を見る。`rpi-time-source` を入れると、`192.168.5.50` 以外の PC（制御中の PC など）が時刻を配っていればそれで合う。基準を替えて時計が飛んだら `rplidar`・`rpi_speaker` を自動で再起動する |
 | PLANEX GW-USValue-EZ（RTL8188CUS）を 2.4GHz の AP にした | 約 15〜20Mbps しか出ず、カーネルに UBSAN（`rtl8192cu/trx.c:502`）が出た | 不採用。映像の上限が旧構成と変わらない |
 
 ---
