@@ -14,6 +14,10 @@ test('mode が INIT なら S-00 を申告する（起動直後は今までどお
   assert.equal(canDeclareScreen({ mode: 'INIT', screenId: 'S-00' }), true)
 })
 
+test('mode が INIT でも S-50 を申告する', () => {
+  assert.equal(canDeclareScreen({ mode: 'INIT', screenId: 'S-50' }), true)
+})
+
 test('mode が MANUAL なら S-11 を申告する', () => {
   assert.equal(canDeclareScreen({ mode: 'MANUAL', screenId: 'S-11' }), true)
 })

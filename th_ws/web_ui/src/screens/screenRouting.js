@@ -106,9 +106,7 @@ export function initialPassedConnect(testScreen) {
 // 受け取ったあとは、通信が途切れて stale になっても最後に受け取った mode の
 // まま申告を続ける（呼び出し側は stale を条件にしない）。
 export function canDeclareScreen({ mode, screenId } = {}) {
-  if (mode == null || !screenId) return false
-  if (mode === 'INIT') return screenId === 'S-00'
-  return true
+  return mode != null && !!screenId
 }
 
 // D107（2026-11-28。Spec-webui §4 の W-2）: 非常停止の窓は押したときの画面の上に出し、
