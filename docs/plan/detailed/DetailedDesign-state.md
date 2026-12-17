@@ -1233,10 +1233,8 @@ python3 -m pytest src/th_testing/test/test_transition_table.py -v
 | 手段 | 実装 |
 | --- | --- |
 | WebUI | S-00 の機器ごとの状態と総合判定 |
-| **機体側** | ESP32 の GPIO に LED を足す。**4 状態**（起動中／運用可／フォルト／非常停止）を `esp32_bridge` が `/system/state` と `/safety/fault` から決めて送る。**フレーム定義・GPIO・部品は [hardware](DetailedDesign-hardware.md) §3.2 が正** |
+| **機体側** | **スピーカーの短い音を 1 回**（2026-12-17 ユーザー決定。#35。旧: ESP32 の LED）。`speaker_announcer` が `/system/state` の `INIT` → `IDLE` を見て `/speaker/cue` に起動完了を載せ、ラズパイの再生が 1 回だけ鳴らす。起動して最初に見た状態が `INIT` でなければ鳴らさない（運用中に報知のノードだけが起動し直したとき）。古い再生側は知らない項目を無視する |
 
-**フレーム定義・GPIO・部品の手配は [hardware](DetailedDesign-hardware.md) §3.2・§5 が正。**
-**`WP-ESP32-01` では部品の確認までを行い、実装は段階 2 の後半に回す**（`LED_STATE` が来なくてもフォルトにしない）。
 
 ### 12.5 終了（`Spec-ops.md` §4）
 
