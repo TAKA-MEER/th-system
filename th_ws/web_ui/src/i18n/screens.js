@@ -536,6 +536,7 @@ export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
 export const S20_REG_HOME_MAPTAP = '地図タップで待機場所を登録'
 export const S20_REG_PANEL_MAPTAP = '地図タップで配電盤を登録'
 export const S20_MAPTAP_CONFIRM = 'この位置で確定'
+export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くドラッグしてください'
 export const S20_MAPTAP_CANCEL = 'キャンセル'
 export const S20_MAPTAP_PREVIEW = (x, y, deg) => `x=${x.toFixed(2)}m y=${y.toFixed(2)}m 向き${deg}°`
 export const S20_MAP_RESET_VIEW = '全体表示'

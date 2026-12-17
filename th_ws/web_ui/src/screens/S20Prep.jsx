@@ -76,7 +76,7 @@ import { baseToWorld, quatToYaw } from '../mapGeometry.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import {
   S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
-  S20_MAPTAP_CANCEL, S20_MAPTAP_CONFIRM, S20_MAPTAP_PREVIEW,
+  S20_MAPTAP_CANCEL, S20_MAPTAP_CONFIRM, S20_MAPTAP_PREVIEW, S20_MAPTAP_SHORT,
   S20_PIN_CANCEL, S20_PIN_DELETE, S20_PIN_DELETE_ARMED, S20_PIN_RENAME,
   S20_PIN_REREGISTER_HERE, S20_PIN_REREGISTER_MAPTAP, S20_PIN_REREGISTER_NO_POSE,
   S20_PIN_REREGISTER_PERSON, S20_PIN_YAW,
@@ -102,6 +102,10 @@ import {
   TRACKER_OFF,
 } from '../i18n/screens.js'
 import './S20Prep.css'
+import twoPointMinSpacing from '../generated/two_point_min_spacing.json'
+
+// #76: 向きドラッグの下限は registry が正本（生成物から渡す。画面に直書きしない）。
+const TAP_MIN_SPACING_M = twoPointMinSpacing.two_point_min_spacing_m
 
 // 登録成功の知らせを自動で消すまでの時間（Spec-webui §3.10）。
 const REG_OK_AUTOCLOSE_MS = 3000
@@ -226,6 +230,8 @@ export default function S20Prep() {
   // いまの姿勢での登録（方式「いまの姿勢」）の呼び出し中。その間も登録中として出す（#70）。
   const [poseRegistering, setPoseRegistering] = useState(false)
   const [pendingTap, setPendingTap] = useState(null)
+  // #76: ドラッグ中（離す前）に長さが下限より短い間だけ true。
+  const [tapDragShort, setTapDragShort] = useState(false)
   // SG-C7: 確定前の数値補正（Spec-onsite.md §3.7）。
   const [tapDraft, setTapDraft] = useState(null)
   // SG-B16: 地図タップで既存ピンを登録し直すときの対象 id。
@@ -404,6 +410,11 @@ export default function S20Prep() {
   const previewYawRad = pendingTap
     ? Math.atan2(pendingTap.tap2.y - pendingTap.tap1.y, pendingTap.tap2.x - pendingTap.tap1.x)
     : null
+  // #76: 判定はドラッグの長さ（数値の欄で向きを直しても変わらない）。
+  const pendingDragLength = pendingTap
+    ? Math.hypot(pendingTap.tap2.x - pendingTap.tap1.x, pendingTap.tap2.y - pendingTap.tap1.y)
+    : null
+  const pendingShort = pendingDragLength != null && pendingDragLength < TAP_MIN_SPACING_M
 
   // SG-C7: pendingTap が立ったら数値補正の初期値を入れる。キャンセル・確定で消す。
   useEffect(() => {
@@ -423,7 +434,7 @@ export default function S20Prep() {
   // brief-MAPTAP-FRONTEND: 確定ボタン。MAP_TAP でサービスを呼ぶ。
   // SG-C7: 送る値は数値補正の draft（tapDraft が無ければ pendingTap のまま）。
   async function handleMapTapCommit() {
-    if (!pendingTap) return
+    if (!pendingTap || pendingShort) return
     const draft = tapDraft ?? {
       x: pendingTap.tap1.x, y: pendingTap.tap1.y,
       deg: Math.round((previewYawRad * 180) / Math.PI),
@@ -459,6 +470,7 @@ export default function S20Prep() {
     setPendingTap(null)
     setTapMode(false)
     setReregTargetId(null)
+    setTapDragShort(false)
   }
 
   // 2 点指示（index 1 → 2）。拒否されたら理由を出して Step 1 からやり直し（§2.3）。
@@ -905,7 +917,11 @@ export default function S20Prep() {
     band = (
       <div className="s20-bandrow" data-testid="s20-tapmode">
         <span className="stp">{reregTargetId ? S20_REREG_TITLE : kindLabel}</span>
-        <span className="msg">{S20_TAPMODE_MSG}</span>
+        <span className="msg">{S20_TAPMODE_MSG}
+          {tapDragShort && (
+            <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
+          )}
+        </span>
         <button type="button" className="btn" data-testid="s20-tapmode-cancel" onClick={cancelTap}>{S20_PIN_CANCEL}</button>
       </div>
     )
@@ -926,8 +942,13 @@ export default function S20Prep() {
             <label>向き<input type="number" step="1" data-testid="s20-maptap-yaw" value={tapDraft?.deg ?? ''}
               onChange={(e) => setTapDraft((d) => ({ ...d, deg: e.target.value }))} />°</label>
           </span>
+          {pendingShort && (
+            <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
+          )}
         </span>
-        <button type="button" className="btn fwd" data-testid="s20-maptap-confirm" onClick={handleMapTapCommit}>{S20_MAPTAP_CONFIRM}</button>
+        <ReasonButton className="fwd" data-testid="s20-maptap-confirm" disabled={pendingShort}
+          reason={pendingShort ? S20_MAPTAP_SHORT : null} reasonTestId="s20-maptap-confirm-reason"
+          onClick={handleMapTapCommit}>{S20_MAPTAP_CONFIRM}</ReasonButton>
         <button type="button" className="btn" data-testid="s20-maptap-cancel" onClick={cancelTap}>{S20_MAPTAP_CANCEL}</button>
       </div>
     )
@@ -1008,6 +1029,8 @@ export default function S20Prep() {
               testId="s20"
               tapMode={tapMode}
               onTapConfirm={handleMapTapConfirm}
+              tapMinSpacingM={TAP_MIN_SPACING_M}
+              onTapDragShort={setTapDragShort}
               rotationDeg={mapSession && mapSession.slot === 'VENUE' ? mapSession.view_rotation_deg : null}
               onRotationChange={setRotationSend}
               rotateEnabled

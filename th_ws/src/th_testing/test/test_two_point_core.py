@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(__file__), '..', '..', 'th_onsite'))
 
 from th_onsite.two_point_core import (TwoPointParams, compose_map_pose,  # noqa: E402
-                                      is_target_valid, spacing_ok, two_point_yaw)
+                                      is_target_valid, short_drag_message,
+                                      spacing_ok, two_point_yaw)
 
 
 def approx(a, b, eps=1e-6):
@@ -48,6 +49,13 @@ class TestSpacingOk:
     def test_hypot_consistent(self):
         _, d1 = spacing_ok(1, 2, 4, 6, TwoPointParams())
         assert d1 == math.hypot(4 - 1, 6 - 2)
+
+    def test_short_drag_message(self):
+        # #76: 拒否の文は「2点」を使わず、いまの長さと下限（パラメータ値）を出す
+        msg = short_drag_message(0.19, 0.30)
+        assert msg == '向きを決めるには、もっと長くドラッグしてください（いま 0.19 m、0.30 m 以上）'
+        assert '2点' not in msg
+        assert short_drag_message(0.1, 0.5).endswith('0.50 m 以上）')
 
 
 class TestIsTargetValid:

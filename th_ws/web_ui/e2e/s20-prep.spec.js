@@ -1160,6 +1160,58 @@ test('MAPTAP: 地図タップ登録はドラッグ→確定で register_pin{meth
   await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toHaveCount(0)
 })
 
+// #76: 短いドラッグではドラッグ中と確定前に案内が出て確定できず、地図の上で
+// 長くドラッグし直すと送れる。数値の向きだけ直しても判定（ドラッグの長さ）は変わらない。
+test('#76 短いドラッグでは確定できず、長くドラッグし直すと送れる', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    {
+      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      mappingActive: true,
+    },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: '地図タップで登録しました' }
+  })
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  const map = page.locator('[data-testid="s20-map"]')
+  const box = await map.boundingBox()
+  // 短いドラッグ（ドラッグ中から案内が出る）
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.3 + 6, box.y + box.height * 0.4, { steps: 3 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  await page.mouse.up()
+  await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  const confirm = page.locator('[data-testid="s20-maptap-confirm"]')
+  await expect(confirm).toHaveAttribute('aria-disabled', 'true')
+  const before = (await onsiteServiceCalls(page)).length
+  await confirm.click({ force: true })
+  await expect(page.locator('[data-testid="s20-maptap-confirm-reason"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  expect((await onsiteServiceCalls(page)).length).toBe(before)
+  // 短いまま離しても地図の上でドラッグし直せる（「やめる」は残っている）
+  await expect(page.locator('[data-testid="s20-maptap-cancel"]')).toBeVisible()
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.4, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+  // 数値の向きだけ直しても判定は変わらない
+  await page.locator('[data-testid="s20-maptap-yaw"]').fill('180')
+  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+  await confirm.click()
+  const calls = await onsiteServiceCalls(page)
+  expect(calls.filter((c) => c.service === '/onsite/register_pin')).toHaveLength(1)
+})
+
 // キャンセル経路: カードが消え、新規のサービス呼び出しが増えない。
 test('MAPTAP: キャンセルでカードが消えサービスを呼ばない', async ({ page }) => {
   await gotoScreenWithOnsite(

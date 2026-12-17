@@ -90,6 +90,9 @@ export default function OnsiteMap({
   // 1 回だけ呼ぶ。previewPose は親が確定待ちの候補を描かせるための pose。
   tapMode = false,
   onTapConfirm = null,
+  // #76: ドラッグの長さが下限より短い間だけ true を親へ知らせる（親が案内を出す）。
+  tapMinSpacingM = null,
+  onTapDragShort = null,
   previewPose = null,
   // §3.10: 地図の向きを変えられるのは試験準備だけ。「左へ回す」「右へ回す」で
   // 15° ずつ。回すのは表示だけで、ピンや経路の座標は変えない。
@@ -193,6 +196,21 @@ export default function OnsiteMap({
   const [pan, setPan] = useState({ x: 0, y: 0 })
   // ジェスチャー中のドラッグ表示（viewBox 座標）。release で消える。
   const [drag, setDrag] = useState(null)
+  const dragShortRef = useRef(false)
+  const reportDragShort = (lenM) => {
+    if (tapMinSpacingM == null || !onTapDragShort) return
+    const short = lenM < tapMinSpacingM
+    if (short !== dragShortRef.current) {
+      dragShortRef.current = short
+      onTapDragShort(short)
+    }
+  }
+  const resetDragShort = () => {
+    if (dragShortRef.current) {
+      dragShortRef.current = false
+      onTapDragShort?.(false)
+    }
+  }
   const svgRef = useRef(null)
   // ピンと名前の大きさは画面上の大きさで固定する（§6.1: 当たり判定 60 論理 px・
   // 名前 15 px 以上。地図の表示倍率に引きずられないよう逆倍率をかける）。
@@ -220,7 +238,8 @@ export default function OnsiteMap({
 
   // tapMode を抜けたらジェスチャー途中の表示を捨てる。
   useEffect(() => {
-    if (!tapMode) setDrag(null)
+    if (!tapMode) { setDrag(null); resetDragShort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tapMode])
 
   // ブラウザの clientX/clientY → SVG viewBox 座標。
@@ -281,6 +300,7 @@ export default function OnsiteMap({
     if (pointersRef.current.size === 2) {
       // 2本目が触れた: 進行中のタップジェスチャー／パンは中断してピンチへ切り替える。
       setDrag(null)
+      resetDragShort()
       panRef.current = null
       const [a, b] = [...pointersRef.current.values()]
       pinchRef.current = { dist: pointerDist(a, b), zoom }
@@ -291,6 +311,7 @@ export default function OnsiteMap({
     if (!pos) return
     if (tapMode) {
       setDrag({ start: pos, cur: pos })
+      reportDragShort(0)
     } else {
       panRef.current = { last: pos }
     }
@@ -312,7 +333,12 @@ export default function OnsiteMap({
     const pos = toViewBox(e)
     if (!pos) return
     if (tapMode) {
-      if (drag) setDrag({ start: drag.start, cur: pos })
+      if (drag) {
+        setDrag({ start: drag.start, cur: pos })
+        const [sx, sy] = toWorld(drag.start)
+        const [cx, cy] = toWorld(pos)
+        reportDragShort(Math.hypot(cx - sx, cy - sy))
+      }
     } else if (panRef.current) {
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
@@ -336,6 +362,7 @@ export default function OnsiteMap({
     const [x1, y1] = toWorld(drag.start)
     const [x2, y2] = toWorld(pos)
     setDrag(null)
+    resetDragShort()
     if (onTapConfirm) onTapConfirm({ x: x1, y: y1 }, { x: x2, y: y2 })
   }
 
@@ -344,6 +371,7 @@ export default function OnsiteMap({
     if (pointersRef.current.size < 2) pinchRef.current = null
     panRef.current = null
     setDrag(null)
+    resetDragShort()
   }
 
   function handleResetView() {
