@@ -1051,12 +1051,12 @@ TEST(ObstacleLimiterCoreStoppedWarning, BlindSectorOnlyNearPointsAreRemoved) {
     ObstacleLimiterCore core;  // 0.5 m（近い）→ 除く
     const auto o = core.update(make_stopped_in(0.5, kPi / 2.0, false), p);
     EXPECT_FALSE(o.approach_warning);
-    EXPECT_TRUE(std::isinf(o.approach_distance_m)) << "死角内の近い点を距離に使った";
+    EXPECT_NEAR(o.approach_distance_m, 30.0, 1e-9) << "死角内の近い点を距離に使った";
   }
   {
     ObstacleLimiterCore core;  // ちょうど 0.7 m も除く
     const auto o = core.update(make_stopped_in(0.7, kPi / 2.0, false), p);
-    EXPECT_TRUE(std::isinf(o.approach_distance_m)) << "0.7 m ちょうどが残った";
+    EXPECT_NEAR(o.approach_distance_m, 30.0, 1e-9) << "0.7 m ちょうどが残った";
   }
   {
     ObstacleLimiterCore core;  // 0.71 m（遠い）→ 残す
@@ -1072,7 +1072,7 @@ TEST(ObstacleLimiterCoreStoppedWarning, BlindSectorOnlyNearPointsAreRemoved) {
     ObstacleLimiterCore core;  // 0 以下なら距離で限らない（従来どおり全部除く）
     p.blind_max_range_m = 0.0;
     const auto o = core.update(make_stopped_in(0.5, kPi / 2.0, false), p);
-    EXPECT_TRUE(std::isinf(o.approach_distance_m));
+    EXPECT_NEAR(o.approach_distance_m, 30.0, 1e-9);
     p.blind_max_range_m = 0.7;
   }
   {
@@ -1142,7 +1142,7 @@ TEST(ObstacleLimiterCoreStoppedWarning, MuxedStaleBlindSectorFarPointWarns) {
   {
     ObstacleLimiterCore core;
     const auto o = core.update(make_released_in(0.5, kPi / 2.0, false), p);
-    EXPECT_TRUE(std::isinf(o.approach_distance_m));
+    EXPECT_NEAR(o.approach_distance_m, 30.0, 1e-9);  // 背景 30 m だけが残る
   }
   {
     ObstacleLimiterCore core;

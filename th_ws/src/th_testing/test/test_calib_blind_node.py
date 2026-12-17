@@ -384,6 +384,10 @@ class TestCalibBlind(unittest.TestCase):
         res = self._select_to_s3([[-12.0, 12.0]])
         after = json.loads(res.preview_after)
         assert after['masked_points'] >= 20, after       # プレビュー: 消える点の数
+        # 消える点は近い点（支柱 0.3 m）だけ。選んだ角度の中の 3.0 m の点は数えない（#30）。
+        near = self._finite_in(-12.0, 12.0, max_range_m=0.7)
+        assert near >= 20 and self._finite_in(-12.0, 12.0) > near, '場面に遠い点が無い'
+        assert after['masked_points'] == near, (after, near)
         assert after['blind_angle_ranges'] == [-12.0, 12.0], after
         # プレビューの段階ではどのノードにも入っていない（適用は S4）
         assert self._all_equal([]), self._values()

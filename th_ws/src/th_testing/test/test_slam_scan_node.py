@@ -58,6 +58,12 @@ BLIND_FAR_I = 236     # 56°: 死角内・3.0 m（本物の検出なので残す
 BLIND_EDGE_I = 237    # 57°: 死角内・ちょうど 0.7 m（除く）
 BLIND_OVER_I = 238    # 58°: 死角内・0.71 m（残す）
 
+
+def _near(a, b):
+    # LaserScan.ranges は float32。0.4 などは == で比べられない。
+    return abs(a - b) < 1e-5
+
+
 _LATCHED = QoSProfile(
     depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
     durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
@@ -226,7 +232,7 @@ class TestSlamScanNode(unittest.TestCase):
         assert msg.ranges[BLIND_FAR_I] == 3.0, (
             '死角内でも遠い点が消えた（柱より遠くに見えた点は本物の検出）')
         assert msg.ranges[BLIND_EDGE_I] == float('inf'), '死角内の 0.7 m ちょうどが残った'
-        assert msg.ranges[BLIND_OVER_I] == 0.71, '死角内の 0.71 m が消えた'
+        assert _near(msg.ranges[BLIND_OVER_I], 0.71), '死角内の 0.71 m が消えた'
         assert msg.ranges[90] == 3.0, '有限の光線が変わった'
         assert msg.ranges[100] == 0.0, '0 の光線が変わった'
         assert abs(msg.ranges[110] - 0.1) < 1e-6, 'range_min 未満の光線が変わった'
@@ -245,21 +251,21 @@ class TestSlamScanNode(unittest.TestCase):
         assert f.ranges[BLIND_NEAR_I] == float('inf'), '/scan_filtered の近い点が残った'
         assert f.ranges[BLIND_FAR_I] == 3.0, '/scan_filtered の遠い点が消えた'
         assert f.ranges[BLIND_EDGE_I] == float('inf'), '/scan_filtered の 0.7 m が残った'
-        assert f.ranges[BLIND_OVER_I] == 0.71, '/scan_filtered の 0.71 m が消えた'
+        assert _near(f.ranges[BLIND_OVER_I], 0.71), '/scan_filtered の 0.71 m が消えた'
 
     def test_live_set_parameters_changes_distance_and_angles(self):
         # 実行中の set_parameters で距離も死角も変えられる（WebUI 設定パネル）。
         self._mode = 'IDLE'
         try:
             self._set_param('blind_max_range_m', 0.2)
-            f = self._wait_filtered(lambda m: m.ranges[BLIND_NEAR_I] == 0.4)
+            f = self._wait_filtered(lambda m: _near(m.ranges[BLIND_NEAR_I], 0.4))
             assert f is not None, '距離の上限を 0.2 にしても 0.4 m の点が消えたまま'
-            assert f.ranges[BLIND_EDGE_I] == 0.7, '0.2 の上限で 0.7 m の点が消えた'
+            assert _near(f.ranges[BLIND_EDGE_I], 0.7), '0.2 の上限で 0.7 m の点が消えた'
             self._set_param('blind_max_range_m', 0.7)
             f = self._wait_filtered(lambda m: m.ranges[BLIND_NEAR_I] == float('inf'))
             assert f is not None, '距離の上限を 0.7 に戻しても近い点が消えない'
             self._set_param('blind_angle_ranges', [])
-            f = self._wait_filtered(lambda m: m.ranges[BLIND_NEAR_I] == 0.4)
+            f = self._wait_filtered(lambda m: _near(m.ranges[BLIND_NEAR_I], 0.4))
             assert f is not None, '死角の角度を空にしても点が消えたまま'
             self._set_param('blind_angle_ranges', BLIND_RANGES)
             f = self._wait_filtered(lambda m: m.ranges[BLIND_NEAR_I] == float('inf'))
