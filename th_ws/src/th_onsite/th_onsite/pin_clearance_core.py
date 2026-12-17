@@ -96,6 +96,9 @@ def retreat_search_pose(grid, width, height, resolution, origin_x, origin_y,
     `max_retreat_m` までに届かなければ、壁からいちばん離れる位置（同じなら
     いちばん近い候補）。途中で占有セル・未知セル (-1)・地図の外に入ったら
     そこで打ち切る（薄い壁を越えない）。いまの位置のセルは打ち切りに使わない。
+    角だけで接する斜め1マス壁は点がどのセルにも入らず素通りしうるので、
+    候補の最近距離がひとつ前の点より小さく、かつ 0.75 マス未満になったら
+    そこで打ち切る。壁から離れていく間（距離が増えている間）は対象外。
     候補が 1 つも無いときは元の位置とその最近距離を返す。
     """
     orig_d = nearest_lethal_distance(grid, width, height, resolution,
@@ -107,6 +110,7 @@ def retreat_search_pose(grid, width, height, resolution, origin_x, origin_y,
     step = resolution / 2.0
     ux, uy = -math.cos(yaw), -math.sin(yaw)
     best = None  # (rx, ry, d)
+    prev_d = orig_d
     dist = step
     while dist <= max_retreat_m + _EPS_M:
         cx_raw = x + ux * dist
@@ -118,6 +122,9 @@ def retreat_search_pose(grid, width, height, resolution, origin_x, origin_y,
         d = nearest_lethal_distance(grid, width, height, resolution,
                                     origin_x, origin_y, rx, ry, search_r_m,
                                     lethal_threshold)
+        if d < prev_d and d < 0.75 * resolution:
+            break
+        prev_d = d
         if d >= min_clearance_m - _EPS_M:
             return (rx, ry, d)
         if best is None or d > best[2] + _EPS_M:

@@ -160,6 +160,43 @@ class TestRetreatSearch:
         # 壁と平行: 距離は増えない。最も近い候補（最初の半マス）が返る
         assert rx == 0.7 and ry < 0.5
 
+    def test_retreat_from_003m_facing_wall_reaches_081(self):
+        # 目の前の壁に張りついた開始位置（最近距離 0.03m）から正対で下がる:
+        # 距離が増えている間は打ち切り条件の対象外で、0.81m まで下がれる。
+        g = self._wall_grid()
+        rx, ry, d = retreat_search_pose(g, self.W, self.H, self.RES, 0, 0,
+                                        0.895, 0.5, 0.0, 0.81, 1.0, 1.2)
+        assert d >= 0.81
+        assert rx <= 0.115 + 1e-9
+
+    def test_diagonal_corner_wall_never_crossed(self):
+        # マスが角だけで接する斜め1マス壁（i==j）に対して斜め後ろへ下がる。
+        # 半マスごとの点がoccupiedセルに入らなくても壁の向こうへ抜けない:
+        # 候補の最近距離が前回より小さく0.75マス未満になったら打ち切る（#33追加）。
+        W = H = 60
+        RES = 0.05
+        g = [0] * (W * H)
+        for i in range(W):
+            g[i * W + i] = 100
+        # (yaw, 開始位置の基点, ずらす向き) — yaw ±45°/±135° の4方向。
+        # 200通りは基点から0.005mずつずらす。壁は直線 y=x (セル中心) で
+        # 判定は符号 (x-y) の反転 = 壁の向こう側へ抜けたこと。
+        cases = [
+            (-math.pi / 4, (1.55, 1.0), (1.0, 0.0)),    # 後ろは北西。南東側から直線壁を横切る
+            (3 * math.pi / 4, (1.0, 1.55), (0.0, 1.0)),  # 後ろは南東。北西側から横切る
+            (math.pi / 4, (2.0, 1.0), (0.0, 1.0)),       # 後ろは南西。壁と平行
+            (-3 * math.pi / 4, (1.0, 2.0), (1.0, 0.0)),  # 後ろは北東。壁と平行
+        ]
+        for yaw, (bx, by), (dx, dy) in cases:
+            for k in range(200):
+                x = bx + dx * 0.005 * k
+                y = by + dy * 0.005 * k
+                rx, ry, d = retreat_search_pose(g, W, H, RES, 0, 0,
+                                                x, y, yaw, 0.81, 1.0, 1.2)
+                assert (rx - ry) * (x - y) >= 0, (
+                    f'yaw={yaw:.4f} k={k} start=({x},{y}) -> ({rx},{ry}) '
+                    f'壁の向こうへ抜けた')
+
     def test_registry_search_radius_exceeds_both_thresholds(self):
         import yaml
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..'))
