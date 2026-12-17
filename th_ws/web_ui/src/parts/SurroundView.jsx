@@ -8,6 +8,7 @@ import { scanToPoints } from './scanToPoints.js'
 import { sectorWidthDeg } from '../screens/calibCore.js'
 import { MAP_NEAR, MAP_SCAN, MAP_GO, MAP_WARN, SLOWDOWN_DISTANCE_M, ROBOT_HALF_M, ROBOT_SIZE_M } from './mapColors.js'
 import { GUIDE_LENGTH_M } from './surroundGeom.js'
+import { S11_SLOWING } from '../i18n/screens.js'
 
 // モックアップの surroundSVG と同じ座標（viewBox 600×620・機体の中心 300,320・1 m＝120）。D106
 const VB_W = 600
@@ -84,6 +85,7 @@ export default function SurroundView({
   blindRanges = [],
   guide = null,
   brakeActive = false,
+  slowing = false,
   nearText = null,
   testId = 's11-surround',
 }) {
@@ -135,6 +137,13 @@ export default function SurroundView({
         {/* 前向きの三角（モックアップと同じく機体の中心に 28×34） */}
         <path d={`M${CX - 14} ${CY + 12}L${CX} ${CY - 22}L${CX + 14} ${CY + 12}Z`} fill="#2e7d32" stroke="#fff" strokeWidth="2" />
       </g>
+      {/* #50: 障害物で減速している間、機体のすぐ右に「減速中」を出す。ガイド線（機体の幅の 2 本）の外側で、
+          左上の距離の文・機体の絵とは重ならない。点・輪・弧に埋もれないよう地の色の縁取りを付ける */}
+      {slowing && (
+        <text x={CX + (ROBOT_SIZE_M / 2) * SCALE + 18} y={CY} dominantBaseline="central" textAnchor="start" fontSize="26" fontWeight="800" fill="var(--warn-tx)" stroke="var(--bg)" strokeWidth="6" strokeLinejoin="round" paintOrder="stroke" data-testid="surround-slowing">
+          {S11_SLOWING}
+        </text>
+      )}
       {/* #46: 警告文は図の左上隅に 1 行で出す（元の右側の位置では右端で切れていた）。
           最長の文（周囲・3 桁 cm）でも viewBox 幅 600 に収まることを e2e で縛る */}
       {nearText && (
