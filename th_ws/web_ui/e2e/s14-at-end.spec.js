@@ -23,7 +23,7 @@ test('at_end（順）の READY は再生できず文が出て、選び直すだ�
   await expect(run(page)).toBeDisabled()
   await expect(run(page)).not.toHaveClass(/blink-slow/)
   await expect(page.getByTestId('s14-at-end')).toContainText(
-    '機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください')
+    '機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）')
   const reselect = page.getByTestId('s14-reselect')
   await expect(reselect).toBeEnabled()
   await expect(reselect).toHaveClass(/blink-slow/)
@@ -33,7 +33,7 @@ test('at_end（逆）は始点の文が出る', async ({ page }) => {
   await openS14(page, 'READY', { localize_quality: 'high', at_end: true, reverse: true })
   await expect(run(page)).toBeDisabled()
   await expect(page.getByTestId('s14-at-end')).toContainText(
-    '機体は経路の始点にいます。終点へ戻すか、順再生を選んでください')
+    '機体は経路の始点にいます。終点へ戻すか、順再生を選んでください（「経路を選び直す」から）')
 })
 
 test('READY から選び直して逆再生を選ぶと reverse:true で送られる', async ({ page }) => {

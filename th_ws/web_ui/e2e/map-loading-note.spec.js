@@ -99,3 +99,25 @@ test('S-20: 入口で段の文と経過秒が出て、古い状態では回る�
   await page.evaluate(() => window.__h7_deferred.set.resolve({ success: true, message: '' }))
   await expect(busy).toHaveCount(0)
 })
+
+// 画面を開いてしばらくしてから読み込みが始まっても、秒数は読み込みの始まりから数える
+// （画面を開いた時刻から数えると、いきなり何十秒と出る）。2 回目の読み込みも 0 から。
+test('S-14: 秒数は画面を開いた時刻でなく、読み込みが始まった時刻から数える', async ({ page }) => {
+  await gotoScreenWithRouteRobot(page, 'S14',
+    { mode: 'REPLAY', state: 'READY' },
+    { routes: ROUTES, preview: PREVIEW, status: { localize_quality: 'high' } })
+  await page.locator('#s14').waitFor()
+  const overlay = page.getByTestId('s14-map-overlay')
+  for (let i = 0; i < 2; i += 1) {
+    await page.waitForTimeout(3000)
+    await page.evaluate(() => window.__thSetTestRouteStatus({ localize_quality: 'searching' }))
+    await setTestState(page, { state: 'LOCALIZE' })
+    await expect(overlay).toBeVisible()
+    // 出た直後はどちらでも 0 秒なので、次に数字が進むまで待ってから読む
+    await page.waitForTimeout(1200)
+    expect(await elapsedSec(page, 's14-map-overlay')).toBeLessThanOrEqual(2)
+    await page.evaluate(() => window.__thSetTestRouteStatus({ localize_quality: 'high' }))
+    await setTestState(page, { state: 'READY' })
+    await expect(overlay).toHaveCount(0)
+  }
+})

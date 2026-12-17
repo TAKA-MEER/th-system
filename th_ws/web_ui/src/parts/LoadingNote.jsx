@@ -19,8 +19,9 @@ export default function LoadingNote({
   const [nowMs, setNowMs] = useState(() => Date.now())
   const startRef = useRef(null)
   // 描画中に直す（React の「props 変化での state 調整」相当）。
-  // active の間は開始時刻を保ち、段が変わっても数え直さない。
-  startRef.current = loadingStartMs(startRef.current, !!active, nowMs)
+  // active の間は開始時刻を保ち、段が変わっても数え直さない。起点は読み込みが始まった
+  // 時刻（nowMs は画面を開いた時刻や前回の最後のままなので使わない）。
+  startRef.current = loadingStartMs(startRef.current, !!active, Date.now())
 
   useEffect(() => {
     if (!active) return undefined
