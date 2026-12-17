@@ -13,7 +13,7 @@ import yaml
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_state'))
 
 from th_state import state_core  # noqa: E402
-from th_state.speaker_announce_core import (warning_audible, BLOCKED_STATE, CUE_BLOCKED,  # noqa: E402
+from th_state.speaker_announce_core import (BootAnnounce, BOOT_ACTIVE_S, warning_audible, BLOCKED_STATE, CUE_BLOCKED,  # noqa: E402
                                             CUE_DRIVE, CUE_MANUAL, CUE_NONE,
                                             CUE_WARNING, DRIVE_STATES,
                                             MANUAL_DRIVE_STATES,
@@ -176,3 +176,64 @@ def test_actually_moving_thresholds():
     assert is_actually_moving(0.0, 0.1) is True
     assert is_actually_moving(0.0, 0.0) is False
     assert is_actually_moving(0.001, 0.001) is False
+
+
+# --- 起動完了の音（#35。BootAnnounce） -------------------------------------
+
+def test_boot_init_then_idle_is_active_for_10s():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    assert not b.active(1.0)
+    b.on_state('IDLE', 5.0)
+    assert b.active(5.0)
+    assert b.active(14.9)
+    assert not b.active(15.0)
+    assert BOOT_ACTIVE_S == 10.0
+
+
+def test_boot_first_seen_idle_does_not_fire():
+    # 報知のノードだけが起動し直した（INIT を見ていない）
+    b = BootAnnounce()
+    b.on_state('IDLE', 0.0)
+    assert not b.active(0.0)
+    b.on_state('IDLE', 1.0)
+    assert not b.active(1.0)
+
+
+def test_boot_estop_carry_between_init_and_idle_still_fires():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('ESTOP', 1.0)
+    b.on_state('CARRY', 2.0)
+    assert not b.active(2.0)
+    b.on_state('IDLE', 3.0)
+    assert b.active(3.0)
+
+
+def test_boot_fires_once_per_init():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('IDLE', 1.0)
+    # 10 秒たったあと IDLE を何度見ても、もう鳴らさない
+    b.on_state('IDLE', 20.0)
+    b.on_state('MANUAL', 21.0)
+    b.on_state('IDLE', 22.0)
+    assert not b.active(22.0)
+
+
+def test_boot_restart_of_control_system_fires_again():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('IDLE', 1.0)
+    b.on_state('INIT', 100.0)
+    assert not b.active(100.0)
+    b.on_state('IDLE', 105.0)
+    assert b.active(105.0)
+
+
+def test_boot_init_during_active_window_cancels():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('IDLE', 1.0)
+    b.on_state('INIT', 3.0)
+    assert not b.active(3.0)

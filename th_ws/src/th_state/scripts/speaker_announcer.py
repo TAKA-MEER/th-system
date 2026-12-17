@@ -12,9 +12,11 @@
     QoS 不一致で届かない）
   発行 `/speaker/cue`（transient_local・reliable・depth 1。周期 0.5 秒＝生存確認。
     入力が変わって判定が変わったときはタイマを待たずにその場で送る（D119））
-    {"cue": "none"|"drive"|"blocked"|"warning", "enabled": bool,
+    {"cue": "none"|"drive"|"manual"|"blocked"|"warning", "enabled": bool,
      "volume": 0〜100, "test": bool（試し鳴らし要求。1 回だけ true）,
-     "rpi_ok": bool（再生側の応答があるか）}
+     "rpi_ok": bool（再生側の応答があるか）,
+     "boot": bool（起動完了から 10 秒の間 true。INIT→IDLE。#35。cue の種類は
+     増やさない。古い再生側は知らない欄を読まないだけ）}
   購読 `/speaker/status`（transient_local・reliable・depth 1。再生側の状態）
     {"cue": str, "volume": int, "error": str}
 
@@ -45,7 +47,7 @@ from std_msgs.msg import String
 from nav_msgs.msg import Odometry
 from th_system_msgs.msg import LimiterStatus, SystemState
 
-from th_state.speaker_announce_core import (CUE_NONE, decide_cue,
+from th_state.speaker_announce_core import (CUE_NONE, BootAnnounce, decide_cue,
                                             is_actually_moving,
                                             warning_audible)
 
@@ -98,6 +100,8 @@ class SpeakerAnnouncer(Node):
         # D119: 最後に送った /speaker/cue の JSON。コールバックからの即時送信は
         # 実際に変わったときだけ送る（/odom が 10 Hz 来るので無条件に送るとうるさい）。
         self._last_payload = None
+        # 起動完了の音（#35）。/system/state の INIT→IDLE を見る。
+        self._boot = BootAnnounce()
 
         self.add_on_set_parameters_callback(self._on_set_params)
 
@@ -220,6 +224,7 @@ class SpeakerAnnouncer(Node):
     def _on_state(self, msg: SystemState) -> None:
         self._mode = msg.mode
         self._state = msg.state
+        self._boot.on_state(msg.mode, time.time())
         # 手動のメロディ（ジョグ介入中）の材料。run_state でない所の手動
         # （試験準備・試験のジョグなど）もこれで拾う。
         self._jog_active = bool(getattr(msg, 'jog_active', False))
@@ -277,6 +282,7 @@ class SpeakerAnnouncer(Node):
             'cue': cue, 'enabled': self._enabled(), 'volume': self._volume(),
             'manual_chime': self._manual_chime(),
             'test': test, 'rpi_ok': rpi_ok,
+            'boot': bool(self._enabled() and self._boot.active(now)),
         })
         if force or payload != self._last_payload:
             self._last_payload = payload

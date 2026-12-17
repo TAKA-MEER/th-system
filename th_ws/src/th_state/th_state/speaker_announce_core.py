@@ -112,3 +112,39 @@ def decide_cue(mode, state, approach_warning: bool, *,
             and ((mode, state) in MANUAL_DRIVE_STATES or jog_active)):
         return CUE_MANUAL
     return CUE_NONE
+
+
+# 起動完了の音（Spec-safety §11。最下位の音）。完了から鳴らし続けてよい秒数。
+# ラズパイ側は /speaker/cue の boot が立ち上がったときに 1 回だけ鳴らすので、
+# この秒数は「途中で取りこぼしても追いつける猶予」を表す（再生の長さではない）。
+BOOT_ACTIVE_S = 10.0
+MODE_INIT = "INIT"
+MODE_IDLE = "IDLE"
+
+
+class BootAnnounce:
+    """起動完了（INIT から最初に IDLE になった瞬間）を捉える。時刻は引数。
+
+    - INIT を見たら構える。構えているときに最初に IDLE になったら起動完了
+      （途中に ESTOP・CARRY などを挟んでもよい）。完了したら構えを解く。
+    - 一度も INIT を見ていなければ鳴らさない（報知のノードだけが起動し直した）。
+    - active(now) は起動完了から BOOT_ACTIVE_S 秒の間だけ True。
+    - 制御系が起動し直して INIT に戻ったら、完了を取り消し、また IDLE で 1 回。
+    """
+
+    def __init__(self):
+        self._armed = False
+        self._done_at = None
+
+    def on_state(self, mode, now: float) -> None:
+        if mode == MODE_INIT:
+            self._armed = True
+            self._done_at = None
+        elif mode == MODE_IDLE and self._armed:
+            self._armed = False
+            self._done_at = now
+
+    def active(self, now: float) -> bool:
+        if self._done_at is None:
+            return False
+        return 0.0 <= now - self._done_at < BOOT_ACTIVE_S

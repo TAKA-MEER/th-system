@@ -355,3 +355,56 @@ class TestSpeakerAnnouncer(unittest.TestCase):
         assert fut.done() and fut.result().results[0].successful is False, \
             '範囲外の volume が受理されてはいけない'
         self._set_param('speaker_volume', ParameterType.PARAMETER_INTEGER, 60)
+
+    # --- 起動完了の音（#35。JSON の boot 欄。cue の種類は増やさない） ---------
+
+    def _boot_flags_for(self, seconds):
+        """seconds の間に届いた /speaker/cue の boot 欄を全部集める。"""
+        flags = []
+        n = len(self.cues)
+        end = time.time() + seconds
+        while time.time() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+        for msg in self.cues[n:]:
+            flags.append(json.loads(msg.data).get('boot'))
+        if not flags and self.cues:
+            flags.append(json.loads(self.cues[-1].data).get('boot'))
+        return flags
+
+    def _wait_boot(self, want, timeout):
+        end = time.time() + timeout
+        while time.time() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+            if self.cues and json.loads(self.cues[-1].data).get('boot') is want:
+                return time.time()
+        raise AssertionError(
+            f'boot={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
+
+    def test_70_boot_true_after_init_to_idle_then_false_after_10s(self):
+        self._send_state('INIT', 'CHECK', False)
+        time.sleep(0.3)
+        assert self._boot_flags_for(0.8) and not any(self._boot_flags_for(0.5))
+        self._send_state('IDLE', 'NONE', False)
+        t0 = self._wait_boot(True, 3.0)
+        assert self._last_cue()['cue'] == 'none'  # cue の値は変えない
+        t1 = self._wait_boot(False, 14.0)
+        assert 8.0 <= t1 - t0 <= 12.5, f'boot が true だった時間 {t1 - t0:.1f} 秒'
+
+    def test_71_boot_not_true_when_first_state_is_idle(self):
+        # 起動完了の 10 秒が過ぎたあと、INIT を挟まずに IDLE を送り直しても鳴らさない
+        self._wait_boot(False, 14.0)
+        self._send_state('MANUAL', 'RUN', False)
+        time.sleep(0.3)
+        self._send_state('IDLE', 'NONE', False)
+        assert not any(self._boot_flags_for(1.5))
+
+    def test_72_boot_not_true_when_speaker_disabled(self):
+        self._wait_boot(False, 14.0)
+        self._set_param('speaker_enabled', ParameterType.PARAMETER_BOOL, False)
+        try:
+            self._send_state('INIT', 'CHECK', False)
+            time.sleep(0.3)
+            self._send_state('IDLE', 'NONE', False)
+            assert not any(self._boot_flags_for(1.5))
+        finally:
+            self._set_param('speaker_enabled', ParameterType.PARAMETER_BOOL, True)
