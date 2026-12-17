@@ -62,7 +62,7 @@
 /* 手順・警告の帯: 見出し・文・ボタン（モックアップの .flow .stp・.msg・.b） */
 #s20 .s20-bandrow{display:contents}
 #s20 .s20-band .stp{flex:none;font-size:15px;font-weight:700;color:var(--tx);white-space:nowrap}
-#s20 .s20-band .msg{flex:1;min-width:0;margin:0;font-size:17px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#s20 .s20-band .msg{flex:1;min-width:0;margin:0;font-size:17px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:2.4}
 #s20 .s20-bandrow .btn,#s20 .s20-bandrow .help-wrap{flex:none}
 #s20 .s20-bandrow .btn{padding:0 14px}
 #s20 .s20-band .btn.fwd{border:3px solid var(--tx);font-weight:800}

@@ -1160,6 +1160,167 @@ test('MAPTAP: 地図タップ登録はドラッグ→確定で register_pin{meth
   await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toHaveCount(0)
 })
 
+// #76: 短いドラッグではドラッグ中と確定前に案内が出て確定できず、地図の上で
+// 長くドラッグし直すと送れる。数値の向きだけ直しても判定（ドラッグの長さ）は変わらない。
+test('#76 短いドラッグでは確定できず、長くドラッグし直すと送れる', async ({ page }) => {
+  await gotoScreenWithOnsite(
+    page, 'S20', PREP,
+    {
+      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      mappingActive: true,
+    },
+  )
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: '地図タップで登録しました' }
+  })
+  await page.locator('[data-testid="s20-method-tap"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  const map = page.locator('[data-testid="s20-map"]')
+  const box = await map.boundingBox()
+  // 短いドラッグ（ドラッグ中から案内が出る）
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.3 + 6, box.y + box.height * 0.4, { steps: 3 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  // ドラッグ中は通常の案内文と並べず、短い案内だけを出す（#76 差し戻し）
+  await expect(page.locator('[data-testid="s20-tapmode"] .msg'))
+    .toHaveText('向きを決めるには、もっと長くドラッグしてください')
+  // ドラッグの途中（離す前）で長さが下限を超えたら案内が消え、短く戻すとまた出る
+  await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.4, { steps: 5 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-tapmode"] .msg'))
+    .toContainText('地図を押して、そのまま向けたい方へドラッグしてください')
+  await page.mouse.move(box.x + box.width * 0.3 + 6, box.y + box.height * 0.4, { steps: 5 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  await page.mouse.up()
+  await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  // 確定前で短い間は数値の入力欄を出さず、案内の1行だけ（入力欄と重ねない）
+  await expect(page.locator('[data-testid="s20-maptap-edit"]')).toHaveCount(0)
+  const confirm = page.locator('[data-testid="s20-maptap-confirm"]')
+  await expect(confirm).toHaveAttribute('aria-disabled', 'true')
+  const before = (await onsiteServiceCalls(page)).length
+  await confirm.click({ force: true })
+  await expect(page.locator('[data-testid="s20-maptap-confirm-reason"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  expect((await onsiteServiceCalls(page)).length).toBe(before)
+  // 短いまま離しても地図の上でドラッグし直せる（「やめる」は残っている）
+  await expect(page.locator('[data-testid="s20-maptap-cancel"]')).toBeVisible()
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.4, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+  // 長くドラッグし直したら入力欄に戻る
+  await expect(page.locator('[data-testid="s20-maptap-edit"]')).toBeVisible()
+  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+  // 長いドラッグを離したあと、もう一度短くドラッグしている間も案内だけが出る（入力欄は出ない）
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.3 + 6, box.y + box.height * 0.4, { steps: 3 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
+  await expect(page.locator('[data-testid="s20-maptap-edit"]')).toHaveCount(0)
+  await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.4, { steps: 5 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-maptap-edit"]')).toBeVisible()
+  await page.mouse.up()
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-maptap-edit"]')).toBeVisible()
+  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+  // 数値の向きだけ直しても判定は変わらない（長い状態の入力欄で確かめる）
+  await page.locator('[data-testid="s20-maptap-yaw"]').fill('180')
+  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+  await confirm.click()
+  const calls = await onsiteServiceCalls(page)
+  expect(calls.filter((c) => c.service === '/onsite/register_pin')).toHaveLength(1)
+})
+
+// #76 差し戻し: 短いドラッグの案内（ドラッグ中・確定前とも）が帯からはみ出さず、
+// 帯のボタンと重ならず、切れていないことを両サイズで boundingBox で縛る。
+for (const vp of [{ width: 1280, height: 720 }, { width: 800, height: 1280 }]) {
+  test(`#76 差し戻し: 短い案内が ${vp.width}x${vp.height} で帯からはみ出さず重ならない`, async ({ page }) => {
+    await page.setViewportSize(vp)
+    await gotoScreenWithOnsite(
+      page, 'S20', PREP,
+      {
+        pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+        mappingActive: true,
+      },
+    )
+    await page.locator('#s20').waitFor()
+    await unlockOnsiteMap(page)
+    await page.locator('[data-testid="s20-method-tap"]').click()
+    await page.locator('[data-testid="s20-reg-panel"]').click()
+    const map = page.locator('[data-testid="s20-map"]')
+    const box = await map.boundingBox()
+    const checkGuideInBand = async (rowTestId, buttonTestIds) => {
+      const guide = page.locator('[data-testid="s20-maptap-short-guide"]')
+      await expect(guide).toBeVisible()
+      const g = await guide.boundingBox()
+      // .s20-bandrow は display:contents のため自身の枠を持たない。
+      // 帯の枠は子要素の矩形の合併範囲で取る。
+      const row = await page.locator(`[data-testid="${rowTestId}"]`).evaluate((el) => {
+        let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity
+        for (const c of el.children) {
+          const r = c.getBoundingClientRect()
+          x1 = Math.min(x1, r.x); y1 = Math.min(y1, r.y)
+          x2 = Math.max(x2, r.right); y2 = Math.max(y2, r.bottom)
+        }
+        return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }
+      })
+      expect(g, '案内の枠').toBeTruthy()
+      expect(row.width, '帯の枠の幅').toBeGreaterThan(0)
+      expect(row.height, '帯の枠の高さ').toBeGreaterThan(0)
+      // 帯（.s20-bandrow）の枠からはみ出さない（1px の丸め許容）
+      expect(g.x).toBeGreaterThanOrEqual(row.x - 1)
+      expect(g.y).toBeGreaterThanOrEqual(row.y - 1)
+      expect(g.x + g.width).toBeLessThanOrEqual(row.x + row.width + 1)
+      expect(g.y + g.height).toBeLessThanOrEqual(row.y + row.height + 1)
+      // 帯のボタンと重ならない
+      for (const tid of buttonTestIds) {
+        const b = await page.locator(`[data-testid="${tid}"]`).boundingBox()
+        const overlap = !(g.x + g.width <= b.x || b.x + b.width <= g.x
+          || g.y + g.height <= b.y || b.y + b.height <= g.y)
+        expect(overlap, `案内と ${tid} が重なる`).toBe(false)
+      }
+      // 切れていない: 帯の実要素（.s20-band）と案内の親で scrollHeight が clientHeight を超えない
+      const clipped = await guide.evaluate((el) => {
+        const band = el.closest('.s20-band')
+        const msg = el.closest('.msg')
+        return {
+          band: band.scrollHeight - band.clientHeight,
+          msg: msg.scrollHeight - msg.clientHeight,
+        }
+      })
+      expect(clipped.band, '帯が縦に切れている').toBeLessThanOrEqual(1)
+      expect(clipped.msg, '案内の文が切れている').toBeLessThanOrEqual(1)
+    }
+    // ドラッグ中（短い間）
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.3 + 6, box.y + box.height * 0.4, { steps: 3 })
+    await checkGuideInBand('s20-tapmode', ['s20-tapmode-cancel'])
+    await expect(page.locator('[data-testid="s20-maptap-edit"]')).toHaveCount(0)
+    // 確定前（離したあと・短い間）
+    await page.mouse.up()
+    await checkGuideInBand('s20-maptap-confirm-card', ['s20-maptap-confirm', 's20-maptap-cancel'])
+    await expect(page.locator('[data-testid="s20-maptap-edit"]')).toHaveCount(0)
+    // 長くドラッグし直すと入力欄に戻る
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.4, { steps: 5 })
+    await page.mouse.up()
+    await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="s20-maptap-edit"]')).toBeVisible()
+  })
+}
+
 // キャンセル経路: カードが消え、新規のサービス呼び出しが増えない。
 test('MAPTAP: キャンセルでカードが消えサービスを呼ばない', async ({ page }) => {
   await gotoScreenWithOnsite(

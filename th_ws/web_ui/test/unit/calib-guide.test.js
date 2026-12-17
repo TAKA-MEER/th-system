@@ -5,6 +5,7 @@ import {
   OPCHECK_TO_CALIB, setCalibGuide, peekCalibGuide, takeCalibGuide, clearCalibGuide,
 } from '../../src/screens/calibGuide.js'
 import { s40CalibGuideText } from '../../src/i18n/screens.js'
+import { s40StartGuide } from '../../src/i18n/calib.js'
 
 test('対応: LIDAR→BLIND、IMU→IMU（Spec-checks.md §4）', () => {
   assert.deepEqual(OPCHECK_TO_CALIB, { LIDAR: 'BLIND', IMU: 'IMU' })
@@ -58,4 +59,10 @@ test('案内文: NG と WARN で言い換え、自動で始めない（「開始
   const imuWarn = s40CalibGuideText({ from: 'IMU', result: 'WARN', target: 'IMU' })
   assert.match(imuWarn, /要確認でした/)
   assert.match(imuWarn, /開始/)
+})
+
+test('#57 始める前の案内は渡されたボタンの語をそのまま出す（固定の語にしない）', () => {
+  assert.equal(s40StartGuide('始める'), '「始める」を押してください')
+  assert.equal(s40StartGuide('走らせる'), '「走らせる」を押してください')
+  assert.equal(s40StartGuide('スキャンを表示する'), '「スキャンを表示する」を押してください')
 })

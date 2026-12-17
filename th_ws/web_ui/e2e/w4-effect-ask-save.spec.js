@@ -38,6 +38,16 @@ test('「終了」の ask_save_if_unsaved＋未保存で W-4 が出て経路名�
   await expect(page.getByTestId('w4-save-ask')).toContainText('demo-route')
 })
 
+test('#59 W-4 の本文で名前なしの経路は番号でなく「名前なし」と時刻を出す', async ({ page }) => {
+  await gotoWithAsk(
+    page,
+    { mode: 'IDLE', state: 'NONE' },
+    askMsg('ask_save_if_unsaved', 'route_20261216_171900'),
+    UNSAVED,
+  )
+  await expect(page.getByTestId('w4-save-body')).toHaveText('名前なし 12/16 17:19')
+})
+
 test('W-4「保存する」で ui.save が送られ窓が閉じる', async ({ page }) => {
   await gotoWithAsk(
     page,

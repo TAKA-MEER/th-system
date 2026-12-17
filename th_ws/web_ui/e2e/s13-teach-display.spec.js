@@ -2,7 +2,7 @@
 //
 // - 再読み込みしても記録中の表示が戻る（状態から出す。画面ローカルではない）
 // - 「記録中」はヘッダの中立の札（Spec-webui.md §3.6 D70。UIR-F2 で操作バーの札をやめ、ヘッダの札だけにした）
-// - 開始時の向きが出る（RouteStatus.start_yaw。rad→度で表示）
+// - 開始時の向きは出ない（RouteStatus.start_yaw が届いても画面に出さない。#32）
 // - PAUSE では記録中が出ず一時停止が出る
 // - SAVED で拒否された理由 teach_saved_finalized が出る
 import { test, expect } from '@playwright/test'
@@ -27,7 +27,7 @@ test('S-13 「記録中」は中立の札（赤は使わない。Spec-webui.md �
   await expect(rec, '記録中が中立の札でない').toHaveAttribute('data-tone', 'neutral')
 })
 
-test('S-13 開始時の向きが出る（rad を度で表示）', async ({ page }) => {
+test('#32 S-13 開始時の向きは出ない（start_yaw が届いても）', async ({ page }) => {
   await gotoScreenWithRoutePreview(
     page, 'S13',
     { mode: 'TEACH_MANUAL', state: 'REC' },
@@ -41,10 +41,11 @@ test('S-13 開始時の向きが出る（rad を度で表示）', async ({ page 
   )
   await page.locator('#s13').waitFor()
   // REC なら教示タブが初期表示なのでクリック不要。
-  await expect(page.getByTestId('s13-start-yaw')).toHaveText('90°')
+  await expect(page.getByTestId('s13-start-yaw')).toHaveCount(0)
+  await expect(page.locator('#s13')).not.toContainText('開始時の向き')
 })
 
-test('S-13 points=0 では開始時の向きを出さない（未記録の 0 を出さない）', async ({ page }) => {
+test('#32 S-13 points=0 でも開始時の向きは出ない', async ({ page }) => {
   await gotoScreenWithRoutePreview(
     page, 'S13',
     { mode: 'TEACH_MANUAL', state: 'REC' },

@@ -32,6 +32,13 @@ def spacing_ok(x1: float, y1: float, x2: float, y2: float,
     return d >= params.min_spacing_m, d
 
 
+def short_drag_message(dist: float, min_spacing_m: float) -> str:
+    """向きを決めるドラッグが短すぎるときの拒否の文（#76。「2点」の語は使わない）。"""
+    return (
+        '向きを決めるには、もっと長くドラッグしてください'
+        f'（いま {dist:.2f} m、{min_spacing_m:.2f} m 以上）')
+
+
 def is_target_valid(is_lost: bool, confidence: float,
                     params: TwoPointParams) -> Tuple[bool, str]:
     """登録対象の妥当性判定（lost / 信頼度不足で拒否）。"""

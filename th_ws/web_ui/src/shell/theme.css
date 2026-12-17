@@ -1045,7 +1045,7 @@ table.lst td.r{text-align:right}
 .steps{display:flex;gap:6px;flex:1;min-width:0}
 .steps .st{flex:1;min-width:0;height:44px;display:flex;align-items:center;justify-content:center;font-size:max(15px,calc(var(--fs) * 0.84));font-weight:700;border:2px solid var(--bd-hi);border-radius:4px;color:var(--mut);white-space:nowrap;overflow:hidden}
 .steps .st.done{background:var(--ctrl-hi);color:var(--tx);border-color:var(--ctrl-hi)}
-.steps .st.cur{border:3px solid var(--tx);color:var(--tx)}
+.steps .st.cur{background:var(--tx);color:var(--panel);border-color:var(--tx)}
 .chk{display:flex;align-items:center;gap:12px;min-height:64px;padding:4px 12px;border:1px solid var(--bd-hi);border-radius:8px;background:var(--panel);text-align:left;width:100%}
 .chk .bx{width:34px;height:34px;flex:none;border:3px solid var(--bd-hi);border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:900}
 .chk.on .bx{background:var(--ok);border-color:var(--ok);color:#fff}

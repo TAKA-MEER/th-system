@@ -61,9 +61,6 @@
 /* 近い障害物の距離（モックアップの .nearlab）: 太い黄の縁・字 22 */
 /* #46: 折り返して図の中に収める（右端で切れない） */
 .drv-notes .nearlab { font-size: 22px; font-weight: 800; padding: 8px 16px; border: 3px solid var(--warn); color: var(--warn-tx); background: var(--panel); border-radius: 8px; white-space: normal; text-align: center; line-height: 1.35; max-width: 100%; box-sizing: border-box; }
-/* 主表示の左下の小さな添え書き（S-13 の開始時の向き） */
-.drv-cap { position: absolute; left: 12px; bottom: 10px; z-index: 2; font-size: 15px; color: var(--mut); pointer-events: none; }
-.drv-cap b { color: var(--tx); }
 :is(#s12, #s13) .rrow .row > .help-wrap, :is(#s12, #s13) .rrow .row .reason-wrap { display: flex; flex: 1 1 0; min-width: 0; }
 :is(#s12, #s13) .rrow .row .btn { flex: 1; width: 100%; min-height: 56px; }
 /* 鍵の 1 回目（黄の「もう一度押すと外す」）で幅が変わらないよう 200 に固定し、語は少し小さくする */

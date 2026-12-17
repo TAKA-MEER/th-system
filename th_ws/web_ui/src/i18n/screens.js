@@ -374,7 +374,7 @@ export const S12_SAVING = '保存しています…'
 // ---------------------------------------------------------------- S-13 (教示（手動）) ----
 // P5 / demo-teach-replay. Spec-transit.md §0.5 / U-5: 教示（手動）＝手動走行画面＋
 // 「教示」タブ 1 枚。走行部分は S-11 と完全に共通、教示タブに入るのは「経路の選択
-// （新規／既存）」と「記録の状況（距離・時間・点数・開始時の向き）」だけ。
+// （新規／既存）」と「記録の状況（距離・時間）」だけ。
 // 走行に関する見出し（障害物／後退／手動操作）は S-11 の定数を再利用する。
 export const S13_TAB_TEACH = '教示'
 export const S13_TEACH_TITLE = '教示'
@@ -404,10 +404,9 @@ export const S13_MAP_SAVE_WARNING =
 export const S13_RECORDED_LABEL = '記録距離'
 export const S13_POINTS_LABEL = '点数'
 export const S13_ELAPSED_LABEL = '経過時間'
-export const S13_START_YAW_LABEL = '開始時の向き'
+export const ROUTE_UNNAMED_LABEL = '名前なし'
 export const S13_SEC = (s) => `${s} 秒`
 export const S13_M = (m) => `${m} m`
-export const S13_DEG = (deg) => `${deg}°`
 // 1b-7 S-13: 選択直後から記録が始まる（Spec-transit.md §3.2 手順 2〜4）。
 export const S13_REC_DIRECTION = '新規か既存かを選ぶと、すぐに記録が始まります。保存するまで終点は確定しません。'
 
@@ -419,6 +418,8 @@ export const S14_EMPTY = '教示済みの経路がありません'
 export const S14_FWD = '順再生'
 export const S14_REV = '逆再生'
 export const S14_PROCEED = 'この経路で進む'
+export const S14_PROCEED_NO_ROUTE = '記録した経路がありません'
+export const S14_PROCEED_NO_SELECT = '経路を選んでください'
 export const S14_DELETE = '削除'
 export const S14_DELETE_ARMED = 'もう一度押すと削除'
 export const S14_DELETE_FAILED = (message) => message || '削除できませんでした'
@@ -535,6 +536,7 @@ export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
 export const S20_REG_HOME_MAPTAP = '地図タップで待機場所を登録'
 export const S20_REG_PANEL_MAPTAP = '地図タップで配電盤を登録'
 export const S20_MAPTAP_CONFIRM = 'この位置で確定'
+export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くドラッグしてください'
 export const S20_MAPTAP_CANCEL = 'キャンセル'
 export const S20_MAPTAP_PREVIEW = (x, y, deg) => `x=${x.toFixed(2)}m y=${y.toFixed(2)}m 向き${deg}°`
 export const S20_MAP_RESET_VIEW = '全体表示'

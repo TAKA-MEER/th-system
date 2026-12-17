@@ -8,6 +8,7 @@
 // 選んだらすぐに記録が始まる（SM-3.1.2-012。「記録開始」ボタンは無い）。
 import ArmedButton from './ArmedButton.jsx'
 import HelpTip from './HelpTip.jsx'
+import { routeDisplayName } from './routeDisplayName.js'
 import {
   S13_NEW_START, S13_ROUTE_NAME_LABEL, S13_ROUTE_NAME_PLACEHOLDER,
   S13_RESELECT, S13_RESELECT_ARMED, S14_EMPTY, ROUTE_LEN,
@@ -69,8 +70,8 @@ export default function RouteEntryCard({
               <ArmedButton
                 className="rt"
                 testId={`${prefix}-route-row`}
-                idleLabel={<>{rowLabel(S13_RESELECT, r.name)}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
-                armedLabel={<>{rowLabel(S13_RESELECT_ARMED, r.name)}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
+                idleLabel={<>{rowLabel(S13_RESELECT, routeDisplayName(r))}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
+                armedLabel={<>{rowLabel(S13_RESELECT_ARMED, routeDisplayName(r))}<small>{r.length_m != null ? ROUTE_LEN(r.length_m) : ''}</small></>}
                 onConfirm={() => onReselect(r.id)}
                 disabled={startDisabled}
               />

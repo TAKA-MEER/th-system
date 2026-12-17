@@ -73,7 +73,7 @@ test('(a) 終点の PAUSE で開いている経路を消す: route_close の後�
   await expect.poll(() => routeCloseCalls(page)).toHaveLength(1)
   expect(await deleteCalls(page), 'ROUTE_SEL を待たずに削除している').toEqual([])
   await expect(page.getByTestId('s14-delete')).toBeDisabled()
-  await expect(page.getByTestId('s14-proceed')).toBeDisabled()
+  await expect(page.getByTestId('s14-proceed')).toHaveAttribute('aria-disabled', 'true')
 
   await expect.poll(() => deleteCalls(page)).toEqual([{ id: 'route_r1' }])
   expect(await routeCloseCalls(page)).toHaveLength(1)
@@ -84,7 +84,9 @@ test('(a) 終点の PAUSE で開いている経路を消す: route_close の後�
   ]))
   await expect(page.getByTestId('s14-select-route_r1')).toHaveCount(0)
   await expect(page.getByTestId('s14-select-card')).toBeVisible()
-  await expect(page.getByTestId('s14-delete')).toBeDisabled()
+  // #80: 削除で 2→1 件になったら残りが自動で選ばれる
+  await expect(page.getByTestId('s14-select-route_r2')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('s14-delete')).toBeEnabled()
 })
 
 test('(b) 途中の PAUSE でも開いている経路の削除の前に route_close を送る', async ({ page }) => {

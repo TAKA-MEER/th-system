@@ -996,7 +996,7 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
   return `<svg class="map" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet">${clip}${floor}${cost}
     ${pl}${walls}${pts}${items.sort((a,b)=>a[0]-b[0]).map(i=>i[1]).join('')}${labels}${bubble}</svg>${bubHTML}${kit?mapKit(costmap):''}`
 }
-// 地図の端の小さな道具（2026-11-26 ユーザー決定 D78・D79。すべての地図）: コストマップ（入れない所）の入切と、展開式の凡例。
+// 地図の端の小さな道具（2026-11-26 ユーザー決定 D78・D79。すべての地図）: コストマップ（入れない所を表示）の入切と、展開式の凡例。
 // 地図は広いので、カーソルを合わせたときのヘルプ（D19）は出さない。凡例はこのボタンで開く
 function mapKit(costmap=true){
   const sw = (inner) => `<svg viewBox="0 0 40 24" width="40" height="24">${inner}</svg>`
@@ -1017,7 +1017,7 @@ function mapKit(costmap=true){
   ] : [[box('#ffffff'), 'この配色の凡例は「案」の地図だけ']]
   const leg = S.map.leg ? `<div class="mapleg" role="dialog" aria-label="凡例"><div class="lt"><span>凡例</span><button class="hx" data-act="legTog" aria-label="閉じる">${ic('close')}</button></div>
     <div class="lg">${rows.map(([g,t])=>`<div class="lr">${sw(g)}<span>${t}</span></div>`).join('')}</div></div>` : ''
-  const cst = costmap ? `<button class="mk2 ${S.map.costOn?'on':''}" data-btn data-act="costTog" aria-pressed="${S.map.costOn}" aria-label="入れない所" title="入れない所">${sw(box('#ffffff')+`<rect x="3" y="3" width="34" height="7" fill="rgba(90,100,115,.45)"/><rect x="3" y="3" width="34" height="3" fill="#7f8896"/>`)}</button>` : ''
+  const cst = costmap ? `<button class="mk2 ${S.map.costOn?'on':''}" data-btn data-act="costTog" aria-pressed="${S.map.costOn}" aria-label="入れない所を表示" title="入れない所を表示">${sw(box('#ffffff')+`<rect x="3" y="3" width="34" height="7" fill="rgba(90,100,115,.45)"/><rect x="3" y="3" width="34" height="3" fill="#7f8896"/>`)}</button>` : ''
   return `<div class="mapkit">${leg}<div class="mkr">${cst}<button class="mk2 ${S.map.leg?'on':''}" data-btn data-act="legTog" aria-expanded="${S.map.leg}"><span>凡例</span></button></div></div>`
 }
 function radarSVG(big, off=false){
@@ -1531,7 +1531,7 @@ function applyFont(dev){
 }
 const MAP_OPTS = [
   {q:'地図の配色（2026-11-23 案）', k:['map','pal'], v:[['prop','案: 床 白・壁 中間の灰・未探索は地'],['impl','いまの実装（生の灰・黒の壁・濃紺の地）'],['old','案の画面のこれまで']], why:'未探索を地と同じ色にして「壁の外」に見えないようにし、壁を黒から中間の灰へ下げて、いまの点群（濃い灰）が壁に乗っているかを読めるようにする。色相は使わない（ISA-101 のグレー基調。色は状態と操作の意味だけ。D37）。平面の地図だけ（擬似 3D は「これまで」で描く）'},
-  {q:'コストマップの描き方（D78）', k:['map','cost'], v:[['ins','入れない帯だけ薄い灰（決定 D78）'],['fill','避けたい帯まで灰'],['hatch','避けたい帯まで斜線'],['red','いまの実装（赤のヒートマップ）'],['off','出さない']], why:'入切は地図の右下の「入れない所」で（D78）。Nav2 のグローバルのコストマップを地図から計算した帯（壁から 0.275 m＝機体の中心が入ると当たる／0.80 m まで＝通れるが避けたい）。0.80 m まで描くと床のほとんどが覆われて読めない（いまの実装も同じ）。案は入れない帯だけを薄く塗り、白い床＝機体の中心が通れる所と読めるようにする。赤は止める操作と非常停止の色なので使わない。経路が塞がれたときは、切り替えによらず塞いでいる所を注意の黄で示す（「経路が塞がれた」の状態で見る）'},
+  {q:'コストマップの描き方（D78）', k:['map','cost'], v:[['ins','入れない帯だけ薄い灰（決定 D78）'],['fill','避けたい帯まで灰'],['hatch','避けたい帯まで斜線'],['red','いまの実装（赤のヒートマップ）'],['off','出さない']], why:'入切は地図の右下の「入れない所を表示」で（D78）。Nav2 のグローバルのコストマップを地図から計算した帯（壁から 0.275 m＝機体の中心が入ると当たる／0.80 m まで＝通れるが避けたい）。0.80 m まで描くと床のほとんどが覆われて読めない（いまの実装も同じ）。案は入れない帯だけを薄く塗り、白い床＝機体の中心が通れる所と読めるようにする。赤は止める操作と非常停止の色なので使わない。経路が塞がれたときは、切り替えによらず塞いでいる所を注意の黄で示す（「経路が塞がれた」の状態で見る）'},
   {q:'点群の色（2026-11-23 案）', k:['map','pts'], v:[['dark','濃い灰＋近いと黄（案）'],['grey','灰（これまで）'],['cyan','水色（いまの実装）']], why:'いま LiDAR に見えている点。壁（中間の灰）より濃くし、地図とずれていないかを読めるようにする。減速が始まる距離より近い点だけ注意の黄にする（色が状態に結び付く）。水色は意味を持たない色'},
   {q:'地図の見え方（試し）', k:['map','view'], v:[['2d','平面'],['3d','擬似 3D']], why:'2026-11-16 の試し。地図は実機が作った経路地図（試験ブロックC2）。斜め上から見た形にし、壁のマスと機体に高さを付ける。壁の本当の高さは地図に無いので、高さは一律の仮（0.5 m）。印の名前は正立のまま'},
   {q:'擬似 3D の壁', k:['map','wall'], v:[['wall','つないだ壁'],['raw','地図のマスのまま']], why:'「つないだ壁」: 約 30 cm までのすき間をつなぎ（空いていると分かっているマスは埋めない）、10 マス未満の点の集まりを捨ててから、高さ 0.8 m（仮）の壁に起こす。捨てた小さい点は、壁より低い箱（0.25 m・仮）で出す。表示のための加工で、走行に使う地図は変えない'},

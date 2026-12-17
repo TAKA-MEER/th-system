@@ -42,7 +42,8 @@ from th_onsite.pin_clearance_core import (
 from th_onsite.pin_order_core import move_panel, reorder_panels
 from th_onsite.robot_pose_register_core import build_pin_from_robot_pose
 from th_onsite.two_point_core import (
-    TwoPointParams, compose_map_pose, is_target_valid, spacing_ok, two_point_yaw,
+    TwoPointParams, compose_map_pose, is_target_valid, short_drag_message,
+    spacing_ok, two_point_yaw,
 )
 
 
@@ -638,9 +639,7 @@ class PinRegistrar(Node):
                               request.tap2_x, request.tap2_y, self._params)
         if not ok:
             response.success = False
-            response.message = (
-                f'2点の間隔が近すぎます（{dist:.2f}m）。向けたい方向へもっと'
-                '離してドラッグしてください')
+            response.message = short_drag_message(dist, self._params.min_spacing_m)
             return response
 
         # 壁そのものを指した場合は警告ではなく即時拒否（3択の「そのまま登録」を
