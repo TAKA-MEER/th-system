@@ -282,12 +282,13 @@ class TestPinReregister(unittest.TestCase):
 
         res = self._resolve('place')
         self.assertTrue(res.success, f'place が拒否された: {res.message}')
-        self.assertGreater(self._pin_count(), before)
+        # 待機場所は 1 つだけで置き換わるので、件数でなく位置で確かめる。
+        self.assertIsNotNone(self._wait_pin_pose(0.7, 0.5, math.pi / 2),
+                             'place で元の位置 (0.7, 0.5) に登録されていない')
 
     def test_retreat_facing_wall_ok(self):
         """壁に正対する向き: retreat_ok=true、retreat で退避先に登録される。"""
         self._publish_fake_map()
-        before = self._pin_count()
         # tap1=(0.7,0.5) から +x（壁の方）へ向く。下がれば 0.4m まで離れる。
         res = self._register_map_tap((0.7, 0.5), (1.1, 0.5))
         self.assertFalse(res.success, f'壁近接で警告なしに登録された: {res.message}')
@@ -310,7 +311,6 @@ class TestPinReregister(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertTrue(found, '退避先 (0.4, 0.5) にピンが登録されていない')
-        self.assertGreater(self._pin_count(), before)
 
     def test_reregister_keeps_id_and_name(self):
         """再登録で id と名前は変わらず、位置・向きだけ変わる（/onsite/pins で確認）。"""
