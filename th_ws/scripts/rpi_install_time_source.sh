@@ -7,7 +7,7 @@
 # やること:
 #   1. core と実行部を /home/mirs2602/ へ（所有者 mirs2602・0644）
 #   2. unit を /etc/systemd/system/ へ（既にあればバックアップ）
-#   3. daemon-reload → enable --now
+#   3. daemon-reload → enable → restart
 #   4. /etc/systemd/timesyncd.conf に RootDistanceMaxSec=30 が無ければ警告（書き換えない）
 # /etc/systemd/timesyncd.conf の NTP=192.168.5.50 は予備として残す。
 # 試験用に、置き先と systemctl は環境変数で差し替えられる（実機では使わない）。
@@ -41,9 +41,11 @@ if [ -f "$UNIT_DIR/$UNIT" ]; then
 fi
 install -m 0644 "$HERE/$UNIT" "$UNIT_DIR/$UNIT"
 
-echo "[rpi] 3. 有効化して起動"
+echo "[rpi] 3. 有効化して起動（入れ直しでも新しいコードで動くよう restart する）"
 "$SYSTEMCTL" daemon-reload
-"$SYSTEMCTL" enable --now rpi-time-source
+# enable --now は、既に動いているサービスを再起動しない（古いコードのまま動き続ける）
+"$SYSTEMCTL" enable rpi-time-source
+"$SYSTEMCTL" restart rpi-time-source
 
 echo "[rpi] 4. timesyncd.conf の確認"
 if ! grep -Eq '^[[:space:]]*RootDistanceMaxSec=30' "$TIMESYNCD_CONF" 2>/dev/null; then

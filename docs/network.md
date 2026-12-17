@@ -574,7 +574,7 @@ ssh -t mirs2602@192.168.5.1 'cd /tmp && sudo bash rpi_install_time_source.sh'
 ```
 
 `rpi_install_time_source.sh` は 3 つのファイルを置き（既に unit があればバックアップ）、
-`daemon-reload` → `enable --now` する。`/etc/systemd/timesyncd.conf` に
+`daemon-reload` → `enable` → `restart` する（`enable --now` は動いているサービスを再起動しないので、入れ直しでも新しいコードで動くよう `restart` にしてある）。`/etc/systemd/timesyncd.conf` に
 `RootDistanceMaxSec=30` が無ければ警告だけ出す（書き換えない）。
 **`/etc` の `NTP=192.168.5.50` は予備として残す。**
 
@@ -590,6 +590,8 @@ journalctl -u rpi-time-source -n 20       # 基準が変わったとき・使え
 cat /run/systemd/timesyncd.conf.d/50-th-time-source.conf   # NTP=<選ばれた相手>
 timedatectl timesync-status               # Server: が選ばれた相手
 ```
+
+**替えてから 60 秒を過ぎて起きた時計の飛びは、自動では再起動しない。**`/scan` が来ないときは `sudo systemctl restart rplidar`。
 
 制御中の PC（8766 につながっている相手）が 2 周期続けて見えて、その PC が時刻を返すなら
 `Server` がその PC になる。基準を替えて時計が 1 秒以上飛んだら、60 秒の間に 1 回だけ

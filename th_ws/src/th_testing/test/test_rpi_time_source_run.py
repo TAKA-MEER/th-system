@@ -29,6 +29,15 @@ def tcp_row(remote_ip, state='01', local_port=8766):
             '0000000000000000 20 4 30 10 -1')
 
 
+def tcp6_row(remote_ip, state='01', local_port=8766):
+    """/proc/net/tcp6 の 1 行（IPv4 射影のアドレス）。"""
+    le = bytes(reversed(ipaddress.IPv4Address(remote_ip).packed)).hex().upper()
+    return (f'   1: {"0" * 32}:{local_port:04X} '
+            f'0000000000000000FFFF0000{le}:C350 {state} '
+            '00000000:00000000 00:00000000 00000000  1000        0 1 1 '
+            '0000000000000000 20 4 30 10 -1')
+
+
 class FakeSystem:
     """外の世界の偽物。sleep が時計を進め、そのたびに script(self) を呼ぶ。"""
 
@@ -38,6 +47,11 @@ class FakeSystem:
             self.files[rts.DROPIN_PATH] = dropin_text(file_addr)
         self.usable_set = set(usable)
         self.controllers = list(controllers)
+        self.tcp6_controllers = []
+        self.own = OWN
+        self.gateway = GATEWAY
+        self.on_restart = None      # restart の呼び出しの最中に走らせる処理
+        self.try_restart_rc = 0
         self.neigh = ''
         self.synced = False
         self.mono = 1000.0
@@ -56,7 +70,7 @@ class FakeSystem:
         if path == '/proc/net/tcp':
             return '\n'.join(tcp_row(a) for a in self.controllers)
         if path == '/proc/net/tcp6':
-            return ''
+            return '\n'.join(tcp6_row(a) for a in self.tcp6_controllers)
         if path not in self.files:
             raise FileNotFoundError(path)
         return self.files[path]
@@ -74,21 +88,23 @@ class FakeSystem:
             if self.ip_raises:
                 raise FileNotFoundError('ip')
             if argv[1:4] == ['-4', '-o', 'addr']:
-                return 0, (f'2: eth0    inet {OWN}/24 brd 192.168.5.255 '
+                return 0, (f'2: eth0    inet {self.own}/24 brd 192.168.5.255 '
                            'scope global eth0\n')
             if argv[1:4] == ['-4', 'route', 'show']:
-                return 0, f'default via {GATEWAY} dev eth0 proto dhcp\n'
+                return 0, f'default via {self.gateway} dev eth0 proto dhcp\n'
             if argv[1:4] == ['-4', 'neigh', 'show']:
                 return 0, self.neigh
         if argv[0] == 'timedatectl':
             return 0, 'yes\n' if self.synced else 'no\n'
         if argv[:2] == ['systemctl', 'restart']:
+            if self.on_restart is not None:
+                self.on_restart(self)
             if self.restart_failures > 0:
                 self.restart_failures -= 1
                 return 1, ''
             return 0, ''
         if argv[:2] == ['systemctl', 'try-restart']:
-            return 0, ''
+            return self.try_restart_rc, ''
         return 0, ''
 
     def sntp_usable(self, addr):
@@ -352,3 +368,101 @@ def test_h_sntp_good_reply_is_usable():
 def test_h_sntp_bad_replies_are_not_usable():
     for mode in ('li3', 'stratum0', 'silent', 'wrong_tx'):
         assert _probe(mode) is False, mode
+
+
+# ── 差し戻しで足した試験（実行部の配線を縛る）──────────────────
+def test_k_own_address_in_controller_list_is_never_chosen():
+    """制御の一覧に自分のアドレスだけが出ていて、それが時刻を返すと答えても選ばない。"""
+    s = FakeSystem(usable=(FIXED, OWN), file_addr=FIXED, controllers=[OWN])
+    loop(s, 6)
+    assert s.writes == [] and s.restarts == 0
+
+
+def _neigh_text(*addrs):
+    return ''.join(f'{a} dev eth0 lladdr 00:11:22:33:44:{i:02x} REACHABLE\n'
+                   for i, a in enumerate(addrs))
+
+
+def test_l_other_pc_is_chosen_not_own_or_gateway():
+    """① も ② も居ないとき、ip neigh の自分・ゲートウェイは除いて本物の PC を選ぶ。
+    本物の PC のアドレスが 自分・ゲートウェイより大きい場合と小さい場合の両方。"""
+    for own, gw, pc in (('192.168.5.1', '192.168.5.2', '192.168.5.100'),
+                        ('192.168.5.200', '192.168.5.201', '192.168.5.100'),
+                        ('192.168.5.1', '192.168.5.200', '192.168.5.100')):
+        s = FakeSystem(usable=(own, gw, pc), file_addr=None)
+        s.own, s.gateway = own, gw
+        s.neigh = _neigh_text(own, gw, pc)
+        loop(s, 3)
+        assert s.files[rts.DROPIN_PATH] == dropin_text(pc), (own, gw, pc)
+        assert len(s.writes) == 1 and s.restarts == 1
+
+
+def test_m_clock_jump_during_restart_call_is_detected():
+    """替える直前の時計の差を覚える。再起動の呼び出しの最中に飛んでも拾う。"""
+    s = FakeSystem(usable=(FIXED, CTRL), file_addr=FIXED, controllers=[CTRL])
+    s.on_restart = lambda sys_: setattr(sys_, 'offset', sys_.offset + 1.5)
+    loop(s, 10)
+    assert s.restarts == 1
+    assert s.try_restarts == 1
+
+
+def test_n_controller_only_in_tcp6_is_used():
+    s = FakeSystem(usable=(FIXED, CTRL), file_addr=FIXED)
+    s.tcp6_controllers = [CTRL]
+    loop(s, 4)
+    assert s.files[rts.DROPIN_PATH] == dropin_text(CTRL)
+    assert len(s.writes) == 1 and s.restarts == 1
+
+
+def test_o_failed_try_restart_is_not_retried():
+    s = FakeSystem(usable=(FIXED, CTRL), file_addr=FIXED, controllers=[CTRL])
+    s.try_restart_rc = 1
+    s.on_restart = lambda sys_: setattr(sys_, 'offset', sys_.offset + 1.5)
+    _, text = loop(s, 20)
+    assert s.try_restarts == 1
+    assert 'try-restart' in text and '失敗' in text
+
+
+def test_p_dropin_path_is_literal():
+    """置き場所は文字列でじかに縛る（定数を使うと両方ずれても緑になる）。"""
+    s = FakeSystem(usable=(FIXED, CTRL), file_addr=None)
+    loop(s, 2)
+    assert [p for p, _ in s.writes] == [
+        '/run/systemd/timesyncd.conf.d/50-th-time-source.conf']
+
+
+class FakeSock:
+    """UDP ソケットの偽物。replies は (送り元, 作り方) の並びで、尽きたら timeout。"""
+    replies = []
+
+    def __init__(self, *a, **k):
+        self.sent = None
+        self.queue = list(FakeSock.replies)
+
+    def sendto(self, data, dest):
+        self.sent = data
+
+    def settimeout(self, t):
+        pass
+
+    def recvfrom(self, n):
+        if not self.queue:
+            raise socket.timeout()
+        src = self.queue.pop(0)
+        r = bytearray(48)
+        r[0], r[1] = 0x24, 2
+        r[24:32] = self.sent[40:48]
+        r[40:48] = b'\xaa' * 8
+        return bytes(r), (src, 123)
+
+    def close(self):
+        pass
+
+
+def test_q_reply_from_another_source_is_ignored(monkeypatch):
+    monkeypatch.setattr(rts.socket, 'socket', FakeSock)
+    system = rts.System(sntp_timeout_s=0.3)
+    FakeSock.replies = ['10.0.0.9']                  # 別の相手だけ → 使えない
+    assert system.sntp_usable('10.0.0.5') is False
+    FakeSock.replies = ['10.0.0.9', '10.0.0.5']      # 別の相手のあと本人 → 使える
+    assert system.sntp_usable('10.0.0.5') is True
