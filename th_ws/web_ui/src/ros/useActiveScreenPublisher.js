@@ -125,11 +125,12 @@ export function useActiveScreenPublisher(ros, screenId, mode) {
     return () => { topicRef.current = null }
   }, [ros])
 
+  const canDeclare = canDeclareScreen({ mode, screenId })
   useEffect(() => {
-    if (!screenId) return undefined
+    if (!canDeclare) return undefined
 
     publishOnce()
     const timer = setInterval(publishOnce, 1000 / ACTIVE_SCREEN_HZ)
     return () => clearInterval(timer)
-  }, [screenId, mode, publishOnce])
+  }, [screenId, canDeclare, publishOnce])
 }

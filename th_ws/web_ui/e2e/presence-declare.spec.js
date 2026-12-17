@@ -162,3 +162,19 @@ test('#51: 読み込み直しの前後で interacting:false を送らない', as
   expect(recorded.filter((m) => m.interacting === false)).toEqual([])
   for (const m of recorded) expect(m.screen_id).toBe('S-11')
 })
+
+test('#51: 同じ画面のままモードだけ変わっても ui.screen を送り直さない', async ({ page }) => {
+  await page.clock.install()
+  await gotoReopen(page, { mode: 'PANEL_NAV', state: 'NAV' })
+  await expect(page.locator('#s21')).toBeVisible()
+  await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await page.waitForFunction(() => (window.__thTriggerCalls ?? []).some((c) => c.trigger === 'ui.screen'))
+  const beforeCalls = (await uiScreenCalls(page)).length
+  const beforePubs = (await publishes(page)).length
+
+  await setTestState(page, { mode: 'SUMMON', state: 'POINT', tracker_enabled: true })
+  await expect(page.locator('[data-testid="s21-summon-band"]')).toBeVisible()
+
+  expect((await uiScreenCalls(page)).length).toBe(beforeCalls)
+  expect((await publishes(page)).length).toBe(beforePubs)
+})

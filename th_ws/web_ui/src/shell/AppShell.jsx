@@ -72,10 +72,11 @@ function AppShellInner({ screenName, screenId, children }) {
   // 'web_ui' にすると別端末の在席が残って停止判定を鈍らせる。
   const clientIdRef = useRef(null)
   if (clientIdRef.current === null) clientIdRef.current = getClientId()
+  const canDeclare = canDeclareScreen({ mode, screenId })
   useEffect(() => {
-    if (!canDeclareScreen({ mode, screenId })) return
+    if (!canDeclare) return
     sendTrigger('ui.screen', { screen_id: screenId }, clientIdRef.current).catch(() => {})
-  }, [sendTrigger, screenId, mode])
+  }, [sendTrigger, screenId, canDeclare])
   const limiterStatus = useLimiterStatus(ros)
 
   // WS-9X: ?dev=1 か localStorage['th.devMode']。S-50 開発モードタブの
