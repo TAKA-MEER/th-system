@@ -30,6 +30,7 @@ import { useManualPanelHeartbeat } from '../ros/useManualPanelHeartbeat.js'
 import { useFaultHistory } from '../ros/useFaultHistory.js'
 import { latestRecord, recentFaultText, isWithinRecentWindow } from '../ros/faultHistoryState.js'
 import { isAutonomousRun } from './autonomous.js'
+import { canDeclareScreen } from '../screens/screenRouting.js'
 import './theme.css'
 
 // DetailedDesign-wp1.md WP-UI-01 §3.1: /safety/estop_ui is republished at
@@ -59,10 +60,11 @@ function EstopReleaseBar({ show, onRelease }) {
 function AppShellInner({ screenName, screenId, children }) {
   const { ros, state, fault, activeFaultTypes, stale } = useSystemState()
   const sendTrigger = useTrigger()
+  const mode = state?.mode ?? null
   // N-15: /ui/active_screen (DetailedDesign-wp1.md WP-UI-01 §3.1). Only
   // publishes once a screen has actually announced its screen_id -- see
   // main.jsx's Screens().
-  useActiveScreenPublisher(ros, screenId)
+  useActiveScreenPublisher(ros, screenId, mode)
   // A-13: いま開いた画面を機体へ宣言する（ui.screen -> C-14 set_screen）。
   // /ui/active_screen も screen_id を 2Hz で出すが、こちらは画面が決まった
   // 時点で在席の区分（ゾーン）を即座に宣言する。requester は client_id:
@@ -70,10 +72,11 @@ function AppShellInner({ screenName, screenId, children }) {
   // 'web_ui' にすると別端末の在席が残って停止判定を鈍らせる。
   const clientIdRef = useRef(null)
   if (clientIdRef.current === null) clientIdRef.current = getClientId()
+  const canDeclare = canDeclareScreen({ mode, screenId })
   useEffect(() => {
-    if (!screenId) return
+    if (!canDeclare) return
     sendTrigger('ui.screen', { screen_id: screenId }, clientIdRef.current).catch(() => {})
-  }, [sendTrigger, screenId])
+  }, [sendTrigger, screenId, canDeclare])
   const limiterStatus = useLimiterStatus(ros)
 
   // WS-9X: ?dev=1 か localStorage['th.devMode']。S-50 開発モードタブの
@@ -150,7 +153,6 @@ function AppShellInner({ screenName, screenId, children }) {
   const estopTopicRef = useRef(null)
   const publishTimerRef = useRef(null)
 
-  const mode = state?.mode ?? null
   const stateName = state?.state ?? null
   const estopUi = !!state?.estop_ui
   const frozen = mode === 'ESTOP' || mode === 'CARRY'
