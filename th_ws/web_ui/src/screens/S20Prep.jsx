@@ -80,7 +80,7 @@ import {
   S20_PIN_CANCEL, S20_PIN_DELETE, S20_PIN_DELETE_ARMED, S20_PIN_RENAME,
   S20_PIN_REREGISTER_HERE, S20_PIN_REREGISTER_MAPTAP, S20_PIN_REREGISTER_NO_POSE,
   S20_PIN_REREGISTER_PERSON, S20_PIN_YAW,
-  S20_PINWARN_CANCEL, S20_PINWARN_MSG, S20_PINWARN_PLACE, S20_PINWARN_RETREAT,
+  S20_PINWARN_CANCEL, S20_PINWARN_MSG, S20_PINWARN_NO_RETREAT, S20_PINWARN_PLACE, S20_PINWARN_RETREAT,
   S20_REG_HERE_OK, S20_REG_FAILED_DEFAULT, S20_REGISTER_TITLE,
   S20_RESET_ARMED, S20_RESET_BUSY, S20_RESET_FAIL, S20_RESET_IDLE,
   S20_MAP_LOADING, S20_RETRY,
@@ -857,10 +857,16 @@ export default function S20Prep() {
     band = (
       <div className="s20-bandrow" data-testid="s20-pinwarn">
         <span className="stp">{S20_PINWARN_TITLE}</span>
-        <span className="msg note">{S20_PINWARN_MSG(pinWarn.nearest_m?.toFixed(2), pinWarn.min_m?.toFixed(2))}</span>
-        <button type="button" className="btn fwd" data-testid="s20-pinwarn-retreat" onClick={() => handlePinWarnResolve('retreat')}>
-          {S20_PINWARN_RETREAT}
-        </button>
+        {/* #74: retreat_ok===false（古い機体の undefined は従来どおり）では
+            「離して登録」と点線ピンを出さず、向き・位置の変え方を案内する。 */}
+        <span className="msg note s20-pinwarn-msg">{pinWarn.retreat_ok === false
+          ? S20_PINWARN_NO_RETREAT
+          : S20_PINWARN_MSG(pinWarn.nearest_m?.toFixed(2), pinWarn.min_m?.toFixed(2))}</span>
+        {pinWarn.retreat_ok !== false && (
+          <button type="button" className="btn fwd" data-testid="s20-pinwarn-retreat" onClick={() => handlePinWarnResolve('retreat')}>
+            {S20_PINWARN_RETREAT}
+          </button>
+        )}
         <button type="button" className="btn" data-testid="s20-pinwarn-place" onClick={() => handlePinWarnResolve('place')}>
           {S20_PINWARN_PLACE}
         </button>
@@ -1053,7 +1059,11 @@ export default function S20Prep() {
                 yaw: tapDraft != null
                   ? (Number(tapDraft.deg) * Math.PI) / 180
                   : previewYawRad,
-              } : null}
+              } : (pinWarn.active && pinWarn.retreat_ok !== false
+                && pinWarn.retreat_x != null && pinWarn.retreat_y != null ? {
+                // #74 / D62: 退避後のピンを点線で重ねる（効かない向きでは出さない）
+                x: pinWarn.retreat_x, y: pinWarn.retreat_y, yaw: pinWarn.retreat_yaw ?? 0,
+              } : null)}
             />
             {/* H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
                 いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。
@@ -1086,9 +1096,10 @@ export default function S20Prep() {
           </>
         ) : entry}
       </div>
-      {/* 登録の結果・拒否の理由: 主表示の上端の中央に重ねる（S-12・S-13 の .drv-notes と同じ置き場） */}
+      {/* 登録の結果・拒否の理由: #75 S-20 だけ別の置き場（.s20-notes）。地図の道具・
+          人検出の窓・吹き出し・帯と重ならない位置で、折り返して全部見せる */}
       {(hereMsg || returnErr) && (
-        <div className="drv-notes">
+        <div className="drv-notes s20-notes">
           {hereMsg && (
             <>
               <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>

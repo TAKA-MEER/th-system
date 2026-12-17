@@ -37,7 +37,8 @@ from th_system_msgs.msg import (MapSessionStatus, Pin, PinList, PersonStatus,
 from th_system_msgs.srv import EditPin, RegisterPin, ResolvePin, TwoPointPress
 
 from th_onsite.pin_clearance_core import (
-    cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_pose,
+    cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_helps,
+    retreat_pose,
 )
 from th_onsite.pin_order_core import move_panel, reorder_panels
 from th_onsite.robot_pose_register_core import build_pin_from_robot_pose
@@ -387,6 +388,17 @@ class PinRegistrar(Node):
             x, y, self._pin_search_r_m, self._pin_lethal_threshold)
         return d, clearance_verdict(d, self._pin_min_clearance_m)
 
+    def _map_resolution_m(self):
+        m = self._static_map
+        return float(m.info.resolution) if m is not None else 0.0
+
+    def _retreat_ok(self, x, y, yaw, nearest_m):
+        """退避後の座標で測り直し、「離して登録」が効くか（#74・判定は 1 か所）。"""
+        rx, ry = retreat_pose(x, y, yaw, self._pin_retreat_m)
+        after_m, _verdict = self._check_clearance(rx, ry)
+        return retreat_helps(float(nearest_m), after_m,
+                             self._pin_min_clearance_m, self._map_resolution_m())
+
     def _publish_pin_warning(self, pending):
         """pending（{'kind','x','y','yaw','nearest_m'} or None）から PinWarning を出す。"""
         w = PinWarning()
@@ -402,6 +414,8 @@ class PinRegistrar(Node):
             w.retreat_x = float(rx)
             w.retreat_y = float(ry)
             w.retreat_yaw = float(pending['yaw'])
+            w.retreat_ok = self._retreat_ok(
+                pending['x'], pending['y'], pending['yaw'], w.nearest_m)
         self._pub_pin_warning.publish(w)
 
     def _hold_pin_warning(self, kind, x, y, yaw, nearest_m, via):
@@ -445,6 +459,15 @@ class PinRegistrar(Node):
             # 座標を新しい基準にして再チェックする。まだ近ければ登録せず、
             # 警告を出し直して操作者にもう一度選ばせる。
             d, verdict = self._check_clearance(x, y)
+            # #74: 下がっても離れない向き（壁と平行・後ろにも壁）は、座標も
+            # 警告も変えずに拒否する（Publish 側の retreat_ok と同じ判定）。
+            if not retreat_helps(float(pw['nearest_m']), d,
+                                 self._pin_min_clearance_m,
+                                 self._map_resolution_m()):
+                response.success = False
+                response.message = ('下がっても壁から離れません。'
+                                    '向きか位置を変えて登録し直してください')
+                return response
             if verdict == 'warn':
                 self._hold_pin_warning(pw['kind'], x, y, pw['yaw'], d, pw['via'])
                 response.success = False

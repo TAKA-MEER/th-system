@@ -55,7 +55,7 @@ def _points_to_path(points, frame_id='odom', stamp=None):
 
 from th_planning.odom_source import pick_odom_source
 from th_planning.route_record_core import (
-    RouteRecorderCore, RouteRecordParams, autosave_path,
+    RecordingClock, RouteRecorderCore, RouteRecordParams, autosave_path,
     _safe_id, decimate_polyline, finalize_route_file, plan_route_delete,
     list_finalized_route_files, next_generation, owns_route_status, polyline_length,
     pose_gap_broken, pose_jump_broken, previous_path,
@@ -152,7 +152,8 @@ class RouteRecorder(Node):
         self._recorder: RouteRecorderCore | None = None
         self._route_id: str | None = None
         self._name: str = ""
-        self._rec_started_ms: int = 0
+        # #54: 経過時間は「記録が開いていて REC の間」だけ数える純ロジック。
+        self._rec_clock = RecordingClock()
         # WS-9K-E2: 記録側の「ファイルに書けたか」フラグ。finalize_route_file に
         # 成功したときだけ true。「保存しました」は FSM の SAVED でなくこれを見る
         # （S13TeachManual.jsx）。新しい記録が始まったら false に戻す。
@@ -443,7 +444,7 @@ class RouteRecorder(Node):
                     self._frame_id = 'odom'
                     self.get_logger().warn('odom 未受信のため (0,0,0) で記録開始')
                     self._recorder.start(0.0, 0.0, 0.0)
-            self._rec_started_ms = self._now_ms()
+            self._rec_clock.begin(self._now_ms())
             self.get_logger().info(
                 f'記録開始: route_id={self._route_id} frame={self._frame_id}')
         elif name == 'resume_record':
@@ -560,6 +561,11 @@ class RouteRecorder(Node):
             and not (self._mode == 'TEACH_FOLLOW' and self._state == 'CONFIRM'))
         self._mode = msg.mode
         self._state = msg.state
+        # #54: 数えるのは教示系の REC の間だけ（PAUSE・FINISH・保存中・
+        # 非常停止などは止まる）。effect と状態のどちらが先でも数える。
+        self._rec_clock.set_counting(
+            msg.mode in ('TEACH_MANUAL', 'TEACH_FOLLOW') and msg.state == 'REC',
+            self._now_ms())
         if entered_teach_sel and self._use_map_frame:
             self._start_map_reset()
         # 1b-7 SG-B18: 教示系を抜けたら連続性切れのラッチを下ろす
@@ -726,6 +732,7 @@ class RouteRecorder(Node):
         戻って続きから記録する）。
         """
         self._recorder = None
+        self._rec_clock.close(self._now_ms())
         self._broken = False
         self._reset_autosave_state()
 
@@ -883,7 +890,7 @@ class RouteRecorder(Node):
             msg.state = self._state or 'NONE'
             msg.recorded_m = float(self._recorder.recorded_m)
             msg.points = self._recorder.point_count
-            msg.elapsed_sec = (self._now_ms() - self._rec_started_ms) / 1000.0
+            msg.elapsed_sec = self._rec_clock.elapsed_sec(self._now_ms())
             preview_points = decimate_polyline(self._recorder.points,
                                                self._preview_max_points)
         return msg, preview_points, stamp

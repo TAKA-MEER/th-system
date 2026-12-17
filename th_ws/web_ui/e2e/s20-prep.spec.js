@@ -253,6 +253,72 @@ test('WS-9AB: 壁に近すぎる警告で 3 択が出て /onsite/resolve_pin を
 // brief-onsite-register-fix REG-1: two_point_too_close の実機連発の核心。
 // 拒否理由が i18n に無いと生キーが丸見えになり「なぜ失敗するか」が伝わらない。
 // 日本語（生キーでない）が出ることと、理由があれば Step が進まないことを固定する。
+// #74: retreat_ok===false では「壁から離して登録」と点線ピンを出さず案内を出す。
+// 「このまま登録」「やめる」は残り、押せば resolve_pin が送られる。
+test('#74: retreat_ok:false では離して登録も点線も無く案内が出る', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    mappingActive: true, pins: CLICK_PINS, targets: TARGETS,
+    resolvePin: { success: true, message: 'ok' },
+  })
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thSetTestPinWarning({
+      active: true, kind: 'PANEL', nearest_m: 0.22, min_m: 0.45,
+      retreat_x: 0.2, retreat_y: 0.5, retreat_yaw: 1.57, retreat_ok: false,
+    })
+  })
+  const band = page.locator('[data-testid="s20-pinwarn"]')
+  await expect(band).toBeVisible()
+  await expect(band).toContainText('この向きでは、下がっても壁から離れません。「やめる」を押して、向きか位置を変えて登録し直してください')
+  await expect(page.locator('[data-testid="s20-pinwarn-retreat"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-map-preview"]')).toHaveCount(0)
+  const bandBox = await page.locator('[data-testid="s20-register-band"]').boundingBox()
+  const msgBox = await band.locator('.s20-pinwarn-msg').boundingBox()
+  expect(msgBox.y >= bandBox.y && msgBox.y + msgBox.height <= bandBox.y + bandBox.height + 1,
+    '案内の文が帯からはみ出している').toBe(true)
+  // 縦長でも帯（高さは変えない）の中に収まる
+  await page.setViewportSize({ width: 800, height: 1280 })
+  await page.waitForTimeout(300)
+  const bandBoxP = await page.locator('[data-testid="s20-register-band"]').boundingBox()
+  const msgBoxP = await band.locator('.s20-pinwarn-msg').boundingBox()
+  expect(msgBoxP.y >= bandBoxP.y && msgBoxP.y + msgBoxP.height <= bandBoxP.y + bandBoxP.height + 1,
+    '縦長で案内の文が帯からはみ出している').toBe(true)
+  await expect(page.locator('[data-testid="s20-pinwarn-place"]')).toBeEnabled()
+  await expect(page.locator('[data-testid="s20-pinwarn-cancel"]')).toBeEnabled()
+  await page.locator('[data-testid="s20-pinwarn-place"]').click()
+  const calls = await onsiteServiceCalls(page)
+  const r = calls.find((c) => c.service === '/onsite/resolve_pin')
+  expect(r, 'place が resolve_pin を送っていない').toBeTruthy()
+  expect(r.request).toMatchObject({ action: 'place' })
+})
+
+// #74: retreat_ok===true と項目なし（古い機体）では従来どおりボタンと点線が出る。
+test('#74: retreat_ok:true と項目なしでは「離して登録」と点線ピンを出す', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    mappingActive: true, pins: CLICK_PINS, targets: TARGETS,
+    resolvePin: { success: true, message: 'ok' },
+  })
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thSetTestPinWarning({
+      active: true, kind: 'PANEL', nearest_m: 0.22, min_m: 0.45,
+      retreat_x: 0.2, retreat_y: 0.5, retreat_yaw: 1.57, retreat_ok: true,
+    })
+  })
+  await expect(page.locator('[data-testid="s20-pinwarn-retreat"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-preview"]')).toBeVisible()
+  await page.evaluate(() => {
+    window.__thSetTestPinWarning({
+      active: true, kind: 'PANEL', nearest_m: 0.22, min_m: 0.45,
+      retreat_x: 0.2, retreat_y: 0.5, retreat_yaw: 1.57,
+    })
+  })
+  await expect(page.locator('[data-testid="s20-pinwarn-retreat"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-preview"]')).toBeVisible()
+})
+
 test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キーでない）', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
@@ -1711,4 +1777,71 @@ test('状態を変えても data-pos の位置が動かない', async ({ page })
     expect(after[pos].x, `data-pos=${pos} の x が動いた`).toBeCloseTo(before[pos].x, 0)
     expect(after[pos].y, `data-pos=${pos} の y が動いた`).toBeCloseTo(before[pos].y, 0)
   }
+})
+
+// #75: 登録の結果・拒否の理由が地図の部品と重ならず、長い文を折り返して全部見せる。
+// いちばん長い拒否の文（pin_registrar の retreat 再警告の文）で確かめる。
+test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全部見える（横・縦、窓あり・なし）', async ({ page }) => {
+  const LONG = '退避しても壁から 0.22m しか離れません（推奨 0.45m 以上）。もう一度「離して登録」でさらに退避するか、やめてください'
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    mappingActive: true, pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+  })
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate((msg) => { window.__thTestRegisterPinHere = { success: false, pin: {}, message: msg } }, LONG)
+  await page.locator('[data-testid="s20-method-pose"]').click()
+  await page.locator('[data-testid="s20-reg-panel"]').click()
+  const note = page.locator('[data-testid="s20-reg-here-msg"]')
+  await expect(note).toBeVisible()
+  await expect(note).toHaveText(LONG)
+
+  // 凡例を開いてから吹き出しを出す（凡例トグルを押すと地図全体のクリックで吹き出しが閉じるため）。
+  // ピンは知らせの近くに描かれるため直接送る（既存試験と同じ流儀）。
+  await page.locator('[data-testid="s20-map-legend-toggle"]').click()
+  await expect(page.locator('[data-testid="s20-map-legend"]')).toBeVisible()
+  await page.locator('[data-testid="s20-map-pin-p1"]').dispatchEvent('click')
+  await expect(page.locator('[data-testid="s20-pin-balloon"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-legend"]')).toBeVisible()
+
+  const PARTS = [
+    ['左上の道具', '[data-testid="s20-map-tl"]'],
+    ['全体表示', '[data-testid="s20-map-reset-view"]'],
+    ['凡例', '[data-testid="s20-map-legend"]'],
+    ['吹き出し', '[data-testid="s20-pin-balloon"]'],
+    ['下の帯', '[data-testid="s20-register-band"]'],
+  ]
+  const overlaps = (a, b) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1
+    && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1
+  async function checkNoOverlap(label) {
+    const nb = await note.boundingBox()
+    expect(nb, `${label}: 知らせの箱が取れない`).toBeTruthy()
+    for (const [name, sel] of PARTS) {
+      const pb = await page.locator(sel).boundingBox()
+      expect(pb, `${label}: ${name} の箱が取れない`).toBeTruthy()
+      expect(overlaps(nb, pb), `${label}: 知らせが${name}と重なっている`).toBe(false)
+    }
+    // 折り返して全部見える: 横にも縦にも切れていない（省略なし）。
+    const fit = await note.evaluate((el) => ({
+      sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight,
+    }))
+    expect(fit.sw <= fit.cw + 1, `${label}: 文が横にはみ出している`).toBe(true)
+    expect(fit.sh <= fit.ch + 1, `${label}: 文が縦に切れている`).toBe(true)
+  }
+
+  // 人検出の窓が閉じているとき（いまの姿勢で登録の間）。
+  await expect(page.locator('#s20 .s20-radar')).toHaveCount(0)
+  await checkNoOverlap('横・窓なし')
+
+  // 人検出の窓が出ているとき（人の位置で に切り替える。吹き出しが帯の上に出るため直接送る）。
+  await page.locator('[data-testid="s20-method-person"]').dispatchEvent('click')
+  const radar = page.locator('#s20 .s20-radar')
+  await expect(radar).toBeVisible()
+  PARTS.push(['人検出の窓', '#s20 .s20-radar'])
+  await checkNoOverlap('横・窓あり')
+
+  // 縦長でも同じ（窓ありのまま）。
+  await page.setViewportSize({ width: 800, height: 1280 })
+  await page.waitForTimeout(400)
+  await expect(note).toBeVisible()
+  await checkNoOverlap('縦・窓あり')
 })

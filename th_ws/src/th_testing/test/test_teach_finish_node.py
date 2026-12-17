@@ -45,7 +45,8 @@ LINK_WAIT_TIMEOUT_MS = 60_000
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
 
-ROUTE_IDS = ('test_teach_finish_cancel', 'test_teach_finish_save', 'test_teach_finish_discard')
+ROUTE_IDS = ('test_teach_finish_cancel', 'test_teach_finish_save', 'test_teach_finish_discard',
+             'test_teach_elapsed_a', 'test_teach_elapsed_b')
 
 
 @pytest.mark.launch_test
@@ -140,9 +141,15 @@ class TestTeachFinishNode(unittest.TestCase):
         self.node.destroy_node()
 
     # ── ヘルパー ──────────────────────────────────────────
+    # True の間は、待つ間も止まったままの /odom を流す（odom が途切れると
+    # 記録が途切れとして凍結され、一時停止などの操作を受け付けなくなる）。
+    _hold_still = False
+
     def _spin(self, duration: float = 0.2):
         deadline = time.time() + duration
         while time.time() < deadline:
+            if self._hold_still:
+                self.pub_odom.publish(_odom_msg(self._x))
             rclpy.spin_once(self.node, timeout_sec=0.05)
 
     def _trigger(self, trigger: str, arg: dict = None) -> object:
@@ -216,6 +223,11 @@ class TestTeachFinishNode(unittest.TestCase):
         names = [e.name for e in self._effect_history[n_effects:]]
         assert 'ask_save_if_unsaved' in names, f'W-4 を出す effect が出ていない: {names}'
 
+    def _latest_elapsed(self) -> float:
+        self._spin(0.6)
+        assert self._status_history, '/route/status を1件も受信していない'
+        return float(self._status_history[-1].elapsed_sec)
+
     def _route_json(self, rid):
         return f'/root/th_data/routes/{rid}.json'
 
@@ -259,6 +271,80 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._wait_state('IDLE', 'NONE'), '保存しても IDLE へ移らない'
         self._spin(1.0)
         assert os.path.exists(self._route_json(rid)), '保存したのに経路ファイルができない'
+
+    def test_d_elapsed_counts_only_recording(self):
+        """#54: elapsed_sec は REC の間だけ進む（PAUSE・FINISH では止まり、
+        再開で続きから数え、新しい記録は 0 から）。壁時計の経過を載せると赤くなる。"""
+        self._hold_still = True
+        self._to_recording(ROUTE_IDS[3])
+        e1 = self._latest_elapsed()
+        assert e1 > 0.3, f'REC 中なのに経過時間が進んでいない: {e1}'
+        self._spin(1.6)
+        e2 = self._latest_elapsed()
+        assert e2 > e1 + 0.8, f'REC 中に経過時間が増えていない: {e1} → {e2}'
+
+        # 一時停止（PAUSE）では進まない。
+        res = self._trigger('ui.stop')
+        assert res.accepted, f'一時停止できない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._spin(0.8)
+        e_pause1 = self._latest_elapsed()
+        self._spin(2.5)
+        e_pause2 = self._latest_elapsed()
+        assert e_pause2 <= e_pause1 + 0.35, \
+            f'PAUSE 中に経過時間が進んだ: {e_pause1} → {e_pause2}'
+
+        # 再開すると続きから数える（止めていた時間が足されていない）。
+        res = self._trigger('ui.jog.hold')
+        assert res.accepted, f'再開できない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'REC')
+        self._spin(1.2)
+        e_resumed = self._latest_elapsed()
+        assert e_resumed > e_pause2 + 0.3, f'再開後に続きから数えていない: {e_pause2} → {e_resumed}'
+        assert e_resumed < e_pause2 + 2.0, \
+            f'止めていた時間が足されている: {e_pause2} → {e_resumed}'
+
+        # 「終了」の確認待ち（FINISH）でも進まない。
+        self._finish_waits()
+        self._spin(0.8)
+        e_fin1 = self._latest_elapsed()
+        self._spin(2.0)
+        e_fin2 = self._latest_elapsed()
+        assert e_fin2 <= e_fin1 + 0.35, f'FINISH 中に経過時間が進んだ: {e_fin1} → {e_fin2}'
+
+        # 「やめる」→ PAUSE → 再開でも、FINISH の時間は足されない。
+        res = self._trigger('ui.finish_cancel')
+        assert res.accepted, f'「やめる」が拒否された: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        res = self._trigger('ui.jog.hold')
+        assert res.accepted, f'再開できない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'REC')
+        self._spin(1.2)
+        e_fin_resumed = self._latest_elapsed()
+        assert e_fin_resumed > e_fin2 + 0.3, \
+            f'FINISH のあと続きから数えていない: {e_fin2} → {e_fin_resumed}'
+        assert e_fin_resumed < e_fin2 + 2.0, \
+            f'FINISH の時間が足されている: {e_fin2} → {e_fin_resumed}'
+
+        # 保存して IDLE へ。次の新しい記録は 0 から。
+        self._finish_waits()
+        res = self._trigger('ui.save')
+        assert res.accepted
+        assert self._wait_state('IDLE', 'NONE')
+        assert self._wait_state('IDLE', 'NONE')
+        res = self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'})
+        assert res.accepted, f'TEACH_MANUAL に入れない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
+        res = self._trigger('ui.route_select', {'new': True, 'id': ROUTE_IDS[4]})
+        assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'REC')
+        e_new = self._latest_elapsed()
+        assert e_new < 1.0, f'新しい記録が 0 からでない: {e_new}'
+        # 破棄して IDLE へ戻す（次の試験・後片付け）。
+        self._finish_waits()
+        res = self._trigger('ui.discard')
+        assert res.accepted
+        assert self._wait_state('IDLE', 'NONE')
 
     def test_c_discard_goes_idle_without_file(self):
         rid = ROUTE_IDS[2]

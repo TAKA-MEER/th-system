@@ -26,6 +26,14 @@
 #s20 .s20-radar svg.radar{width:100%;height:100%;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
 #s20 .s20-radar .tracker-control{flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;font-size:15px;color:var(--mut)}
 
+/* 登録の結果・拒否の理由（#75。S-12・S-13 の .drv-notes の置き場は共通部品のまま、
+ * S-20 だけこのクラスで移す）: 上部の中央。左端（38%）は左上の道具と吹き出しの
+ * 右、右端（38+26=64%）は右上の人検出の窓と、その下の凡例の左に来る（横・縦とも
+ * 実測で重ならない割合）。長い文はこの幅で折り返す。下の帯にも届かない。
+ * 地図の大きさは変えない。 */
+#s20 .drv-notes.s20-notes{left:38%;width:26%;top:10px;transform:none;align-items:flex-start;z-index:6}
+#s20 .drv-notes.s20-notes .note{white-space:normal;text-align:left}
+
 /* ピンの吹き出し（地図の道具の下） */
 #s20 .s20-balloon{position:absolute;top:76px;left:10px;z-index:5;width:300px;max-width:calc(100% - 20px)}
 
@@ -67,6 +75,8 @@
 #s20 .s20-bandrow .btn{padding:0 14px}
 #s20 .s20-band .btn.fwd{border:3px solid var(--tx);font-weight:800}
 #s20 .s20-band .note{margin:0;font-size:15px;white-space:nowrap}
+/* #74: 警告の帯の文は折り返して全部見せる（帯の高さは変えない。省略で切らない） */
+#s20 .s20-band .s20-pinwarn-msg{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35;font-size:14px}
 /* 地図タップの数値の補正（SG-C7）は文の場所に入れる */
 #s20 .s20-maptap-edit{display:flex;gap:10px;align-items:center}
 #s20 .s20-maptap-edit label{display:flex;align-items:center;gap:4px;font-size:15px}

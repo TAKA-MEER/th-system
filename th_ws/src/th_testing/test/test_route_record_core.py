@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(
     '..', '..', 'th_planning', 'th_planning'))
 
 from route_record_core import (
-    RouteRecordParams, RouteData, RouteRecorderCore,
+    RecordingClock, RouteRecordParams, RouteData, RouteRecorderCore,
     polyline_length, route_to_dict, route_from_dict, normalize_angle,
     decimate_polyline, pose_gap_broken, pose_jump_broken,
 )
@@ -200,6 +200,47 @@ def test_pose_jump_broken_on_teleport():
     assert pose_jump_broken((0.0, 0.0, 0.0), (0.51, 0.0, 0.0), 0.5) is True
     # 斜めの飛びも平面距離で見る。
     assert pose_jump_broken((0.0, 0.0, 0.0), (0.4, 0.4, 0.0), 0.5) is True
+
+
+# ============================================================================
+# #54: 記録の経過時間は REC の間だけ数える
+# ============================================================================
+def test_recording_clock_counts_only_while_recording():
+    c = RecordingClock()
+    c.begin(1000)
+    assert c.elapsed_sec(6000) == pytest.approx(0.0)   # REC 通知前は数えない
+    c.set_counting(True, 6000)
+    assert c.elapsed_sec(9000) == pytest.approx(3.0)
+    c.set_counting(False, 9000)                        # PAUSE 相当: 止まる
+    assert c.elapsed_sec(20000) == pytest.approx(3.0)
+    c.set_counting(True, 20000)                        # REC に戻る: そこから足す
+    c.set_counting(True, 21000)                        # 同じ状態の繰り返し: 二重に数えない
+    assert c.elapsed_sec(23000) == pytest.approx(6.0)
+    c.set_counting(False, 24000)                       # 経路選択に戻る
+    c.begin(50000)                                     # 新しい記録は 0 から
+    assert c.elapsed_sec(52000) == pytest.approx(0.0)  # REC 通知前は数えない
+    c.set_counting(True, 52000)
+    assert c.elapsed_sec(53500) == pytest.approx(1.5)
+
+
+def test_recording_clock_state_before_begin_still_counts():
+    """REC の通知が start_record より先に届いても、begin から数える。"""
+    c = RecordingClock()
+    c.set_counting(True, 1000)
+    assert c.elapsed_sec(4000) == pytest.approx(0.0)   # 記録が開いていない
+    c.begin(4000)
+    assert c.elapsed_sec(6500) == pytest.approx(2.5)
+
+
+def test_recording_clock_close_and_rebegin():
+    c = RecordingClock()
+    c.begin(0)
+    c.set_counting(True, 0)
+    c.set_counting(False, 2000)
+    c.close(3000)
+    assert c.elapsed_sec(99000) == pytest.approx(2.0)  # 閉じたら進まない
+    c.begin(100000)
+    assert c.elapsed_sec(101000) == pytest.approx(0.0)
 
 
 def test_pose_jump_ignores_yaw_and_missing_baseline():

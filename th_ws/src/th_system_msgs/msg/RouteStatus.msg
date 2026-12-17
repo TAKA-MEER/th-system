@@ -3,7 +3,10 @@ std_msgs/Header header
 string    state
 RouteInfo current
 float32   recorded_m
-float32   elapsed_sec
+float32   elapsed_sec       # 記録側のみ。数えた経過時間 [s]。"数える"のは記録が開いていて
+                            # 教示系（TEACH_MANUAL/TEACH_FOLLOW）の REC の間だけ。一時停止・
+                            # FINISH・保存中・非常停止などは進めず値を保ち、REC に戻ると
+                            # そこから足す。新しい記録は 0 から。記録を開いていないときは 0。
 uint32    points
 int32     target_index   # 再生中の pure-pursuit 目標点の添字。記録中や未走行は -1
 float32   start_yaw      # 記録側のみ使用。記録開始時の向き [rad]

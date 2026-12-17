@@ -390,6 +390,69 @@ def list_finalized_route_files(routes_dir):
 
 
 # ──────────────────────────────────────────────────────────────────
+# 記録の経過時間（#54。RouteStatus.elapsed_sec の中身）
+# ──────────────────────────────────────────────────────────────────
+class RecordingClock:
+    """数えるのは「記録が開いていて、状態が REC の間」だけの経過時間。
+
+    時刻は引数で受ける（ROS 非依存）。新しい記録で 0 に戻し、REC の間だけ
+    進め、REC を外れたら値を保ったまま止め、REC に戻ったらそこから足す。
+    start_record の effect と REC の状態通知はどちらが先に届くか決まって
+    いないため、順番に依らない。同じ状態の繰り返しでは二重に数えない。
+    """
+
+    def __init__(self):
+        self._open = False          # 記録が開いているか（begin〜close）
+        self._want = False          # 直近の状態通知が REC だったか
+        self._counting = False      # いま数えているか
+        self._accum_ms = 0          # 数え終わった区間の合計
+        self._seg_start_ms = None   # いま数えている区間の開始時刻
+
+    def _start_segment(self, now_ms):
+        self._counting = True
+        self._seg_start_ms = now_ms
+
+    def _stop_segment(self, now_ms):
+        if self._counting and self._seg_start_ms is not None:
+            self._accum_ms += max(0, int(now_ms) - self._seg_start_ms)
+        self._counting = False
+        self._seg_start_ms = None
+
+    def begin(self, now_ms):
+        """新しい記録を開いて 0 に戻す。状態通知が先に REC だったら数え始める。"""
+        self._open = True
+        self._accum_ms = 0
+        self._counting = False
+        self._seg_start_ms = None
+        if self._want:
+            self._start_segment(now_ms)
+
+    def close(self, now_ms):
+        """記録を閉じる（数え終わった区間は保つが、開いていないので進まない）。"""
+        self._stop_segment(now_ms)
+        self._open = False
+
+    def set_counting(self, want, now_ms):
+        """その瞬間の状態が「REC かどうか」。同じ値の繰り返しは無視する。"""
+        want = bool(want)
+        if want == self._want:
+            return
+        self._want = want
+        if want:
+            if self._open and not self._counting:
+                self._start_segment(now_ms)
+        else:
+            self._stop_segment(now_ms)
+
+    def elapsed_sec(self, now_ms):
+        """いまの経過時間 [s]。数えている間は区間の途中も含める。"""
+        total_ms = self._accum_ms
+        if self._counting and self._seg_start_ms is not None:
+            total_ms += max(0, int(now_ms) - self._seg_start_ms)
+        return total_ms / 1000.0
+
+
+# ──────────────────────────────────────────────────────────────────
 # 記録状態マシン
 # ──────────────────────────────────────────────────────────────────
 class RouteRecorderCore:

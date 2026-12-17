@@ -151,7 +151,7 @@ export default function S10Follow({ onFinish }) {
         ops={(
           <HelpTip helpKey="look">
             <ReasonButton
-              className="look wide"
+              className={`look wide${faceEnabled ? ' blink-slow' : ''}`}
               data-testid="s10-face"
               disabled={disabledAll || !faceEnabled}
               reason={faceReason}

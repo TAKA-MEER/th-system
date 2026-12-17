@@ -2242,7 +2242,7 @@ window.SHOTS = {
   "w": 1280
  },
  "shutdown-done": {
-  "h": 144,
+  "h": 259,
   "marks": [],
   "w": 652
  },

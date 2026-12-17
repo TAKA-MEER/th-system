@@ -218,6 +218,9 @@ export const SHUTDOWN_NO_ACTION = 'この画面からは扱えません'
 
 export const SHUTDOWN_DONE_TITLE = '停止が完了しました'
 export const SHUTDOWN_DONE_BODY = '電源を切って構いません。'
+// #58: 停止完了の窓と区画の知らせに添える（もう一度使うときの手順）
+export const SHUTDOWN_DONE_RESTART = 'もう一度使うときは、PCで起動し直してください'
+export const SHUTDOWN_DONE_CLOSE = '閉じる'
 export const SHUTDOWN_RESOLVED = '処理済み'
 
 // /shutdown/prepare itself failing to answer (rosbridge hiccup, not a
@@ -551,6 +554,8 @@ export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記�
 export const S20_PINWARN_MSG = (near, min) =>
   `このピンは壁から ${near} m しか離れていません（推奨 ${min} m 以上）。`
   + 'この位置だと配電盤へ経路が引けず、機体が止まる可能性があります。'
+// #74: 下がっても壁から離れない向きでは「離して登録」を出さず、これを出す。
+export const S20_PINWARN_NO_RETREAT = 'この向きでは、下がっても壁から離れません。「やめる」を押して、向きか位置を変えて登録し直してください'
 export const S20_PINWARN_PLACE = 'このまま登録'
 export const S20_PINWARN_RETREAT = '壁から離して登録'
 export const S20_PINWARN_CANCEL = 'やめる'
