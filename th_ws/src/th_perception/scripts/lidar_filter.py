@@ -2,8 +2,10 @@
 # ============================================================
 # lidar_filter — LiDAR 死角フィルターノード
 #
-# 機体外形（アルミパイプ等）による死角を inf でマスクし
-# /scan_filtered を発行する。
+# 機体外形（アルミパイプ等）による死角のうち、LiDAR の中心から近い点だけを
+# inf でマスクし /scan_filtered を発行する（Spec-safety.md §2.3.1・#30）。
+# 死角の向きでも遠い点は本物の検出なので残す。距離の上限は registry の
+# blind_max_range_m（0 以下なら角度内を全部除く）。
 # blind_angle_ranges は registry.yaml の 1 本が出所（params_generation が
 # th_ws/data/generated/lidar_filter.yaml へ書く）。既定値は空（＝マスクなし）
 # にしてある。死角がある構成なら registry.yaml 側で必ず値を持たせること
@@ -27,8 +29,8 @@ import copy
 
 from th_system_msgs.msg import SystemState
 
-from th_perception.scan_geometry import sector_indices
-from th_perception.slam_scan_core import (apply_no_return_free,
+from th_perception.slam_scan_core import (apply_blind_mask,
+                                          apply_no_return_free,
                                           auto_measure_active, slam_range_max)
 
 
@@ -62,6 +64,11 @@ class LidarFilter(Node):
         self.declare_parameter(
             'blind_angle_ranges', [],
             ParameterDescriptor(dynamic_typing=True))
+        # 死角の向きで除く距離の上限（LiDAR の中心から。Spec-safety.md §2.3.1・#30）。
+        # 0 以下なら距離で限らず角度内を全部除く（従来どおり）。
+        self.declare_parameter('blind_max_range_m', 0.7)
+        self._blind_max_range_m = float(
+            self.get_parameter('blind_max_range_m').value)
         self.declare_parameter('input_topic',  '/scan')
         self.declare_parameter('output_topic', '/scan_filtered')
         # 地図作り専用スキャン /scan_slam（8-g P11。DetailedDesign-measure.md
@@ -152,6 +159,8 @@ class LidarFilter(Node):
         for p in params:
             if p.name == 'blind_angle_ranges':
                 self._blind_ranges = self._build_blind_ranges(p.value)
+            elif p.name == 'blind_max_range_m':
+                self._blind_max_range_m = float(p.value)
             elif p.name == 'no_return_free_enabled':
                 self._free_enabled = bool(p.value)
             elif p.name == 'no_return_free_range_m':
@@ -165,27 +174,19 @@ class LidarFilter(Node):
     def _cb(self, msg: LaserScan):
         self._got_scan = True
         filtered = copy.copy(msg)
-        filtered.ranges = list(msg.ranges)
-        n = len(filtered.ranges)
-
-        for (a0_deg, a1_deg) in self._blind_ranges:
-            i0, i1 = sector_indices(a0_deg, a1_deg, msg)
-            if i0 is None or i1 is None:
-                # 規約⑤: 範囲外は「そのセクタは存在しない」。clamp せず
-                # マスクしない（安全側＝マスクしない、をここでも踏襲する）。
-                self.get_logger().warn(
-                    f'blind_angle_ranges の区間 ({a0_deg}, {a1_deg}) が現在の '
-                    '/scan の angle_min/angle_max の範囲外。マスクしない',
-                    throttle_duration_sec=5.0)
-                continue
-            if i0 <= i1:
-                for i in range(i0, i1 + 1):
-                    filtered.ranges[i] = float('inf')
-            else:  # 配列境界（angle_min/angle_max）をまたぐ区間
-                for i in range(i0, n):
-                    filtered.ranges[i] = float('inf')
-                for i in range(0, i1 + 1):
-                    filtered.ranges[i] = float('inf')
+        # 死角の向きでも除くのは近い点だけ（判定は slam_scan_core）。
+        filtered.ranges, skipped = apply_blind_mask(
+            msg.ranges, angle_min=msg.angle_min,
+            angle_increment=msg.angle_increment,
+            blind_ranges=self._blind_ranges,
+            max_range_m=self._blind_max_range_m)
+        for (a0_deg, a1_deg) in skipped:
+            # 規約⑤: 範囲外は「そのセクタは存在しない」。clamp せず
+            # マスクしない（安全側＝マスクしない、をここでも踏襲する）。
+            self.get_logger().warn(
+                f'blind_angle_ranges の区間 ({a0_deg}, {a1_deg}) が現在の '
+                '/scan の angle_min/angle_max の範囲外。マスクしない',
+                throttle_duration_sec=5.0)
 
         self._pub.publish(filtered)
 

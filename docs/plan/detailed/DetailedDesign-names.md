@@ -302,7 +302,7 @@ def derive_limits(screens, now_ms, p):
 | **`ActiveFaults.msg`** | `Header header` / `string[] types`（いま立っているフォルト種別。辞書順で安定） / `string[] severities`（`types` と同じ順。`RECOVERABLE`／`CRITICAL`） | **`safety_monitor` が `active_faults_` の変化のたびに出す（Spec-safety §3.5.5 の記録用）。`/safety/fault` は代表 1 件しか運ばず複数同時が見えないため別に出す。判定には使わない** |
 | **`FaultRecord.msg`** | `string fault_type` / `float64 started_at`（epoch 秒） / `float64 duration_s`（継続中は -1.0） / `bool ongoing` / `string mode` / `string state`（発生時） / `string severity` / `string outcome`（`PAUSE`／`ESTOP`／`NONE`） | **フォルト履歴の 1 件** |
 | **`FaultHistory.msg`** | `Header header` / `FaultRecord[] records`（新しい順・最大 50 件） | **`fault_recorder` が出す履歴。表示は WebUI（Spec-webui §3.15）** |
-| **`LimiterStatus.msg`** | `Header header` / `bool alive` / `string action`（`PASS`/`CLAMP`/`STOP`/`ZERO_STALE`/**`BLOCKED_UNCALIBRATED`**） / `float32 in_linear` / `float32 out_linear` / `float32 nearest_obstacle_m` / `string source_class`（`MANUAL`/`AUTO`） / `float32 applied_limit_mps` / `bool approach_warning`（自動ブレーキ OFF の手動系が、ON なら減速が始まる距離に入った。速度は落とさない。1b-15 SG-B10。止まっているときは死角を除く周囲で判定） / `float32 approach_distance_m`（警告の元の距離。LiDAR の中心から。動いている間は進む向き・止まっている間は周囲の最近傍。判定に使う） / `bool approach_warning_moving`（approach_warning のうち機体が動いている間だけ立つもの。スピーカーの警告音用） / `float32 approach_clearance_m`（**画面に出す**距離。機体の外形（一番近い面）から。同じ点の集まりで最小。2026-11-13 A-17） | 監視と画面表示の両方に使う |
+| **`LimiterStatus.msg`** | `Header header` / `bool alive` / `string action`（`PASS`/`CLAMP`/`STOP`/`ZERO_STALE`/**`BLOCKED_UNCALIBRATED`**） / `float32 in_linear` / `float32 out_linear` / `float32 nearest_obstacle_m` / `string source_class`（`MANUAL`/`AUTO`） / `float32 applied_limit_mps` / `bool approach_warning`（自動ブレーキ OFF の手動系が、ON なら減速が始まる距離に入った。速度は落とさない。1b-15 SG-B10。止まっているときは死角を除く周囲で判定） / `float32 approach_distance_m`（警告の元の距離。LiDAR の中心から。動いている間は進む向き・止まっている間は周囲の最近傍。判定に使う） / `bool approach_warning_moving`（approach_warning のうち機体が動いている間だけ立つもの。スピーカーの警告音用） / `float32 approach_clearance_m`（**画面に出す**距離。機体の外形（一番近い面）から。同じ点の集まりで最小。2026-11-13 A-17） / `bool slowing`（障害物が理由で速度が落ちている。自動ブレーキが効き、出力が障害物の上限 v_allow に張り付いて〈0.03 m/s の幅〉、その v_allow が画面・モード・測定の上限と指令の大きさより小さく、並進が 0 でないときだけ立つ。加速の途中・他の上限で抑えられているとき・止まりきったあと・回転だけ・OFF・早期 return は false。出力・action は変えない読み取り専用。#50） | 監視と画面表示の両方に使う |
 | **`LocalizationHealth.msg`** | `Header header` / `bool ok` / `string reason`（`""` 正常／`stale` A: `map→odom` が凍結／`node_down` C: 推定ノード不在／`jump` B′: `map→odom` が比較周期に許容超で動いた／`restarting` O-e3: 計画的な推定器の再起動中（A・C・B′ を保留）／`restart_timeout` O-e3: 再起動が上限（`localization_restart_max_ms`）を超過／`low_confidence` B 用の予約。出さない） / `float32 transform_age_sec` / `bool node_present` | **`safety_monitor` の `localization` 監視の入力（WP-SAFE-05）。`reason` の文字列定義はこの .msg のコメントが正。優先順位は `node_down` ＞ `stale` ＞ `jump`（localization_health_core.py の docstring に理由を記載）** |
 | **`WaitClearStatus.msg`** | `Header header` / `float32 distance_m` / `float32 remaining_sec` / `bool satisfied` / `string verdict`（`OK`/`WAITING`/`NOT_CLEAR`） | 退避待ちの表示 |
 | **`RouteList.msg`** | `Header header` / `RouteInfo[] routes` | transient_local。トピック `/route/catalog` |
@@ -739,6 +739,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `blind_max_sector_deg` | deg | (b) given 30 | 死角マスク 1 区間の幅の上限（2026-10-01。Spec-checks.md §3.5）。`calib_runner` と `obstacle_limiter` が検査 |
 | `blind_max_total_deg` | deg | (b) given 90 | 死角マスクの総幅の上限（同上） |
 | `blind_max_sectors` | 個 | (b) given 8 | 死角マスクの区間数の上限（同上） |
+| `blind_max_range_m` | m | (b) given 0.7 | 死角として除く距離の上限（LiDAR の中心から。0 以下なら距離で限らない。2026-12-17 #30。Spec-safety.md §2.3.1）。`lidar_filter`・`obstacle_limiter`・`calib_runner` が読む |
 
 ### 7.6 始業点検（OPCHECK）
 
@@ -752,6 +753,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `opcheck_deadman_timeout_s` | s | (b) | OPCHECK の /opcheck/motor_hold 途絶を「離し」扱いにする時間 |
 | `opcheck_spin_w_rad_s` | rad/s | (b) | OPCHECK の超信地旋回角速度 |
 | `opcheck_blind_tolerance_deg` | deg | (b) | OPCHECK の死角帯ズレ許容（設定 ↔ 1 フレーム推定） |
+| `opcheck_blind_near_m` | m | (b) | OPCHECK の LiDAR 点検で写り込みとみなす距離（LiDAR の中心から。外接円のすぐ外まで。2026-12-17 #30。Spec-checks.md §2.4） |
 | `opcheck_scan_coverage_gap_deg` | deg | (b) | OPCHECK の無効ビーム連続帯の許容幅（未満が合格。20.0 = 2026-10-13 決定） |
 | `opcheck_estop_stale_ms` | ms | (b) | OPCHECK の `/safety/estop_hw` 途絶判定（SG-B21） |
 | `opcheck_estop_release_timeout_ms` | ms | (b) | OPCHECK の ESTOP 項目の「押したまま」判定時間（SG-B21） |

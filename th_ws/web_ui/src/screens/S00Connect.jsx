@@ -29,6 +29,7 @@ import {
   s00AutoResultLabel,
 } from '../i18n/screens.js'
 import { DISCONNECTED_LABEL } from '../i18n/states.js'
+import { LIDAR_BLIND_MISMATCH_GUIDE } from '../i18n/checks.js'
 
 // 自動判定の総合 → 印の形と色クラス。
 function autoOverallMark(auto) {
@@ -285,7 +286,11 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
                       <span>{S00_AUTO_ITEM_LABELS[key]}</span>
                       {/* 結果は印の形で読む（P1）。語は読み上げ用。理由（no_data など）は要確認・異常のときだけ見せる */}
                       {it.result && <span className="vh">{s00AutoResultLabel(it.result)}</span>}
-                      {it.reason && it.result !== 'OK' ? <span className="rs">{it.reason}</span> : null}
+                      {it.reason && it.result !== 'OK' ? (
+                        <span className="rs">
+                          {key === 'LIDAR' && it.reason === 'blind_mismatch' ? LIDAR_BLIND_MISMATCH_GUIDE : it.reason}
+                        </span>
+                      ) : null}
                     </div>
                   )
                 })}

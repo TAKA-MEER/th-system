@@ -35,6 +35,9 @@ import launch_testing.actions
 
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy, qos_profile_sensor_data)
+from rcl_interfaces.msg import Parameter as ParameterMsg
+from rcl_interfaces.msg import ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
 from sensor_msgs.msg import LaserScan
 from th_system_msgs.msg import SystemState
 
@@ -48,6 +51,18 @@ import params_generation as pg  # noqa: E402
 _GEN_DIR = None
 N_BEAMS = 360
 FREE_M = 12.5  # registry の no_return_free_range_m
+# registry の blind_angle_ranges（前左 +45.9..+61.5° を含む）。
+BLIND_RANGES = [-132.8, -117.5, -59.5, -38.9, 45.9, 61.5, 130.3, 143.5]
+BLIND_NEAR_I = 235    # 55°: 死角内・0.4 m（近い点なので除く）
+BLIND_FAR_I = 236     # 56°: 死角内・3.0 m（本物の検出なので残す）
+BLIND_EDGE_I = 237    # 57°: 死角内・ちょうど 0.7 m（除く）
+BLIND_OVER_I = 238    # 58°: 死角内・0.71 m（残す）
+
+
+def _near(a, b):
+    # LaserScan.ranges は float32。0.4 などは == で比べられない。
+    return abs(a - b) < 1e-5
+
 
 _LATCHED = QoSProfile(
     depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
@@ -88,6 +103,10 @@ def _make_scan():
 
     - i=180 (0°): inf（死角の外の跳ね返り無し）
     - i=230 (50°): inf（registry の死角 45.9..61.5° の内側）
+    - i=235 (55°): 0.4（死角内の近い点。0.7 m 以下なので除く）
+    - i=236 (56°): 3.0（死角内でも遠い点。本物の検出なので残す）
+    - i=237 (57°): 0.7（死角内・境界ちょうど。同じ値も除く）
+    - i=238 (58°): 0.71（死角内・境界より上。残す）
     - i=90 (-90°): 3.0（有限）
     - i=100 (-80°): 0.0
     - i=110 (-70°): 0.1（range_min 0.2 未満）
@@ -104,6 +123,10 @@ def _make_scan():
     ranges = [3.0] * N_BEAMS
     ranges[180] = float('inf')
     ranges[230] = float('inf')
+    ranges[BLIND_NEAR_I] = 0.4
+    ranges[BLIND_FAR_I] = 3.0
+    ranges[BLIND_EDGE_I] = 0.7
+    ranges[BLIND_OVER_I] = 0.71
     ranges[100] = 0.0
     ranges[110] = 0.1
     ranges[150] = 20.0
@@ -167,13 +190,49 @@ class TestSlamScanNode(unittest.TestCase):
                 return self._slam[-1]
         return None
 
+    def _wait_filtered(self, pred, timeout=8.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._spin(0.2)
+            if self._filtered and pred(self._filtered[-1]):
+                return self._filtered[-1]
+        return None
+
+    def _set_param(self, name, value):
+        cli = self.node.create_client(SetParameters, '/lidar_filter/set_parameters')
+        try:
+            assert cli.wait_for_service(timeout_sec=10.0), 'set_parameters が無い'
+            req = SetParameters.Request()
+            pm = ParameterMsg()
+            pm.name = name
+            if isinstance(value, list):
+                pm.value = ParameterValue(
+                    type=ParameterType.PARAMETER_DOUBLE_ARRAY,
+                    double_array_value=[float(v) for v in value])
+            else:
+                pm.value = ParameterValue(
+                    type=ParameterType.PARAMETER_DOUBLE, double_value=float(value))
+            req.parameters.append(pm)
+            future = cli.call_async(req)
+            deadline = time.time() + 5.0
+            while time.time() < deadline and not future.done():
+                self._spin(0.05)
+            result = future.result().results[0]
+            assert result.successful, result.reason
+        finally:
+            self.node.destroy_client(cli)
+
     def test_auto_measure_replaces_no_return_blind_stays_inf_filtered_unchanged(self):
         self._mode = 'AUTO_MEASURE'
         msg = self._wait_slam(lambda m: m.ranges[180] == FREE_M)
         assert msg is not None, '/scan_slam で跳ね返りの無い光線が置き換わらない'
-        assert msg.ranges[230] == float('inf'), '死角の光線が置き換わった'
-        assert msg.ranges[235] == float('inf'), (
-            '死角の有限光線が /scan_filtered と違い出た（/scan_slam は /scan_filtered と同じ中身）')
+        assert msg.ranges[230] == float('inf'), '死角の跳ね返り無しが置き換わった'
+        assert msg.ranges[BLIND_NEAR_I] == float('inf'), (
+            '死角内の近い点が残った（/scan_slam は /scan_filtered と同じ中身）')
+        assert msg.ranges[BLIND_FAR_I] == 3.0, (
+            '死角内でも遠い点が消えた（柱より遠くに見えた点は本物の検出）')
+        assert msg.ranges[BLIND_EDGE_I] == float('inf'), '死角内の 0.7 m ちょうどが残った'
+        assert _near(msg.ranges[BLIND_OVER_I], 0.71), '死角内の 0.71 m が消えた'
         assert msg.ranges[90] == 3.0, '有限の光線が変わった'
         assert msg.ranges[100] == 0.0, '0 の光線が変わった'
         assert abs(msg.ranges[110] - 0.1) < 1e-6, 'range_min 未満の光線が変わった'
@@ -189,6 +248,32 @@ class TestSlamScanNode(unittest.TestCase):
         f = self._filtered[-1]
         assert f.ranges[180] == float('inf'), '/scan_filtered まで置き換わった'
         assert f.ranges[150] == 20.0, '/scan_filtered の range_max 超えが変わった'
+        assert f.ranges[BLIND_NEAR_I] == float('inf'), '/scan_filtered の近い点が残った'
+        assert f.ranges[BLIND_FAR_I] == 3.0, '/scan_filtered の遠い点が消えた'
+        assert f.ranges[BLIND_EDGE_I] == float('inf'), '/scan_filtered の 0.7 m が残った'
+        assert _near(f.ranges[BLIND_OVER_I], 0.71), '/scan_filtered の 0.71 m が消えた'
+
+    def test_live_set_parameters_changes_distance_and_angles(self):
+        # 実行中の set_parameters で距離も死角も変えられる（WebUI 設定パネル）。
+        self._mode = 'IDLE'
+        try:
+            self._set_param('blind_max_range_m', 0.2)
+            f = self._wait_filtered(lambda m: _near(m.ranges[BLIND_NEAR_I], 0.4))
+            assert f is not None, '距離の上限を 0.2 にしても 0.4 m の点が消えたまま'
+            assert _near(f.ranges[BLIND_EDGE_I], 0.7), '0.2 の上限で 0.7 m の点が消えた'
+            self._set_param('blind_max_range_m', 0.7)
+            f = self._wait_filtered(lambda m: m.ranges[BLIND_NEAR_I] == float('inf'))
+            assert f is not None, '距離の上限を 0.7 に戻しても近い点が消えない'
+            self._set_param('blind_angle_ranges', [])
+            f = self._wait_filtered(lambda m: _near(m.ranges[BLIND_NEAR_I], 0.4))
+            assert f is not None, '死角の角度を空にしても点が消えたまま'
+            self._set_param('blind_angle_ranges', BLIND_RANGES)
+            f = self._wait_filtered(lambda m: m.ranges[BLIND_NEAR_I] == float('inf'))
+            assert f is not None, '死角の角度を戻しても近い点が消えない'
+            assert f.ranges[BLIND_FAR_I] == 3.0
+        finally:
+            self._set_param('blind_max_range_m', 0.7)
+            self._set_param('blind_angle_ranges', BLIND_RANGES)
 
     def test_idle_does_not_replace(self):
         self._mode = 'IDLE'
@@ -206,6 +291,8 @@ class TestSlamScanNode(unittest.TestCase):
         assert math.isnan(msg.ranges[160]), 'IDLE で NaN が変わった'
         assert msg.ranges[90] == 3.0, 'IDLE で有限の光線が変わった'
         assert msg.ranges[230] == float('inf'), 'IDLE で死角が変わった'
+        assert msg.ranges[BLIND_NEAR_I] == float('inf'), 'IDLE で死角の近い点が残った'
+        assert msg.ranges[BLIND_FAR_I] == 3.0, 'IDLE で死角の遠い点が消えた'
 
     def test_stale_state_does_not_replace(self):
         self._mode = 'AUTO_MEASURE'

@@ -47,6 +47,7 @@ def make_params(**overrides):
         opcheck_deadman_timeout_s=0.5,
         opcheck_spin_w_rad_s=0.3,
         opcheck_blind_tolerance_deg=5.0,
+        opcheck_blind_near_m=0.45,
         opcheck_scan_coverage_gap_deg=20.0,
         v_check=0.05,
         scan_stale_ms=300.0,
@@ -461,38 +462,38 @@ class TestJudgeLidar:
     def test_ok(self):
         p = make_params()
         ranges = [1.0] * 1440
-        assert judge_lidar(True, 0.2, _frames(ranges), 0.25, [], p, angle_min_deg=0.0) == OK()
+        assert judge_lidar(True, 0.2, _frames(ranges), 0.25, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m) == OK()
 
     def test_no_data(self):
         p = make_params()
-        v = judge_lidar(False, None, [], 0.25, [], p, angle_min_deg=0.0)
+        v = judge_lidar(False, None, [], 0.25, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "no_data"
 
     def test_stale_period(self):
         p = make_params(scan_stale_ms=300.0)
-        v = judge_lidar(True, 0.4, _frames([1.0] * 10), 1.0, [], p, angle_min_deg=0.0)
+        v = judge_lidar(True, 0.4, _frames([1.0] * 10), 1.0, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "scan_stale"
 
     def test_period_at_threshold_ok(self):
         p = make_params(scan_stale_ms=300.0)
-        assert judge_lidar(True, 0.3, _frames([1.0] * 10), 1.0, [], p, angle_min_deg=0.0) == OK()
+        assert judge_lidar(True, 0.3, _frames([1.0] * 10), 1.0, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m) == OK()
 
     def test_period_none_skips_stale_check(self):
         p = make_params()
-        assert judge_lidar(True, None, _frames([1.0] * 10), 1.0, [], p, angle_min_deg=0.0) == OK()
+        assert judge_lidar(True, None, _frames([1.0] * 10), 1.0, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m) == OK()
 
     def test_coverage_gap(self):
         p = make_params(opcheck_scan_coverage_gap_deg=2.0)
         mask = [True] * 8 + [False] * 1 + [True] * 1  # 3deg の欠損 > 2deg
         v = judge_lidar(True, 0.2, _frames(_scan_array(mask, inc=3.0)), 3.0, [], p,
-                        angle_min_deg=0.0)
+                        angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "coverage_gap"
 
     def test_coverage_under_threshold_ok(self):
         p = make_params(opcheck_scan_coverage_gap_deg=2.0)
         mask = [True] * 8 + [False] * 1 + [True] * 1  # 1deg の欠損 < 2deg
         assert judge_lidar(True, 0.2, _frames(_scan_array(mask, inc=1.0)), 1.0, [], p,
-                           angle_min_deg=0.0) == OK()
+                           angle_min_deg=0.0, near_m=p.opcheck_blind_near_m) == OK()
 
     def test_blind_mismatch(self):
         p = make_params(opcheck_blind_tolerance_deg=5.0)
@@ -500,7 +501,7 @@ class TestJudgeLidar:
         # 死角は実測 25..45deg（単一帯）。設定が 0..20 で 25deg ズレ → NG
         mask = [False] * 5 + [True] * 4 + [False] * 5
         v = judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.2)), inc, [0.0, 20.0], p,
-                        angle_min_deg=0.0)
+                        angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "blind_mismatch"
 
     def test_blind_within_tolerance_ok(self):
@@ -509,7 +510,7 @@ class TestJudgeLidar:
         mask = [False] * 5 + [True] * 4 + [False] * 5  # 単一帯 25..45deg
         config = [25.0, 45.0]
         assert judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.2)), inc, config, p,
-                           angle_min_deg=0.0) == OK()
+                           angle_min_deg=0.0, near_m=p.opcheck_blind_near_m) == OK()
 
     def test_no_blind_map_never_ng(self):
         # blind_angle_ranges が空（未校正）なら盲点は比較しない
@@ -517,13 +518,50 @@ class TestJudgeLidar:
         inc = 5.0
         mask = [True] * 5 + [False] * 5 + [True] * 5
         assert judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.2)), inc, [], p,
-                           angle_min_deg=0.0) == OK()
+                           angle_min_deg=0.0, near_m=p.opcheck_blind_near_m) == OK()
 
     def test_stale_beats_gap_order(self):
         # 周期異常と欠損は周期を先に判定
         p = make_params()
-        v = judge_lidar(True, 9.9, [], 0.25, [], p, angle_min_deg=0.0)
+        v = judge_lidar(True, 9.9, [], 0.25, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "scan_stale"
+
+    def test_person_at_05m_with_20deg_width_is_ok(self):
+        # #30: 0.5 m に立つ人（幅 20°）は写り込み（opcheck_blind_near_m=0.45）と
+        # みなさない。死角の設定と一致していても、ずれていても OK 側。
+        inc = 5.0
+        mask = [False] * 5 + [True] * 4 + [False] * 5
+        p = make_params(opcheck_blind_near_m=0.45)
+        v = judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.5)), inc,
+                        [25.0, 45.0], p, angle_min_deg=0.0,
+                        near_m=p.opcheck_blind_near_m)
+        assert v == OK()
+
+    def test_pillar_at_033m_shifted_10deg_is_ng(self):
+        # #30: 0.33 m の柱が設定から 10° ずれている → 写り込みとして NG。
+        inc = 5.0
+        mask = [False] * 5 + [True] * 4 + [False] * 5   # 25..45°
+        p = make_params(opcheck_blind_tolerance_deg=5.0, opcheck_blind_near_m=0.45)
+        v = judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.33)), inc,
+                        [15.0, 35.0], p, angle_min_deg=0.0,
+                        near_m=p.opcheck_blind_near_m)
+        assert v.reason == "blind_mismatch"
+
+    def test_near_m_controls_which_points_count_as_reflection(self):
+        # #30: 写り込みとみなす近距離の上限（opcheck_blind_near_m）を判定が使う。
+        # 0.5 m の近距離帯は 0.45 m なら写り込みでない（設定がずれていても OK）、
+        # 0.6 m なら写り込み（設定 [0,20] と 25..45 がずれて NG）。
+        inc = 5.0
+        mask = [False] * 5 + [True] * 4 + [False] * 5
+        frames = _frames(_near_arr(mask, inc, near=0.5))
+        p45 = make_params(opcheck_blind_near_m=0.45)
+        v45 = judge_lidar(True, 0.2, frames, inc, [0.0, 20.0], p45,
+                          angle_min_deg=0.0, near_m=p45.opcheck_blind_near_m)
+        assert v45 == OK()
+        p60 = make_params(opcheck_blind_near_m=0.6)
+        v60 = judge_lidar(True, 0.2, frames, inc, [0.0, 20.0], p60,
+                          angle_min_deg=0.0, near_m=p60.opcheck_blind_near_m)
+        assert v60.reason == "blind_mismatch"
 
 
 class TestJudgeLidarAngleMin:
@@ -539,7 +577,7 @@ class TestJudgeLidarAngleMin:
         p = make_params(opcheck_blind_tolerance_deg=5.0)
         ranges = _real_band_scan([(10.0, 20.0)], angle_min_deg=-180.0)
         v = judge_lidar(True, 0.1, _frames(ranges), 1.0, [10.0, 20.0], p,
-                        angle_min_deg=-180.0)
+                        angle_min_deg=-180.0, near_m=p.opcheck_blind_near_m)
         assert v == OK()
 
     def test_shifted_10deg_at_minus_pi_is_ng(self):
@@ -547,7 +585,7 @@ class TestJudgeLidarAngleMin:
         p = make_params(opcheck_blind_tolerance_deg=5.0)
         ranges = _real_band_scan([(10.0, 20.0)], angle_min_deg=-180.0)
         v = judge_lidar(True, 0.1, _frames(ranges), 1.0, [20.0, 30.0], p,
-                        angle_min_deg=-180.0)
+                        angle_min_deg=-180.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "blind_mismatch"
 
     def test_zero_angle_min_unchanged(self):
@@ -555,7 +593,7 @@ class TestJudgeLidarAngleMin:
         p = make_params(opcheck_blind_tolerance_deg=5.0)
         ranges = _real_band_scan([(190.0, 200.0)], angle_min_deg=0.0)
         v = judge_lidar(True, 0.1, _frames(ranges), 1.0, [190.0, 200.0], p,
-                        angle_min_deg=0.0)
+                        angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v == OK()
 
     def test_band_across_seam_is_merged(self):
@@ -565,7 +603,7 @@ class TestJudgeLidarAngleMin:
         p = make_params(opcheck_blind_tolerance_deg=2.0)
         ranges = _real_band_scan([(-185.0, -175.0)], angle_min_deg=-180.0)
         v = judge_lidar(True, 0.1, _frames(ranges), 1.0, [-185.0, -175.0], p,
-                        angle_min_deg=-180.0)
+                        angle_min_deg=-180.0, near_m=p.opcheck_blind_near_m)
         assert v == OK()
 
 
@@ -603,7 +641,7 @@ class TestJudgeLidarMultiFrame:
         # 1 フレームあたりの近距離は 4 帯 × 3 本まで（実機と同じ疎さ）
         assert max(sum(0.0 < r < 0.6 for r in f) for f in frames) <= 12
         v = judge_lidar(True, 0.1, frames, 1.0, self._flat, make_params(),
-                        angle_min_deg=-180.0)
+                        angle_min_deg=-180.0, near_m=0.45)
         assert v == OK()
         assert _basis_by_key(v)["blind_offset_deg"]["value"] == pytest.approx(0.0)
 
@@ -611,7 +649,7 @@ class TestJudgeLidarMultiFrame:
         # 写り込みは設定のまま、マスクを 10° 外へずらす → 帯（幅 6°）が全部外に残る
         shifted = [v + 10.0 for v in self._flat]
         v = judge_lidar(True, 0.1, self._frames(self._bands), 1.0, shifted,
-                        make_params(), angle_min_deg=-180.0)
+                        make_params(), angle_min_deg=-180.0, near_m=0.45)
         assert (v.result, v.reason) == ("NG", "blind_mismatch")
         assert _basis_by_key(v)["blind_offset_deg"]["value"] == pytest.approx(6.0, abs=0.2)
 
@@ -620,7 +658,7 @@ class TestJudgeLidarMultiFrame:
         # ずらしたマスクでも OK になってしまう（この試験が赤くなる）。
         shifted = [v + 10.0 for v in self._flat]
         v = judge_lidar(True, 0.1, self._frames(self._bands)[:1], 1.0, shifted,
-                        make_params(), angle_min_deg=-180.0)
+                        make_params(), angle_min_deg=-180.0, near_m=0.45)
         assert v == OK()
 
 
@@ -672,7 +710,8 @@ class TestJudgeLidarRealScan:
 
     def test_8deg_invalid_band_is_ok(self):
         v = judge_lidar(True, 0.1, _frames(_real_scan(8.0)), _REAL_INC_DEG, [], self._p(),
-                        angle_min_deg=_REAL_ANGLE_MIN_DEG)
+                        angle_min_deg=_REAL_ANGLE_MIN_DEG,
+                        near_m=self._p().opcheck_blind_near_m)
         assert v.result == "OK", v
         b = _basis_by_key(v)["coverage_gap_deg"]
         assert b["value"] == pytest.approx(8.0)
@@ -680,7 +719,8 @@ class TestJudgeLidarRealScan:
 
     def test_25deg_invalid_band_is_coverage_gap(self):
         v = judge_lidar(True, 0.1, _frames(_real_scan(25.0)), _REAL_INC_DEG, [], self._p(),
-                        angle_min_deg=_REAL_ANGLE_MIN_DEG)
+                        angle_min_deg=_REAL_ANGLE_MIN_DEG,
+                        near_m=self._p().opcheck_blind_near_m)
         assert (v.result, v.reason) == ("NG", "coverage_gap")
         b = _basis_by_key(v)["coverage_gap_deg"]
         assert b["value"] == pytest.approx(25.0) and b["ok"] is False
@@ -688,9 +728,11 @@ class TestJudgeLidarRealScan:
     def test_boundary_just_under_and_at_threshold(self):
         # 19.5° は合格・20.0° ちょうどは「20° 未満」を満たさないので NG
         ok = judge_lidar(True, 0.1, _frames(_real_scan(19.5)), _REAL_INC_DEG, [], self._p(),
-                         angle_min_deg=_REAL_ANGLE_MIN_DEG)
+                         angle_min_deg=_REAL_ANGLE_MIN_DEG,
+                         near_m=self._p().opcheck_blind_near_m)
         ng = judge_lidar(True, 0.1, _frames(_real_scan(20.0)), _REAL_INC_DEG, [], self._p(),
-                         angle_min_deg=_REAL_ANGLE_MIN_DEG)
+                         angle_min_deg=_REAL_ANGLE_MIN_DEG,
+                         near_m=self._p().opcheck_blind_near_m)
         assert ok.result == "OK"
         assert (ng.result, ng.reason) == ("NG", "coverage_gap")
 
@@ -710,7 +752,8 @@ class TestJudgmentBasis:
         p = make_params(opcheck_scan_coverage_gap_deg=20.0, scan_stale_ms=2000.0,
                         opcheck_blind_tolerance_deg=5.0)
         v = judge_lidar(True, 0.1, _frames(_real_scan(8.0)), _REAL_INC_DEG, [], p,
-                        angle_min_deg=_REAL_ANGLE_MIN_DEG)
+                        angle_min_deg=_REAL_ANGLE_MIN_DEG,
+                        near_m=p.opcheck_blind_near_m)
         by = _basis_by_key(v)
         assert set(by) == {"coverage_gap_deg", "scan_period_s", "blind_offset_deg"}
         assert by["scan_period_s"]["value"] == pytest.approx(0.1)
@@ -722,13 +765,16 @@ class TestJudgmentBasis:
     def test_lidar_stale_marks_only_period_not_ok(self):
         p = make_params(opcheck_scan_coverage_gap_deg=20.0, scan_stale_ms=300.0)
         v = judge_lidar(True, 0.5, _frames(_real_scan(8.0)), _REAL_INC_DEG, [], p,
-                        angle_min_deg=_REAL_ANGLE_MIN_DEG)
+                        angle_min_deg=_REAL_ANGLE_MIN_DEG,
+                        near_m=p.opcheck_blind_near_m)
         assert v.reason == "scan_stale"
         bad = [b["key"] for b in v.basis if not b["ok"]]
         assert bad == ["scan_period_s"]
 
     def test_lidar_no_data_basis(self):
-        v = judge_lidar(False, None, [], 0.25, [], make_params(), angle_min_deg=0.0)
+        p = make_params()
+        v = judge_lidar(False, None, [], 0.25, [], p, angle_min_deg=0.0,
+                        near_m=p.opcheck_blind_near_m)
         assert [(b["key"], b["ok"]) for b in v.basis] == [("scan_alive", False)]
 
     def test_imu_real_machine_other_axes_are_display_only(self):

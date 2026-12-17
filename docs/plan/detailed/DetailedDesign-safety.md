@@ -410,10 +410,13 @@ GC ポーズの影響を受けたくない。判定ロジックは `obstacle_lim
 | --- | --- |
 | 有効なレンジ値がある | 距離で判定 |
 | `inf` / `nan`（本当に何も無い） | 空き |
-| **`blind_angle_ranges` に入る角度** | **未知。**その方向へは `v_reverse` 以下に制限する |
+| **`blind_angle_ranges` に入る角度** | **未知。**その方向へは `v_reverse` 以下に制限する（点の距離に関係なく） |
 
-`obstacle_limiter` は `blind_angle_ranges` を**自分のパラメータとして持つ**
-（`lidar_filter` と同じ値を `registry.yaml` から引く）。
+`obstacle_limiter` は `blind_angle_ranges` と `blind_max_range_m` を**自分のパラメータとして持つ**
+（`lidar_filter` と同じ値を `registry.yaml` から引く。`blind_max_range_m` の既定 0.7 m、0 以下で距離で限らない）。
+**距離の上限が効くのは、止まっているときの接近警告と接近距離（`observe_surround`）だけ**（2026-12-17 #30。Spec-safety.md §2.3.1）。
+死角の角度でも `blind_max_range_m` より遠い点は、本物の検出として距離で判定する。進む向きの減速と停止（`observe_cone`。もともと死角を除かない）と、
+死角方向の `v_reverse` の制限（`blind_direction_overlap`。角度だけで判定）は変えない（遠い点まで見えるようになっても、死角方向への速度制限は緩めない）。
 
 ### 4.4 死角マスクが未校正なら自律走行を拒否する
 

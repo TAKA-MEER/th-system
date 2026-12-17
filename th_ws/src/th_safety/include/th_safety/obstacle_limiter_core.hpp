@@ -179,6 +179,12 @@ struct ObstacleLimiterParams {
   // [(a0_deg, a1_deg), ...]。lidar_filter / scan_geometry と同じ規約
   // （laser_link 基準・反時計回り正。度で持ち、使う直前にラジアンへ変換する）。
   std::vector<std::pair<double, double>> blind_angle_ranges_deg;
+  // 死角として除く距離の上限（LiDAR の中心から。Spec-safety.md §2.3.1・#30）。
+  // 死角の向きでも、これより遠い点は本物の検出として使う（lidar_filter と同じ
+  // 境界。r <= blind_max_range_m を除く）。0 以下なら距離で限らず角度内を
+  // 全部除く（従来どおり。既存試験の既定値）。ノードは registry の
+  // blind_max_range_m（0.7）を入れる。
+  double blind_max_range_m = 0.0;
 };
 
 // ── 出力 ────────────────────────────────────────────────────
@@ -206,6 +212,9 @@ struct ObstacleLimiterOutput {
   // 機体の指令がほぼ 0 でない（＝動いている）。スピーカーの接近警告音は
   // この間だけ鳴らす（LimiterStatus.approach_warning_moving）（止まっているときの警告は画面だけ。Spec-safety.md §11）。
   bool moving = true;
+  // 障害物が理由で速度が落ちている（出力が障害物の上限に張り付いている）。
+  // 出力・action には影響しない読み取り専用の欄（#50）。早期 return の経路では常に false。
+  bool slowing = false;
 };
 
 // ── 純粋関数群（テストから直接呼べるように公開する） ────────────────

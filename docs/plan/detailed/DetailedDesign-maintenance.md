@@ -187,8 +187,17 @@ def judge_imu(calib_status: int, gyro_bias_rad_s: float, alive: bool, p) -> Chec
 **ズレの自動検知**: 静止状態で `/scan` を平均し、**恒常的に近距離を返す角度帯**を推定して
 `blind_angle_ranges` と比べる。差が `calib_blind_tolerance_deg` を超えたら NG。
 角度は laser_link 基準・反時計回り正（registry の `blind_angle_ranges` と同じ）。
+写り込みとみなす距離は `opcheck_blind_near_m`（既定 0.45 m。機体の外接円のすぐ外まで。2026-12-17 #30）。
 `/scan` の添字 × 刻みで推定した帯は `angle_min` 起点の実角度へ直してから比べる
 （`angle_min=-π` の実機では 180° ずれる。添字 0 で割れた帯は継ぎ目で 1 本に戻す）。
+
+**LiDAR を確かめるときの案内（2026-12-17 #30）**: S-30 の LiDAR は、選んだときの手順と確かめている間に
+「機体から 1 m 以上離れてください」を出す（始める前から終わるまで）。写り込みで NG（`blind_mismatch`）のときの理由は
+「人や物が近いと NG になります。1 m 以上離れて、もう一度確かめてください。離れても NG なら校正してください」とし、
+「校正へ」の誘導は残す。S-00 の自動判定でも同じ理由のときは同じ案内を出す。
+校正（`calib_runner`）は 2 つの距離を使い分ける。**消える点を数える側**（`count_masked`）と、**消えたことを確かめる側**（`unmasked_inside`）は、
+マスクと同じ `blind_max_range_m`（既定 0.7 m）。**写り込む帯を推定する側**（`persistent_near_ranges`・`estimate_blind_sectors`。選んだ範囲の外に帯が残っていないかの判定）は
+従来どおり 0.6 m（`BLIND_NEAR_M`。柱の縁の偽の点まで拾うため）。
 
 **`DEBT-2`（幅ゼロのマスク）はここで必ず NG になる。**
 推定された角度帯（4 か所・幅あり）と設定（幅ゼロ）が食い違うため。

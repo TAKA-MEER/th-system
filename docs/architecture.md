@@ -64,6 +64,8 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
 `/system/state` の `measure_*_cap` 4 項目を受け、速度は即座クランプ、加速度は
 通常時ランプの上限に `min` で効く（下げる方向にだけ。ロック・途絶・障害物の
 停止はランプを通らない）。
+`/safety/limiter_status`（`LimiterStatus`）の `slowing` は「障害物が理由で速度が落ちている」ことの読み取り専用の知らせです
+（#50）。自動ブレーキが効き、出力が障害物の上限 `v_allow` に張り付き（0.03 m/s の幅）、その `v_allow` が画面・モード・測定の上限と指令の大きさより小さく、並進が 0 でないときだけ立ちます。出力・止める条件・ランプには影響しません。
 
 各入力トピックの優先度・タイムアウト値は `th_bringup/launch/params_generation.py` の `TWIST_MUX_STRUCTURE` で変えます（起動時に `data/generated/twist_mux.yaml` が作られ、それを読む）。**静的な `th_safety/config/twist_mux.yaml` は読まれない**ので、書き換えても挙動は変わりません。
 
@@ -755,9 +757,18 @@ ros2 topic echo /esp32/imu_data --field angular_velocity.z
 上部構造の四隅の支柱が 4 つのセクタとして `/scan` に写り込む。**死角は校正の画面で選び直して確定する**
 （メインメニュー →「点検と校正 ▸」→「校正」の「LiDAR 死角」。校正 S-40。手順は [使い方.md](使い方.md) §3-9）。
 
+**死角マスクが除くのは、LiDAR の中心から `blind_max_range_m`（registry・既定 0.7 m、0 以下で距離で限らない）より近い点だけ。**
+それより遠い点は、死角の角度の中でもそのまま障害物として残る（Spec-safety.md §2.3.1。2026-12-17 #30。0.7 m は実機確認の暫定値）。
+`/scan_filtered`・`/scan_slam` の死角は「近い点を除く」だけで、遠い点や見えている障害物は消さない。始業点検が見る写り込みは
+`opcheck_blind_near_m`（既定 0.45 m。外接円のすぐ外まで）、校正が写り込む帯を推定する距離は 0.6 m のまま（消える点を数える・確かめるのは `blind_max_range_m`）。
+`obstacle_limiter` でこの上限が効くのは、止まっているときの接近警告と接近距離（`observe_surround`）だけ。死角の角度でも `blind_max_range_m` より遠い点は警告の対象にする
+（進む向きの減速・停止と、死角方向の `v_reverse` の制限は変えない。距離の上限では緩めない）。
+
 - 確定値は `/root/th_data/calib/current.yaml` の `BLIND`。次の bringup で、registry の出荷値
   （`th_params/config/registry.yaml` の `blind_angle_ranges`。2026-09-09 実測。`laser_link` 基準・反時計回り正・
   -180〜180° の平坦配列）より優先して `lidar_filter`・`obstacle_limiter`・`opcheck_runner` などへ入る。
+- `blind_max_range_m` は `lidar_filter`・`obstacle_limiter`・`calib_runner` が読む。S-50 からは変えず、registry か
+  `ros2 param set` で変える。
 - 確定するときは 3 つのノード（`lidar_filter`・`obstacle_limiter`・`opcheck_runner`）へ同時に適用し、1 つでも
   拒否されたら全部を戻す。`obstacle_limiter` は幅の上限を自分でも検査する。
 - **`perception_params.yaml` は死角を持たない**（出どころは registry の 1 本）。S-50 の「LiDAR 死角」は表示と
@@ -1295,10 +1306,14 @@ ros2 param set /follow_planner_mapless resume_distance 1.6
 
 支柱の写り込みが地図や障害物の判定に出るなら、死角を校正し直す（上の「LiDAR 死角の実測と更新」。
 `ros2 param set /lidar_filter blind_angle_ranges ...` はその場限りで、`obstacle_limiter` や始業点検とは食い違う）。
+遠くの障害物まで死角で消えてしまうときは `blind_max_range_m` を確かめる（0 以下だと距離で限らず死角の角度の点をすべて消す。既定 0.7 m）。
 
 ```bash
 # いま効いている死角（laser_link 基準・-180〜180° の平坦配列）
 ros2 param get /lidar_filter blind_angle_ranges
+
+# 死角として除く距離の上限（0.7 m。0 以下で無効）
+ros2 param get /lidar_filter blind_max_range_m
 
 # /scan と /scan_filtered を同時に RViz2 で比較
 ```

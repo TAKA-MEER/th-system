@@ -10,6 +10,8 @@
 // `answer_mismatch` comes from opcheck_runner.py itself (not check_core.py):
 // the ESTOP item's verdict is overridden to NG when the operator answers
 // "いいえ" (mismatch) to the visual-confirm question.
+export const LIDAR_BLIND_MISMATCH_GUIDE = '人や物が近いと NG になります。1 m 以上離れて、もう一度確かめてください。離れても NG なら校正してください'
+
 export const CHECK_REASON_LABELS = {
   ESTOP: {
     no_data: '非常停止ボタンの状態が届いていません（配線・GPIO を確認してください）',
@@ -36,7 +38,7 @@ export const CHECK_REASON_LABELS = {
     no_data: 'LiDAR のデータが届いていません',
     scan_stale: 'スキャンの周期が乱れています',
     coverage_gap: '無効なビームが連続する範囲があります',
-    blind_mismatch: '死角マスクの設定と実際の死角がずれています',
+    blind_mismatch: LIDAR_BLIND_MISMATCH_GUIDE,
   },
 }
 

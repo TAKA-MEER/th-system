@@ -20,6 +20,9 @@ constexpr double kRadToDeg = 180.0 / kPi;
 // 手動のスティックは離すと 0 になる。線速度・角速度のどちらかが残っていれば
 // 動いている扱いにする（その場旋回中は止まっていない）。
 constexpr double kCommandStoppedEps = 1e-3;
+// slowing（障害物で減速中）の判定で、出力が障害物の上限に張り付いているとみなす幅（m/s）。
+// 距離の揺れで slowing が点滅しないための幅（#50）。
+constexpr double kSlowingMarginMps = 0.03;
 
 // [0, 2*pi) に正規化する（arcs_overlap の相対角比較専用。normalize_angle
 // （scan_geometry.hpp・[-pi,pi) 版）とは値域が違うだけで意味は同じ）。
@@ -49,6 +52,7 @@ bool arcs_overlap(double a_start, double a_len, double b_start, double b_len) {
 // （Spec-safety.md §2.1）。観測できない（未受信・形が合わない）なら covered=false。
 ConeObservation observe_surround(const ScanSnapshot& scan,
                                  const std::vector<std::pair<double, double>>& blind_deg,
+                                 double blind_max_range_m,
                                  std::size_t min_points,
                                  const LaserPose2D& laser_pose,
                                  double body_length_m, double body_width_m) {
@@ -81,15 +85,19 @@ ConeObservation observe_surround(const ScanSnapshot& scan,
         break;
       }
     }
-    if (!in_blind) {
-      valid.push_back(r);
-      const double px = r * std::cos(ang);
-      const double py = r * std::sin(ang);
-      clearance = std::min(clearance,
-          point_to_body_clearance(laser_pose.x_m + cos_yaw * px - sin_yaw * py,
-                                  laser_pose.y_m + sin_yaw * px + cos_yaw * py,
-                                  body_length_m, body_width_m));
+    // 死角の向きでも除くのは近い点だけ（Spec-safety.md §2.3.1・#30。
+    // lidar_filter と同じ境界: r <= blind_max_range_m を除く）。遠い点は
+    // 本物の検出として使う。0 以下なら従来どおり角度内を全部除く。
+    if (in_blind && (blind_max_range_m <= 0.0 || r <= blind_max_range_m)) {
+      continue;
     }
+    valid.push_back(r);
+    const double px = r * std::cos(ang);
+    const double py = r * std::sin(ang);
+    clearance = std::min(clearance,
+        point_to_body_clearance(laser_pose.x_m + cos_yaw * px - sin_yaw * py,
+                                laser_pose.y_m + sin_yaw * px + cos_yaw * py,
+                                body_length_m, body_width_m));
   }
   if (valid.empty()) {
     ConeObservation o;
@@ -403,7 +411,8 @@ ObstacleLimiterOutput ObstacleLimiterCore::update(const ObstacleLimiterInputs& i
                                          in.dev_auto_brake_off);
         const double limit = std::max(0.0, std::min(in.screen_limit_mps, in.mode_limit_mps));
         const ConeObservation around =
-            observe_surround(in.scan, p.blind_angle_ranges_deg, p.obstacle_min_points,
+            observe_surround(in.scan, p.blind_angle_ranges_deg, p.blind_max_range_m,
+                             p.obstacle_min_points,
                              in.laser_pose, p.body_length_m, p.body_width_m);
         const double d = around.covered ? around.nearest_m
                                         : std::numeric_limits<double>::infinity();
@@ -528,7 +537,8 @@ ObstacleLimiterOutput ObstacleLimiterCore::update(const ObstacleLimiterInputs& i
   double v_allow_warn = v_allow_now;
   if (!moving && !dev_scan_bypass) {
     const ConeObservation around =
-        observe_surround(in.scan, p.blind_angle_ranges_deg, p.obstacle_min_points,
+        observe_surround(in.scan, p.blind_angle_ranges_deg, p.blind_max_range_m,
+                         p.obstacle_min_points,
                          in.laser_pose, p.body_length_m, p.body_width_m);
     approach_dist = around.covered ? around.nearest_m : std::numeric_limits<double>::infinity();
     approach_clear = around.covered
@@ -609,6 +619,22 @@ ObstacleLimiterOutput ObstacleLimiterCore::update(const ObstacleLimiterInputs& i
   } else {
     out.action = LimiterAction::CLAMP;
   }
+
+  // #50: 障害物が理由で速度が落ちているか。いま決めた出力から作る読み取り専用の欄で、
+  // 上で決めた出力・action には一切影響しない。
+  //  - policy_active（自動ブレーキの方針が効いている）
+  //  - 障害物の上限 v_allow_now が、障害物以外の上限（applied_limit と measure_v_cap の小さいほう）
+  //    と指令の大きさのどちらよりも小さい
+  //  - 出力の大きさが v_allow_now - kSlowingMarginMps 以上（上限に張り付いている）
+  //  - 出力の並進が 0 でない
+  double non_obstacle_limit = applied_limit;
+  if (in.state.measure_v_cap_mps > 0.0) {
+    non_obstacle_limit = std::min(non_obstacle_limit, in.state.measure_v_cap_mps);
+  }
+  const double cmd_mag = std::fabs(in.muxed.value.linear_x);
+  const double out_mag = std::fabs(out.out.linear_x);
+  out.slowing = policy_active && v_allow_now < non_obstacle_limit && v_allow_now < cmd_mag &&
+                out_mag >= v_allow_now - kSlowingMarginMps && out.out.linear_x != 0.0;
   return out;
 }
 

@@ -44,6 +44,7 @@ import {
   S30_MOTOR_FORWARD, S30_MOTOR_BACK, S30_MOTOR_LEFT, S30_MOTOR_RIGHT,
   S30_STATUS_DETAIL_TITLE, S30_STATUS_WAITING, S30_STATUS_MEASURING, S30_NO_REPLY,
   S30_IMU_CALIB_TITLE, S30_IMU_CALIB_LABELS, S30_LIDAR_VIEW_TITLE, S30_LIDAR_NO_SCAN, S30_LIDAR_MASK_UNKNOWN,
+  S30_LIDAR_KEEP_AWAY,
   S30_BASIS_TITLE, S30_BASIS_VALUE, S30_BASIS_THRESHOLD, S30_BASIS_LABELS,
   s30BasisValueText, s30BasisThresholdText,
   S30_BACK, S30_CONFIRM, S30_ABORT2, S30_STEPS, s30StepIndex,
@@ -370,7 +371,12 @@ export default function S30Opcheck() {
         )
       }
       if (shownItem === 'IMU') return <div className="fig"><ImuLive ros={ros} /></div>
-      return <div className="fig"><LidarLive ros={ros} /></div>
+      return (
+        <div>
+          <p className="note warn" data-testid="s30-lidar-keep-away">{S30_LIDAR_KEEP_AWAY}</p>
+          <div className="fig"><LidarLive ros={ros} /></div>
+        </div>
+      )
     }
     // Running.
     if (activeItem === 'ESTOP') {
@@ -437,6 +443,7 @@ export default function S30Opcheck() {
     return (
       <div>
         <div className="row"><ResultMark result="UNKNOWN" testId="s30-running-mark" />{runningText}</div>
+        <p className="note warn" data-testid="s30-lidar-keep-away">{S30_LIDAR_KEEP_AWAY}</p>
         <LidarLive ros={ros} />
       </div>
     )
