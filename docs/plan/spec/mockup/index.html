@@ -99,6 +99,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .tg .nstop{background:#8e1f1f;color:#fff;cursor:pointer}
 .tg .nrun{background:var(--ctrl);color:#fff;cursor:pointer;box-shadow:inset 0 0 0 3px #fff}
 .tg .nrun.blink{animation:blink 2.4s ease-in-out infinite}   /* D43: 操作を促すのはゆっくりした明滅 */
+.tg2 .press.blink{animation:blink2 2.4s ease-in-out infinite}   /* #40: S-10「向く」も押せる間はゆっくり明滅する */
+.b.look.blink{animation:blink2 2.4s ease-in-out infinite}
+.s20-notes{position:absolute;left:38%;width:26%;top:10px;background:#ffd100;color:#161b22;border-radius:10px;padding:10px 14px;font-size:15px;line-height:1.5;z-index:6;cursor:pointer}   /* #75: 登録の結果は上部中央で折り返す */
 @keyframes blink{50%{box-shadow:inset 0 0 0 3px rgba(255,255,255,.15)}}
 .tg .off{color:var(--dim)}
 .tg .sep{flex:none;width:2px;background:var(--bd-hi)}
@@ -318,7 +321,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .blink-fast{animation:afp .4s steps(1,end) infinite}   /* 予約（D43）。いまは使わない */
 .sz-new .autoframe{top:134px}
 @keyframes afp{0%{opacity:1}50%{opacity:.15}}
-@media (prefers-reduced-motion:reduce){.autoframe.pulse,.blink-fast,.tg .nrun.blink,.tg2 .go-run.blink{animation:none}}
+@media (prefers-reduced-motion:reduce){.autoframe.pulse,.blink-fast,.tg .nrun.blink,.tg2 .go-run.blink,.tg2 .press.blink,.b.look.blink{animation:none}}
 .broken{position:absolute;left:0;right:0;top:140px;padding:24px;font-size:20px;color:var(--warn-tx)}
 
 /* §6.8 画面の地: 明るい（案）。1 色 1 意味（D37）はそのまま、地と文字の明暗だけを入れ替える */
@@ -753,7 +756,7 @@ const S = {
   target:0,   // 人検出の対象（レーダーの候補の番号。null＝選んでいない。見失っても自動で選び直さない）
   order:['A-1','A-2','B-2','B-1','C-1'],   // 配電盤の順番（「次の配電盤」の順。D60）   // 異常（全画面に共通。D53）
   help:{on:true},   // ヘルプ表示（2026-11-15 ユーザー案。設定で切り替え）
-  prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, tap:null, ordering:null, sub:'mapping', method:'pose', reserved:'dim', reg:null, regStep:0, pins:6}, // D115: 入ったときは「いまの姿勢で」
+  prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, note:null, tap:null, ordering:null, sub:'mapping', method:'pose', reserved:'dim', reg:null, regStep:0, pins:6}, // D115: 入ったときは「いまの姿勢で」
 }
 const SUBS = {
   menu:[['top','一番上'],['field','試験場 ▸'],['drive','走行 ▸'],['maint','点検と校正 ▸']],
@@ -1098,7 +1101,8 @@ function menuView(){
       <div style="margin-top:10px">${btn('toast:接続確認の詳細（S-00 相当）','詳細',{cls:'exit'})}</div></div>`}
     <div class="sec"><h3>バッテリー</h3><div style="font-size:22px;font-weight:800">82 %</div></div>
     <div class="sec full"><h3>運用の終了</h3><div class="kv">未保存のデータ<span class="cnt">4 件</span></div>
-      <button class="b halt" data-btn data-act="shutdown">制御系を停止する</button></div></div>`
+      <button class="b halt" data-btn data-act="shutdown">制御系を停止する</button>
+      ${S.menu.sd?.phase==='done' ? `<div class="kv" style="margin-top:8px"><i></i>停止が完了しました。電源を切って構いません。もう一度使うときは、PCで起動し直してください</div>` : ''}</div></div>`
   return header('メインメニュー', false, '') + `<div class="body">${opbar}<div class="content"><div class="mcol">${left}</div>${side}</div></div>`
 }
 
@@ -1258,6 +1262,7 @@ function prepView(){
   let mainInner = mapSVG({robot:s==='return'?C(172,100,90):C(150,66,180), path:s==='return'?[C(172,100),C(172,150),C(175,176)]:null, partial:true, scan:true, pins:pinsNow, sel:p.ordering?null:p.sel, bubBody:editBody, order:true, orderList:p.ordering})
   mainInner += `<div class="mapctl">${btn('rotL','左へ回す',{icon:'rotL',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('rotR','右へ回す',{icon:'rotR',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('ordStart','順番を決める',{dis:!mapping||!!p.ordering,why:'地図作成中に決められます'})}</div>`
   if (s!=='entry' && p.method==='person') mainInner += radarSVG(false, !S.tracker)   // H1-5: レーダーは「人の位置で」の登録の間だけ地図の右上に重ねる（§3.10）
+  if (p.note) mainInner += `<div class="s20-notes" data-btn data-act="noteClose">${p.note}<div style="text-align:right"><span style="font-weight:800">閉じる</span></div></div>`   // #75: 登録の結果は上部中央（道具・窓・吹き出し・帯と重ならない）
   if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
       ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`
@@ -1268,13 +1273,15 @@ function prepView(){
   const arrow=(x,y,a,len,col)=>{ const ex=x+len*Math.cos(a), ey=y+len*Math.sin(a)
     return `<path d="M${x} ${y}L${ex} ${ey}" stroke="${col}" stroke-width="6"/><path d="M${ex} ${ey}l${-18*Math.cos(a-0.5)} ${-18*Math.sin(a-0.5)}M${ex} ${ey}l${-18*Math.cos(a+0.5)} ${-18*Math.sin(a+0.5)}" stroke="${col}" stroke-width="6" stroke-linecap="round"/>` }
   if (p.warn){ const w=p.warn, [x,y]=w.pos, deg=w.ang*180/Math.PI, ax=x-56*Math.cos(w.ang), ay=y-56*Math.sin(w.ang)
-    // 壁から離して登録したときのピンを点線で重ねる
+    // 壁から離して登録したときのピンを点線で重ねる（#74: 下がっても離れない向きでは点線も出さない）
     mk += pinShape(w.kind, x, y, deg, {fill:'var(--act,#2f6bc6)', stroke:'#fff'})
-       + pinShape(w.kind, ax, ay, deg, {fill:'rgba(255,255,255,.75)', stroke:'var(--act,#2f6bc6)', dash:'5 4'})
-       + `<text x="${ax}" y="${ay+44}" text-anchor="middle" font-size="20" font-weight="800" style="fill:var(--act,#2f6bc6);stroke:#fff" stroke-width="5" paint-order="stroke">離した位置</text>`
+       + (w.nohelp ? '' : pinShape(w.kind, ax, ay, deg, {fill:'rgba(255,255,255,.75)', stroke:'var(--act,#2f6bc6)', dash:'5 4'})
+       + `<text x="${ax}" y="${ay+44}" text-anchor="middle" font-size="20" font-weight="800" style="fill:var(--act,#2f6bc6);stroke:#fff" stroke-width="5" paint-order="stroke">離した位置</text>`)
        + `<text x="${x}" y="${y-30}" text-anchor="middle" font-size="20" font-weight="800" style="fill:#161b22;stroke:#fff" stroke-width="5" paint-order="stroke">このまま</text>`
     bandCls=' ab'
-    band = `<span class="stp">${ic('warn')}壁に近い</span><span class="msg">${w.kn}　壁まで 0.32 m</span>${btn('wallMove','壁から離して登録',{cls:'fwd'})}${btn('wallKeep','このまま登録')}${btn('wallCancel','やめる')}` }
+    band = w.nohelp
+      ? `<span class="stp">${ic('warn')}壁に近い</span><span class="msg">${w.kn}　壁まで 0.32 m。この向きでは、下がっても壁から離れません。「やめる」を押して、向きか位置を変えて登録し直してください</span>${btn('wallKeep','このまま登録')}${btn('wallCancel','やめる')}`
+      : `<span class="stp">${ic('warn')}壁に近い</span><span class="msg">${w.kn}　壁まで 0.32 m</span>${btn('wallMove','壁から離して登録',{cls:'fwd'})}${btn('wallKeep','このまま登録')}${btn('wallCancel','やめる')}` }
   else if (p.ordering){ const n=p.ordering.length, all=S.order.length
     band = `<span class="stp">順番 ${n} / ${all}</span><span class="msg">${n<all ? `${n+1} 番目の配電盤を押す` : 'すべて決めました'}</span>${btn('ordOk','決める',{cls:'fwd',dis:n===0,why:'配電盤を 1 つ以上押してから'})}${btn('ordRedo','やり直す',{dis:n===0,why:'まだ押していません'})}${btn('ordCancel','やめる')}` }
   else if (p.tap){ const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '配電盤'
@@ -1369,7 +1376,7 @@ function act(a, id){
     // 登録したピンが壁に近ければ警告の窓（M3）。案の画面では切り替え「登録するピンが壁に近い」で出す
     // 登録したピンが壁に近ければ帯で警告し、地図に「離した位置」を重ねる。pos・ang は地図の座標（画面の上）
     const robotPos = () => { const {P}=mapProj(), q=C(150,66); return {pos:P(q[0],q[1]), ang:(180+S.map.rot)*Math.PI/180} }
-    const registered = (kn, at=robotPos()) => { if (p.nearWall) p.warn={kn, kind: kn==='待機場所'?'home':'panel', ...at}; else { p.pins++; toast(`${kn}を登録した`) } }
+    const registered = (kn, at=robotPos()) => { if (p.nearWall) p.warn={kn, kind: kn==='待機場所'?'home':'panel', nohelp:p.nearWall==='nohelp', ...at}; else { p.pins++; p.note=`${kn}を登録した`; setTimeout(()=>{ if (p.note===`${kn}を登録した`){ p.note=null; render() } },3000) } }
     switch(a){
       case 'rotL': S.map.rot=(S.map.rot+345)%360; break
       case 'rotR': S.map.rot=(S.map.rot+15)%360; break
@@ -1400,9 +1407,10 @@ function act(a, id){
       case 'regRec': if (p.regStep<2) p.regStep=2; else { p.sub='mapping'; registered('待機場所') } break
       case 'tapOk': { const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '配電盤'; p.tap=null; registered(kn, {pos:t.pt, ang:Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])}); break }
       case 'tapCancel': p.tap=null; break
-      case 'wallMove': p.warn=null; toast('壁から離した位置で登録した'); p.pins++; break
-      case 'wallKeep': p.warn=null; toast('このまま登録した'); p.pins++; break
-      case 'wallCancel': p.warn=null; toast('登録をやめた'); break
+      case 'wallMove': p.warn=null; p.note='壁から離した位置で登録した'; p.pins++; setTimeout(()=>{ if (p.note==='壁から離した位置で登録した'){ p.note=null; render() } },3000); break
+      case 'wallKeep': p.warn=null; p.note='このまま登録した'; p.pins++; setTimeout(()=>{ if (p.note==='このまま登録した'){ p.note=null; render() } },3000); break
+      case 'wallCancel': p.warn=null; p.note='登録をやめました'; break
+      case 'noteClose': p.note=null; break
       case 'ordUp': case 'ordDown': { const o=S.order, i=o.indexOf(p.sel), j=i+(a==='ordUp'?-1:1); [o[i],o[j]]=[o[j],o[i]]; break }
       case 'regCancel': p.sub='mapping'; break
       case 'goHome': p.sub='return'; break
@@ -1468,6 +1476,7 @@ const NOTES = {
   },
   prep:{
     changed:[
+      '<b>2026-12-17（#74・#75）</b>: 下がっても壁から離れない向きでは「壁から離して登録」と点線ピンを出さず案内だけ出す（切り替え「下がっても離れない向き」で試せる）。登録の結果は地図の上端中央に出て道具・窓・吹き出し・帯と重ならず折り返す',
       '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。左上の操作バー・主表示（地図＋レーダー＋地図の道具＋地図の下の登録の帯）・右列 ① ピンの件数 ② 停止│走行（予約。S-14 と同じ高さ）③ 保存・待機場所に戻る ④ 手動（常設）。A〜C の配置の案は消した',
       '<b>2026-11-22（3）</b>: 帯は登録の帯に重ねて出し、地図の大きさを変えない（D66）。順番の番号は配電盤の印の中に出す（D67）',
       '<b>2026-11-22（2）</b>: 地図タップは押してドラッグ（離した所が向き）。登録中・地図タップ・壁に近い・順番決めの帯を地図の下へ出し、地図を塞がない。壁に近いときは「離した位置」のピンを点線で重ねる。ピンの印を向きが分かる形に。「順番を決める」（地図の左上）で配電盤を押した順に番号を振る',
@@ -1485,7 +1494,7 @@ const NOTES = {
       'タブを無くした（いま 4）。「待機場所に戻る」をタブの奥から出した',
     ],
     opts:[
-      {q:'登録するピンが壁に近い（試し）', k:['prep','nearWall'], v:[[false,'近くない'],[true,'近い']], why:'「近い」にして登録すると、壁に近い警告の帯と「離した位置」のピンが出る（M3）'},
+      {q:'登録するピンが壁に近い（試し）', k:['prep','nearWall'], v:[[false,'近くない'],[true,'近い'],['nohelp','下がっても離れない向き']], why:'「近い」にして登録すると警告の帯と「離した位置」のピンが出る。「下がっても離れない向き」ではボタンと点線は出ず案内だけ出る（#74）'},
       {q:'予約の「走行」の見せ方', k:['prep','reserved'], v:[['dim','薄く（押せない）'],['inert','押せるが何も起きない']], why:'未決 3。いまは何も起きないのに白枠で目立つ'},
     ],
     look:['人検出を止めて「人の位置で」を選び、動かすまでの流れ','方式を先に選ぶ流れで、登録先を押し間違えないか'],
@@ -1810,9 +1819,9 @@ function connectView(){
 
 /* ---------- S-10／S-12 追従系（型: 走らせる） ---------- */
 // 「確認」（向くだけで動かない）の置き方は未決（screens §1.2 の a〜c）
-function tog3(stop, look, run, runLabel){
+function tog3(stop, look, run, runLabel, blinkLook=false){
   const side=(k,st,lab)=> st==='en'
-    ? (k==='stop' ? `<div class="go-stop" data-act="stop"><span>${lab}</span></div>` : `<div class="${k==='run'?'go-run blink':'press'}" data-act="${k}"><span>${lab}</span></div>`)
+    ? (k==='stop' ? `<div class="go-stop" data-act="stop"><span>${lab}</span></div>` : `<div class="${k==='run'?'go-run blink':(k==='look'&&blinkLook)?'press blink':'press'}" data-act="${k}"><span>${lab}</span></div>`)
     : `<div class="idle off" data-act="" data-why="${st==='cur'?(k==='stop'?'止まっています':k==='look'?'向いています':'走っています'):'対象を選んでから'}"><span>${lab}</span></div>`
   const pressable=[stop,look,run].includes('en')
   return `<div class="tg tg2 big" data-btn ${pressable?'':'data-dis'} data-help="toggle" data-nolong>${side('stop',stop,'停止する')}<span class="sep"></span>${side('look',look,'向く')}<span class="sep"></span>${side('run',run,runLabel+'する')}</div>`
@@ -1826,8 +1835,8 @@ function followView(){
   const E = {stop:'cur', look:'dis', run:'dis'}
   if (s==='ready'){ E.look='en'; E.run='en' } else if (s==='run'){ E.stop='en'; E.run='cur'; E.look='dis' } else if (s==='paused'){ E.look='en'; E.run='en' }
   const runLabel = s==='paused' ? '再開' : '走行'
-  const toggle = f.conf==='a' ? tog3(E.stop, E.look, E.run, runLabel) : tog(E.stop, E.run, {runLabel, note:'対象を選んでから', big:true, help:'toggle'})
-  const lookBtn = f.conf==='b' ? btn('look','向く',{cls:'look',dis:E.look!=='en',why:s==='run'?'走っています':'対象を選んでから',help:'look'}) : ''
+  const toggle = f.conf==='a' ? tog3(E.stop, E.look, E.run, runLabel, !T) : tog(E.stop, E.run, {runLabel, note:'対象を選んでから', big:true, help:'toggle'})
+  const lookBtn = f.conf==='b' ? btn('look','向く',{cls:'look'+((E.look==='en'&&!T)?' blink':''),dis:E.look!=='en',why:s==='run'?'走っています':'対象を選んでから',help:'look'}) : ''
   const saveBtn = T ? btn('save','保存',{dis:!(s==='paused'),why:s==='run'?'止めてから保存します':'記録がまだありません',help:'save'}) : ''
   const ops = (lookBtn||saveBtn) ? `<div class="row">${lookBtn}${saveBtn}</div>` : ''
   const where = s==='entry' ? '' : T ? `<span>記録</span><b>${s==='pick'||s==='ready'?'0.0 m　0:00':'12.4 m　1:32'}</b>` : (S.target==null ? `<span style="color:var(--warn-tx)">対象を選んでいません</span>` : `<span>対象まで</span><b>1.8 m</b>`)
@@ -2134,7 +2143,7 @@ function menuWin(){
   if (w==='autoask') return `<div class="scrim"></div><div class="win"><div class="wt">自律動作を許可しますか</div><div class="wb">${btn('autoNo','許可しない')}${btn('autoYes','許可する',{cls:'fwd'})}</div></div>`
   const d=S.menu.sd
   if (d.phase==='stopping') return `<div class="scrim"></div><div class="win"><div class="wt">制御系を止めています</div><div class="prog"><i style="width:55%"></i></div></div>`
-  if (d.phase==='done') return `<div class="scrim"></div><div class="win"><div class="wt">${mk('ok')}止まりました</div><div class="wl">機体の電源を切れます</div></div>`
+  if (d.phase==='done') return `<div class="scrim"></div><div class="win"><div class="wt">${mk('ok')}停止が完了しました</div><div class="wl">電源を切って構いません。</div><div class="wl">もう一度使うときは、PCで起動し直してください</div><div class="wb">${btn('sdDoneClose','閉じる')}</div></div>`
   const row=(k,n)=>{ const v=d[k]
     return `<div class="gr" style="display:flex;align-items:center;gap:10px;min-height:60px;font-size:19px"><span style="flex:1">${n}</span>${v==='pending'
       ? btn('sdSave','保存',{id:k}) + btn('sdDrop', d.arm===k?'もう一度押すと破棄':'破棄', {id:k, cls: d.arm===k?'caution armed':''})
@@ -2160,6 +2169,7 @@ function extAct(a, id){
       case 'sdSave': d[id]='saved'; d.arm=null; return true
       case 'sdDrop': if (d.arm===id){ d[id]='dropped'; d.arm=null } else d.arm=id; return true
       case 'sdStop': d.phase='stopping'; setTimeout(()=>{ if (S.menu.sd===d){ d.phase='done'; render() } },1500); return true
+      case 'sdDoneClose': S.menu.win=null; return true   // 窓だけ閉じる。区画の知らせは残る（つながると消える）
     }
     return false }
   if (a==='bkUnlock'||a==='brakeOn'||a==='brakeOff'){ const b=S.bk[id]
@@ -2284,7 +2294,7 @@ NOTES.menu.changed.push('<b>2026-11-23 全画面への展開</b>: 下の階層�
 Object.assign(NOTES, {
   connect:{changed:['<b>型: 見る・変える</b>。表を<b>つながりの図</b>にした。つながらない機器から先の線が灰の点線になり、どこで切れたかを位置で読む（G1）','必須の機器は大きい印、任意（カメラ）は小さい印。だめでも運用に入れる','総合の文「運用に入れます」を消した。「メインメニューへ」が押せることで分かる（押せないときは理由）','再起動の表示をヘッダの札へ（D21）'],
     look:['「LiDAR が来ない」で、何を直せばよいかが図と 1 行で分かるか','図にすると機器の並びが変わるたびに描き直しが要る（未決 9）'], opts:[]},
-  follow:{changed:['<b>いまの実装に画面が無い</b>（S-10・S-12 の jsx が無い）。走らせる型で初めて作る','主表示はレーダー。候補を押して選ぶ（S-20・S-21 と同じ）','右列 ① は対象までの距離（S-12 は記録の量）、② は停止│走行、③ は S-12 だけ保存、④ は手動（常設）','S-12 は入口のカードで経路を選び、選ぶと記録が始まる（SM-3.1.2-012）。地図はレーダーの左下に小さく'],
+  follow:{changed:['<b>2026-12-17（#40・#54）</b>: S-10「向く」は押せる間だけゆっくり明滅し、向いている間は札「向いている」。S-12（教示）の「向く」は明滅しない。記録の経過時間は記録中だけ数え、一時停止では止まって再開で続きから数える（新しい記録は 0 から）','<b>いまの実装に画面が無い</b>（S-10・S-12 の jsx が無い）。走らせる型で初めて作る','主表示はレーダー。候補を押して選ぶ（S-20・S-21 と同じ）','右列 ① は対象までの距離（S-12 は記録の量）、② は停止│走行、③ は S-12 だけ保存、④ は手動（常設）','S-12 は入口のカードで経路を選び、選ぶと記録が始まる（SM-3.1.2-012）。地図はレーダーの左下に小さく'],
     look:['「確認」（向くだけ）の置き方 a〜c を比べる（未決 5）','「記録中」は中立の札＋丸の印（D70）'],
     opts:[{q:'画面', k:['follow','teach'], v:[[false,'S-10 追従走行'],[true,'S-12 教示（追従）']], why:'S-12 は S-10 に「保存」と記録の量を足しただけ（Spec-webui.md §3.4）'},
       {q:'「確認」の置き方（未決 5）', k:['follow','conf'], v:[['a','a 3 面のトグル'],['b','b 別のボタン（決定 D90。少し動くので薄い緑）'],['c','c 置かない']], why:'spec の操作カードは 停止／確認／走行。D33 のトグルは 2 面。c は機体の仕様を改める（G3）'}]},
