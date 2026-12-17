@@ -526,6 +526,27 @@ class TestJudgeLidar:
         v = judge_lidar(True, 9.9, [], 0.25, [], p, angle_min_deg=0.0, near_m=p.opcheck_blind_near_m)
         assert v.reason == "scan_stale"
 
+    def test_person_at_05m_with_20deg_width_is_ok(self):
+        # #30: 0.5 m に立つ人（幅 20°）は写り込み（opcheck_blind_near_m=0.45）と
+        # みなさない。死角の設定と一致していても、ずれていても OK 側。
+        inc = 5.0
+        mask = [False] * 5 + [True] * 4 + [False] * 5
+        p = make_params(opcheck_blind_near_m=0.45)
+        v = judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.5)), inc,
+                        [25.0, 45.0], p, angle_min_deg=0.0,
+                        near_m=p.opcheck_blind_near_m)
+        assert v == OK()
+
+    def test_pillar_at_033m_shifted_10deg_is_ng(self):
+        # #30: 0.33 m の柱が設定から 10° ずれている → 写り込みとして NG。
+        inc = 5.0
+        mask = [False] * 5 + [True] * 4 + [False] * 5   # 25..45°
+        p = make_params(opcheck_blind_tolerance_deg=5.0, opcheck_blind_near_m=0.45)
+        v = judge_lidar(True, 0.2, _frames(_near_arr(mask, inc, near=0.33)), inc,
+                        [15.0, 35.0], p, angle_min_deg=0.0,
+                        near_m=p.opcheck_blind_near_m)
+        assert v.reason == "blind_mismatch"
+
     def test_near_m_controls_which_points_count_as_reflection(self):
         # #30: 写り込みとみなす近距離の上限（opcheck_blind_near_m）を判定が使う。
         # 0.5 m の近距離帯は 0.45 m なら写り込みでない（設定がずれていても OK）、
