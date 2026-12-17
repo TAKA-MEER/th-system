@@ -26,6 +26,14 @@
 #s20 .s20-radar svg.radar{width:100%;height:100%;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
 #s20 .s20-radar .tracker-control{flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;font-size:15px;color:var(--mut)}
 
+/* 登録の結果・拒否の理由（#75。S-12・S-13 の .drv-notes の置き場は共通部品のまま、
+ * S-20 だけこのクラスで移す）: 上部の中央。左端（38%）は左上の道具と吹き出しの
+ * 右、右端（38+26=64%）は右上の人検出の窓と、その下の凡例の左に来る（横・縦とも
+ * 実測で重ならない割合）。長い文はこの幅で折り返す。下の帯にも届かない。
+ * 地図の大きさは変えない。 */
+#s20 .drv-notes.s20-notes{left:38%;width:26%;top:10px;transform:none;align-items:flex-start;z-index:6}
+#s20 .drv-notes.s20-notes .note{white-space:normal;text-align:left}
+
 /* ピンの吹き出し（地図の道具の下） */
 #s20 .s20-balloon{position:absolute;top:76px;left:10px;z-index:5;width:300px;max-width:calc(100% - 20px)}
 

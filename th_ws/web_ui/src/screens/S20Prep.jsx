@@ -1096,9 +1096,10 @@ export default function S20Prep() {
           </>
         ) : entry}
       </div>
-      {/* 登録の結果・拒否の理由: 主表示の上端の中央に重ねる（S-12・S-13 の .drv-notes と同じ置き場） */}
+      {/* 登録の結果・拒否の理由: #75 S-20 だけ別の置き場（.s20-notes）。地図の道具・
+          人検出の窓・吹き出し・帯と重ならない位置で、折り返して全部見せる */}
       {(hereMsg || returnErr) && (
-        <div className="drv-notes">
+        <div className="drv-notes s20-notes">
           {hereMsg && (
             <>
               <div className={`note${hereMsg.ok ? '' : ' err'}`} data-testid="s20-reg-here-msg">{hereMsg.text}</div>
