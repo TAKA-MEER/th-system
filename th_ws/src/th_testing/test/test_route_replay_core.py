@@ -513,3 +513,52 @@ def test_replay_runner_lookahead_scales_with_speed():
                 and isinstance(n.args[0], ast.Constant)):
             decls[n.args[0].value] = True
     assert 'replay_lookahead_min_m' in decls
+
+
+# ── #52 already_at_end ──────────────────────────────────────────
+from route_replay_core import already_at_end  # noqa: E402
+
+_P52 = ReplayParams(arrive_dist_m=0.20)
+_SLACK = 0.30
+_STRAIGHT = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)]
+_RIGHT = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, math.pi / 2)]
+_OUT_BACK = [(0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (0.0, 0.0, math.pi)]
+_LOOP = [(0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (2.0, 2.0, math.pi / 2),
+         (0.0, 2.0, math.pi), (0.0, 0.0, math.pi / 2)]
+
+
+def _at_end_cases():
+    cases = []
+    for name, pts in [('straight', _STRAIGHT), ('right', _RIGHT)]:
+        cases.append((name + '_start', pts, pts[0], False))
+        cases.append((name + '_mid', pts, pts[1], False))
+        cases.append((name + '_end', pts, pts[-1], True))
+        rev = reverse_points(pts)
+        cases.append((name + '_rev_start_at_orig_end', rev, rev[0], False))
+        cases.append((name + '_rev_end_at_orig_start', rev, rev[-1], True))
+    return cases
+
+
+def test_already_at_end_straight_and_right_both_directions():
+    for _name, pts, pose, expected in _at_end_cases():
+        assert already_at_end(pose, pts, 0, _P52, _SLACK) is expected, _name
+
+
+def test_already_at_end_start_of_close_routes_is_false():
+    # 行って戻る・一周: 始点では終点近接でも「終わりの端」扱いしない（#83 とは別扱い）。
+    assert already_at_end(_OUT_BACK[0], _OUT_BACK, 0, _P52, _SLACK) is False
+    assert already_at_end(_LOOP[0], _LOOP, 0, _P52, _SLACK) is False
+    rev = reverse_points(_OUT_BACK)
+    assert already_at_end(rev[0], rev, 0, _P52, _SLACK) is False
+
+
+def test_already_at_end_no_points_or_no_pose():
+    assert already_at_end((0.0, 0.0, 0.0), [], 0, _P52, _SLACK) is False
+    assert already_at_end(None, _STRAIGHT, 0, _P52, _SLACK) is False
+
+
+def test_already_at_end_near_end_within_slack():
+    # 終点から arrive_dist 内で、残り道のりも arrive+slack 以下なら True。
+    assert already_at_end((1.9, 0.0, 0.0), _STRAIGHT, 0, _P52, _SLACK) is True
+    # 途中（残り 1m）は到着判定が false なので False。
+    assert already_at_end((1.0, 0.0, 0.0), _STRAIGHT, 0, _P52, _SLACK) is False

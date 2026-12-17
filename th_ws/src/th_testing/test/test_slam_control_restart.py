@@ -266,3 +266,96 @@ def test_l_teach_reset_refused_once_recording(slam, monkeypatch):
     out = slam._cb_map_session_open(_open_reset_request(), resp)
     assert out.success is False
     assert touched == [], '記録中なのに slam_toolbox を落とした'
+
+
+# ════════════════════════════════════════════════════════
+# #81: /slam_control/open_stage（'restarting' / 'loading' / ''）
+from std_msgs.msg import String as _StringMsg
+
+
+@pytest.fixture()
+def stage_probe():
+    """open_stage の受信順を記録する試験用ノード（Bool の probe と同流儀）。"""
+    node = rclpy.create_node('test_slam_control_open_stage')
+    received = []
+    qos = QoSProfile(
+        depth=20,
+        reliability=QoSReliabilityPolicy.RELIABLE,
+        durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
+    node.create_subscription(_StringMsg, '/slam_control/open_stage',
+                             lambda msg: received.append(str(msg.data)), qos)
+    yield node, received
+    node.destroy_node()
+
+
+def test_m_reload_stage_restarting_loading_then_clear(stage_probe, slam, tmp_path, monkeypatch):
+    """m (#81): reload は kill 前に restarting、deserialize 中は loading、
+    終わったら ''（開いていない）へ戻る。"""
+    node, stages = stage_probe
+    _spin(node, 1.0)
+    stages.clear()
+    saw = {}
+
+    def fake_kill():
+        _spin(node, 0.3)
+        saw['at_kill'] = list(stages)
+        return [424242]
+
+    def fake_deserialize(*a):
+        _spin(node, 0.3)
+        saw['at_deserialize'] = list(stages)
+        return SimpleNamespace(), None
+
+    monkeypatch.setattr(slam, '_kill_slam_toolbox', fake_kill)
+    monkeypatch.setattr(slam, '_wait_for_slam_restart', lambda *a: None)
+    monkeypatch.setattr(slam, '_set_localization', lambda *a: None)
+    monkeypatch.setattr(slam_control, 'call_and_wait', fake_deserialize)
+
+    resp = SimpleNamespace(success=None, message='')
+    out = slam._handle_map_reload(resp, _reload_base(tmp_path), _reload_request())
+    assert out.success is True
+    _spin(node, 0.5)
+    assert 'restarting' in saw.get('at_kill', []), f'kill 時に restarting が出ていない: {saw}'
+    assert 'loading' in saw.get('at_deserialize', []), f'deserialize 時に loading が出ていない: {saw}'
+    assert stages[-1] == '', f'終了後に空へ戻っていない: {stages}'
+
+
+def test_n_reload_exception_clears_stage(stage_probe, slam, tmp_path, monkeypatch):
+    """n (#81): reload の途中で例外が起きても段は '' へ戻る（残らない）。"""
+    node, stages = stage_probe
+    _spin(node, 1.0)
+    stages.clear()
+    monkeypatch.setattr(slam, '_kill_slam_toolbox', lambda: [424242])
+    monkeypatch.setattr(slam, '_wait_for_slam_restart', lambda *a: None)
+    monkeypatch.setattr(slam, '_set_localization',
+                        lambda *a: (_ for _ in ()).throw(RuntimeError('boom')))
+    monkeypatch.setattr(slam_control, 'call_and_wait',
+                        lambda *a: (SimpleNamespace(), None))
+
+    resp = SimpleNamespace(success=None, message='')
+    with pytest.raises(RuntimeError):
+        slam._handle_map_reload(resp, _reload_base(tmp_path), _reload_request())
+    _spin(node, 0.5)
+    assert 'restarting' in stages, f'例外前に restarting が出ていない: {stages}'
+    assert stages[-1] == '', f'例外後に段が残っている: {stages}'
+
+
+def test_o_discard_stage_restarting_then_clear_on_service_back(stage_probe, slam, monkeypatch):
+    """o (#81): 破棄は kill 後に restarting、サービス復帰の検知で '' へ戻る。"""
+    node, stages = stage_probe
+    _spin(node, 1.0)
+    stages.clear()
+    monkeypatch.setattr(slam_control, '_find_slam_toolbox_pids', lambda: [424242])
+    monkeypatch.setattr(slam, '_kill_slam_toolbox', lambda: [424242])
+    _fresh_state(slam, 'IDLE', 'NONE')
+
+    resp = SimpleNamespace(success=None, message='')
+    out = slam._cb_discard_map(SimpleNamespace(), resp)
+    assert out.success is True
+    _spin(node, 0.5)
+    assert 'restarting' in stages, f'kill 後に restarting が出ていない: {stages}'
+
+    slam._cli_localization = SimpleNamespace(service_is_ready=lambda: True)
+    slam._check_slam_restart()
+    _spin(node, 0.5)
+    assert stages[-1] == '', f'サービス復帰後に段が戻っていない: {stages}'

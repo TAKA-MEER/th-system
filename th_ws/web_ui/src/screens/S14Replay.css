@@ -66,3 +66,7 @@
 #s14 .s14-guide{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* 地図の更新の切り替えは出さない（使えない間。§3.3 (c)）。 */
+/* #52: 終わりの端の文は地図の上の帯（地図の大きさ・ボタン位置は変えない） */
+#s14 .s14-atend-band{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;
+  max-width:min(92%,640px);background:var(--panel);color:var(--tx);border:2px solid var(--jis-y);
+  border-radius:8px;padding:8px 12px;font-weight:700;font-size:calc(var(--fs) * .95);text-align:center}

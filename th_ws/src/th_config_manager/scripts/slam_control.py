@@ -361,6 +361,11 @@ class SlamControl(Node):
         # 起動時に一度 false を publish する（変化のたびに即 publish し、
         # 周期任せにしない。TRANSIENT_LOCAL なので後から来た購読者にも届く）。
         self._pub_restarting.publish(Bool(data=False))
+        # #81: 地図を開く段（restarting/loading/空文字）。変化したときだけ出す。
+        self._open_stage = ''
+        self._pub_open_stage = self.create_publisher(
+            String, '/slam_control/open_stage', status_qos)
+        self._pub_open_stage.publish(String(data=''))
         # Spec-onsite §4.0.2: 地図更新 OFF の間 /map を凍結する map_freezer へ、
         # 「どの地図を写しに取るか」の契機（opening/opened/saving/saved/…）を知らせる。
         # 履歴を取りこぼさないよう depth 20。boot は slam_control の起動ごとの乱数で、
@@ -574,6 +579,11 @@ class SlamControl(Node):
     def _report(self, text: str):
         self._pub_last_result.publish(String(data=text))
 
+    def _set_open_stage(self, stage: str) -> None:
+        if stage != self._open_stage:
+            self._open_stage = stage
+            self._pub_open_stage.publish(String(data=stage))
+
     def _sync_estimator_restarting(self, service_ready=None) -> None:
         """O-e3: 純関数 estimator_restarting() の結果を publish する。
 
@@ -594,6 +604,9 @@ class SlamControl(Node):
         if value != self._estimator_restarting:
             self._estimator_restarting = value
             self._pub_restarting.publish(Bool(data=value))
+        if not value and self._open_stage == 'restarting':
+            # 破棄の再起動待ちが終わった（復帰検知 or 締切）。reload 系は finally で戻す。
+            self._set_open_stage('')
 
     def _set_localization(self, enabled: bool, timeout_s: float = SERVICE_TIMEOUT_SEC) -> "str | None":
         """slam_toolbox の localization モードを切り替える。エラー文字列 or None を返す。
@@ -1213,6 +1226,7 @@ class SlamControl(Node):
         reload_ok = False
         # O-e3: kill の前に true（_reload_in_progress と同じ区間）。
         self._sync_estimator_restarting()
+        self._set_open_stage('restarting')
         try:
             old_pids = self._kill_slam_toolbox()
             if not old_pids:
@@ -1243,6 +1257,7 @@ class SlamControl(Node):
                 req.initial_pose.y = float(request.initial_y)
                 req.initial_pose.theta = float(request.initial_yaw)
 
+            self._set_open_stage('loading')
             _result, err = call_and_wait(
                 self, self._cli_deserialize, req, DESERIALIZE_TIMEOUT_SEC)
             if err:
@@ -1256,6 +1271,7 @@ class SlamControl(Node):
             reload_ok = True
             self._publish_anchor('opened')
         finally:
+            self._set_open_stage('')
             if not reload_ok:
                 # kill 済みなので前の地図は無く、読み直しも済んでいない
                 self._publish_anchor('unloaded')
@@ -1278,6 +1294,7 @@ class SlamControl(Node):
         """
         self._reload_in_progress = True
         self._sync_estimator_restarting()
+        self._set_open_stage('restarting')
         try:
             old_pids = self._kill_slam_toolbox()
             if not old_pids:
@@ -1301,6 +1318,7 @@ class SlamControl(Node):
             self._publish_venue_status()
             return None
         finally:
+            self._set_open_stage('')
             # 途中で失敗しても、kill した時点で前の地図は無い
             self._publish_anchor('unloaded')
             self._reload_in_progress = False
@@ -1351,6 +1369,7 @@ class SlamControl(Node):
             # 死んだものとして扱って即 true を出す（遅れると node_down が先に発火する）。
             self._discard_deadline = time.monotonic() + RESPAWN_WAIT_SEC
             self._sync_estimator_restarting(service_ready=False)
+            self._set_open_stage('restarting')
 
         return self._finish(
             response, None, '地図を破棄しました（slam_toolbox を再起動中）')

@@ -478,7 +478,9 @@ export const S14_END = '終点'
 export const S14_START_LABEL = '始点'
 // 経路を選び直す（§3.7。一時停止中だけ。T-REPLAY-11）。押せない間の理由も出す。
 export const S14_RESELECT = '経路を選び直す'
-export const S14_RESELECT_REASON = '一時停止中に選び直せます'
+export const S14_RESELECT_REASON = '再生の前か一時停止中に選び直せます'
+export const S14_AT_END_FWD = '機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）'
+export const S14_AT_END_REV = '機体は経路の始点にいます。終点へ戻すか、順再生を選んでください（「経路を選び直す」から）'
 // 経路を選ぶまでは「再生」は押せない（§3.7 入口）。押せない理由（§3.3.3）。
 export const S14_SELECT_REASON = '経路を選んでから'
 // 「地図全体から探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
@@ -695,7 +697,7 @@ export const S21_OPEN_VENUE_DONE = '会場地図を開きました'
 export const S21_OPEN_VENUE_FAIL = '会場地図を開けませんでした。「もう一度」を押してください'
 // WS-9Y: /map_session/open（reload。最大 45s+30s）の間、地図タブに出す
 // オーバーレイ文言。押す前提は「機体を待機場所（HOME ピン）に置いてから」。
-export const S21_MAP_LOADING = '会場地図を読み込んでいます…'
+export const S21_MAP_LOADING = '地図を読み込んでいます'
 export const S21_RETRY = 'もう一度'   // D121: 失敗したら理由と「もう一度」を出す
 export const S21_HEAD_DEST = '行き先'
 export const S21_PREP_CHIP = '準備中'

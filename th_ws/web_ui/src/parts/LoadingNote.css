@@ -1,0 +1,40 @@
+/* LoadingNote (#81): 地図を開く待ちの共通表示。回る印 + 段の文 + 経過秒。 */
+.loading-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.loading-spinner {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  border: 0.18em solid currentColor;
+  border-top-color: transparent;
+  animation: loading-spin 1s linear infinite;
+}
+.loading-note.is-stale .loading-spinner {
+  animation: none;
+}
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner { animation: none; }
+}
+/* 地図の上の重ね表示（HTML の帯。回転しても読める） */
+.loading-note-map-overlay {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: calc(100% - 16px);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--panel, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+  font-weight: 600;
+  text-align: center;
+}

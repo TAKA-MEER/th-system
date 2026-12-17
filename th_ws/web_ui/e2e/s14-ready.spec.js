@@ -82,7 +82,8 @@ test('地図の読み込み中は地図の上に出て、読み込み後に消�
   await openS14(page, 'LOCALIZE', { localize_quality: 'searching' }, { map: MAP })
   const loading = page.getByTestId('s14-map-overlay')
   await expect(loading).toBeVisible()
-  await expect(loading).toContainText('地図を読み込んでいます')
+  // #81: 段が空で searching の間は「いまの位置を探しています」
+  await expect(loading).toContainText('いまの位置を探しています')
 
   // 読み込みが終わって READY へ進む（実機の evt.localize_done 相当）。
   await page.evaluate(() => window.__thSetTestRouteStatus({ localize_quality: 'high' }))

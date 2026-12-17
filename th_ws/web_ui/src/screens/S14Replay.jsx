@@ -15,6 +15,7 @@
 //           * --ui.finish--> IDLE（終了）
 import { useEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
+import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useRouteDelete } from '../ros/useRouteDelete.js'
@@ -38,6 +39,7 @@ import ReplaySpeedControl from '../parts/ReplaySpeedControl.jsx'
 import { routeDisplayName } from '../parts/routeDisplayName.js'
 import { REPLAY_SPEED_RATIOS } from '../parts/replaySpeed.js'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
+import LoadingNote from '../parts/LoadingNote.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import { baseToWorld } from '../mapGeometry.js'
 import './S14Replay.css'
@@ -53,6 +55,7 @@ import {
 } from '../i18n/screens.js'
 import {
   localizeQualityView, localizeQualityText, localizeQualityLabel, replayRunGate, mapLoadingVisible,
+  replayAtEndView,
 } from './s14Localize.js'
 import { noMapRoute } from './routeMapWarning.js'
 import {
@@ -71,6 +74,7 @@ const QUALITY_MARK = {
 
 export default function S14Replay({ onFinish }) {
   const { ros, state, stale } = useSystemState()
+  const openStage = useSlamOpenStage(ros)
   const sendTrigger = useTrigger()
   const routes = useRouteCatalog(ros)
   const routeStatus = useRouteStatus(ros)
@@ -104,8 +108,13 @@ export default function S14Replay({ onFinish }) {
   const selecting = stateName === 'ROUTE_SEL' || reselecting
 
   useEffect(() => {
-    if (stateName !== 'PAUSE') setReselecting(false)
+    if (stateName !== 'PAUSE' && stateName !== 'READY') setReselecting(false)
   }, [stateName])
+
+  // #52: 読み込んだ向き（status.reverse）を選定カードの初期値にする。
+  useEffect(() => {
+    if (typeof routeStatus?.reverse === 'boolean') setReverse(routeStatus.reverse)
+  }, [routeStatus?.reverse])
 
   // #80: 経路が 1 件だけなら初めから選んでおく。選んだ経路が一覧から消えたら
   // （削除で 2→1 件など）残りの 1 件を選び直し、消えた id を残さない。
@@ -129,7 +138,8 @@ export default function S14Replay({ onFinish }) {
     && qualityView.level !== 'searching'
     && qualityView.level !== 'failed'
     && qualityView.level !== 'off_route'
-  const runGate = replayRunGate(stateName, routeStatus?.localize_quality)
+  const runGate = replayRunGate(stateName, routeStatus?.localize_quality, routeStatus)
+  const atEndView = replayAtEndView(stateName, routeStatus)
   const mapLoading = mapLoadingVisible(
     stateName, routeStatus?.localize_quality, routeMap != null)
   // 地図の読み込み中（地図がまだ届いていない）。探索中（searching）とは別に、札は「読み込み中」・
@@ -274,9 +284,19 @@ export default function S14Replay({ onFinish }) {
         ariaLabel={S20_MAP_ARIA}
         noPoseLabel={S20_MAP_NO_POSE}
         robotLabel={S20_MAP_ROBOT}
-        overlayText={mapLoading ? S14_MAP_LOADING : null}
         testId="s14"
       />
+      <LoadingNote
+        active={mapLoading}
+        stage={openStage}
+        localizeQuality={routeStatus?.localize_quality}
+        stale={stale}
+        testId="s14-map-overlay"
+        variant="map-overlay"
+      />
+      {atEndView.atEnd && !selecting && (
+        <div className="s14-atend-band" data-testid="s14-at-end" role="alert">{atEndView.text}</div>
+      )}
       {selecting && (
         <div className="card s14-select-card" data-mc="entry-card" data-testid="s14-select-card">
           <h3>{S14_SELECT_TITLE}</h3>
@@ -446,7 +466,7 @@ export default function S14Replay({ onFinish }) {
   // 終点まで走り切った一時停止は続きが無いので「再開する」ではない（モックアップの end。§3.7）
   const runLabel = stateName === 'PAUSE' && !arrived ? TOGGLE_RESUME : TOGGLE_REPLAY
   const stopEnabled = !disabledAll && stateName === 'RUN'
-  const runEnabled = !disabledAll && !selecting && !arrived
+  const runEnabled = !disabledAll && !selecting && !arrived && !atEndView.atEnd
     && (stateName === 'READY' || stateName === 'PAUSE') && runGate.enabled
   // 終端（arrived）の理由は ① の「終点」＋終了の案内で示す。吹き出しを出すと
   // トグルが高くなって下の列が動くので、ここでは出さない。
@@ -494,10 +514,10 @@ export default function S14Replay({ onFinish }) {
       </HelpTip>
       <HelpTip helpKey="s14-reselect">
         <ReasonButton
-          className="wide"
+          className={`wide${atEndView.atEnd ? ' blink-slow' : ''}`}
           data-testid="s14-reselect"
-          disabled={disabledAll || stateName !== 'PAUSE' || reselecting}
-          reason={stateName !== 'PAUSE' ? S14_RESELECT_REASON : null}
+          disabled={disabledAll || (stateName !== 'PAUSE' && stateName !== 'READY') || reselecting}
+          reason={(stateName !== 'PAUSE' && stateName !== 'READY') ? S14_RESELECT_REASON : null}
           reasonTestId="s14-reselect-reason"
           onClick={() => setReselecting(true)}
         >

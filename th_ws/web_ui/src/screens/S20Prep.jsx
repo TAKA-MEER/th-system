@@ -38,6 +38,7 @@
 // onTrigger/onClick を空関数にしない（全操作ボタンを e2e/s20-prep.spec.js で検証）。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
+import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useSetFlag, TRACKER_FLAG } from '../ros/useSetFlag.js'
 import { trackerStopAllowed } from '../modes/trackerControlPolicy.js'
@@ -64,6 +65,7 @@ import JogConsole from '../parts/JogConsole.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import TrackerControl from '../parts/TrackerControl.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
+import LoadingNote from '../parts/LoadingNote.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import PersonDetectToggle from '../parts/PersonDetectToggle.jsx'
@@ -82,8 +84,8 @@ import {
   S20_PIN_REREGISTER_PERSON, S20_PIN_YAW,
   S20_PINWARN_CANCEL, S20_PINWARN_MSG, S20_PINWARN_NO_RETREAT, S20_PINWARN_PLACE, S20_PINWARN_RETREAT,
   S20_REG_HERE_OK, S20_REG_FAILED_DEFAULT, S20_REGISTER_TITLE,
-  S20_RESET_ARMED, S20_RESET_BUSY, S20_RESET_FAIL, S20_RESET_IDLE,
-  S20_MAP_LOADING, S20_RETRY,
+  S20_RESET_ARMED, S20_RESET_FAIL, S20_RESET_IDLE,
+  S20_RETRY,
   S20_WIZ_MSG_STEP1, S20_WIZ_MSG_STEP2, S20_WIZ_REGISTER,
   S20_UNSAVED,
   S20_METHOD_PERSON, S20_METHOD_POSE, S20_METHOD_TAP,
@@ -124,6 +126,7 @@ const METHODS = [
 
 export default function S20Prep() {
   const { ros, state, stale } = useSystemState()
+  const openStage = useSlamOpenStage(ros)
   const sendTrigger = useTrigger()
   // brief-tracker-default-off §3.4: 人検出の開始/停止（/system/set_flag
   // tracker_enabled）。状態の正本は server（state.tracker_enabled）。
@@ -650,7 +653,7 @@ export default function S20Prep() {
         <>
           <div className="note" data-testid="s20-map-gate-msg">{S20_ENTRY_REMAINING(pins.length)}</div>
           {entryBusy ? (
-            <div className="note mt" data-testid="s20-map-gate-busy">{S20_MAP_LOADING}</div>
+            <LoadingNote active stage={openStage} stale={stale} testId="s20-map-gate-busy" />
           ) : (
             <>
           <HelpTip helpKey="s20-resume">
@@ -669,7 +672,7 @@ export default function S20Prep() {
           {entryErr && <div className="note err mt" data-testid="s20-map-gate-err">{entryErr}</div>}
           {entryErr && !entryBusy && <button type="button" className="btn mt" data-testid="s20-map-gate-retry" onClick={handleStartMapping}><span>{S20_RETRY}</span></button>}
           {resetBusy ? (
-            <div className="note mt" data-testid="s20-reset-busy">{S20_RESET_BUSY}</div>
+            entryBusy ? null : <LoadingNote active stage={openStage} stale={stale} testId="s20-reset-busy" />
           ) : (
             <div className="well mt" data-testid="s20-reset-venue">
               <HelpTip helpKey="s20-reset">
@@ -689,7 +692,7 @@ export default function S20Prep() {
         <>
           <div className="note" data-testid="s20-map-gate-msg">{S20_MAP_GATE_MSG}</div>
           {entryBusy ? (
-            <div className="note mt" data-testid="s20-map-gate-busy">{S20_MAP_LOADING}</div>
+            <LoadingNote active stage={openStage} stale={stale} testId="s20-map-gate-busy" />
           ) : (
             <HelpTip helpKey="s20-resume">
               <button

@@ -62,6 +62,8 @@ SPEC_FANOUT = {
     # -11 は C-09c-teach-confirm、-14 は C-11-teach-confirm を足して各 +1。
     "SM-3.1.2-012": 3, "SM-3.1.2-014": 2,
     "SM-3.1.2-156": 2, "SM-3.1.2-157": 2, "SM-3.1.2-158": 4, "SM-3.1.2-159": 3,
+    # #52: SM-3.1.2-161（終わりの端での再生拒否）は READY と PAUSE の拒否 2 行。
+    "SM-3.1.2-161": 2,
     # 1b-9 SG-A9: SM-3.1.2-066（作業中は行き先を拒否）は、IDLE_P からの遷移行 T-ATP-05 と、
     # WORKING の拒否行 T-ATP-05-working（拒否理由 working_in_progress を返す）の 2 行。
     "SM-3.1.2-066": 2,
@@ -214,6 +216,7 @@ _STATIC_GUARD_OVERRIDES = {
     "route_arg_valid": {"arg": {"new": True}},
     "route_exists": {"route_ids": ("R1",), "arg": {"id": "R1"}},
     "route_loaded": {"route_loaded": True},
+    "route_at_end": {"route_at_end": True},
     "venue_unloaded": {"venue_unloaded": True},
     "venue_unloaded_nav_goto": {"venue_unloaded": True, "arg": {"kind": "PANEL"}},
     "home_pin_exists": {"pin_kinds": ("HOME",)},

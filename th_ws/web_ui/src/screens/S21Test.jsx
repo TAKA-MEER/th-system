@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSystemState } from '../ros/useSystemState.js'
+import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useParamsOverrides } from '../ros/useParamsOverrides.js'
 import { useSetFlag, TRACKER_FLAG } from '../ros/useSetFlag.js'
@@ -51,6 +52,7 @@ import HelpTip from '../parts/HelpTip.jsx'
 import AutoBrakeDevCard from '../parts/AutoBrakeDevCard.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
+import LoadingNote from '../parts/LoadingNote.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import attributes from '../generated/attributes.json'
 import {
@@ -68,7 +70,6 @@ import {
   S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
   S20_PIN_YAW, S21_PREP_CHIP, S21_HEAD_DEST, S21_HEAD_PANEL, S21_WIZ_STEP_LABEL,
   S21_SELECT_HINT,
-  S21_MAP_LOADING,
   S21_RETRY, S21_OPEN_VENUE_FAIL,
   S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT, S21_OPEN_VENUE_HOW, S21_OPEN_VENUE_DENY,
   S21_DEST_HOME, S21_DEST_NEXT_DEST, S21_DEST_LAST_HOME, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
@@ -113,6 +114,7 @@ const MOVING_STATES = ['NAV', 'ALIGN', 'BLOCKED']
 
 export default function S21Test({ onExit }) {
   const { ros, state, stale } = useSystemState()
+  const openStage = useSlamOpenStage(ros)
   // 1b-5 (SG-A6): 会場地図の読み直しは停止中だけ（Spec.md SD-9）。
   const mapOpAllowed = venueOpenAllowed(state, stale)
   const sendTrigger = useTrigger()
@@ -570,7 +572,7 @@ export default function S21Test({ onExit }) {
           <div className="note" data-testid="s21-map-gate-msg">{S21_OPEN_VENUE_HINT}</div>
           <div className="note mut" data-testid="s21-map-gate-how">{S21_OPEN_VENUE_HOW}</div>
           {venueBusy ? (
-            <div className="note" data-testid="s21-map-gate-busy">{S21_MAP_LOADING}</div>
+            <LoadingNote active stage={openStage} stale={stale} testId="s21-map-gate-busy" />
           ) : (
             <HelpTip helpKey="venueOpen">
               <ReasonButton
@@ -618,10 +620,16 @@ export default function S21Test({ onExit }) {
             ariaLabel={S20_MAP_ARIA}
             noPoseLabel={S20_MAP_NO_POSE}
             robotLabel={S20_MAP_ROBOT}
-            overlayText={venueBusy ? S21_MAP_LOADING : null}
             rotationDeg={mapSession && mapSession.slot === 'VENUE' ? mapSession.view_rotation_deg : null}
             testId="s21"
             blocked={isNavMode && stateName === 'BLOCKED'}
+          />
+          <LoadingNote
+            active={venueBusy}
+            stage={openStage}
+            stale={stale}
+            testId="s21-map-overlay"
+            variant="map-overlay"
           />
           {selectedPin && (
             <div className="card s21-pin-bubble" data-testid="s21-pin-bubble">

@@ -1,6 +1,6 @@
 // h7-map-open-loading.spec.js — D121: 地図を開く間の読み込み中の表示。
 //
-// 押したら「地図を読み込んでいます」/「会場地図を読み込んでいます」が出て、
+// 押したら「地図を読み込んでいます」/「地図を読み込んでいます」が出て、
 // ボタンは押せない見た目になり、二重に送らない。開いたら地図へ。
 // 失敗したら理由と「もう一度」が出て、もう一度押せる。
 import { test, expect } from '@playwright/test'
@@ -35,7 +35,7 @@ test('S-21: 押した直後に読み込み中が出、二重に送らず、開�
   await deferred(page, 'open', '__thTestOpenVenueMap')
   await page.getByTestId('s21-map-gate-open').click()
   await expect(page.getByTestId('s21-map-gate-busy')).toBeVisible()
-  await expect(page.getByTestId('s21-map-gate-busy')).toContainText('会場地図を読み込んでいます')
+  await expect(page.getByTestId('s21-map-gate-busy')).toContainText('地図を読み込んでいます')
   await expect(page.getByTestId('s21-map-gate-open')).toHaveCount(0)
   const calls1 = await page.evaluate(() => window.__thOnsiteServiceCalls ?? [])
   expect(calls1.filter((c) => c.service === '/map_session/open')).toHaveLength(1)
