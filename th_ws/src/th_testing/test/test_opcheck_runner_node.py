@@ -146,6 +146,7 @@ def generate_test_description():
             # 影響しない
             'blind_angle_ranges': [10.0, 20.0, 100.0, 110.0,
                                    190.0, 200.0, 280.0, 290.0],
+            'opcheck_blind_near_m': 0.45,
         }],
         output='screen',
     )
@@ -601,7 +602,7 @@ class TestOpcheckRunnerNode(unittest.TestCase):
             '切り替え後も前の項目（MOTOR）の押下で指令が出た'
         self._publish_hold('NONE')
 
-    def _publish_band_scan(self):
+    def _publish_band_scan(self, person_m=None):
         # angle_min=-π（実機と同じ）の 360 ビームに、実角度 10..20° の
         # 近距離帯（=`blind_angle_ranges` どおり）を置く
         msg = LaserScan()
@@ -617,6 +618,9 @@ class TestOpcheckRunnerNode(unittest.TestCase):
             i0 = int(round(band[0] + 180.0)) % 360
             for d in range(int(round(band[1] - band[0]))):
                 msg.ranges[(i0 + d) % 360] = 0.3
+        if person_m is not None:   # 死角の設定の外（実角度 60..80°）に人が立った
+            for i in range(240, 260):
+                msg.ranges[i] = person_m
         self.pub_scan.publish(msg)
 
     _BANDS = ((10.0, 20.0), (100.0, 110.0), (190.0, 200.0), (280.0, 290.0))
@@ -696,6 +700,36 @@ class TestOpcheckRunnerNode(unittest.TestCase):
         各帯が幅 5° 未満で消えて OK になり、この試験が赤くなる（T-14）。"""
         args = self._drive_sparse_lidar(10.0)
         assert args.get('result') == 'NG', args
+
+    def _judge_lidar_with_person(self, person_m, timeout=6.0):
+        self._set_mode('OPCHECK', 'LIST')
+        res = self._run_item('LIDAR')
+        assert res.started, res.message
+        self._events.clear()
+        self._status.clear()
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._publish_band_scan(person_m)
+            self._spin(0.1)
+            hits = [e for e in self._events
+                    if e.event == 'evt.check_result'
+                    and json.loads(e.arg_json).get('item') == 'LIDAR']
+            if hits:
+                return json.loads(hits[-1].arg_json), [
+                    st.detail for st in self._status if st.item == 'LIDAR']
+        raise AssertionError('LIDAR 項目の evt.check_result が出なかった')
+
+    def test_j4_person_within_near_range_is_ng(self):
+        """死角の外 0.35 m に人が立つと、写り込みとして NG（#30）。"""
+        args, details = self._judge_lidar_with_person(0.35)
+        assert args.get('result') == 'NG', args
+        assert 'blind_mismatch' in details, details
+
+    def test_j5_person_outside_near_range_is_ok(self):
+        """0.5 m なら写り込みとみなさない。ノードが `opcheck_blind_near_m` を渡さず
+        校正の 0.6 m を使う変異で赤になる（#30）。"""
+        args, details = self._judge_lidar_with_person(0.5)
+        assert args.get('result') == 'OK', (args, details)
 
     # ════════════════════════════════════════════════════════
     # m. ESTOP: 離→押→離で OK。押した時点では確定しない（SG-B4）
