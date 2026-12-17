@@ -482,6 +482,68 @@ class TestMeasurementFallbackOnRealServer:
             assert server._measure_unavailable_response(None, Request(), 5173) is None
 
 
+class TestViewerConfig:
+    """引数が config.json（報告のフォームに書く値）まで届くことを、実サーバで見る。"""
+
+    def _fetch_config(self, tmp_path, extra_args):
+        with _server_module() as server:
+            stopped = threading.Event()
+            server.rclpy.init = lambda args=None: None
+            server.rclpy.spin = lambda node: stopped.wait()
+            server.rclpy.shutdown = stopped.set
+
+            class FakeNode(_Node):
+                def __init__(self, scene_dir, lan=False):
+                    pass
+
+                def set_http_ready(self):
+                    pass
+
+                def destroy_node(self):
+                    pass
+
+            server.SimViewNode = FakeNode
+            port = _unused_port()
+            shutdown = threading.Event()
+            thread = threading.Thread(target=server.main, kwargs={
+                'argv': ['--web-dir', str(tmp_path), '--webui-dist',
+                         str(tmp_path / 'none'), '--viewer-port', str(port),
+                         '--ws-port', str(_unused_port())] + extra_args,
+                'shutdown_event': shutdown}, daemon=True)
+            thread.start()
+            try:
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        with urllib.request.urlopen(
+                                f'http://127.0.0.1:{port}/config.json',
+                                timeout=1) as response:
+                            return json.loads(response.read())
+                    except OSError:
+                        if time.monotonic() > deadline:
+                            raise
+                        time.sleep(0.02)
+            finally:
+                shutdown.set()
+                thread.join(timeout=10)
+                assert not thread.is_alive()
+
+    def test_report_values_reach_config_json(self, tmp_path):
+        config = self._fetch_config(tmp_path, [
+            '--commit', 'abc1234', '--log-name', '20261217-090000.log',
+            '--default-scene'])
+        assert config['commit'] == 'abc1234'
+        assert config['log'] == '20261217-090000.log'
+        assert config['default_scene'] is True
+        assert config['lan'] is False
+        assert len(config['bounds']) == 4
+
+    def test_scene_is_not_default_unless_told(self, tmp_path):
+        config = self._fetch_config(tmp_path, ['--commit', '', '--log-name', ''])
+        assert config['default_scene'] is False
+        assert config['commit'] == '' and config['log'] == ''
+
+
 class TestPersonTimerNoticeWiring:
     def _make_node(self, server):
         node = object.__new__(server.SimViewNode)

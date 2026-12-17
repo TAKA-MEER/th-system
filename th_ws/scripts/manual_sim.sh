@@ -138,7 +138,9 @@ if [ -n "$FK_SCENE_DIR" ]; then
     echo "シーン: $FK_SCENE_DIR（既定の現場シーン）"
 fi
 
+DEFAULT_SCENE=0
 if [ -z "$SCENE_DIR" ]; then
+    DEFAULT_SCENE=1
     # th の既定シーン（panel_room_no_actor.world、機体 -4,-3,0）を一時フォルダへ寄せる。
     DEFAULT_WORLD="$TH_WS_DIR/src/th_bringup/worlds/panel_room_no_actor.world"
     [ -f "$DEFAULT_WORLD" ] || { err "既定のワールドが見つかりません: $DEFAULT_WORLD"; exit 1; }
@@ -413,6 +415,7 @@ elif ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
 fi
 
 # ── コンテナの起動 ─────────────────────────────────────────────
+# 値の無い -e（COMMIT・LOG_NAME）は、ログを作ったあとに export した値が渡る。
 # ネットワークは既定のブリッジでポートだけ公開する（--network host と
 # SHM だけの DDS では slam_toolbox の再起動後に deserialize_map が
 # 返らなくなり会場地図が開けなかった。実測。fix6-1）。
@@ -433,6 +436,9 @@ DOCKER_RUN=(
     -e "MANUAL_SIM_ROBOT_X=$ROBOT_X"
     -e "MANUAL_SIM_ROBOT_Y=$ROBOT_Y"
     -e "MANUAL_SIM_ROBOT_YAW=$ROBOT_YAW"
+    -e "MANUAL_SIM_DEFAULT_SCENE=$DEFAULT_SCENE"
+    -e MANUAL_SIM_COMMIT
+    -e MANUAL_SIM_LOG_NAME
     -v "$TH_WS_DIR/src:/manual_src/src:ro"
     -v "$TH_WS_DIR/scripts:/manual_src/scripts:ro"
     -v "$TH_WS_DIR/sim_viewer:/manual_src/sim_viewer:ro"
@@ -487,9 +493,13 @@ else
     OUT_FILE="$TMP_OUT"
 fi
 
+COMMIT="$(git -c safe.directory='*' -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+[ -n "$COMMIT" ] || COMMIT="不明"
+# 画面の「バグ報告」に書き込む（container_entry.sh → sim_view_server.py）。
+export MANUAL_SIM_COMMIT="$COMMIT"
+export MANUAL_SIM_LOG_NAME="${LOG_FILE##*/}"
+
 if [ -n "$OUT_FILE" ]; then
-    COMMIT="$(git -c safe.directory='*' -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
-    [ -n "$COMMIT" ] || COMMIT="不明"
     {
         echo "日時: $(date '+%Y-%m-%d %H:%M:%S')"
         echo "コミット: $COMMIT"

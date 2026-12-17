@@ -1,0 +1,50 @@
+name: シミュレーションのバグ報告
+description: シミュレーションの画面の「バグ報告」から開くと、状況が自動で入る
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **このリポジトリは誰でも読めます。** 先方の情報・試験場の写真・人の顔・パスワードや鍵は書かない・貼らないでください。
+  - type: textarea
+    id: actual
+    attributes:
+      label: 起きたこと
+      description: 画面に出た文言はそのまま書く
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動き
+    validations:
+      required: true
+  - type: dropdown
+    id: safety
+    attributes:
+      label: 安全にかかわるか
+      description: 止まるべきときに止まらない、勝手に動き出す、人や物に当たりそうになった、など
+      options:
+        - はい
+        - いいえ
+        - 分からない
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 手順と頻度
+      placeholder: |
+        1. …
+        2. …
+        頻度: 毎回 / 3 回に 1 回 / 1 度だけ
+  - type: textarea
+    id: logs
+    attributes:
+      label: 画面の写し・ログ
+      description: 画像は Win+Shift+S で撮り、ここで Ctrl+V。ログのファイル（名前は下の「状況」）はここへドラッグ
+  - type: textarea
+    id: context
+    attributes:
+      label: 状況
+      description: 自動で入る。そのままでよい。空なら、シミュレーションの「バグ報告」から開き直すか、コミットと日時を書く

@@ -685,6 +685,85 @@ class TestManualSimOpenAndLog:
 
 
 @pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestManualSimReportValues:
+    """画面の「バグ報告」に書く値が、コンテナとサーバまで届くこと。"""
+
+    def test_commit_log_and_scene_are_passed_to_docker(self, scene_dir,
+                                                       tmp_path):
+        log_dir = tmp_path / 'logs'
+        port, = _free_ports(1)
+        common = {
+            'TH_MANUAL_SIM_PORTS': str(port),
+            'TH_SIM_LOG_DIR': _bash_path(str(log_dir)),
+            'MANUAL_SIM_COMMIT': 'stale-from-shell',
+            'MANUAL_SIM_LOG_NAME': 'stale-from-shell',
+        }
+        fakebin = _make_fake_docker(
+            tmp_path,
+            'echo "args: $*"; echo "commit=[$MANUAL_SIM_COMMIT]"; '
+            'echo "log=[$MANUAL_SIM_LOG_NAME]"; exit 0')
+        dist_index, created = _ensure_dist()
+        try:
+            result = _run_real(tmp_path, fakebin, scene_dir, [], common)
+            assert result.returncode == 0, result.stderr
+            log, = log_dir.glob('*.log')
+            assert f'log=[{log.name}]' in result.stdout, result.stdout
+            head = log.read_text(encoding='utf-8').splitlines()[1]
+            assert head.startswith('コミット: ')
+            commit = head[len('コミット: '):]
+            assert commit and commit != 'stale-from-shell'
+            assert f'commit=[{commit}]' in result.stdout, result.stdout
+            # 値なしの -e は docker が呼び出し側の環境から写す。
+            assert '-e MANUAL_SIM_COMMIT -e MANUAL_SIM_LOG_NAME ' in result.stdout
+            # 渡されたシーンは公開のものと分からないので 0。
+            assert 'MANUAL_SIM_DEFAULT_SCENE=0' in result.stdout
+
+            # ログを作れなかったら、名前は空で渡す。
+            blocker = tmp_path / 'blocker'
+            blocker.write_text('not a dir', encoding='utf-8')
+            result = _run_real(
+                tmp_path, fakebin, scene_dir, [],
+                {**common, 'TH_SIM_LOG_DIR': _bash_path(str(blocker / 'sub'))})
+            assert result.returncode == 0, result.stderr
+            assert 'log=[]' in result.stdout, result.stdout
+        finally:
+            _cleanup_dist(dist_index, created)
+
+    def test_only_panel_room_is_the_default_scene(self, scene_dir):
+        result = _run_bash(['--scene', 'default', '--dry-run'])
+        assert 'MANUAL_SIM_DEFAULT_SCENE=1' in result.stdout, result.stderr
+        result = _run_bash(['--scene', scene_dir, '--dry-run'])
+        assert 'MANUAL_SIM_DEFAULT_SCENE=0' in result.stdout, result.stderr
+
+    def test_entry_passes_values_to_server(self, tmp_path):
+        # container_entry.sh のサーバの引数を組み立てる所だけを本当に動かす。
+        text = open(_ENTRY, encoding='utf-8').read()
+        start = text.index('SERVER_ARGS=(')
+        block = text[start:text.index('python3 "$WS/sim_viewer/sim_view_server.py"')]
+        driver = tmp_path / 'driver.sh'
+        driver.write_text(block + '\nprintf "%s|" "${SERVER_ARGS[@]}"\n',
+                          encoding='utf-8')
+
+        def run(env):
+            full_env = {k: v for k, v in os.environ.items()
+                        if not k.startswith('MANUAL_SIM_')}
+            full_env.update(env)
+            return subprocess.run(
+                [BASH, _bash_path(str(driver))], env=full_env,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding='utf-8', timeout=30).stdout
+
+        out = run({'MANUAL_SIM_COMMIT': 'abc1234',
+                   'MANUAL_SIM_LOG_NAME': 'x y.log',
+                   'MANUAL_SIM_DEFAULT_SCENE': '1'})
+        assert '|--commit|abc1234|--log-name|x y.log|--default-scene|' in out
+        for env in ({}, {'MANUAL_SIM_DEFAULT_SCENE': '0'}):
+            out = run(env)
+            assert '|--commit||--log-name||' in out, out
+            assert '--default-scene' not in out
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
 class TestManualSimResetData:
     def test_volume_removed_after_checks_and_before_run(self, scene_dir,
                                                         tmp_path):
@@ -1005,6 +1084,20 @@ class TestCmdAndEntry:
         assert 'now - lastRaycastMs >= 100' in app
         assert 'Math.exp(-dt / 0.2)' in app
         assert 'occluderMeshes' in app
+
+    def test_web_report_buttons_are_wired(self):
+        web = os.path.join(_TH_WS, 'sim_viewer', 'web')
+        app = open(os.path.join(web, 'app.js'), encoding='utf-8').read()
+        html = open(os.path.join(web, 'index.html'), encoding='utf-8').read()
+        assert 'id="reportBug"' in html and 'バグ報告</button>' in html
+        assert 'id="reportIdea"' in html and '機能提案</button>' in html
+        assert "bugButton: $('reportBug')" in app
+        assert "ideaButton: $('reportIdea')" in app
+        # 押した時の状況に使う値を、受信のたびに更新している。
+        assert 'config = await res.json()' in app
+        assert 'lastStatus = msg' in app
+        assert 'modeHistory = report.pushModeHistory(modeHistory, msg' in app
+        assert 'pose: samples[samples.length - 1]' in app
 
     @pytest.mark.skipif(os.name != 'nt', reason='cmd の実走は Windows だけで行う')
     def test_cmd_actually_invokes_fake_wsl(self, tmp_path):

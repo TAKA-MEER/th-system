@@ -180,6 +180,17 @@ def make_static_handler(root, scene_dir=None, config=None, spa_fallback=False):
     return Handler
 
 
+def viewer_config(args, primitives):
+    """config.json の中身。commit・log・default_scene は報告のフォームに書く。"""
+    return {
+        'bounds': list(core.bounds_from_primitives(primitives)),
+        'lan': bool(args.lan),
+        'commit': args.commit,
+        'log': args.log_name,
+        'default_scene': bool(args.default_scene),
+    }
+
+
 def start_http_server(handler, host, port):
     server = ThreadingHTTPServer((host, port), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -627,6 +638,12 @@ def main(argv=None, shutdown_event=None):
                     help='LAN からの Origin を許可する（待ち受けとは別。--bind 参照）')
     ap.add_argument('--bind', default='127.0.0.1',
                     help='待ち受けアドレス（既定 127.0.0.1。コンテナ内では 0.0.0.0）')
+    ap.add_argument('--commit', default='',
+                    help='動かしているコミット（報告のフォームに書く）')
+    ap.add_argument('--log-name', default='',
+                    help='th_ws/sim_logs のログの名前（報告のフォームに書く）')
+    ap.add_argument('--default-scene', action='store_true',
+                    help='公開の既定シーン。付けなければ報告に位置とログの名前を書かない')
     # container_entry.sh は `--ros-args -p use_sim_time:=true` を付けてくる。
     # ROS の引数は rclpy.init には元の引数を渡し（use_sim_time が効く）、
     # 自分の argparse には remove_ros_args で除いたものだけを渡す。
@@ -645,13 +662,9 @@ def main(argv=None, shutdown_event=None):
     spin_thread.start()
 
     primitives = _load_primitives(args.scene_dir)
-    config = {
-        'bounds': list(core.bounds_from_primitives(primitives)),
-        'lan': bool(args.lan),
-    }
     viewer_server = start_http_server(
         make_static_handler(args.web_dir, scene_dir=args.scene_dir,
-                            config=config),
+                            config=viewer_config(args, primitives)),
         host, args.viewer_port)
     if os.path.isfile(os.path.join(args.webui_dist, 'index.html')):
         webui_server = start_http_server(
