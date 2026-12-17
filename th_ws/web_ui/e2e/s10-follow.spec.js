@@ -94,6 +94,28 @@ test('S-10: 向くが ui.confirm を、走行するが ui.run を、停止する
   expect(calls.map((c) => c.trigger), '向くが ui.confirm を送っていない').toContain('ui.confirm')
 })
 
+// #40: 明滅は「次に押すボタン」だけ。対象なし＝明滅なし／対象選択＝「向く」だけ／
+// CONFIRM＝「走行する」だけ明滅し、ヘッダの札は「向いている」。
+test('S-10: 明滅は押せる「向く」→ CONFIRM では「走行する」だけに移る', async ({ page }) => {
+  await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
+  const face = page.getByTestId('s10-face')
+  const run = page.getByTestId('s10-stop-run-run')
+  await expect(face, '対象なしなのに「向く」が明滅している').not.toHaveClass(/blink-slow/)
+  await expect(run, '対象なしなのに「走行する」が明滅している').not.toHaveClass(/blink-slow/)
+
+  await page.evaluate(() => window.__thSetTestPersonTargets({
+    candidates: [{ x: 1.2, y: 0.4 }, { x: -0.8, y: 0.6 }],
+    selected_index: 0, confidence: 0.87, is_lost: false, lost_reason: '',
+  }))
+  await expect(face, '対象を選んだら「向く」が明滅していない').toHaveClass(/blink-slow/)
+  await expect(run, 'SELECT では「走行する」も明滅している').not.toHaveClass(/blink-slow/)
+
+  await page.evaluate(() => window.__thSetTestState({ mode: 'FOLLOW', state: 'CONFIRM' }))
+  await expect(face, 'CONFIRM で「向く」がまだ明滅している').not.toHaveClass(/blink-slow/)
+  await expect(run, 'CONFIRM で「走行する」が明滅していない').toHaveClass(/blink-slow/)
+  await expect(page.locator('#modePill'), 'CONFIRM の札が「向いている」でない').toHaveText('向いている')
+})
+
 test('S-10: 対象を選んでいないときは走行できず理由が出る', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   await expect(page.getByTestId('s10-no-target')).toBeVisible()

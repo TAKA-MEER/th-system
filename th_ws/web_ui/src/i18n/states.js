@@ -6,6 +6,8 @@ export const STATE_NAMES = {
   NONE: '',
   CHECK: '確認中',
   PAUSE: '一時停止中',
+  // #40: 「向く」を押して対象の方を向いている間。札を出さないとヘッダが空になる。
+  CONFIRM: '向いている',
   // WP-TRANSIT-04: 教示（追従）の一時停止中の「向く」。PAUSE と同じ見せ方。
   CONFIRM_PAUSE: '一時停止中',
   RUN: '走行中',
@@ -77,7 +79,7 @@ export function stateLabel(stateName) {
 export const STATE_CHIP_TONE = {
   NONE: 'none',
   RUN: 'go', NAV: 'go', RETURN: 'go', ALIGN: 'go', ADJUST: 'go',
-  PAUSE: 'neutral', CONFIRM_PAUSE: 'neutral', REC: 'neutral', CHECK: 'neutral', SETUP: 'neutral',
+  PAUSE: 'neutral', CONFIRM_PAUSE: 'neutral', CONFIRM: 'neutral', REC: 'neutral', CHECK: 'neutral', SETUP: 'neutral',
   LIST: 'neutral', IDLE_P: 'neutral', IDLE_H: 'neutral', SAVED: 'neutral', FINISH: 'neutral', SAVING: 'neutral', SAVING_EXIT: 'neutral', WORKING: 'neutral',
   MAPPING: 'neutral', // 地図作成中は中立の札。緑は機体が自分で動く（進む）ときだけ（§3.3.1）。
   // UIR-F1: 経路待ち・退避待ちは中立の札（モックアップ S-21 blocked・waitclear。注意の黄は地図の
