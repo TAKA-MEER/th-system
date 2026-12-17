@@ -12,7 +12,15 @@ import struct
 import wave
 from pathlib import Path
 
+import pytest
+
 AUDIO = Path(__file__).resolve().parents[3] / "audio" / "speaker"
+
+# audio/ は Docker コンテナにマウントされない。ホストの pytest で縛る
+# （test_rpi_speaker_logic.py の wav の実在の試験と同じ扱い）。
+pytestmark = pytest.mark.skipif(
+    not AUDIO.is_dir(),
+    reason="audio/ が見えない（Docker 内）。ホストの pytest で縛る。")
 
 PITCH = 2.0 ** (-3.0 / 12.0)
 STRETCH = 1.0 / 0.7
