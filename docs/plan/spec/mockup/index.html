@@ -1995,7 +1995,7 @@ const CHECK_STEPS = {
 function checkStepsHTML(c){
   const s=c.sub, k=c.sel, L=CHECK_STEPS[k]
   const cur = k==='estop' ? (s!=='estop' ? 0 : !c.pushed ? 1 : !c.released ? 3 : 4)
-    : k==='motor' ? (s==='motor' ? 1 : 0) : k==='imu' ? (s==='imu' ? 1 : 0) : (s==='lidarNg' ? 2 : 0)
+    : k==='motor' ? (s==='motor' ? 1 : 0) : k==='imu' ? (s==='imu' ? 1 : 0) : (s==='lidarNg' ? 3 : 0)
   return `<ol class="csteps">${L.map((t,i)=>`<li class="${i<cur?'done':i===cur?'cur':''}"><span class="n">${i+1}</span><span>${t}</span></li>`).join('')}</ol>`
 }
 function checkView(){
