@@ -141,9 +141,15 @@ class TestTeachFinishNode(unittest.TestCase):
         self.node.destroy_node()
 
     # ── ヘルパー ──────────────────────────────────────────
+    # True の間は、待つ間も止まったままの /odom を流す（odom が途切れると
+    # 記録が途切れとして凍結され、一時停止などの操作を受け付けなくなる）。
+    _hold_still = False
+
     def _spin(self, duration: float = 0.2):
         deadline = time.time() + duration
         while time.time() < deadline:
+            if self._hold_still:
+                self.pub_odom.publish(_odom_msg(self._x))
             rclpy.spin_once(self.node, timeout_sec=0.05)
 
     def _trigger(self, trigger: str, arg: dict = None) -> object:
@@ -269,6 +275,7 @@ class TestTeachFinishNode(unittest.TestCase):
     def test_d_elapsed_counts_only_recording(self):
         """#54: elapsed_sec は REC の間だけ進む（PAUSE・FINISH では止まり、
         再開で続きから数え、新しい記録は 0 から）。壁時計の経過を載せると赤くなる。"""
+        self._hold_still = True
         self._to_recording(ROUTE_IDS[3])
         e1 = self._latest_elapsed()
         assert e1 > 0.3, f'REC 中なのに経過時間が進んでいない: {e1}'

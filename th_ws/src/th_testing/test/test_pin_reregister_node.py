@@ -184,7 +184,7 @@ class TestPinReregister(unittest.TestCase):
                 if (p.kind == kind) if kind else (p.id == _PIN_ID):
                     if (abs(p.pose.position.x - x) < 1e-6
                             and abs(p.pose.position.y - y) < 1e-6
-                            and abs(_yaw_from_msg(p.pose) - yaw) < 1e-6):
+                            and abs(_yaw_from_msg(p.pose) - yaw) < 1e-3):  # 保存時に 3 桁へ丸める
                         return p
             time.sleep(0.05)
         return None
