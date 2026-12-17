@@ -1821,7 +1821,7 @@ function connectView(){
 // 「確認」（向くだけで動かない）の置き方は未決（screens §1.2 の a〜c）
 function tog3(stop, look, run, runLabel, blinkLook=false){
   const side=(k,st,lab)=> st==='en'
-    ? (k==='stop' ? `<div class="go-stop" data-act="stop"><span>${lab}</span></div>` : `<div class="${k==='run'?'go-run blink':(k==='look'&&blinkLook)?'press blink':'press'}" data-act="${k}"><span>${lab}</span></div>`)
+    ? (k==='stop' ? `<div class="go-stop" data-act="stop"><span>${lab}</span></div>` : `<div class="${k==='run'?(blinkLook?'go-run':'go-run blink'):(k==='look'&&blinkLook)?'press blink':'press'}" data-act="${k}"><span>${lab}</span></div>`)
     : `<div class="idle off" data-act="" data-why="${st==='cur'?(k==='stop'?'止まっています':k==='look'?'向いています':'走っています'):'対象を選んでから'}"><span>${lab}</span></div>`
   const pressable=[stop,look,run].includes('en')
   return `<div class="tg tg2 big" data-btn ${pressable?'':'data-dis'} data-help="toggle" data-nolong>${side('stop',stop,'停止する')}<span class="sep"></span>${side('look',look,'向く')}<span class="sep"></span>${side('run',run,runLabel+'する')}</div>`
@@ -1835,8 +1835,8 @@ function followView(){
   const E = {stop:'cur', look:'dis', run:'dis'}
   if (s==='ready'){ E.look='en'; E.run='en' } else if (s==='run'){ E.stop='en'; E.run='cur'; E.look='dis' } else if (s==='paused'){ E.look='en'; E.run='en' }
   const runLabel = s==='paused' ? '再開' : '走行'
-  const toggle = f.conf==='a' ? tog3(E.stop, E.look, E.run, runLabel, !T) : tog(E.stop, E.run, {runLabel, note:'対象を選んでから', big:true, help:'toggle'})
-  const lookBtn = f.conf==='b' ? btn('look','向く',{cls:'look'+((E.look==='en'&&!T)?' blink':''),dis:E.look!=='en',why:s==='run'?'走っています':'対象を選んでから',help:'look'}) : ''
+  const toggle = f.conf==='a' ? tog3(E.stop, E.look, E.run, runLabel, !T&&s==='ready') : tog(E.stop, E.run, {runLabel, note:'対象を選んでから', big:true, help:'toggle'})
+  const lookBtn = f.conf==='b' ? btn('look','向く',{cls:'look'+((s==='ready'&&!T)?' blink':''),dis:E.look!=='en',why:s==='run'?'走っています':'対象を選んでから',help:'look'}) : ''
   const saveBtn = T ? btn('save','保存',{dis:!(s==='paused'),why:s==='run'?'止めてから保存します':'記録がまだありません',help:'save'}) : ''
   const ops = (lookBtn||saveBtn) ? `<div class="row">${lookBtn}${saveBtn}</div>` : ''
   const where = s==='entry' ? '' : T ? `<span>記録</span><b>${s==='pick'||s==='ready'?'0.0 m　0:00':'12.4 m　1:32'}</b>` : (S.target==null ? `<span style="color:var(--warn-tx)">対象を選んでいません</span>` : `<span>対象まで</span><b>1.8 m</b>`)
