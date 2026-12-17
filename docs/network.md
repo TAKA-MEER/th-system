@@ -335,10 +335,15 @@ PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）
    `python3 th_ws/scripts/make_speaker_chimes.py`）。PC 側の判定の変更は
    `th_ws/src/th_state/scripts/speaker_announcer.py`（bringup の `speaker_announcer`。
    入力が変わった瞬間に送る。D119）で、ラズパイへ送るものは上の 2 本のスクリプトと
-   7 本の wav（`drive`・`manual`・`blocked`・`warning`・`arm`・`lift`・`boot`）だけ。
+   9 本の wav（`drive`・`manual`・`blocked`・`warning`・`arm`・`lift`・`boot`・
+   `drive_slow`・`manual_slow`）だけ。
    **`boot.wav` は起動完了の音（#35。1 回だけ鳴らす）。ラズパイの `rpi_speaker_play.py`・
    `rpi_speaker_logic.py` と wav を入れ替えるまで、起動完了の音は鳴らない**
    （ほかの音は今までどおり鳴る。古い再生側は `/speaker/cue` の `boot` 欄を読まないだけ）。
+   **`drive_slow.wav`・`manual_slow.wav` は障害物で減速している間の音（#50。走行・手動の
+   同じ曲を 3 半音下げ・1/0.7 倍の長さにしたもの）。ラズパイのスクリプト 2 本と wav を
+   入れ替えるまで、減速中も普通の曲が鳴る**（古い再生側は `/speaker/cue` の `slowing`
+   欄を読まない。新しい再生側でも slow の wav だけ無ければ普通の曲を鳴らし、error は立てない）。
 2. ラズパイにログインして（`ssh mirs2602@192.168.5.1`）、現行ユニットを控えてから入れ替える:
    ```bash
    chmod +x ~/rpi_speaker_play.py
