@@ -49,6 +49,7 @@ bool arcs_overlap(double a_start, double a_len, double b_start, double b_len) {
 // （Spec-safety.md §2.1）。観測できない（未受信・形が合わない）なら covered=false。
 ConeObservation observe_surround(const ScanSnapshot& scan,
                                  const std::vector<std::pair<double, double>>& blind_deg,
+                                 double blind_max_range_m,
                                  std::size_t min_points,
                                  const LaserPose2D& laser_pose,
                                  double body_length_m, double body_width_m) {
@@ -81,15 +82,19 @@ ConeObservation observe_surround(const ScanSnapshot& scan,
         break;
       }
     }
-    if (!in_blind) {
-      valid.push_back(r);
-      const double px = r * std::cos(ang);
-      const double py = r * std::sin(ang);
-      clearance = std::min(clearance,
-          point_to_body_clearance(laser_pose.x_m + cos_yaw * px - sin_yaw * py,
-                                  laser_pose.y_m + sin_yaw * px + cos_yaw * py,
-                                  body_length_m, body_width_m));
+    // 死角の向きでも除くのは近い点だけ（Spec-safety.md §2.3.1・#30。
+    // lidar_filter と同じ境界: r <= blind_max_range_m を除く）。遠い点は
+    // 本物の検出として使う。0 以下なら従来どおり角度内を全部除く。
+    if (in_blind && (blind_max_range_m <= 0.0 || r <= blind_max_range_m)) {
+      continue;
     }
+    valid.push_back(r);
+    const double px = r * std::cos(ang);
+    const double py = r * std::sin(ang);
+    clearance = std::min(clearance,
+        point_to_body_clearance(laser_pose.x_m + cos_yaw * px - sin_yaw * py,
+                                laser_pose.y_m + sin_yaw * px + cos_yaw * py,
+                                body_length_m, body_width_m));
   }
   if (valid.empty()) {
     ConeObservation o;
@@ -403,7 +408,8 @@ ObstacleLimiterOutput ObstacleLimiterCore::update(const ObstacleLimiterInputs& i
                                          in.dev_auto_brake_off);
         const double limit = std::max(0.0, std::min(in.screen_limit_mps, in.mode_limit_mps));
         const ConeObservation around =
-            observe_surround(in.scan, p.blind_angle_ranges_deg, p.obstacle_min_points,
+            observe_surround(in.scan, p.blind_angle_ranges_deg, p.blind_max_range_m,
+                             p.obstacle_min_points,
                              in.laser_pose, p.body_length_m, p.body_width_m);
         const double d = around.covered ? around.nearest_m
                                         : std::numeric_limits<double>::infinity();
@@ -528,7 +534,8 @@ ObstacleLimiterOutput ObstacleLimiterCore::update(const ObstacleLimiterInputs& i
   double v_allow_warn = v_allow_now;
   if (!moving && !dev_scan_bypass) {
     const ConeObservation around =
-        observe_surround(in.scan, p.blind_angle_ranges_deg, p.obstacle_min_points,
+        observe_surround(in.scan, p.blind_angle_ranges_deg, p.blind_max_range_m,
+                         p.obstacle_min_points,
                          in.laser_pose, p.body_length_m, p.body_width_m);
     approach_dist = around.covered ? around.nearest_m : std::numeric_limits<double>::infinity();
     approach_clear = around.covered

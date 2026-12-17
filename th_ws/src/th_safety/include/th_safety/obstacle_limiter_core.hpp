@@ -179,6 +179,12 @@ struct ObstacleLimiterParams {
   // [(a0_deg, a1_deg), ...]。lidar_filter / scan_geometry と同じ規約
   // （laser_link 基準・反時計回り正。度で持ち、使う直前にラジアンへ変換する）。
   std::vector<std::pair<double, double>> blind_angle_ranges_deg;
+  // 死角として除く距離の上限（LiDAR の中心から。Spec-safety.md §2.3.1・#30）。
+  // 死角の向きでも、これより遠い点は本物の検出として使う（lidar_filter と同じ
+  // 境界。r <= blind_max_range_m を除く）。0 以下なら距離で限らず角度内を
+  // 全部除く（従来どおり。既存試験の既定値）。ノードは registry の
+  // blind_max_range_m（0.7）を入れる。
+  double blind_max_range_m = 0.0;
 };
 
 // ── 出力 ────────────────────────────────────────────────────

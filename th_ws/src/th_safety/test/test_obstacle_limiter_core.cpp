@@ -1041,6 +1041,48 @@ TEST(ObstacleLimiterCoreStoppedWarning, BlindSectorObstacleDoesNotWarn) {
   EXPECT_TRUE(o2.approach_warning);
 }
 
+TEST(ObstacleLimiterCoreStoppedWarning, BlindSectorOnlyNearPointsAreRemoved) {
+  // Spec-safety.md §2.3.1（#30）: 死角の向きでも除くのは近い点だけ。
+  // 遠い点は本物の検出として使う（lidar_filter と同じ境界）。
+  ObstacleLimiterParams p = make_ramp_params(0.0);
+  p.blind_angle_ranges_deg = {{80.0, 100.0}};  // 真横（+90 度）が死角
+  p.blind_max_range_m = 0.7;
+  {
+    ObstacleLimiterCore core;  // 0.5 m（近い）→ 除く
+    const auto o = core.update(make_stopped_in(0.5, kPi / 2.0, false), p);
+    EXPECT_FALSE(o.approach_warning);
+    EXPECT_TRUE(std::isinf(o.approach_distance_m)) << "死角内の近い点を距離に使った";
+  }
+  {
+    ObstacleLimiterCore core;  // ちょうど 0.7 m も除く
+    const auto o = core.update(make_stopped_in(0.7, kPi / 2.0, false), p);
+    EXPECT_TRUE(std::isinf(o.approach_distance_m)) << "0.7 m ちょうどが残った";
+  }
+  {
+    ObstacleLimiterCore core;  // 0.71 m（遠い）→ 残す
+    const auto o = core.update(make_stopped_in(0.71, kPi / 2.0, false), p);
+    EXPECT_NEAR(o.approach_distance_m, 0.71, 1e-9) << "死角内でも 0.7 m より遠い点は使う";
+  }
+  {
+    ObstacleLimiterCore core;  // 3.0 m（遠い）→ 残す
+    const auto o = core.update(make_stopped_in(3.0, kPi / 2.0, false), p);
+    EXPECT_NEAR(o.approach_distance_m, 3.0, 1e-9);
+  }
+  {
+    ObstacleLimiterCore core;  // 0 以下なら距離で限らない（従来どおり全部除く）
+    p.blind_max_range_m = 0.0;
+    const auto o = core.update(make_stopped_in(0.5, kPi / 2.0, false), p);
+    EXPECT_TRUE(std::isinf(o.approach_distance_m));
+    p.blind_max_range_m = 0.7;
+  }
+  {
+    ObstacleLimiterCore core;  // 死角の外の近い点は今までどおり使う
+    const auto o = core.update(make_stopped_in(0.5, -kPi / 2.0, false), p);
+    EXPECT_TRUE(o.approach_warning);
+    EXPECT_NEAR(o.approach_distance_m, 0.5, 1e-9);
+  }
+}
+
 TEST(ObstacleLimiterCoreStoppedWarning, OnDoesNotWarn) {
   const ObstacleLimiterParams p = make_ramp_params(0.0);
   ObstacleLimiterCore core;
@@ -1091,6 +1133,23 @@ ObstacleLimiterInputs make_released_in(double obstacle_m, double dir_rad, bool a
   return in;
 }
 }  // namespace
+
+TEST(ObstacleLimiterCoreStoppedWarning, MuxedStaleBlindSectorFarPointWarns) {
+  // スティックを離した直後（ZERO_STALE）の経路も同じ規則（#30）。
+  ObstacleLimiterParams p = make_ramp_params(0.0);
+  p.blind_angle_ranges_deg = {{80.0, 100.0}};
+  p.blind_max_range_m = 0.7;
+  {
+    ObstacleLimiterCore core;
+    const auto o = core.update(make_released_in(0.5, kPi / 2.0, false), p);
+    EXPECT_TRUE(std::isinf(o.approach_distance_m));
+  }
+  {
+    ObstacleLimiterCore core;
+    const auto o = core.update(make_released_in(0.71, kPi / 2.0, false), p);
+    EXPECT_NEAR(o.approach_distance_m, 0.71, 1e-9);
+  }
+}
 
 TEST(ObstacleLimiterCoreStoppedWarning, MuxedStaleStillWarnsAndKeepsZeroOutput) {
   const ObstacleLimiterParams p = make_ramp_params(0.0);
