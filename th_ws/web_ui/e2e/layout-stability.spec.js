@@ -90,7 +90,7 @@ const CASES = [
   ['S-13 教示（手動）', 'S13', { mode: 'TEACH_MANUAL', state: 'PAUSE', tracker_enabled: true }, { __thTestRoutePreview: PREVIEW, __thTestRouteStatus: { recorded_m: 1.3, points: 10, saved: false } }, [
     ['状態 REC', st({ mode: 'TEACH_MANUAL', state: 'REC', tracker_enabled: true })],
     ['数値の桁', set('__thSetTestRouteStatus', { recorded_m: 12.4, points: 100, saved: false })],
-    // UIR-F2: 開始時の向きの有無・近い障害物・鍵の 1 回目・保存の押せない理由（SAVED）
+    // UIR-F2: 記録の量（start_yaw が届いても出ない）・近い障害物・鍵の 1 回目・保存の押せない理由（SAVED）
     ['開始時の向き', set('__thSetTestRouteStatus', { recorded_m: 12.4, elapsed_sec: 912, points: 100, start_yaw: 1.2, saved: false })],
     ['近い障害物', set('__thSetTestLimiterStatus', { action: 'PASS', applied_limit_mps: 0.5, approach_warning: true, approach_clearance_m: 0.12 })],
     ['鍵の 1 回目', click('s13-auto-brake-toggle')],

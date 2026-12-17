@@ -30,7 +30,7 @@ import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import attributes from '../generated/attributes.json'
 import {
-  S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING, S13_START_YAW_LABEL, S13_DEG,
+  S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
   S12_REC_LABEL, S12_REC_M, S12_REC_TIME, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
   S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND,
 } from '../i18n/screens.js'
@@ -151,10 +151,6 @@ export default function S13TeachManual({ onFinish }) {
               plannedPath={routePreview ?? []}
               testId="s13-map"
             />
-            {/* 開始時の向き（必要なときだけ。§3.6）: 主表示の左下に小さく */}
-            {!selecting && st?.start_yaw != null && st?.points > 0 && (
-              <span className="drv-cap">{S13_START_YAW_LABEL} <b data-testid="s13-start-yaw">{S13_DEG((st.start_yaw * 180 / Math.PI).toFixed(0))}</b></span>
-            )}
             {/* 近い障害物（モックアップの .nearlab）・保存の結果・拒否の理由: 主表示の上端の中央 */}
             {(approachText || savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
               <div className="drv-notes">
