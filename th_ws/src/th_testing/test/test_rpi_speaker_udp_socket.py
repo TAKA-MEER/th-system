@@ -119,7 +119,7 @@ class _FakePlayer:
         self.set_want_calls = []
         self._want = None
 
-    def set_want(self, cue_or_none, volume):
+    def set_want(self, cue_or_none, volume, slow=False):
         self.set_want_calls.append((cue_or_none, volume))
         self._want = cue_or_none
 

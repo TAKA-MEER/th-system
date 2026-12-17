@@ -570,6 +570,7 @@ private:
         status.approach_distance_m = static_cast<float>(out.approach_distance_m);
         status.approach_clearance_m = static_cast<float>(out.approach_clearance_m);
         status.approach_warning_moving = out.approach_warning && out.moving;
+        status.slowing = out.slowing;
         pub_limiter_status_->publish(status);
     }
 

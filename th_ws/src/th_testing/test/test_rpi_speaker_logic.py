@@ -20,7 +20,52 @@ def cue_msg(cue='drive', enabled=True, volume=60, test=False):
 def test_parse_valid():
     m = parse_cue(json.dumps(cue_msg()))
     assert m == {'cue': 'drive', 'enabled': True, 'volume': 60, 'test': False,
-                 'boot': False}
+                 'boot': False, 'slowing': False}
+
+
+def test_parse_slowing_true_only_for_bool_true():
+    def sl(v):
+        d = cue_msg()
+        d['slowing'] = v
+        return parse_cue(json.dumps(d))['slowing']
+    assert sl(True) is True
+    assert sl(False) is False
+    assert sl(1) is False
+    assert sl('true') is False
+    assert sl(None) is False
+    assert parse_cue(json.dumps(cue_msg()))['slowing'] is False  # 欄が無い
+
+
+def _arb(cue, slowing, now=10.0):
+    a = PlaybackArbiter()
+    d = cue_msg(cue)
+    d['slowing'] = slowing
+    a.feed_pc(parse_cue(json.dumps(d)), now)
+    return a
+
+
+def test_slowing_for_only_drive_and_manual():
+    for cue, want in (('drive', True), ('manual', True), ('blocked', False),
+                      ('warning', False)):
+        a = _arb(cue, True)
+        assert a.slowing_for(a.resolve(10.0)) is want, cue
+    a = _arb('drive', False)
+    assert a.slowing_for(a.resolve(10.0)) is False
+
+
+def test_slowing_for_false_when_not_chosen_or_stale():
+    a = _arb('drive', True)
+    assert a.slowing_for(None) is False
+    assert a.slowing_for('arm') is False
+    assert a.resolve(12.0) is None   # 途絶
+    assert a.slowing_for(a.resolve(12.0)) is False
+    assert PlaybackArbiter().slowing_for('drive') is False  # 未受信
+
+
+def test_slowing_does_not_change_resolve():
+    a = _arb('drive', True)
+    b = _arb('drive', False)
+    assert a.resolve(10.0) == b.resolve(10.0) == 'drive'
 
 
 def test_parse_clamps_volume():

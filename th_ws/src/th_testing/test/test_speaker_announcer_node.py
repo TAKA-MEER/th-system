@@ -408,3 +408,81 @@ class TestSpeakerAnnouncer(unittest.TestCase):
             assert not any(self._boot_flags_for(1.5))
         finally:
             self._set_param('speaker_enabled', ParameterType.PARAMETER_BOOL, True)
+
+    # --- 障害物で減速している間の音（#50。JSON の slowing 欄。cue は変えない） ---------
+    # LimiterStatus.slowing を 20 Hz で流し続け、保ち（true 0.3 秒・false 1.0 秒）を
+    # 経て JSON の slowing が変わることを見る。負荷の高い機械で揺れないよう、
+    # 待つ上限は保ちの数倍に取る。
+
+    def _stream_limiter(self, slowing, seconds):
+        """LimiterStatus を 20 Hz で seconds の間流す（approach_warning は false）。"""
+        end = time.time() + seconds
+        while time.time() < end:
+            lim = LimiterStatus()
+            lim.approach_warning = False
+            lim.approach_warning_moving = False
+            lim.slowing = slowing
+            self.p_limiter.publish(lim)
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+
+    def _wait_slowing(self, want, timeout=6.0, stream=None):
+        """JSON の slowing が want になるまで待つ。stream があればその値を流し続ける。"""
+        end = time.time() + timeout
+        while time.time() < end:
+            if stream is not None:
+                self._stream_limiter(stream, 0.05)
+            else:
+                rclpy.spin_once(self.node, timeout_sec=0.05)
+            if self.cues and json.loads(self.cues[-1].data).get('slowing') is want:
+                return json.loads(self.cues[-1].data)
+        raise AssertionError(
+            f'slowing={want} にならない（最後: {self.cues[-1].data if self.cues else None}）')
+
+    def test_80_slowing_follows_limiter_while_driving(self):
+        self._send_state('REPLAY', 'RUN', False)
+        assert self._wait_cue('drive')['cue'] == 'drive'
+        assert self._wait_slowing(True, stream=True)['cue'] == 'drive'  # cue は drive のまま
+        self._stream_limiter(True, 0.3)
+        assert json.loads(self.cues[-1].data)['slowing'] is True
+        # false を流し続けると（保ち 1.0 秒のあと）戻る
+        assert self._wait_slowing(False, stream=False)['cue'] == 'drive'
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
+
+    def test_81_slowing_not_true_when_not_driving(self):
+        self._send_state('IDLE', 'NONE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
+        self._stream_limiter(True, 1.2)   # 保ち 0.3 秒を十分に超えて流す
+        assert json.loads(self.cues[-1].data)['slowing'] is False
+        # blocked でも true にしない
+        self._send_state('SUMMON', 'BLOCKED', False)
+        assert self._wait_cue('blocked')['cue'] == 'blocked'
+        self._stream_limiter(True, 1.2)
+        last = json.loads(self.cues[-1].data)
+        assert last['cue'] == 'blocked' and last['slowing'] is False
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'
+
+    def test_82_slowing_true_for_manual_too(self):
+        self._send_state('MANUAL', 'RUN', False)
+        end = time.time() + 6.0
+        got = None
+        while time.time() < end:
+            self._send_odom(0.2)
+            self._stream_limiter(True, 0.05)
+            last = json.loads(self.cues[-1].data)
+            if last['cue'] == 'manual' and last['slowing'] is True:
+                got = last
+                break
+        assert got is not None, '手動で slowing が true にならない'
+        self._send_state('IDLE', 'NONE', False)
+        assert self._wait_cue_with_odom('none', 0.0)['cue'] == 'none'
+
+    def test_83_slowing_false_when_limiter_status_stops(self):
+        self._send_state('REPLAY', 'RUN', False)
+        assert self._wait_cue('drive')['cue'] == 'drive'
+        assert self._wait_slowing(True, stream=True)['slowing'] is True
+        # LimiterStatus を止める。1 秒の途絶で false（タイマの配信で気づく）
+        assert self._wait_slowing(False, timeout=5.0)['cue'] == 'drive'
+        self._send_state('REPLAY', 'PAUSE', False)
+        assert self._wait_cue('none')['cue'] == 'none'

@@ -7,6 +7,7 @@ speaker_announce_core と同じ二層）。ROS に触る部分は rpi_speaker_pl
 受信する cue JSON（/speaker/cue。PC の speaker_announcer が出す）:
   {"cue": "none"|"drive"|"manual"|"blocked"|"warning", "enabled": bool,
    "volume": 0〜100, "test": bool, "boot": bool（起動完了から 10 秒の間 true。#35）,
+   "slowing": bool（障害物で減速している間 true。#50。欄が無い・bool でなければ false）,
    "rpi_ok": str/bool（読まない）}
 
 出す status JSON（/speaker/status。1 Hz）:
@@ -41,6 +42,12 @@ CUES = PC_CUES | {CUE_ARM, CUE_LIFT}
 CUE_WAVS = {CUE_DRIVE: "drive.wav", CUE_MANUAL: "manual.wav",
             CUE_BLOCKED: "blocked.wav", CUE_WARNING: "warning.wav",
             CUE_ARM: "arm.wav", CUE_LIFT: "lift.wav"}
+
+# 障害物で減速している間の音（#50）。cue が drive・manual のときだけ、同じ曲が
+# 低く・ゆっくりになった wav を鳴らす。その wav が無ければ普通の曲を鳴らす
+# （音源だけ入れ忘れても黙らない。error も立てない）。cue の名前は変えない
+# （/speaker/status と UDP の返事の cue は drive／manual のまま）。
+SLOW_WAVS = {CUE_DRIVE: "drive_slow.wav", CUE_MANUAL: "manual_slow.wav"}
 
 # 起動完了の音（#35。最下位。cue の種類ではなく JSON の boot 欄で運ぶ）。
 BOOT_WAV = "boot.wav"
@@ -84,7 +91,8 @@ def parse_cue(data: str):
     return {'cue': cue, 'enabled': obj.get('enabled') is True,
             'volume': min(100, max(0, volume)),
             'test': obj.get('test') is True,
-            'boot': obj.get('boot') is True}
+            'boot': obj.get('boot') is True,
+            'slowing': obj.get('slowing') is True}
 
 
 def resolve_playback(cue_msg, last_recv_age_s):
@@ -199,6 +207,17 @@ class PlaybackArbiter:
                 return False
             self._boot_pending = False
             return True
+
+    def slowing_for(self, chosen) -> bool:
+        """いま鳴らす音 chosen を減速中の音（低く・ゆっくり）にするか。
+
+        PC の cue が drive・manual で slowing が立っているときだけ。腕・昇降機・
+        塞がれ待ち・警告は slowing で変わらない。resolve の結果を使うので、
+        優先で負けた・途絶・無効のときは False。
+        """
+        if chosen not in SLOW_WAVS or self._pc_msg is None:
+            return False
+        return self._pc_msg.get('slowing') is True
 
     def feed_udp(self, req, now: float):
         """parse_udp_request の結果を取り込む（None は捨てる）。"""

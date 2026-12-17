@@ -79,7 +79,8 @@ def _install_stubs():
 
     std_mod = types.ModuleType('std_msgs')
     msg_mod = types.ModuleType('std_msgs.msg')
-    msg_mod.String = type('String', (), {'__init__': lambda self, **k: None})
+    msg_mod.String = type('String', (), {
+        '__init__': lambda self, **k: self.__dict__.update(k)})
 
     sys.modules['rclpy'] = rclpy
     sys.modules['rclpy.node'] = node_mod
@@ -125,7 +126,7 @@ class _FakePlayer:
         self.set_want_calls = []
         self.play_once_calls = []
 
-    def set_want(self, cue_or_none, volume):
+    def set_want(self, cue_or_none, volume, slow=False):
         self.set_want_calls.append((cue_or_none, volume))
 
     def play_once(self, cue, volume):
@@ -207,10 +208,10 @@ class _Rig:
     ほかは 30 秒鳴る（止められなければ試験が気づく）。
     """
 
-    def __init__(self, mod, with_boot=True, boot_secs=30.0):
+    def __init__(self, mod, with_boot=True, boot_secs=30.0, extra=()):
         self.dir = tempfile.mkdtemp(prefix='spk_')
         names = ['drive.wav', 'manual.wav', 'warning.wav'] + (
-            ['boot.wav'] if with_boot else [])
+            ['boot.wav'] if with_boot else []) + list(extra)
         for n in names:
             open(os.path.join(self.dir, n), 'wb').close()
         self.starts = []
@@ -368,5 +369,113 @@ def test_boot_command_not_found_leaves_no_error():
             assert rig.wait(lambda: len(called) == 1)
             time.sleep(0.2)
             assert rig.player.error == ''
+        finally:
+            rig.close()
+
+
+# --- 障害物で減速している間の音（#50。本物の Player と SpeakerPlayer を通す） ----
+
+_SLOW = ['drive_slow.wav', 'manual_slow.wav']
+
+
+def _slowcue(cue='drive', slowing=True, volume=60):
+    return _Msg(json.dumps({'cue': cue, 'enabled': True, 'volume': volume,
+                            'test': False, 'slowing': slowing}))
+
+
+class _StatusRec:
+    def __init__(self):
+        self.msgs = []
+
+    def publish(self, msg):
+        self.msgs.append(msg.data)
+
+
+def test_slowing_plays_slow_wav_then_back_to_normal():
+    with _stubbed_play() as mod:
+        rig = _Rig(mod, extra=_SLOW + ['blocked.wav', 'arm.wav'])
+        try:
+            rig.node._on_cue(_slowcue('drive', False))
+            assert rig.wait(lambda: rig.starts == ['drive.wav'])
+            rig.node._on_cue(_slowcue('drive', True))
+            assert rig.wait(lambda: rig.starts == ['drive.wav', 'drive_slow.wav'])
+            rig.node._on_cue(_slowcue('drive', False))
+            assert rig.wait(lambda: rig.starts == [
+                'drive.wav', 'drive_slow.wav', 'drive.wav'])
+            # 手動も同じ
+            rig.node._on_cue(_slowcue('manual', True))
+            assert rig.wait(lambda: rig.starts[-1] == 'manual_slow.wav')
+        finally:
+            rig.close()
+
+
+def test_slowing_20_identical_messages_do_not_restart():
+    with _stubbed_play() as mod:
+        rig = _Rig(mod, extra=_SLOW)
+        try:
+            for _ in range(20):
+                rig.node._on_cue(_slowcue('drive', True))
+                time.sleep(0.03)
+            assert rig.wait(lambda: rig.starts == ['drive_slow.wav'])
+            time.sleep(0.3)
+            assert rig.starts == ['drive_slow.wav']
+        finally:
+            rig.close()
+
+
+def test_slow_wav_missing_plays_normal_without_error_or_restart():
+    with _stubbed_play() as mod:
+        rig = _Rig(mod)   # slow の wav が無い
+        try:
+            rig.node._on_cue(_slowcue('drive', True))
+            assert rig.wait(lambda: rig.starts == ['drive.wav'])
+            assert rig.player.error == ''
+            # slowing の出入りで普通の曲を鳴らし直さない
+            rig.node._on_cue(_slowcue('drive', False))
+            rig.node._on_cue(_slowcue('drive', True))
+            time.sleep(0.4)
+            assert rig.starts == ['drive.wav']
+            assert rig.player.error == ''
+        finally:
+            rig.close()
+
+
+def test_status_cue_stays_drive_while_slow_plays():
+    with _stubbed_play() as mod:
+        rig = _Rig(mod, extra=_SLOW)
+        try:
+            rec = _StatusRec()
+            rig.node._pub = rec
+            rig.node._on_cue(_slowcue('drive', True))
+            assert rig.wait(lambda: rig.starts == ['drive_slow.wav'])
+            assert rig.wait(lambda: rig.player.playing == 'drive')
+            rig.node._on_timer()
+            assert json.loads(rec.msgs[-1])['cue'] == 'drive'
+            assert json.loads(rec.msgs[-1])['error'] == ''
+        finally:
+            rig.close()
+
+
+def test_blocked_with_slowing_plays_blocked_wav():
+    with _stubbed_play() as mod:
+        rig = _Rig(mod, extra=_SLOW + ['blocked.wav'])
+        try:
+            rig.node._on_cue(_slowcue('blocked', True))
+            assert rig.wait(lambda: rig.starts == ['blocked.wav'])
+        finally:
+            rig.close()
+
+
+def test_arm_udp_preempts_slow_wav():
+    with _stubbed_play() as mod:
+        rig = _Rig(mod, extra=_SLOW + ['arm.wav'])
+        try:
+            rig.node._on_cue(_slowcue('drive', True))
+            assert rig.wait(lambda: rig.starts == ['drive_slow.wav'])
+            rig.node._arbiter.feed_udp(
+                {'src': 'arm', 'on': True, 'seq': 1}, time.time())
+            rig.node._apply_want()
+            assert rig.wait(lambda: rig.starts == ['drive_slow.wav', 'arm.wav'])
+            assert rig.player.playing == 'arm'
         finally:
             rig.close()

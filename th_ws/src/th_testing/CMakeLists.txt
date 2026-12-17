@@ -1285,6 +1285,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_speaker_announce_core
     test/test_speaker_announce_core.py
     TIMEOUT 120)
+  ament_add_pytest_test(test_speaker_slow_wavs
+    test/test_speaker_slow_wavs.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_wifi_check_core
     test/test_wifi_check_core.py
     TIMEOUT 120)

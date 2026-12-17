@@ -20,6 +20,9 @@ constexpr double kRadToDeg = 180.0 / kPi;
 // 手動のスティックは離すと 0 になる。線速度・角速度のどちらかが残っていれば
 // 動いている扱いにする（その場旋回中は止まっていない）。
 constexpr double kCommandStoppedEps = 1e-3;
+// slowing（障害物で減速中）の判定で、出力が障害物の上限に張り付いているとみなす幅（m/s）。
+// 距離の揺れで slowing が点滅しないための幅（#50）。
+constexpr double kSlowingMarginMps = 0.03;
 
 // [0, 2*pi) に正規化する（arcs_overlap の相対角比較専用。normalize_angle
 // （scan_geometry.hpp・[-pi,pi) 版）とは値域が違うだけで意味は同じ）。
@@ -616,6 +619,22 @@ ObstacleLimiterOutput ObstacleLimiterCore::update(const ObstacleLimiterInputs& i
   } else {
     out.action = LimiterAction::CLAMP;
   }
+
+  // #50: 障害物が理由で速度が落ちているか。いま決めた出力から作る読み取り専用の欄で、
+  // 上で決めた出力・action には一切影響しない。
+  //  - policy_active（自動ブレーキの方針が効いている）
+  //  - 障害物の上限 v_allow_now が、障害物以外の上限（applied_limit と measure_v_cap の小さいほう）
+  //    と指令の大きさのどちらよりも小さい
+  //  - 出力の大きさが v_allow_now - kSlowingMarginMps 以上（上限に張り付いている）
+  //  - 出力の並進が 0 でない
+  double non_obstacle_limit = applied_limit;
+  if (in.state.measure_v_cap_mps > 0.0) {
+    non_obstacle_limit = std::min(non_obstacle_limit, in.state.measure_v_cap_mps);
+  }
+  const double cmd_mag = std::fabs(in.muxed.value.linear_x);
+  const double out_mag = std::fabs(out.out.linear_x);
+  out.slowing = policy_active && v_allow_now < non_obstacle_limit && v_allow_now < cmd_mag &&
+                out_mag >= v_allow_now - kSlowingMarginMps && out.out.linear_x != 0.0;
   return out;
 }
 

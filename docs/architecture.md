@@ -64,6 +64,8 @@ safety_monitor ─→ /safety/fault_lock (lock 254) ─────────�
 `/system/state` の `measure_*_cap` 4 項目を受け、速度は即座クランプ、加速度は
 通常時ランプの上限に `min` で効く（下げる方向にだけ。ロック・途絶・障害物の
 停止はランプを通らない）。
+`/safety/limiter_status`（`LimiterStatus`）の `slowing` は「障害物が理由で速度が落ちている」ことの読み取り専用の知らせです
+（#50）。自動ブレーキが効き、出力が障害物の上限 `v_allow` に張り付き（0.03 m/s の幅）、その `v_allow` が画面・モード・測定の上限と指令の大きさより小さく、並進が 0 でないときだけ立ちます。出力・止める条件・ランプには影響しません。
 
 各入力トピックの優先度・タイムアウト値は `th_bringup/launch/params_generation.py` の `TWIST_MUX_STRUCTURE` で変えます（起動時に `data/generated/twist_mux.yaml` が作られ、それを読む）。**静的な `th_safety/config/twist_mux.yaml` は読まれない**ので、書き換えても挙動は変わりません。
 
