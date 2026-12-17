@@ -1831,7 +1831,6 @@ test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全
   // 人検出の窓が閉じているとき（いまの姿勢で登録の間）。
   await expect(page.locator('#s20 .s20-radar')).toHaveCount(0)
   await checkNoOverlap('横・窓なし')
-  await page.screenshot({ path: '../../.briefs/tmp/s20-notes-landscape-noradar.png' })
 
   // 人検出の窓が出ているとき（人の位置で に切り替える。吹き出しが帯の上に出るため直接送る）。
   await page.locator('[data-testid="s20-method-person"]').dispatchEvent('click')
@@ -1839,12 +1838,10 @@ test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全
   await expect(radar).toBeVisible()
   PARTS.push(['人検出の窓', '#s20 .s20-radar'])
   await checkNoOverlap('横・窓あり')
-  await page.screenshot({ path: '../../.briefs/tmp/s20-notes-landscape-radar.png' })
 
   // 縦長でも同じ（窓ありのまま）。
   await page.setViewportSize({ width: 800, height: 1280 })
   await page.waitForTimeout(400)
   await expect(note).toBeVisible()
   await checkNoOverlap('縦・窓あり')
-  await page.screenshot({ path: '../../.briefs/tmp/s20-notes-portrait-radar.png' })
 })
