@@ -57,7 +57,7 @@ import {
   SHUTDOWN_WIN_NONE, SHUTDOWN_SAVE,
   SHUTDOWN_DISCARD_IDLE, SHUTDOWN_DISCARD_ARMED, SHUTDOWN_CANCEL, SHUTDOWN_CONFIRM,
   SHUTDOWN_LOADING, SHUTDOWN_STOPPING, SHUTDOWN_BLOCKED_HINT,
-  SHUTDOWN_DONE_TITLE, SHUTDOWN_DONE_BODY, SHUTDOWN_RESOLVED,
+  SHUTDOWN_DONE_TITLE, SHUTDOWN_DONE_BODY, SHUTDOWN_DONE_RESTART, SHUTDOWN_DONE_CLOSE, SHUTDOWN_RESOLVED,
   SHUTDOWN_LOAD_ERROR, SHUTDOWN_ITEM_FAILED, SHUTDOWN_NO_ACTION, unsavedCountLabel, unsavedLabel,
 } from '../i18n/screens.js'
 
@@ -166,12 +166,35 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const [shutdownError, setShutdownError] = useState(null) // reject_reason_key, or a raw string for load failures
   const [busyKey, setBusyKey] = useState(null)       // 保存／破棄の応答待ちの項目
   const [itemErrors, setItemErrors] = useState({})   // 項目 → 失敗の理由（文字列）
+  const [shutdownDoneClosed, setShutdownDoneClosed] = useState(false)  // #58: 完了の窓だけ閉じたか（区画の知らせは残す）
 
   // 1b-6 SG-B6: /shutdown/execute が通っただけでは完了にしない。実際に止まった
   // （接続が切れて stale になった）のを確かめてから「電源を切って構いません」を出す。
   useEffect(() => {
     if (shutdownPhase === 'stopping' && stale) setShutdownPhase('done')
   }, [shutdownPhase, stale])
+
+  // #58: 完了の窓は接続が切れた（stale）状態で出す。窓のホスト（confirmOpen）は
+  // stale では閉じられないので、完了になったら開く。閉じるのは窓だけ。
+  useEffect(() => {
+    if (shutdownPhase === 'done' && !shutdownDoneClosed) confirmWindow.open()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shutdownPhase, shutdownDoneClosed])
+
+  // #58: 機体とまたつながったら、窓も区画の知らせも消して初めの状態に戻す。
+  useEffect(() => {
+    if (shutdownPhase === 'done' && !stale) {
+      setShutdownPhase('idle')
+      setShutdownDoneClosed(false)
+      confirmWindow.close()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shutdownPhase, stale])
+
+  function closeShutdownDone() {
+    setShutdownDoneClosed(true)
+    confirmWindow.close()
+  }
 
   const mode = state?.mode ?? null
   // M-1 (nothing pressable while starting up) + the general fail-safe rule
@@ -512,9 +535,10 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
           <div className="sec full" data-testid="s01-shutdown-card">
             <h3>{SHUTDOWN_TITLE}</h3>
             {shutdownPhase === 'done' ? (
-              <div className="note">
+              <div className="note" data-testid="shutdown-done-note">
                 <div className="b">{SHUTDOWN_DONE_TITLE}</div>
                 <div>{SHUTDOWN_DONE_BODY}</div>
+                <div>{SHUTDOWN_DONE_RESTART}</div>
               </div>
             ) : shutdownPhase === 'stopping' ? (
               <div className="note" data-testid="shutdown-stopping">
@@ -655,6 +679,16 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
               {shutdownError && <p className="wl">{reasonLabel(shutdownError) ?? shutdownError}</p>}
             </>
           )}
+        </WindowShell>,
+        confirmWindow.mountNode,
+      )}
+
+      {/* #58: 停止完了の窓。接続が切れた状態で出す（stopping の間は出さない）。
+          「閉じる」で窓だけ消え、区画の知らせは残る。つながり直すと両方消える。 */}
+      {shutdownPhase === 'done' && !shutdownDoneClosed && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
+        <WindowShell className="confirm s01-shutdown-done-win" testId="s01-shutdown-done-window" title={SHUTDOWN_DONE_TITLE}
+          footer={<button type="button" className="btn primary" data-testid="s01-shutdown-done-close" onClick={closeShutdownDone}>{SHUTDOWN_DONE_CLOSE}</button>}>
+          <p className="wl">{SHUTDOWN_DONE_BODY}{SHUTDOWN_DONE_RESTART}</p>
         </WindowShell>,
         confirmWindow.mountNode,
       )}

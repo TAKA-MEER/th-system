@@ -218,6 +218,9 @@ export const SHUTDOWN_NO_ACTION = 'この画面からは扱えません'
 
 export const SHUTDOWN_DONE_TITLE = '停止が完了しました'
 export const SHUTDOWN_DONE_BODY = '電源を切って構いません。'
+// #58: 停止完了の窓と区画の知らせに添える（もう一度使うときの手順）
+export const SHUTDOWN_DONE_RESTART = 'もう一度使うときは、PCで起動し直してください'
+export const SHUTDOWN_DONE_CLOSE = '閉じる'
 export const SHUTDOWN_RESOLVED = '処理済み'
 
 // /shutdown/prepare itself failing to answer (rosbridge hiccup, not a

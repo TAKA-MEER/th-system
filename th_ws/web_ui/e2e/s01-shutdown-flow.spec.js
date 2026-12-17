@@ -92,6 +92,44 @@ test('execute が通っても接続が切れなければ完了を出さない（
   await expect(card).not.toContainText('停止が完了しました')
 })
 
+// #58: 完了は接続が切れた状態で「窓」で出す。stopping の間（つながっている）
+// はまだ出さない。閉じても区画の知らせは残り、つながり直すと両方消える。
+test('停止完了の窓が接続の切れた状態で見え、閉じられ、区画に残り、つながり直すと消える', async ({ page }) => {
+  await stubServices(page, {
+    '/shutdown/prepare': { success: true, message: '[]' },
+    '/shutdown/execute': { success: true, message: '' },
+  })
+  await gotoScreen(page, 'S01', { mode: 'IDLE' })
+  await page.getByRole('button', { name: '制御系を停止する' }).click()
+  const win = page.getByTestId('s01-shutdown-window')
+  await win.getByRole('button', { name: '停止する' }).click()
+
+  // stopping の間（まだつながっている）は完了の窓を出さない。
+  const card = page.getByTestId('s01-shutdown-card')
+  await expect(card).toContainText('停止しています')
+  await expect(page.getByTestId('s01-shutdown-done-window')).toHaveCount(0)
+
+  // 切れたら窓が出て、「閉じる」が押せる（上に重なる表示が無い）。
+  await setTestStale(page, true)
+  const doneWin = page.getByTestId('s01-shutdown-done-window')
+  await expect(doneWin).toBeVisible()
+  await expect(doneWin).toContainText('停止が完了しました')
+  await expect(doneWin).toContainText('電源を切って構いません')
+  await expect(doneWin).toContainText('もう一度使うときは、PCで起動し直してください')
+  await expect(card).toContainText('もう一度使うときは、PCで起動し直してください')
+  await page.getByTestId('s01-shutdown-done-close').click()
+  await expect(doneWin).toHaveCount(0)
+  // 閉じても区画の知らせは残る。
+  await expect(page.getByTestId('shutdown-done-note')).toContainText('停止が完了しました')
+  await expect(page.getByTestId('shutdown-done-note')).toContainText('もう一度使うときは、PCで起動し直してください')
+
+  // またつながったら窓も知らせも消え、もう一度停止できる状態に戻る。
+  await setTestStale(page, false)
+  await expect(page.getByTestId('shutdown-done-note')).toHaveCount(0)
+  await expect(page.getByTestId('s01-shutdown-done-window')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '制御系を停止する' })).toBeEnabled()
+})
+
 test('未保存が残っている間は「停止する」が押せず理由が出る', async ({ page }) => {
   await stubServices(page, {
     '/shutdown/prepare': { success: true, message: JSON.stringify(['route', 'calib']) },
