@@ -1130,12 +1130,13 @@ export const S30_CONFIRM = '確かめる'
 export const S30_ABORT2 = 'やめる'
 export const S30_GOTO_REPAIR = '故障診断へ'
 export const S30_COUNTS_TITLE = '結果の数'
+export const S30_LIDAR_KEEP_AWAY = '機体から 1 m 以上離れてください'
 // 選んだ項目の手順文（Spec-checks.md §2.4。モックアップ CHECK_STEPS と同じ文）。
 export const S30_STEPS = {
   ESTOP: ['「確かめる」を押す', '非常停止ボタンを押す', '画面の「押す」に印が付いたら、実物と見比べる', 'ボタンを回して戻す', '「戻す」に印が付いたら、実物と見比べる'],
   MOTOR: ['機体のまわりを空けて「確かめる」を押す', '前・後・左・右を 1 つずつ押し続ける（押している間だけ動く）', '機体が動いたかを目で見る', '4 方向とも指令と実測が合えば印が付く'],
   IMU: ['機体を動かさずに「確かめる」を押す', '止まったまま待つ（ジャイロのずれを測る）', 'だめなら IMU の校正へ'],
-  LIDAR: ['「確かめる」を押す', '図の柱の位置と実物の柱を見比べる', '死角がずれていれば LiDAR の死角の校正へ'],
+  LIDAR: ['「確かめる」を押す', '機体から 1 m 以上離れてください', '図の柱の位置と実物の柱を見比べる', '死角がずれていれば LiDAR の死角の校正へ'],
 }
 // いまの段（0始まり）。実行中だけ 1 へ進み、押下・解除の進みで動く。
 export function s30StepIndex(item, { running, sawPress, sawRelease, answered }) {
