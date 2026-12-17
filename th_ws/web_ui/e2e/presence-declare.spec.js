@@ -10,6 +10,14 @@ const uiScreenCalls = (page) => page.evaluate(
 const publishes = (page) => page.evaluate(
   () => window.__thActiveScreenPublishes ?? [])
 
+// page.clock.install() だけでは時計は実時間で進む。pauseAt() で止め、
+// 止めたあとの時刻と件数を基準にする。
+async function freezeClock(page) {
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + 30000)
+  return page.evaluate(() => Date.now())
+}
+
 async function recordPublishesAcrossNavigations(page) {
   const recorded = []
   await page.exposeFunction('__thRecordActiveScreenPublish', (msg) => { recorded.push(msg) })
@@ -78,9 +86,14 @@ test('#51: 触れたら次の周期を待たずにすぐ 1 回増やし、200ms 
   await gotoReopen(page, { mode: 'MANUAL', state: 'RUN' })
   await expect(page.locator('#s11')).toBeVisible()
   await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await freezeClock(page)
   const before = (await publishes(page)).length
 
-  // fake clock で 2Hz の周期は進めないので、増えた分は即時送信だけ。
+  // 時計を止めたので、実時間で待っても 2Hz の周期は増えない。
+  // 増えた分は触れたときの即時送信だけ。
+  await page.waitForTimeout(700)
+  expect((await publishes(page)).length).toBe(before)
+
   await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
   expect((await publishes(page)).length).toBe(before + 1)
 
@@ -117,6 +130,7 @@ test('#51: hidden への切り替えでは即時送信せず、visible に戻す
   await gotoReopen(page, { mode: 'MANUAL', state: 'RUN' })
   await expect(page.locator('#s11')).toBeVisible()
   await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await freezeClock(page)
   const before = (await publishes(page)).length
 
   await page.evaluate(() => {
@@ -168,7 +182,7 @@ test('#51: 同じ画面のままモードだけ変わっても ui.screen を送�
   await gotoReopen(page, { mode: 'PANEL_NAV', state: 'NAV' })
   await expect(page.locator('#s21')).toBeVisible()
   await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
-  await page.waitForFunction(() => (window.__thTriggerCalls ?? []).some((c) => c.trigger === 'ui.screen'))
+  await freezeClock(page)
   const beforeCalls = (await uiScreenCalls(page)).length
   const beforePubs = (await publishes(page)).length
 
@@ -177,4 +191,85 @@ test('#51: 同じ画面のままモードだけ変わっても ui.screen を送�
 
   expect((await uiScreenCalls(page)).length).toBe(beforeCalls)
   expect((await publishes(page)).length).toBe(beforePubs)
+})
+
+// (a) モードを受け取る前は、触れても focus・pageshow を起こしても
+// 申告も ui.screen もしない。
+test('#51: モード待ちの画面では触れても focus・pageshow でも申告しない', async ({ page }) => {
+  await page.clock.install()
+  await gotoReopen(page, { mode: null })
+  await expect(page.locator('#s00')).toBeVisible()
+  await freezeClock(page)
+
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')))
+  await page.waitForTimeout(700)
+  expect(await publishes(page)).toEqual([])
+  expect(await uiScreenCalls(page)).toEqual([])
+})
+
+// (b) last_input は触れた時刻。時計を止めた状態で周期を fastForward で
+// またいでも、触れる前の送信の last_input は変わらない。
+test('#51: last_input は触れる前の値を保ち、触れた時刻に更新される', async ({ page }) => {
+  await page.clock.install()
+  await gotoReopen(page, { mode: 'MANUAL', state: 'RUN' })
+  await expect(page.locator('#s11')).toBeVisible()
+  await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await freezeClock(page)
+  // 止めたあとの最後の送信の last_input を基準にする。
+  const l0 = (await publishes(page)).at(-1).last_input
+
+  // 10 秒進めても、触れていないので last_input は変わらない。
+  await page.clock.fastForward(10000)
+  const afterFf = await publishes(page)
+  expect(afterFf.length).toBeGreaterThan(1)
+  expect(afterFf.at(-1).last_input).toEqual(l0)
+
+  // 触れる。その場の送信の last_input は、いまの時刻（秒へ切り捨て、
+  // ナノ秒は 10⁶ 倍）に等しい。
+  const t = await page.evaluate(() => Date.now())
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  await page.waitForFunction(
+    (n) => (window.__thActiveScreenPublishes ?? []).length > n, afterFf.length)
+  const touchedPub = (await publishes(page)).at(-1)
+  expect(touchedPub.last_input).toEqual({
+    sec: Math.floor(t / 1000),
+    nanosec: (t % 1000) * 1e6,
+  })
+  expect(touchedPub.last_input).not.toEqual(l0)
+
+  // 600ms 進めたあとの最後の送信でも、last_input は同じ値のまま。
+  await page.clock.fastForward(600)
+  expect((await publishes(page)).at(-1).last_input).toEqual({
+    sec: Math.floor(t / 1000),
+    nanosec: (t % 1000) * 1e6,
+  })
+})
+
+// (c) 見えている状態で pageshow・focus を起こすと、どちらも次の周期を
+// 待たずにすぐ 1 件増やす。
+test('#51: 見えている状態での pageshow・focus はすぐ 1 件増やす', async ({ page }) => {
+  await page.clock.install()
+  await gotoReopen(page, { mode: 'MANUAL', state: 'RUN' })
+  await expect(page.locator('#s11')).toBeVisible()
+  await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await freezeClock(page)
+  let before = (await publishes(page)).length
+
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')))
+  await page.waitForFunction(
+    (n) => (window.__thActiveScreenPublishes ?? []).length > n, before)
+  expect((await publishes(page)).length).toBe(before + 1)
+  expect((await publishes(page)).at(-1).interacting).toBe(true)
+
+  // fastForward は周期の送信を消化することがあるので、件数を読み直して基準にする。
+  await page.clock.fastForward(210)
+  before = (await publishes(page)).length
+
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForFunction(
+    (n) => (window.__thActiveScreenPublishes ?? []).length > n, before)
+  expect((await publishes(page)).length).toBe(before + 1)
+  expect((await publishes(page)).at(-1).interacting).toBe(true)
 })
