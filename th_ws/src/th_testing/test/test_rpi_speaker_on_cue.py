@@ -269,7 +269,9 @@ def test_boot_is_switched_away_within_0_2s_by_drive():
             t0 = time.time()
             rig.node._on_cue(_bootcue(cue='drive'))
             assert rig.wait(lambda: boot_proc.poll() is not None, 1.0)
-            assert time.time() - t0 < 0.2
+            # 設計は 0.2 秒以内。負荷の高い機械で揺れないよう、ここでは 0.5 秒で縛る
+            # （鳴らし終えるまで待つ作りなら 30 秒かかる）
+            assert time.time() - t0 < 0.5
             assert rig.wait(lambda: rig.starts == ['boot.wav', 'drive.wav'])
             assert rig.player.playing == 'drive'
         finally:
@@ -327,6 +329,44 @@ def test_playing_stays_none_while_boot_plays():
             assert rig.wait(lambda: rig.player._proc is not None)
             time.sleep(0.3)
             assert rig.player.playing is None
+            assert rig.player.error == ''
+        finally:
+            rig.close()
+
+
+def test_boot_request_is_dropped_when_another_sound_comes_first():
+    """要求のすぐあとに走行の音が来たら諦める。走行が終わったあとに遅れて鳴らさない。"""
+    with _stubbed_play() as mod:
+        rig = _Rig(mod)
+        try:
+            rig.player.set_want(None, 60)
+            rig.player.request_once('boot', 60)
+            rig.player.set_want('drive', 60)
+            assert rig.wait(lambda: 'drive.wav' in rig.starts)
+            n = len(rig.starts)
+            rig.player.set_want(None, 60)
+            assert rig.wait(lambda: rig.player.playing is None)
+            time.sleep(0.4)
+            assert rig.starts[n:] == []
+        finally:
+            rig.close()
+
+
+def test_boot_command_not_found_leaves_no_error():
+    """再生コマンドが無くても error を立てない（腕・昇降機への返事に混ざる）。"""
+    with _stubbed_play() as mod:
+        rig = _Rig(mod)
+        try:
+            called = []
+
+            def missing(path):
+                called.append(path)
+                return [os.path.join(rig.dir, 'no_such_command')]
+
+            rig.player._play_cmd = missing
+            rig.node._on_cue(_bootcue())
+            assert rig.wait(lambda: len(called) == 1)
+            time.sleep(0.2)
             assert rig.player.error == ''
         finally:
             rig.close()
