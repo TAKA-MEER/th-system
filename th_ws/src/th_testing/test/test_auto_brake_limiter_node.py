@@ -376,10 +376,6 @@ class TestAutoBrakeLimiterNode(unittest.TestCase):
         finally:
             assert self._set_blind_max_range(BLIND_MAX_RANGE_M).successful
 
-
-if __name__ == '__main__':
-    unittest.main()
-
     # ── 障害物で減速中（LimiterStatus.slowing。#50）──────────────
     def test_s_slowing_true_while_braking_then_false_when_clear(self):
         """自動ブレーキ ON で減速する距離（0.6 m。v_allow=0.632 < 指令 0.8・上限 1.0）に障害物を
@@ -395,3 +391,7 @@ if __name__ == '__main__':
         type(self).auto_brake = False
         self._settle(lambda s: abs(s.out_linear - CMD_LINEAR_X) < 1e-3 and not s.slowing,
                      'OFF なのに slowing が立った')
+
+
+if __name__ == '__main__':
+    unittest.main()
