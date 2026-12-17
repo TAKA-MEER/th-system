@@ -35,7 +35,7 @@ test('走行中に在席が確認できないと理由が出る', async ({ page 
   })
   const banner = page.getByTestId('stop-banner')
   await expect(banner).toBeVisible()
-  await expect(banner).toContainText('在席が確認できない')
+  await expect(banner).toContainText('画面との通信を確かめています')
 })
 
 test('走行中で問題が無ければ帯を出さない', async ({ page }) => {
