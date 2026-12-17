@@ -175,13 +175,13 @@ class TestPinReregister(unittest.TestCase):
         finally:
             self.node.destroy_client(cli)
 
-    def _wait_pin_pose(self, x, y, yaw, timeout=8.0):
+    def _wait_pin_pose(self, x, y, yaw, timeout=8.0, kind=None):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with self._lock:
                 pins = list(self.pins)
             for p in pins:
-                if p.id == _PIN_ID:
+                if (p.kind == kind) if kind else (p.id == _PIN_ID):
                     if (abs(p.pose.position.x - x) < 1e-6
                             and abs(p.pose.position.y - y) < 1e-6
                             and abs(_yaw_from_msg(p.pose) - yaw) < 1e-6):
@@ -283,7 +283,7 @@ class TestPinReregister(unittest.TestCase):
         res = self._resolve('place')
         self.assertTrue(res.success, f'place が拒否された: {res.message}')
         # 待機場所は 1 つだけで置き換わるので、件数でなく位置で確かめる。
-        self.assertIsNotNone(self._wait_pin_pose(0.7, 0.5, math.pi / 2),
+        self.assertIsNotNone(self._wait_pin_pose(0.7, 0.5, math.pi / 2, kind='HOME'),
                              'place で元の位置 (0.7, 0.5) に登録されていない')
 
     def test_retreat_facing_wall_ok(self):
