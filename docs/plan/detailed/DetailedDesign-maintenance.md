@@ -195,8 +195,9 @@ def judge_imu(calib_status: int, gyro_bias_rad_s: float, alive: bool, p) -> Chec
 「機体から 1 m 以上離れてください」を出す（始める前から終わるまで）。写り込みで NG（`blind_mismatch`）のときの理由は
 「人や物が近いと NG になります。1 m 以上離れて、もう一度確かめてください。離れても NG なら校正してください」とし、
 「校正へ」の誘導は残す。S-00 の自動判定でも同じ理由のときは同じ案内を出す。
-校正（`calib_runner`）が `count_masked`・`unmasked_inside` で見る写り込みの距離は `blind_max_range_m`（既定 0.7 m）ではなく
-従来どおり 0.6 m のまま（柱の縁の偽の点まで拾うため）。
+校正（`calib_runner`）は 2 つの距離を使い分ける。**消える点を数える側**（`count_masked`）と、**消えたことを確かめる側**（`unmasked_inside`）は、
+マスクと同じ `blind_max_range_m`（既定 0.7 m）。**写り込む帯を推定する側**（`persistent_near_ranges`・`estimate_blind_sectors`。選んだ範囲の外に帯が残っていないかの判定）は
+従来どおり 0.6 m（`BLIND_NEAR_M`。柱の縁の偽の点まで拾うため）。
 
 **`DEBT-2`（幅ゼロのマスク）はここで必ず NG になる。**
 推定された角度帯（4 か所・幅あり）と設定（幅ゼロ）が食い違うため。

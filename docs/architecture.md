@@ -758,9 +758,9 @@ ros2 topic echo /esp32/imu_data --field angular_velocity.z
 **死角マスクが除くのは、LiDAR の中心から `blind_max_range_m`（registry・既定 0.7 m、0 以下で距離で限らない）より近い点だけ。**
 それより遠い点は、死角の角度の中でもそのまま障害物として残る（Spec-safety.md §2.3.1。2026-12-17 #30。0.7 m は実機確認の暫定値）。
 `/scan_filtered`・`/scan_slam` の死角は「近い点を除く」だけで、遠い点や見えている障害物は消さない。始業点検が見る写り込みは
-`opcheck_blind_near_m`（既定 0.45 m。外接円のすぐ外まで）、校正の検証が写り込みを見る距離は 0.6 m のまま。
-`obstacle_limiter` の `observe_surround` も同じ距離の上限で、死角の角度でも `blind_max_range_m` より遠い点は警告・停止の対象にする
-（`observe_cone`・死角方向の `v_reverse` キャップは従来どおり角度だけで判定し、距離の上限では緩めない）。
+`opcheck_blind_near_m`（既定 0.45 m。外接円のすぐ外まで）、校正が写り込む帯を推定する距離は 0.6 m のまま（消える点を数える・確かめるのは `blind_max_range_m`）。
+`obstacle_limiter` でこの上限が効くのは、止まっているときの接近警告と接近距離（`observe_surround`）だけ。死角の角度でも `blind_max_range_m` より遠い点は警告の対象にする
+（進む向きの減速・停止と、死角方向の `v_reverse` の制限は変えない。距離の上限では緩めない）。
 
 - 確定値は `/root/th_data/calib/current.yaml` の `BLIND`。次の bringup で、registry の出荷値
   （`th_params/config/registry.yaml` の `blind_angle_ranges`。2026-09-09 実測。`laser_link` 基準・反時計回り正・
