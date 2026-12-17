@@ -325,6 +325,8 @@ test('slowing: false（加速の途中。action CLAMP・in 0.4 / out 0.13）で�
   await expect(page.getByTestId('surround-slowing')).toHaveCount(0)
   await expect(page.getByTestId('surround-guide')).toHaveAttribute('stroke', '#4caf50')
   await expect(page.getByTestId('gauge-cut')).toHaveCount(0)
+  // 動いていて減速でもない間は、近い点があっても距離の文を出さない
+  await expect(page.getByTestId('surround-near-label')).toHaveCount(0)
 })
 
 test('slowing の欄が無い古い機体でも例外を出さず「減速中」を出さない', async ({ page }) => {
