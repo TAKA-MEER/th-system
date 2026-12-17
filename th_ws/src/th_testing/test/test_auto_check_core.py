@@ -33,6 +33,7 @@ def make_params(**overrides):
         opcheck_deadman_timeout_s=0.5,
         opcheck_spin_w_rad_s=0.3,
         opcheck_blind_tolerance_deg=5.0,
+        opcheck_blind_near_m=0.45,
         opcheck_scan_coverage_gap_deg=20.0,
         v_check=0.05,
         scan_stale_ms=300.0,
@@ -107,17 +108,18 @@ def _frames(ranges, n=3):
 class TestLidarAuto:
     def test_healthy_is_ok(self):
         v = judge_lidar_auto(True, 0.1, _frames(flat_scan()), 1.0, [], make_params(),
-                             angle_min_deg=0.0)
+                             angle_min_deg=0.0, near_m=0.45)
         assert v.result == "OK"
 
     def test_no_scan_is_ng(self):
-        v = judge_lidar_auto(False, None, [], 1.0, [], make_params(), angle_min_deg=0.0)
+        v = judge_lidar_auto(False, None, [], 1.0, [], make_params(), angle_min_deg=0.0,
+                             near_m=0.45)
         assert v.result == "NG"
         assert v.reason == "no_data"
 
     def test_stale_period_is_ng(self):
         v = judge_lidar_auto(True, 1.0, _frames(flat_scan()), 1.0, [], make_params(),
-                             angle_min_deg=0.0)
+                             angle_min_deg=0.0, near_m=0.45)
         assert v.result == "NG"
         assert v.reason == "scan_stale"
 
@@ -127,9 +129,24 @@ class TestLidarAuto:
         for i in range(10, 20):
             ranges[i] = 0.3
         v = judge_lidar_auto(True, 0.1, _frames(ranges), 1.0, [100.0, 110.0], make_params(),
-                             angle_min_deg=0.0)
+                             angle_min_deg=0.0, near_m=0.45)
         assert v.result == "NG"
         assert v.reason == "blind_mismatch"
+
+    def test_near_m_controls_which_points_count_as_reflection(self):
+        # #30: 写り込みとみなす近距離の上限（opcheck_blind_near_m）を判定が使う。
+        ranges = [5.0] * 360
+        for i in range(10, 20):
+            ranges[i] = 0.5
+        p45 = make_params(opcheck_blind_near_m=0.45)
+        v45 = judge_lidar_auto(True, 0.1, _frames(ranges), 1.0, [100.0, 110.0], p45,
+                               angle_min_deg=0.0, near_m=p45.opcheck_blind_near_m)
+        assert v45.result == "OK"
+        p60 = make_params(opcheck_blind_near_m=0.6)
+        v60 = judge_lidar_auto(True, 0.1, _frames(ranges), 1.0, [100.0, 110.0], p60,
+                               angle_min_deg=0.0, near_m=p60.opcheck_blind_near_m)
+        assert v60.result == "NG"
+        assert v60.reason == "blind_mismatch"
 
 
 class TestLidarAutoAngleMin:
@@ -148,13 +165,13 @@ class TestLidarAutoAngleMin:
     def test_match_at_minus_pi_is_ok(self):
         ranges = self._real_band_scan([(10.0, 20.0)])
         v = judge_lidar_auto(True, 0.1, _frames(ranges), 1.0, [10.0, 20.0],
-                             make_params(), angle_min_deg=-180.0)
+                             make_params(), angle_min_deg=-180.0, near_m=0.45)
         assert v.result == "OK"
 
     def test_shifted_10deg_at_minus_pi_is_ng(self):
         ranges = self._real_band_scan([(10.0, 20.0)])
         v = judge_lidar_auto(True, 0.1, _frames(ranges), 1.0, [20.0, 30.0],
-                             make_params(), angle_min_deg=-180.0)
+                             make_params(), angle_min_deg=-180.0, near_m=0.45)
         assert v.result == "NG"
         assert v.reason == "blind_mismatch"
 
@@ -162,7 +179,7 @@ class TestLidarAutoAngleMin:
         ranges = self._real_band_scan([(-185.0, -175.0)])
         p = make_params(opcheck_blind_tolerance_deg=2.0)
         v = judge_lidar_auto(True, 0.1, _frames(ranges), 1.0, [-185.0, -175.0],
-                             p, angle_min_deg=-180.0)
+                             p, angle_min_deg=-180.0, near_m=p.opcheck_blind_near_m)
         assert v.result == "OK"
 
 

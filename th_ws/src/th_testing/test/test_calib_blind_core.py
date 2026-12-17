@@ -190,3 +190,27 @@ def test_unmasked_inside_zero_for_filtered_scan():
         inf_in[i] = math.inf
     assert bc.unmasked_inside([(0.0, 20.0)], math.radians(-180.0), math.radians(1.0), inf_in) == 0
     assert bc.unmasked_inside([(0.0, 20.0)], math.radians(-180.0), math.radians(1.0), ranges) > 0
+
+
+def test_count_masked_only_counts_points_within_blind_max_range():
+    """#30: 死角で実際に消えるのは近い点だけ。遠い点は数えない。"""
+    ranges = [3.0] * 360
+    ranges[185] = 0.3
+    ranges[186] = 0.7
+    ranges[187] = 0.71
+    n = bc.count_masked([(0.0, 20.0)], math.radians(-180.0), math.radians(1.0),
+                        ranges, max_range_m=0.7)
+    assert n == 2
+    # 0 以下は距離で限らない（従来どおり角度内の有効点を全部数える）
+    assert bc.count_masked([(0.0, 20.0)], math.radians(-180.0), math.radians(1.0),
+                           ranges, max_range_m=0.0) in (20, 21)
+
+
+def test_unmasked_inside_ignores_far_points_in_blind():
+    """#30: 死角の向きに遠い壁が残っていても、マスクは効いている（近い点だけ見る）。"""
+    filtered = [3.0] * 360
+    assert bc.unmasked_inside([(0.0, 20.0)], math.radians(-180.0), math.radians(1.0),
+                              filtered, max_range_m=0.7) == 0
+    filtered[185] = 0.4
+    assert bc.unmasked_inside([(0.0, 20.0)], math.radians(-180.0), math.radians(1.0),
+                              filtered, max_range_m=0.7) == 1
