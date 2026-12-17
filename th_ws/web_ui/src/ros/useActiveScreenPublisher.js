@@ -81,10 +81,15 @@ export function useActiveScreenPublisher(ros, screenId, mode) {
 
   // Track foreground/background and real input independently of the
   // publish timer. visibilitychange・pageshow・focus と、触れたときは
-  // 次の周期を待たずにすぐ 1 回送る（#51）。
+  // 次の周期を待たずにすぐ 1 回送る（#51）。隠れたことは 2 Hz の周期で
+  // 知らせる（閉じる瞬間の hidden で interacting:false を即時に送り、
+  // 開き直しの間だけ使用中の端末が 0 台になる退行を防ぐ）。
   useEffect(() => {
     let lastImmediateInputMs = -Infinity
-    const onVisibilityOrFocus = () => publishOnce()
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState !== 'visible') return
+      publishOnce()
+    }
     const onInput = () => {
       const nowMs = Date.now()
       lastInputMsRef.current = nowMs

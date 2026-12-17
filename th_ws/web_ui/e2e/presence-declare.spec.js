@@ -10,6 +10,31 @@ const uiScreenCalls = (page) => page.evaluate(
 const publishes = (page) => page.evaluate(
   () => window.__thActiveScreenPublishes ?? [])
 
+async function recordPublishesAcrossNavigations(page) {
+  const recorded = []
+  await page.exposeFunction('__thRecordActiveScreenPublish', (msg) => { recorded.push(msg) })
+  await page.addInitScript(() => {
+    const arr = []
+    const originalPush = arr.push.bind(arr)
+    arr.push = (...items) => {
+      for (const item of items) window.__thRecordActiveScreenPublish(item)
+      return originalPush(...items)
+    }
+    Object.defineProperty(window, '__thActiveScreenPublishes', {
+      configurable: true,
+      get: () => arr,
+      set: (value) => {
+        if (value === arr) return
+        arr.length = 0
+        if (Array.isArray(value)) {
+          for (const item of value) arr.push(item)
+        }
+      },
+    })
+  })
+  return recorded
+}
+
 test('#51: モードを受け取る前は申告せず、受け取ったら S-11 だけを申告する', async ({ page }) => {
   await gotoReopen(page, { mode: null })
   await expect(page.locator('#s00')).toBeVisible()
@@ -85,4 +110,55 @@ test('#51: 裏のタブ（visibilityState を hidden に差し替え）では in
     return arr.length > 0 && arr[arr.length - 1].interacting === false
   })
   expect((await publishes(page)).at(-1).interacting).toBe(false)
+})
+
+test('#51: hidden への切り替えでは即時送信せず、visible に戻すとすぐ 1 件増やす', async ({ page }) => {
+  await page.clock.install()
+  await gotoReopen(page, { mode: 'MANUAL', state: 'RUN' })
+  await expect(page.locator('#s11')).toBeVisible()
+  await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  const before = (await publishes(page)).length
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  expect((await publishes(page)).length).toBe(before)
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  expect((await publishes(page)).length).toBe(before + 1)
+})
+
+test('#51: 読み込み直しの前後で interacting:false を送らない', async ({ page }) => {
+  const recorded = await recordPublishesAcrossNavigations(page)
+  await page.clock.install()
+  await gotoReopen(page, { mode: 'MANUAL', state: 'RUN' })
+  await expect(page.locator('#s11')).toBeVisible()
+  await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  expect(recorded.filter((m) => m.interacting === false)).toEqual([])
+  const beforeReload = recorded.length
+
+  await page.reload()
+  await expect(page.locator('#s11')).toBeVisible()
+  await page.waitForFunction(() => (window.__thActiveScreenPublishes ?? []).length > 0)
+  await expect.poll(() => recorded.length).toBeGreaterThan(beforeReload)
+  expect(recorded.filter((m) => m.interacting === false)).toEqual([])
+  for (const m of recorded) expect(m.screen_id).toBe('S-11')
 })
