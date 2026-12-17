@@ -64,6 +64,17 @@ test('#57 始める前の案内は選んだ項目の進むボタンの語と一�
   await expect(page.getByTestId('s40-steps')).toHaveCount(0)
 })
 
+// 履歴を開いている間は、どの段にも aria-current が付かない（画面全体で数える）。
+test('#57 履歴を開いている間はどの段にも aria-current が付かない', async ({ page }) => {
+  await gotoS40(page, { calibStatus: status({ result: 'IDLE', item: '' }) })
+  await page.getByTestId('s40-item-LINEAR').click()
+  await expect(page.getByTestId('s40-step-1')).toHaveAttribute('aria-current', 'step')
+  await page.getByTestId('s40-history').click()
+  await expect(page.getByTestId('s40-history-view')).toBeVisible()
+  await expect(page.locator('#s40 [aria-current="step"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid^="s40-step-"]')).toHaveCount(0)
+})
+
 test('「開始」が ui.calib_item を item 付きで送る', async ({ page }) => {
   await stubTrigger(page, { 'ui.calib_item': { accepted: true } })
   await gotoS40(page)

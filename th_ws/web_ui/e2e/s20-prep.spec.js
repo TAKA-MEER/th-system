@@ -1188,6 +1188,14 @@ test('#76 短いドラッグでは確定できず、長くドラッグし直す�
   // ドラッグ中は通常の案内文と並べず、短い案内だけを出す（#76 差し戻し）
   await expect(page.locator('[data-testid="s20-tapmode"] .msg'))
     .toHaveText('向きを決めるには、もっと長くドラッグしてください')
+  // ドラッグの途中（離す前）で長さが下限を超えたら案内が消え、短く戻すとまた出る
+  await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.4, { steps: 5 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-tapmode"] .msg'))
+    .toContainText('地図を押して、そのまま向けたい方へドラッグしてください')
+  await page.mouse.move(box.x + box.width * 0.3 + 6, box.y + box.height * 0.4, { steps: 5 })
+  await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
+    .toContainText('向きを決めるには、もっと長くドラッグしてください')
   await page.mouse.up()
   await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()
   await expect(page.locator('[data-testid="s20-maptap-short-guide"]'))
