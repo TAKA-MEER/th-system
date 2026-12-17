@@ -739,6 +739,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `blind_max_sector_deg` | deg | (b) given 30 | 死角マスク 1 区間の幅の上限（2026-10-01。Spec-checks.md §3.5）。`calib_runner` と `obstacle_limiter` が検査 |
 | `blind_max_total_deg` | deg | (b) given 90 | 死角マスクの総幅の上限（同上） |
 | `blind_max_sectors` | 個 | (b) given 8 | 死角マスクの区間数の上限（同上） |
+| `blind_max_range_m` | m | (b) given 0.7 | 死角として除く距離の上限（LiDAR の中心から。0 以下なら距離で限らない。2026-12-17 #30。Spec-safety.md §2.3.1）。`lidar_filter`・`obstacle_limiter`・`calib_runner` が読む |
 
 ### 7.6 始業点検（OPCHECK）
 
@@ -752,6 +753,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `opcheck_deadman_timeout_s` | s | (b) | OPCHECK の /opcheck/motor_hold 途絶を「離し」扱いにする時間 |
 | `opcheck_spin_w_rad_s` | rad/s | (b) | OPCHECK の超信地旋回角速度 |
 | `opcheck_blind_tolerance_deg` | deg | (b) | OPCHECK の死角帯ズレ許容（設定 ↔ 1 フレーム推定） |
+| `opcheck_blind_near_m` | m | (b) | OPCHECK の LiDAR 点検で写り込みとみなす距離（LiDAR の中心から。外接円のすぐ外まで。2026-12-17 #30。Spec-checks.md §2.4） |
 | `opcheck_scan_coverage_gap_deg` | deg | (b) | OPCHECK の無効ビーム連続帯の許容幅（未満が合格。20.0 = 2026-10-13 決定） |
 | `opcheck_estop_stale_ms` | ms | (b) | OPCHECK の `/safety/estop_hw` 途絶判定（SG-B21） |
 | `opcheck_estop_release_timeout_ms` | ms | (b) | OPCHECK の ESTOP 項目の「押したまま」判定時間（SG-B21） |
