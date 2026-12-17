@@ -212,6 +212,9 @@ struct ObstacleLimiterOutput {
   // 機体の指令がほぼ 0 でない（＝動いている）。スピーカーの接近警告音は
   // この間だけ鳴らす（LimiterStatus.approach_warning_moving）（止まっているときの警告は画面だけ。Spec-safety.md §11）。
   bool moving = true;
+  // 障害物が理由で速度が落ちている（出力が障害物の上限に張り付いている）。
+  // 出力・action には影響しない読み取り専用の欄（#50）。早期 return の経路では常に false。
+  bool slowing = false;
 };
 
 // ── 純粋関数群（テストから直接呼べるように公開する） ────────────────

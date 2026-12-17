@@ -1524,3 +1524,234 @@ TEST(ObstacleLimiterCoreMeasureCaps, LockStaleAndObstacleStopAreNotSlowedByACap)
     EXPECT_NEAR(core.update(blocked, q).out.linear_x, 0.0, 0.05);
   }
 }
+
+// ── slowing（障害物で減速中。#50）────────────────────────────────
+// make_ramp_params: floor=0.4 m・brake=1.0 m/s^2・v_reverse=0.2。画面・モードの上限は 2.0 m/s。
+// v_allow(d) = sqrt(2 * brake * (d - floor)) = sqrt(2 * (d - 0.4))。
+// 手計算: v_allow(0.5)=sqrt(0.2)=0.44721  v_allow(0.41)=sqrt(0.02)=0.14142
+//         v_allow(0.49)=sqrt(0.18)=0.42426  v_allow(0.51)=sqrt(0.22)=0.46904
+namespace {
+
+// 前方（direction_rad=0）か後方（pi）の d に障害物を置いた自律走行。指令は linear_x。
+ObstacleLimiterInputs make_slow_in(double now_sec, double linear_x, double d,
+                                   double direction_rad = 0.0) {
+  ObstacleLimiterInputs in = make_ramp_base(now_sec, linear_x);
+  plant_obstacle(&in.scan.ranges, in.scan.geometry, direction_rad, d, 30.0);
+  return in;
+}
+
+}  // namespace
+
+// (a) 前進・障害物で減速中。指令 1.0・上限 2.0・v_allow(0.5)=0.44721 で出力がそこに張り付く。
+TEST(ObstacleLimiterCoreSlowing, ForwardBrakingByObstacleIsSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  const auto o = core.update(make_slow_in(1000.0, 1.0, 0.5), p);
+  EXPECT_NEAR(o.out.linear_x, std::sqrt(0.2), 1e-6);
+  EXPECT_TRUE(o.slowing);
+  EXPECT_EQ(o.action, LimiterAction::CLAMP);
+}
+
+// (b) 後退で後ろの障害物。applied_limit=v_reverse=0.2。v_allow(0.41)=0.14142 < 0.2 < 指令 1.0。
+TEST(ObstacleLimiterCoreSlowing, ReverseBrakingByRearObstacleIsSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  const auto o = core.update(make_slow_in(1000.0, -1.0, 0.41, kPi), p);
+  EXPECT_NEAR(o.out.linear_x, -std::sqrt(0.02), 1e-6);
+  EXPECT_TRUE(o.slowing);
+}
+
+// (c) 障害物が遠い。v_allow(30)=7.69 は上限 2.0 より大きい。
+TEST(ObstacleLimiterCoreSlowing, FarObstacleIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  const auto o = core.update(make_slow_in(1000.0, 1.0, 30.0), p);
+  EXPECT_DOUBLE_EQ(o.out.linear_x, 1.0);
+  EXPECT_FALSE(o.slowing);
+}
+
+// 指令がもともと v_allow より小さい（障害物は近いが指令が許される範囲）。
+TEST(ObstacleLimiterCoreSlowing, CommandBelowObstacleLimitIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  const auto o = core.update(make_slow_in(1000.0, 0.3, 0.5), p);  // 0.3 < 0.44721
+  EXPECT_DOUBLE_EQ(o.out.linear_x, 0.3);
+  EXPECT_FALSE(o.slowing);
+}
+
+// (d) 画面の上限だけで抑えられている。上限 0.3 < v_allow(0.5)=0.44721 なので障害物は効いていない。
+TEST(ObstacleLimiterCoreSlowing, ScreenLimitOnlyIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  auto in = make_slow_in(1000.0, 1.0, 0.5);
+  in.screen_limit_mps = 0.3;
+  in.mode_limit_mps = 0.3;
+  const auto o = core.update(in, p);
+  EXPECT_NEAR(o.out.linear_x, 0.3, 1e-9);
+  EXPECT_FALSE(o.slowing);
+}
+
+// 測定機能の速度指定（measure_v_cap）も「障害物以外の上限」。0.3 なら false、0.9 なら障害物が効く。
+TEST(ObstacleLimiterCoreSlowing, MeasureVCapIsNonObstacleLimit) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  {
+    ObstacleLimiterCore core;
+    auto in = make_slow_in(1000.0, 1.0, 0.5);
+    in.state.measure_v_cap_mps = 0.3;
+    const auto o = core.update(in, p);
+    EXPECT_NEAR(o.out.linear_x, 0.3, 1e-9);
+    EXPECT_FALSE(o.slowing);
+  }
+  {
+    ObstacleLimiterCore core;
+    auto in = make_slow_in(1000.0, 1.0, 0.5);
+    in.state.measure_v_cap_mps = 0.9;
+    const auto o = core.update(in, p);
+    EXPECT_NEAR(o.out.linear_x, std::sqrt(0.2), 1e-6);
+    EXPECT_TRUE(o.slowing);
+  }
+}
+
+// (e) ランプで加速の途中。accel 1.0 m/s^2・dt 0.1 s で 0.1 ずつ上がる。出力が v_allow-0.03=0.41721
+// に届くまでは false（0.1, 0.2, 0.3, 0.4）、5 回目に 0.5 が 0.44721 に頭打ちされて true。
+TEST(ObstacleLimiterCoreSlowing, RampingUpIsNotSlowingUntilOutputReachesObstacleLimit) {
+  const ObstacleLimiterParams p = make_ramp_params(1.0);
+  ObstacleLimiterCore core;
+  double now = 1000.0;
+  core.update(make_slow_in(now, 0.0, 0.5), p);  // 起点 0（止まっている）
+  for (int i = 1; i <= 4; ++i) {
+    now += 0.1;
+    const auto o = core.update(make_slow_in(now, 1.0, 0.5), p);
+    EXPECT_NEAR(o.out.linear_x, 0.1 * i, 1e-6) << "i=" << i;
+    EXPECT_FALSE(o.slowing) << "加速の途中 i=" << i;
+  }
+  now += 0.1;
+  const auto o5 = core.update(make_slow_in(now, 1.0, 0.5), p);
+  EXPECT_NEAR(o5.out.linear_x, std::sqrt(0.2), 1e-6);
+  EXPECT_TRUE(o5.slowing);
+}
+
+// (f) 障害物で止まりきった（d=0.39 < floor。出力 0）。
+TEST(ObstacleLimiterCoreSlowing, StoppedByObstacleIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  const auto o = core.update(make_slow_in(1000.0, 1.0, 0.39), p);
+  EXPECT_DOUBLE_EQ(o.out.linear_x, 0.0);
+  EXPECT_FALSE(o.slowing);
+}
+
+// (g) 自動ブレーキ OFF の手動系。減速しない（出力 1.0）。
+TEST(ObstacleLimiterCoreSlowing, AutoBrakeOffIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  const auto o = core.update(make_manual_in(1000.0, 0.5, false), p);
+  EXPECT_DOUBLE_EQ(o.out.linear_x, 1.0);
+  EXPECT_FALSE(o.slowing);
+}
+
+// (h) 回転だけの指令。
+TEST(ObstacleLimiterCoreSlowing, RotationOnlyIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  auto in = make_slow_in(1000.0, 0.0, 0.5);
+  in.muxed.value.angular_z = 0.3;
+  const auto o = core.update(in, p);
+  EXPECT_DOUBLE_EQ(o.out.linear_x, 0.0);
+  EXPECT_FALSE(o.slowing);
+}
+
+// (i) 早期 return の経路は false。基準（同じ入力）が true であることを先に確かめる。
+TEST(ObstacleLimiterCoreSlowing, EarlyReturnPathsAreNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  {
+    ObstacleLimiterCore core;
+    ASSERT_TRUE(core.update(make_slow_in(1000.0, 1.0, 0.5), p).slowing) << "基準";
+  }
+  {  // 非常停止
+    ObstacleLimiterCore core;
+    auto in = make_slow_in(1000.0, 1.0, 0.5);
+    in.estop.value = true;
+    const auto o = core.update(in, p);
+    EXPECT_EQ(o.action, LimiterAction::STOP);
+    EXPECT_FALSE(o.slowing);
+  }
+  {  // フォルトロック
+    ObstacleLimiterCore core;
+    auto in = make_slow_in(1000.0, 1.0, 0.5);
+    in.fault_lock.value = true;
+    EXPECT_FALSE(core.update(in, p).slowing);
+  }
+  {  // 指令の途絶
+    ObstacleLimiterCore core;
+    auto in = make_slow_in(1000.0, 1.0, 0.5);
+    in.muxed.received = false;
+    const auto o = core.update(in, p);
+    EXPECT_EQ(o.action, LimiterAction::ZERO_STALE);
+    EXPECT_FALSE(o.slowing);
+  }
+  {  // /scan の途絶
+    ObstacleLimiterCore core;
+    auto in = make_slow_in(1000.0, 1.0, 0.5);
+    in.scan.received = false;
+    EXPECT_FALSE(core.update(in, p).slowing);
+  }
+  {  // 未校正
+    ObstacleLimiterCore core;
+    ObstacleLimiterParams q = p;
+    q.blind_calibrated = false;
+    const auto o = core.update(make_slow_in(1000.0, 1.0, 0.5), q);
+    EXPECT_EQ(o.action, LimiterAction::BLOCKED_UNCALIBRATED);
+    EXPECT_FALSE(o.slowing);
+  }
+}
+
+// (j) 障害物が去ったら次の周期で false。accel 無し（出力が即 1.0）と accel 1.0（加速し直し）の両方。
+TEST(ObstacleLimiterCoreSlowing, ObstacleLeavingClearsNextCycle) {
+  for (double accel : {0.0, 1.0}) {
+    const ObstacleLimiterParams p = make_ramp_params(accel);
+    ObstacleLimiterCore core;
+    ASSERT_TRUE(core.update(make_slow_in(1000.0, 1.0, 0.5), p).slowing) << "accel=" << accel;
+    const auto o = core.update(make_slow_in(1000.1, 1.0, 30.0), p);
+    EXPECT_FALSE(o.slowing) << "accel=" << accel;
+    // 出力は 0.44721 から accel 1.0 で 0.54721 へ（加速し直し。v_allow(30)=7.69 は上限 2.0 超え）。
+    if (accel > 0.0) EXPECT_NEAR(o.out.linear_x, std::sqrt(0.2) + 0.1, 1e-6);
+  }
+}
+
+// (k) 距離が ±1 cm 揺れても減速が続く間は 20 周期ずっと true（0.49 m と 0.51 m を交互に）。
+// 出力は v_allow(0.49)=0.42426 と v_allow(0.51)=0.46904 のあいだ（差 0.0448 は幅 0.03 より大きい）を
+// ランプなし・accel 1.0（dt 0.05 s）で追う。
+TEST(ObstacleLimiterCoreSlowing, DistanceJitterDoesNotFlicker) {
+  for (double accel : {0.0, 1.0}) {
+    const ObstacleLimiterParams p = make_ramp_params(accel);
+    ObstacleLimiterCore core;
+    double now = 1000.0;
+    for (int i = 0; i < 20; ++i) {
+      const double d = (i % 2 == 0) ? 0.49 : 0.51;
+      const auto o = core.update(make_slow_in(now, 1.0, d), p);
+      EXPECT_TRUE(o.slowing) << "accel=" << accel << " i=" << i << " d=" << d
+                             << " out=" << o.out.linear_x;
+      now += 0.05;
+    }
+  }
+}
+
+// 幅 0.03 m/s の境目。accel 0.4 m/s^2・dt 0.05 s で出力が 0.02 ずつ上がる（上限 v_allow(0.5)=0.44721 の手前）。
+// 20 周期目の出力 0.40 は上限との差 0.04721 > 0.03 で false、21 周期目の 0.42 は差 0.02721 < 0.03 で true、
+// 22 周期目の 0.44 も true（上限に届く前でも「張り付いている」とみなす）。
+TEST(ObstacleLimiterCoreSlowing, MarginBoundaryWhileRampingNearObstacleLimit) {
+  const ObstacleLimiterParams p = make_ramp_params(0.4);
+  ObstacleLimiterCore core;
+  double now = 1000.0;
+  core.update(make_slow_in(now, 0.0, 0.5), p);
+  for (int i = 1; i <= 22; ++i) {
+    now += 0.05;
+    const auto o = core.update(make_slow_in(now, 1.0, 0.5), p);
+    EXPECT_NEAR(o.out.linear_x, 0.02 * i, 1e-6) << "i=" << i;
+    if (i <= 20) {
+      EXPECT_FALSE(o.slowing) << "i=" << i;
+    } else {
+      EXPECT_TRUE(o.slowing) << "i=" << i;
+    }
+  }
+}
