@@ -316,3 +316,65 @@ def test_selector_probes_each_addr_at_most_once():
     sel2._seen = {'192.168.5.1': 2}
     sel2.step(['192.168.5.1'], [], usable)
     assert calls == ['192.168.5.1']
+
+
+# ── 試験の穴を塞ぐ（変異チェックで緑のままだった 5 件） ──────────────
+def test_peers_on_port_ignores_non_established_states():
+    """状態が ESTABLISHED(01) 以外（TIME_WAIT=06・CLOSE_WAIT=08）の行は、
+    ポートも相手も正しくても相手に数えない。"""
+    time_wait = ROW_P1.replace(' 01 ', ' 06 ', 1)
+    close_wait = ROW_P1.replace(' 01 ', ' 08 ', 1)
+    assert time_wait != ROW_P1 and close_wait != ROW_P1
+    assert peers_on_port(time_wait + '\n' + close_wait, '', 8766,
+                         {'192.168.5.1'}) == []
+    assert peers_on_port('', time_wait, 8766,
+                         {'192.168.5.1'}) == []
+    # 同じ行が 01 なら入る（比較の対）
+    assert peers_on_port(ROW_P1, '', 8766, {'192.168.5.1'}) == ['192.168.5.50']
+
+
+def test_selector_a_seen_count_resets_when_controller_vanishes():
+    """a: 見えた・見えない・見えた の順は「続けて」ではないので ① にならない。"""
+    sel = SourceSelector(fixed='192.168.5.50')
+    u = only('192.168.5.50', '10.42.0.7')
+    assert sel.step(['10.42.0.7'], [], u) == '192.168.5.50'   # 1 回目（未確認）
+    assert sel.step([], [], u) == '192.168.5.50'               # 見えない
+    assert sel.step(['10.42.0.7'], [], u) == '192.168.5.50'   # また 1 回目
+    assert sel.current == '192.168.5.50'
+    # 続けてもう 1 回見えれば ①
+    assert sel.step(['10.42.0.7'], [], u) == '10.42.0.7'
+
+
+def test_selector_d_success_resets_miss_counter():
+    """d: 使えた周期で数え直す。使えない・使えない・使える・使えない・使えない
+    は 3 回続いていないので、③ が使えても ② のまま。"""
+    sel = SourceSelector(current='192.168.5.50', max_miss=3)
+    z = '10.42.0.9'
+    for ok in (only(z), only(z), only('192.168.5.50'), only(z), only(z)):
+        assert sel.step([], [z], ok) == '192.168.5.50'
+    assert sel.current == '192.168.5.50'
+
+
+def test_selector_e_reelect_order_is_controller_fixed_others():
+    """e: 選び直しは ② が ③ より先。③ を使っていて 3 回続けて使えず、
+    ② と別の ③ の両方が使えるなら ② を選ぶ。"""
+    sel = SourceSelector(current='10.42.0.3', max_miss=3)
+    ok = only('192.168.5.50', '10.42.0.4')
+    others = ['10.42.0.3', '10.42.0.4']
+    assert sel.step([], others, ok) == '10.42.0.3'
+    assert sel.step([], others, ok) == '10.42.0.3'
+    assert sel.step([], others, ok) == '192.168.5.50'
+    assert sel.current == '192.168.5.50'
+
+
+def test_selector_d_controller_vanished_keeps_it_while_it_answers():
+    """d: ① が見えなくなっても、その相手が時刻の返事をする限り替えない。
+    ② が使えても ① のアドレスのまま（10 周期続けても）。"""
+    c = '10.42.0.7'
+    sel = SourceSelector(current=None)
+    u = only(c, '192.168.5.50')
+    sel.step([c], [], u)
+    assert sel.step([c], [], u) == c        # 2 回続けて見えて ①
+    for _ in range(10):
+        assert sel.step([], [], u) == c
+    assert sel.current == c
