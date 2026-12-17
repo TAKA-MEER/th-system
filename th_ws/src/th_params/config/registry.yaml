@@ -1935,6 +1935,15 @@
   spec_ref: "Spec-checks.md §3.5（2026-10-01 ユーザー決定）"
   note: "死角マスクの区間数の上限"
 
+- name: blind_max_range_m
+  unit: m
+  class: b
+  status: given
+  value: 0.7
+  consumers: [lidar_filter, obstacle_limiter, calib_runner]
+  spec_ref: "Spec-safety.md §2.3.1（2026-12-17 ユーザー決定・#30）"
+  note: "死角として除く距離の上限（LiDAR の中心から）。機体の外接円 0.389 m＋余裕 約 0.3 m。柱の縁の偽の点が 0.67 m まで出た 2026-09-09 の実測が根拠（実機で確かめる暫定値）。0 以下なら距離で限らない（今までどおり角度内を全部除く）"
+
 # =========================================================================
 # W-13: 試験場内・人物追跡の挙動値（names §7.2・§7.3）
 # counts as (b) given: 現行ノードの既定値をそのまま移した暫定値。実測値ではない
@@ -2158,6 +2167,15 @@
   spec_ref: "DetailedDesign-names.md §7.6"
   note: "OPCHECK の LiDAR 死角マスクのズレ許容。1 フレーム推定が blind_angle_ranges とどれだけずれていいか。measure_blind_sectors.py の MARGIN と同じ 5.0"
 
+- name: opcheck_blind_near_m
+  unit: m
+  class: b
+  status: given
+  value: 0.45
+  consumers: [opcheck_runner, opcheck_auto, params_audit]
+  spec_ref: "Spec-checks.md §2.4（2026-12-17 ユーザー決定・#30）/ DetailedDesign-names.md §7.6"
+  note: "OPCHECK の LiDAR 点検で写り込みとみなす距離（LiDAR の中心から）。機体の外接円のすぐ外まで。校正（calib_runner）は BLIND_NEAR_M=0.6 のまま"
+
 - name: opcheck_scan_coverage_gap_deg
   unit: deg
   class: b
@@ -2173,9 +2191,11 @@
 # 実測値ではない（measured と偽らない）。値の変更は別作業。
 # 時間は _ms の整数（registry の慣行。rclpy は INTEGER↔DOUBLE を変換しない）、
 # 回数は整数。decision-1・2026-10-06。
-# check_core.py の BLIND_NEAR_M / BLIND_MIN_RUN_DEG は registry 化しない
-# （docstring の「registry に持つまでもない校正時の内部定数」の方針を尊重。
-# measure_blind_sectors.py の NEAR_M・MARGIN と合わせ三重管理になっている）。
+# check_core.py の BLIND_MIN_RUN_DEG は registry 化しない（docstring の
+# 「registry に持つまでもない校正時の内部定数」の方針を尊重。
+# opcheck_blind_near_m は #30 で registry 行にした（0.45。校正の
+# calib_runner は BLIND_NEAR_M=0.6 のまま。measure_blind_sectors.py の
+# NEAR_M=0.6・MARGIN=5.0 と合わせて使い分ける）。
 # =========================================================================
 
 - name: opcheck_estop_stale_ms

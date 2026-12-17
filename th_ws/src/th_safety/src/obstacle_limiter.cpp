@@ -160,6 +160,9 @@ public:
         declare_parameter("blind_max_sector_deg", 30.0);
         declare_parameter("blind_max_total_deg", 90.0);
         declare_parameter("blind_max_sectors", 8);
+        // 死角として除く距離の上限（LiDAR の中心から。Spec-safety.md §2.3.1・#30）。
+        // 0 以下なら距離で限らず角度内を全部除く（従来どおり）。
+        declare_parameter("blind_max_range_m", 0.7);
 
         // 速度上限の名前→数値表（§3.3.1・「確認済みの事実①」）。
         // v_reverse は ObstacleLimiterParams::v_reverse と表の両方に使う
@@ -227,6 +230,7 @@ public:
         params_.blind_calibrated = get_parameter("blind_calibrated").as_bool();
         params_.blind_angle_ranges_deg = th_safety::flat_to_range_pairs(
             get_parameter("blind_angle_ranges").as_double_array());
+        params_.blind_max_range_m = get_parameter("blind_max_range_m").as_double();
         blind_limits_.max_sector_deg = get_parameter("blind_max_sector_deg").as_double();
         blind_limits_.max_total_deg = get_parameter("blind_max_total_deg").as_double();
         blind_limits_.max_sectors = static_cast<std::size_t>(
@@ -254,7 +258,20 @@ public:
               result.successful = true;
               std::vector<std::pair<double, double>> accepted;
               bool has_blind = false;
+              double accepted_max_range = params_.blind_max_range_m;
+              bool has_max_range = false;
               for (const auto& p : parameters) {
+                if (p.get_name() == "blind_max_range_m") {
+                  if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE ||
+                      !std::isfinite(p.as_double())) {
+                    result.successful = false;
+                    result.reason = "blind_max_range_m: finite double required";
+                    continue;
+                  }
+                  accepted_max_range = p.as_double();
+                  has_max_range = true;
+                  continue;
+                }
                 if (p.get_name() != "blind_angle_ranges") {
                   continue;
                 }
@@ -279,6 +296,11 @@ public:
               if (result.successful && has_blind) {
                 params_.blind_angle_ranges_deg = accepted;
                 RCLCPP_INFO(get_logger(), "blind_angle_ranges を更新: %zu 区間", accepted.size());
+              }
+              if (result.successful && has_max_range) {
+                params_.blind_max_range_m = accepted_max_range;
+                RCLCPP_INFO(get_logger(), "blind_max_range_m を更新: %.3f m",
+                            accepted_max_range);
               }
               return result;
             });

@@ -27,6 +27,11 @@ test('同じキーでも項目が違えば違う訳になる（no_data: ESTOP vs
   assert.notEqual(imu, lidar)
 })
 
+test('blind_mismatch は離れてやり直す・校正の案内になる（Spec-checks §2.4）', () => {
+  const label = checkReasonLabel('LIDAR', 'blind_mismatch')
+  assert.equal(label, '人や物が近いと NG になります。1 m 以上離れて、もう一度確かめてください。離れても NG なら校正してください')
+})
+
 test('answer_mismatch は opcheck_runner.py 由来（check_core.py には無い）が ESTOP に定義されている', () => {
   assert.equal(checkReasonLabel('ESTOP', 'answer_mismatch'), '実物と画面表示が一致しないと回答されました')
 })

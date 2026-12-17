@@ -84,6 +84,8 @@ PARS: dict = {
     "blind_max_sector_deg": blind_core.MAX_SECTOR_DEG,
     "blind_max_total_deg": blind_core.MAX_TOTAL_DEG,
     "blind_max_sectors": blind_core.MAX_SECTORS,
+    # 死角で除く点の距離の上限（§2.3.1 #30。lidar_filter / obstacle_limiter と同じ行）
+    "blind_max_range_m": 0.7,
     # 校正の「指定距離・指定角度」と走行の安全タイムアウト（SG-B21 で registry 化。
     # 値は従来の直書きと同じ。_ms は使う側で /1000.0 して秒に戻す）
     "calib_linear_distance_m": 1.0,
@@ -711,7 +713,9 @@ class CalibRunner(Node):
                 reason = "no_scan"
             else:
                 a_min, a_inc, rng, _t = self._scan
-                masked = blind_core.count_masked(sel.ranges, a_min, a_inc, rng)
+                masked = blind_core.count_masked(
+                    sel.ranges, a_min, a_inc, rng,
+                    max_range_m=self._p("blind_max_range_m"))
         sane = bool(sel.ok and reason == "")
         flat = blind_core.flat_from_pairs(sel.ranges) if sel.ok else []
         after = {"blind_angle_ranges": flat, "masked_points": masked,
@@ -801,8 +805,11 @@ class CalibRunner(Node):
         selected = [tuple(p) for p in blind_core.pairs_from_flat(
             (self._pending or {}).get("blind_angle_ranges", []))]
         a_min, a_inc, _r, _t = self._scan
-        # 1) マスクが lidar_filter に実際に効いている（選んだ範囲の内側が /scan_filtered で inf）
-        leaked = blind_core.unmasked_inside(selected, filt[0], filt[1], filt[2])
+        # 1) マスクが lidar_filter に実際に効いている（選んだ範囲の内側の近い点が
+        #    /scan_filtered で inf。blind_max_range_m より遠い点は消さない）
+        leaked = blind_core.unmasked_inside(
+            selected, filt[0], filt[1], filt[2],
+            max_range_m=self._p("blind_max_range_m"))
         if leaked > 0:
             self._fail_verify(f"mask_not_effective:{leaked}")
             return

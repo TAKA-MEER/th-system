@@ -15,7 +15,8 @@ slam_scan_core.py（th_perception。/scan_slam の跳ね返りの無い向きの
 """
 import math
 
-from th_perception.slam_scan_core import (apply_no_return_free,
+from th_perception.slam_scan_core import (apply_blind_mask,
+                                          apply_no_return_free,
                                           auto_measure_active,
                                           clamp_over_range_max,
                                           is_no_return, slam_range_max)
@@ -136,3 +137,78 @@ def test_slam_range_max_above_free_value():
     assert slam_range_max(12.0, 12.5) == 13.5
     assert slam_range_max(20.0, 12.5) == 20.0
     assert slam_range_max(12.0, 11.0) == 12.0
+
+
+# ── 死角マスクは近い点だけ（Spec-safety.md §2.3.1。#30）────────────
+def _mask(ranges, blind_ranges, max_range_m=0.7):
+    out, skipped = apply_blind_mask(
+        ranges, angle_min=ANGLE_MIN, angle_increment=INC,
+        blind_ranges=list(blind_ranges), max_range_m=max_range_m)
+    return out, skipped
+
+
+def _blind_scan():
+    # index 0 = -180°、index i = -180 + i 度。死角 [-180, -170] は index 0..10。
+    ranges = [3.0] * 360
+    ranges[0] = 0.33      # 柱そのもの
+    ranges[1] = 0.69      # 柱の縁の偽点（0.67 m 実測より少し上）
+    ranges[2] = 0.70      # 境界ちょうどは除く
+    ranges[3] = 0.71      # 境界を超える本物の検出は残す
+    ranges[4] = 3.0       # 死角の向きの遠くの壁は残す
+    ranges[5] = float('inf')
+    ranges[6] = float('nan')
+    ranges[11] = 0.1      # 死角の外
+    return ranges
+
+
+def test_blind_mask_removes_only_near_points_inside_blind():
+    out, skipped = _mask(_blind_scan(), [(-180.0, -170.0)])
+    for i in (0, 1, 2):
+        assert _is_pos_inf(out[i]), f'死角内の近い点（index {i}）が残った'
+    assert out[3] == 0.71, '死角内でも 0.7 m より遠い点は除かない'
+    assert out[4] == 3.0, '死角の向きの遠くの壁は除かない'
+    assert _is_pos_inf(out[5])
+    assert _is_pos_inf(out[6]), 'NaN は非点として inf にする'
+    assert out[11] == 0.1, '死角の外の点は除かない'
+    assert skipped == []
+
+
+def test_blind_mask_non_positive_max_removes_all_angles_in_blind():
+    for limit in (0.0, -1.0):
+        out, _ = _mask(_blind_scan(), [(-180.0, -170.0)], max_range_m=limit)
+        for i in range(0, 11):
+            assert _is_pos_inf(out[i]), f'max<={limit} なら角度内を全部除く（index {i}）'
+        assert out[11] == 0.1
+
+
+def test_blind_mask_wraps_array_end():
+    # 死角 170°..190° は配列の端（±180°）をまたぐ。175°（index 355）と
+    # -175°（index 5）が内側、0°（index 180）は外側。
+    ranges = [3.0] * 360
+    ranges[355] = 0.4
+    ranges[5] = 0.4
+    ranges[180] = 0.4
+    out, skipped = _mask(ranges, [(170.0, 190.0)])
+    assert _is_pos_inf(out[355])
+    assert _is_pos_inf(out[5])
+    assert out[180] == 0.4
+    assert skipped == []
+
+
+def test_blind_mask_out_of_range_sector_skipped():
+    # 範囲外の区間はマスクしない（安全側）ことも判定側で分かる。
+    # 4 点で -90°..-45° だけ見えているスキャンに、-20°..0° の死角を渡す。
+    ranges = [0.1] * 4
+    out, skipped = apply_blind_mask(
+        ranges, angle_min=math.radians(-90.0),
+        angle_increment=math.radians(15.0),
+        blind_ranges=[(-20.0, 0.0)], max_range_m=0.7)
+    assert out == ranges
+    assert skipped == [(-20.0, 0.0)]
+
+
+def test_blind_mask_empty_is_noop():
+    ranges = [0.1, 3.0]
+    out, skipped = _mask(ranges, [])
+    assert out == ranges
+    assert skipped == []

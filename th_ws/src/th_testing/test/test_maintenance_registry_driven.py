@@ -3,7 +3,7 @@
 W-03 / W-13 と同じ流儀。registry.yaml（正本）と check_core.py（合否判定コア）と
 生成物（opcheck_runner.yaml）の 3 点が一致していることを機械で固定する。
 
-- registry.yaml の WP-MAINT-01 ブロック 9 行は status: given（方針値）。
+- registry.yaml の WP-MAINT-01 ブロック 10 行は status: given（方針値）。
   consumers に opcheck_runner と params_audit を持つ。
 - 共有行: v_check / scan_stale_ms（既存）。OPCHECK は scan_stale_ms を
   LiDAR 死活・周期の判定に「借用」し、consumers に opcheck_runner を追加する。
@@ -44,6 +44,7 @@ _OPCHECK_NAMES = [
     "opcheck_deadman_timeout_s",
     "opcheck_spin_w_rad_s",
     "opcheck_blind_tolerance_deg",
+    "opcheck_blind_near_m",
     "opcheck_scan_coverage_gap_deg",
 ]
 

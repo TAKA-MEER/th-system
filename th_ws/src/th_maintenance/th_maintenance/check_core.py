@@ -11,9 +11,7 @@
     受け付けない。詳細は CheckStatus.detail に残す）。
   - 判定のしきい値は全て `CheckParams`（=
     registry.yaml の `opcheck_runner` 向け生成 YAML の中身）から取る。ハードコード
-    しない。例外的に `near_m`（近距離帯の判定距離）だけは module 定数にする
-    （`scripts/measure_blind_sectors.py` の `NEAR_M` と同じ値。registry に持つ
-    までもない校正時の内部定数）。
+    しない（写り込みとみなす近距離 `opcheck_blind_near_m` も含む。§2.4）。
 """
 from __future__ import annotations
 
@@ -25,7 +23,8 @@ from typing import Sequence
 from th_maintenance.blind_core import (persistent_near_ranges, residual_offset_deg,
                                        shift_bands)
 
-# 近距離帯（死角として写る支柱等）の判定距離。measure_blind_sectors.py の NEAR_M と同値。
+# 校正 BLIND の近距離判定距離（measure_blind_sectors.py の NEAR_M と同値。
+# calib_runner が使う。始業点検の写り込み距離は registry の opcheck_blind_near_m）。
 BLIND_NEAR_M = 0.6
 # 死角帯として扱う最小幅（measure_blind_sectors.py の MARGIN に相当する
 # ノイズ除去用の下限）。
@@ -139,6 +138,7 @@ class CheckParams:
     opcheck_deadman_timeout_s: float   # /opcheck/motor_hold の途絶を「離し」扱いにする時間
     opcheck_spin_w_rad_s: float        # モーター確認の超信地旋回角速度
     opcheck_blind_tolerance_deg: float # 死角帯のズレ許容（設定 ↔ 推定）
+    opcheck_blind_near_m: float        # 写り込み（死角）とみなす近距離の上限（§2.4 #30）
     opcheck_scan_coverage_gap_deg: float  # 無効ビーム連続帯の許容幅
     v_check: float                     # モーター確認の直進速度
     scan_stale_ms: float               # /scan の死活・周期（obstacle_limiter と同じ行）
@@ -475,7 +475,7 @@ def blind_offset_deg(estimated: Sequence[tuple[float, float]],
 
 def judge_lidar(alive: bool, period_s: float | None, frames: Sequence[Sequence[float]],
                 angle_increment_deg: float, configured_ranges: Sequence[float],
-                p: CheckParams, *, angle_min_deg: float) -> CheckVerdict:
+                p: CheckParams, *, angle_min_deg: float, near_m: float) -> CheckVerdict:
     """LiDAR の死活・周期・カバレッジ・死角マスクのズレ（maintenance.md §2.5）。
 
     順に: データが届いているか → 周期が `scan_stale_ms` 以内か → 全周に欠損が
@@ -493,15 +493,18 @@ def judge_lidar(alive: bool, period_s: float | None, frames: Sequence[Sequence[f
     `blind_angle_ranges`）は laser_link 基準の実角度なので、比べる前に
     `angle_min` 起点へ直す（校正 BLIND の `shift_bands` と同じ考え方）。
     継ぎ目（添字 0）で割れた帯は 1 本に戻してから比べる。
+
+    `near_m`（必須キーワード。写り込みとみなす近距離の上限。`opcheck_blind_near_m`）:
+    死角の写り込みとみなすのは LiDAR 中心からこの距離までの点だけ（§2.4 #30）。
     """
     if not alive:
         return NG("no_data", [basis_item("scan_alive", 0, 1, "", "ge")])
     ranges = frames[-1] if frames else []
     gap = scan_coverage_gap_deg(ranges, angle_increment_deg)
     persistent = persistent_near_ranges(
-        frames, BLIND_NEAR_M, min_frames=BLIND_NEAR_MIN_FRAMES)
+        frames, near_m, min_frames=BLIND_NEAR_MIN_FRAMES)
     estimated = estimate_blind_sectors(
-        persistent, angle_increment_deg, near_m=BLIND_NEAR_M,
+        persistent, angle_increment_deg, near_m=near_m,
         min_run_deg=BLIND_MIN_RUN_DEG, bridge_deg=BLIND_BRIDGE_DEG)
     estimated = merge_seam_split(shift_bands(estimated, angle_min_deg), angle_min_deg)
     offset = blind_offset_deg(estimated, configured_ranges)
