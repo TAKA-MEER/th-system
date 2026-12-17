@@ -101,6 +101,16 @@ export function initialPassedConnect(testScreen) {
   return testScreen !== 'S00'
 }
 
+// #51 (Spec-safety.md §6.2.2): 開き直した画面は、機体のいまのモードを
+// 一度受け取るまで画面（ui.screen）も在席（/ui/active_screen）も申告しない。
+// 受け取ったあとは、通信が途切れて stale になっても最後に受け取った mode の
+// まま申告を続ける（呼び出し側は stale を条件にしない）。
+export function canDeclareScreen({ mode, screenId } = {}) {
+  if (mode == null || !screenId) return false
+  if (mode === 'INIT') return screenId === 'S-00'
+  return true
+}
+
 // D107（2026-11-28。Spec-webui §4 の W-2）: 非常停止の窓は押したときの画面の上に出し、
 // 非常停止の間も画面を切り替えない（メインメニューへ移らない。どこで止まったかが分かるように）。
 // ESTOP・CARRY（機体の非常停止ボタン）は MODE_TO_SCREEN に載せない（載せると S-50 を
