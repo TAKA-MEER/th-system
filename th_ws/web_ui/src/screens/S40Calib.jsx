@@ -294,19 +294,17 @@ export default function S40Calib() {
   // 死角: 案内（S1）となぞる（S2）＝選ぶ／プレビュー（S3）＝確かめる／検証（S4）＝確定（モックアップの死角は「選ぶ」でなぞる絵）
   const segIndex = item === 'IMU' ? (step <= 1 ? 0 : step === 2 ? 1 : 2) : item === 'BLIND' ? (step <= 2 ? 0 : step === 3 ? 1 : 2) : step - 1
   const segCur = Math.max(0, segIndex)
-  const stepsRow = inWizard ? (
+  // #57: 始める前（LIST）も最初の段を「いまの段」にする。履歴の間は付けない。
+  const curIdx = showHistory ? -1 : segCur
+  const stepsRow = (
     <div className="steps" data-testid="s40-steps" role="list">
       {stepLabels.map((l, i) => (
-        <span key={l} className={`st${i < segCur ? ' done' : i === segCur ? ' cur' : ''}`}
-          role="listitem" aria-current={i === segCur ? 'step' : undefined}
+        <span key={l} className={`st${i < curIdx ? ' done' : i === curIdx ? ' cur' : ''}`}
+          role="listitem" aria-current={i === curIdx ? 'step' : undefined}
           data-testid={`s40-step-${i + 1}`}>
           {l}
         </span>
       ))}
-    </div>
-  ) : (
-    <div className="steps" data-testid="s40-steps" role="list">
-      {stepLabels.map((l, i) => <span key={l} className="st" role="listitem" data-testid={`s40-step-${i + 1}`}>{l}</span>)}
     </div>
   )
 
@@ -416,7 +414,7 @@ export default function S40Calib() {
               </HelpTip>
             </div>
           )}
-          <p className="note">{T.S40_PLACEHOLDER}</p>
+          <p className="note" data-testid="s40-start-guide">{T.s40StartGuide(nextLabelFinal)}</p>
           {(item === 'LINEAR' || item === 'ROTATION') && (
             <div className="fig">{item === 'LINEAR' ? <StraightFig /> : <RotationFig />}</div>
           )}
@@ -567,7 +565,7 @@ export default function S40Calib() {
         </div>
       )
     }
-    return <div>{T.S40_PLACEHOLDER}</div>
+    return null
   }
 
   const findings = showHistory

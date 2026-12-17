@@ -48,6 +48,22 @@ test('一覧: 4 項目の行に前回の日付と誤差が出る。「やめる�
   await expect(page.getByTestId('s40-abort')).toBeDisabled()
 })
 
+test('#57 始める前の案内は選んだ項目の進むボタンの語と一致し、最初の段が「いまの段」', async ({ page }) => {
+  await gotoS40(page, { calibStatus: status({ result: 'IDLE', item: '' }) })
+  for (const it of ['LINEAR', 'ROTATION', 'IMU', 'BLIND']) {
+    await page.getByTestId(`s40-item-${it}`).click()
+    const btn = (await page.getByTestId('s40-next').innerText()).trim()
+    await expect(page.getByTestId('s40-start-guide'), `${it} の案内`).toHaveText(`「${btn}」を押してください`)
+    await expect(page.getByTestId('s40-step-1')).toHaveAttribute('aria-current', 'step')
+    await expect(page.getByTestId('s40-step-1')).toHaveClass(/cur/)
+    await expect(page.getByTestId('s40-step-2')).not.toHaveAttribute('aria-current', 'step')
+  }
+  // 履歴の間は段の印を付けない（段ごとの行自体が出ない）
+  await page.getByTestId('s40-history').click()
+  await expect(page.getByTestId('s40-history-view')).toBeVisible()
+  await expect(page.getByTestId('s40-steps')).toHaveCount(0)
+})
+
 test('「開始」が ui.calib_item を item 付きで送る', async ({ page }) => {
   await stubTrigger(page, { 'ui.calib_item': { accepted: true } })
   await gotoS40(page)

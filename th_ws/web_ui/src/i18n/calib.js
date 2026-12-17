@@ -24,7 +24,7 @@ export const S40_LAST_VERIFY = '前回検証誤差'
 export const S40_NO_VERIFY = '記録なし'
 export const S40_HISTORY_VERIFY = '検証誤差'
 export const S40_ROTATION_FIRST = '先に直進校正を実施してください'
-export const S40_PLACEHOLDER = '項目を選んで「開始」を押してください'
+export function s40StartGuide(nextLabel) { return `「${nextLabel}」を押してください` }
 export const S40_COMMITTED = '補正値を確定しました。'
 
 // ── ウィザード ────────────────────────────────────────────
