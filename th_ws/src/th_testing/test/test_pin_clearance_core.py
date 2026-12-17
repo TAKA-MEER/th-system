@@ -7,7 +7,8 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(__file__), '..', '..', 'th_onsite'))
 
 from th_onsite.pin_clearance_core import (  # noqa: E402
-    cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_pose)
+    cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_helps,
+    retreat_pose)
 
 
 def _grid(w, h, occupied_cells):
@@ -74,6 +75,37 @@ class TestRetreatPose:
         x2, y2 = retreat_pose(3.0, -3.0, math.pi / 2, 0.25)
         assert math.isclose(x2, 3.0, abs_tol=1e-9)
         assert math.isclose(y2, -3.25)
+
+
+class TestRetreatHelps:
+    # #74: 退避で離れるか。min 0.45m・1マス 0.05m。
+    def test_reaches_minimum(self):
+        # 正面の壁へ下がる: 0.22 → 0.52（min 以上）
+        assert retreat_helps(0.22, 0.52, 0.45, 0.05) is True
+
+    def test_parallel_to_wall_does_not_help(self):
+        # 壁と平行: 0.22 → 0.22（増えない）
+        assert retreat_helps(0.22, 0.22, 0.45, 0.05) is False
+
+    def test_wall_behind_does_not_help(self):
+        # 後ろにも壁: 0.22 → 0.10（近い方に寄る）
+        assert retreat_helps(0.22, 0.10, 0.45, 0.05) is False
+
+    def test_one_cell_gain_is_enough(self):
+        # 届かないが、ちょうど 1 マス増えた。
+        assert retreat_helps(0.20, 0.25, 0.45, 0.05) is True
+
+    def test_less_than_one_cell_gain_is_not_enough(self):
+        assert retreat_helps(0.20, 0.249, 0.45, 0.05) is False
+
+    def test_boundary_float_error(self):
+        # 0.1+0.2 のような誤差でも境界（min / 1マス）が揺れない。
+        assert retreat_helps(0.20, 0.45, 0.45, 0.05) is True
+        assert retreat_helps(0.0, 0.3 - 0.25, 0.45, 0.05) is True
+
+    def test_no_wall_found_is_ok(self):
+        # 計測不能（inf）は min 以上として扱う。
+        assert retreat_helps(0.2, float('inf'), 0.45, 0.05) is True
 
 
 class TestCellOccupied:

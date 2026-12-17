@@ -253,6 +253,72 @@ test('WS-9AB: 壁に近すぎる警告で 3 択が出て /onsite/resolve_pin を
 // brief-onsite-register-fix REG-1: two_point_too_close の実機連発の核心。
 // 拒否理由が i18n に無いと生キーが丸見えになり「なぜ失敗するか」が伝わらない。
 // 日本語（生キーでない）が出ることと、理由があれば Step が進まないことを固定する。
+// #74: retreat_ok===false では「壁から離して登録」と点線ピンを出さず案内を出す。
+// 「このまま登録」「やめる」は残り、押せば resolve_pin が送られる。
+test('#74: retreat_ok:false では離して登録も点線も無く案内が出る', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    mappingActive: true, pins: CLICK_PINS, targets: TARGETS,
+    resolvePin: { success: true, message: 'ok' },
+  })
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thSetTestPinWarning({
+      active: true, kind: 'PANEL', nearest_m: 0.22, min_m: 0.45,
+      retreat_x: 0.2, retreat_y: 0.5, retreat_yaw: 1.57, retreat_ok: false,
+    })
+  })
+  const band = page.locator('[data-testid="s20-pinwarn"]')
+  await expect(band).toBeVisible()
+  await expect(band).toContainText('この向きでは、下がっても壁から離れません。「やめる」を押して、向きか位置を変えて登録し直してください')
+  await expect(page.locator('[data-testid="s20-pinwarn-retreat"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-map-preview"]')).toHaveCount(0)
+  const bandBox = await page.locator('[data-testid="s20-register-band"]').boundingBox()
+  const msgBox = await band.locator('.s20-pinwarn-msg').boundingBox()
+  expect(msgBox.y >= bandBox.y && msgBox.y + msgBox.height <= bandBox.y + bandBox.height + 1,
+    '案内の文が帯からはみ出している').toBe(true)
+  // 縦長でも帯（高さは変えない）の中に収まる
+  await page.setViewportSize({ width: 800, height: 1280 })
+  await page.waitForTimeout(300)
+  const bandBoxP = await page.locator('[data-testid="s20-register-band"]').boundingBox()
+  const msgBoxP = await band.locator('.s20-pinwarn-msg').boundingBox()
+  expect(msgBoxP.y >= bandBoxP.y && msgBoxP.y + msgBoxP.height <= bandBoxP.y + bandBoxP.height + 1,
+    '縦長で案内の文が帯からはみ出している').toBe(true)
+  await expect(page.locator('[data-testid="s20-pinwarn-place"]')).toBeEnabled()
+  await expect(page.locator('[data-testid="s20-pinwarn-cancel"]')).toBeEnabled()
+  await page.locator('[data-testid="s20-pinwarn-place"]').click()
+  const calls = await onsiteServiceCalls(page)
+  const r = calls.find((c) => c.service === '/onsite/resolve_pin')
+  expect(r, 'place が resolve_pin を送っていない').toBeTruthy()
+  expect(r.request).toMatchObject({ action: 'place' })
+})
+
+// #74: retreat_ok===true と項目なし（古い機体）では従来どおりボタンと点線が出る。
+test('#74: retreat_ok:true と項目なしでは「離して登録」と点線ピンを出す', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    mappingActive: true, pins: CLICK_PINS, targets: TARGETS,
+    resolvePin: { success: true, message: 'ok' },
+  })
+  await page.locator('#s20').waitFor()
+  await unlockOnsiteMap(page)
+  await page.evaluate(() => {
+    window.__thSetTestPinWarning({
+      active: true, kind: 'PANEL', nearest_m: 0.22, min_m: 0.45,
+      retreat_x: 0.2, retreat_y: 0.5, retreat_yaw: 1.57, retreat_ok: true,
+    })
+  })
+  await expect(page.locator('[data-testid="s20-pinwarn-retreat"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-preview"]')).toBeVisible()
+  await page.evaluate(() => {
+    window.__thSetTestPinWarning({
+      active: true, kind: 'PANEL', nearest_m: 0.22, min_m: 0.45,
+      retreat_x: 0.2, retreat_y: 0.5, retreat_yaw: 1.57,
+    })
+  })
+  await expect(page.locator('[data-testid="s20-pinwarn-retreat"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-preview"]')).toBeVisible()
+})
+
 test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キーでない）', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,

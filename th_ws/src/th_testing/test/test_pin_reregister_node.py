@@ -29,8 +29,9 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.qos import (DurabilityPolicy, HistoryPolicy, QoSProfile,
                         ReliabilityPolicy)
 
-from th_system_msgs.msg import PinList
-from th_system_msgs.srv import EditPin
+from nav_msgs.msg import OccupancyGrid
+from th_system_msgs.msg import PinList, PinWarning
+from th_system_msgs.srv import EditPin, RegisterPin, ResolvePin
 
 
 _TH_TESTING_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -124,6 +125,10 @@ class TestPinReregister(unittest.TestCase):
         self.node.create_subscription(
             PinList, '/onsite/pins', self._on_pins, _tl_qos(),
             callback_group=cbg)
+        self._warnings = []
+        self.node.create_subscription(
+            PinWarning, '/onsite/pin_warning', self._on_warning, _tl_qos(),
+            callback_group=cbg)
         self._executor = MultiThreadedExecutor(num_threads=2)
         self._executor.add_node(self.node)
         self._spin_thread = threading.Thread(target=self._executor.spin,
@@ -142,6 +147,10 @@ class TestPinReregister(unittest.TestCase):
     def _on_pins(self, msg: PinList):
         with self._lock:
             self.pins = list(msg.pins)
+
+    def _on_warning(self, msg: PinWarning):
+        with self._lock:
+            self._warnings.append(msg)
 
     def _call_edit(self, **kwargs):
         cli = self.node.create_client(EditPin, '/onsite/edit_pin')
@@ -179,6 +188,129 @@ class TestPinReregister(unittest.TestCase):
                         return p
             time.sleep(0.05)
         return None
+
+    # ── #74: 離して登録が効かない向き ──────────────────────
+    def _publish_fake_map(self):
+        """x>=0.9m に壁（占有セル）のある 2m×2m の偽 /map を出す。"""
+        pub = self.node.create_publisher(OccupancyGrid, '/map', _tl_qos())
+        w = h = 40
+        msg = OccupancyGrid()
+        msg.info.width = w
+        msg.info.height = h
+        msg.info.resolution = 0.05
+        msg.info.origin.position.x = 0.0
+        msg.info.origin.position.y = 0.0
+        msg.info.origin.orientation.w = 1.0
+        data = [0] * (w * h)
+        for j in range(h):
+            for i in range(18, w):
+                data[j * w + i] = 100
+        msg.data = data
+        pub.publish(msg)
+        time.sleep(0.8)
+        self.node.destroy_publisher(pub)
+
+    def _call_service(self, srv_type, name, req):
+        cli = self.node.create_client(srv_type, name)
+        try:
+            if not cli.wait_for_service(timeout_sec=10.0):
+                self.fail(f'{name} が 10s 待っても現れない')
+            fut = cli.call_async(req)
+            deadline = time.monotonic() + 8.0
+            while not fut.done() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if not fut.done():
+                self.fail(f'{name} の応答が 8s 来ない')
+            return fut.result()
+        finally:
+            self.node.destroy_client(cli)
+
+    def _wait_active_warning(self, timeout=8.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._lock:
+                actives = [w for w in self._warnings if w.active]
+            if actives:
+                return actives[-1]
+            time.sleep(0.05)
+        return None
+
+    def _pin_count(self):
+        with self._lock:
+            return len(self.pins)
+
+    def _register_map_tap(self, tap1, tap2):
+        req = RegisterPin.Request()
+        req.kind = 'HOME'
+        req.name = 'test_home'
+        req.method = 'MAP_TAP'
+        req.tap1_x, req.tap1_y = tap1
+        req.tap2_x, req.tap2_y = tap2
+        with self._lock:
+            self._warnings.clear()  # 前試験の警告を拾わない
+        return self._call_service(RegisterPin, '/onsite/register_pin', req)
+
+    def _resolve(self, action):
+        req = ResolvePin.Request()
+        req.action = action
+        return self._call_service(ResolvePin, '/onsite/resolve_pin', req)
+
+    def test_retreat_parallel_to_wall_rejected_but_place_ok(self):
+        """壁と平行な向き: retreat_ok=false、retreat は拒否されピンも警告も
+        同じまま。place は通る。"""
+        self._publish_fake_map()
+        before = self._pin_count()
+        # tap1=(0.7,0.5) から真上（+y）へ向く＝壁と平行。下がっても離れない。
+        res = self._register_map_tap((0.7, 0.5), (0.7, 0.9))
+        self.assertFalse(res.success, f'壁近接で警告なしに登録された: {res.message}')
+        warn = self._wait_active_warning()
+        self.assertIsNotNone(warn, 'PinWarning が出ていない')
+        self.assertFalse(warn.retreat_ok, '平行な向きで retreat_ok=true')
+        self.assertAlmostEqual(warn.retreat_x, 0.7, places=5)
+        self.assertAlmostEqual(warn.retreat_y, 0.2, places=5)
+
+        res = self._resolve('retreat')
+        self.assertFalse(res.success, '効かない retreat が受けられた')
+        self.assertEqual(res.message,
+                         '下がっても壁から離れません。向きか位置を変えて登録し直してください')
+        self.assertEqual(self._pin_count(), before, '拒否されたのにピンが増えた')
+        warn2 = self._wait_active_warning()
+        self.assertIsNotNone(warn2)
+        self.assertAlmostEqual(warn2.retreat_x, warn.retreat_x, places=6)
+        self.assertAlmostEqual(warn2.retreat_y, warn.retreat_y, places=6)
+        self.assertAlmostEqual(warn2.nearest_m, warn.nearest_m, places=6)
+
+        res = self._resolve('place')
+        self.assertTrue(res.success, f'place が拒否された: {res.message}')
+        self.assertGreater(self._pin_count(), before)
+
+    def test_retreat_facing_wall_ok(self):
+        """壁に正対する向き: retreat_ok=true、retreat で退避先に登録される。"""
+        self._publish_fake_map()
+        before = self._pin_count()
+        # tap1=(0.7,0.5) から +x（壁の方）へ向く。下がれば 0.4m まで離れる。
+        res = self._register_map_tap((0.7, 0.5), (1.1, 0.5))
+        self.assertFalse(res.success, f'壁近接で警告なしに登録された: {res.message}')
+        warn = self._wait_active_warning()
+        self.assertIsNotNone(warn, 'PinWarning が出ていない')
+        self.assertTrue(warn.retreat_ok, '正対する向きで retreat_ok=false')
+        self.assertAlmostEqual(warn.retreat_x, 0.4, places=5)
+        self.assertAlmostEqual(warn.retreat_y, 0.5, places=5)
+
+        res = self._resolve('retreat')
+        self.assertTrue(res.success, f'retreat が拒否された: {res.message}')
+        deadline = time.monotonic() + 8.0
+        found = False
+        while time.monotonic() < deadline:
+            with self._lock:
+                found = any(abs(p.pose.position.x - 0.4) < 1e-6
+                            and abs(p.pose.position.y - 0.5) < 1e-6
+                            for p in self.pins)
+            if found:
+                break
+            time.sleep(0.05)
+        self.assertTrue(found, '退避先 (0.4, 0.5) にピンが登録されていない')
+        self.assertGreater(self._pin_count(), before)
 
     def test_reregister_keeps_id_and_name(self):
         """再登録で id と名前は変わらず、位置・向きだけ変わる（/onsite/pins で確認）。"""

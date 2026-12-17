@@ -60,6 +60,21 @@ def retreat_pose(x, y, yaw, retreat_m):
     return (x - retreat_m * math.cos(yaw), y - retreat_m * math.sin(yaw))
 
 
+_EPS_M = 1e-9
+
+
+def retreat_helps(now_m, after_m, min_m, resolution_m):
+    """退避（向きの真後ろへ下がる）で壁から離れるか（#74）。
+
+    退避後がしきい値以上なら True。届かなくても、壁までの距離が地図の
+    1 マス（resolution）以上増えたら True（もう一度下がれば届く見込み）。
+    浮動小数点の誤差で境界が揺れないよう 1e-9 m の幅を持たせる。
+    """
+    if after_m >= min_m - _EPS_M:
+        return True
+    return (after_m - now_m) >= resolution_m - _EPS_M
+
+
 def cell_occupied(grid, width, height, resolution, origin_x, origin_y,
                   x, y, lethal_threshold=100):
     """(x, y)[m] が属するセルが lethal_threshold 以上（占有）なら True。

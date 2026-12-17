@@ -67,6 +67,8 @@
 #s20 .s20-bandrow .btn{padding:0 14px}
 #s20 .s20-band .btn.fwd{border:3px solid var(--tx);font-weight:800}
 #s20 .s20-band .note{margin:0;font-size:15px;white-space:nowrap}
+/* #74: 警告の帯の文は折り返して全部見せる（帯の高さは変えない。省略で切らない） */
+#s20 .s20-band .s20-pinwarn-msg{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35;font-size:14px}
 /* 地図タップの数値の補正（SG-C7）は文の場所に入れる */
 #s20 .s20-maptap-edit{display:flex;gap:10px;align-items:center}
 #s20 .s20-maptap-edit label{display:flex;align-items:center;gap:4px;font-size:15px}
