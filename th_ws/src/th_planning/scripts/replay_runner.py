@@ -68,7 +68,7 @@ from th_planning.route_record_core import (
     replay_route_should_release, route_from_dict)
 from th_planning.route_replay_core import (
     ReplayParams, advance_index, align_path_to_current, cross_track_error,
-    nearest_point_distance, pure_pursuit, ramp_toward, reverse_points,
+    already_at_end, nearest_point_distance, pure_pursuit, ramp_toward, reverse_points,
     rotate_toward, scale_replay_params, select_resume_index,
 )
 from th_planning.localize_core import (
@@ -267,6 +267,8 @@ class ReplayRunner(Node):
         self._need_rotate = False
         self._rotated = False
         self._arrived_sent = False
+        self._at_reverse = False
+        self._ever_ran = False
         self._preview_dirty = False          # WS-9F: 点列が変わった（load_route で差し替え）
         self._last_preview_ms = 0.0          # WS-9F: 直前に preview を publish した時刻
         self._was_moving = False
@@ -491,6 +493,8 @@ class ReplayRunner(Node):
             self._rotated = False
             self._arrived_sent = False
             self._route_id = route_id
+            self._at_reverse = bool(reverse)
+            self._ever_ran = False
             if map_route:
                 pgm_base = self._route_pgm_base(route_id)
                 if pgm_base is not None:
@@ -542,7 +546,7 @@ class ReplayRunner(Node):
                     f'load_route: id={route_id} reverse={reverse} 点={len(pts)} '
                     f'frame=odom 現在地合わせ={"あり" if aligned else "なし(odom 未受信)"} '
                     '(WAIVER(demo): W-01 により即 evt.localize_done)')
-                self._emit_event('evt.localize_done')
+                self._emit_localize_done()
         elif name == 'rotate_to_start_yaw':
             self._need_rotate = True
             self._rotated = False
@@ -585,6 +589,8 @@ class ReplayRunner(Node):
         self._need_rotate = False
         self._rotated = False
         self._arrived_sent = False
+        self._at_reverse = False
+        self._ever_ran = False
         self._cross_track_m = 0.0
         self._cross_track_max_m = 0.0
         self._localize_pending = False
@@ -607,6 +613,8 @@ class ReplayRunner(Node):
         prev_mode, prev_state = self._mode, self._state
         self._mode = msg.mode
         self._state = msg.state
+        if msg.mode == 'REPLAY' and msg.state == 'RUN':
+            self._ever_ran = True
         if replay_route_should_release(prev_mode, prev_state,
                                        self._mode, self._state):
             self._release_loaded_route()
@@ -1030,14 +1038,14 @@ class ReplayRunner(Node):
             self._localize_pending = False
             self._localize_pending_arg = '{}'
             self.get_logger().info('map→base_link TF 取得 → evt.localize_done')
-            self._emit_event('evt.localize_done', arg)
+            self._emit_localize_done(arg)
         elif now_s >= self._localize_deadline:
             self._localize_pending = False
             self._localize_pending_arg = '{}'
             self.get_logger().warn(
                 'map→base_link TF が来ないまま期限切れ → evt.localize_done'
                 '（slam_toolbox 未起動の可能性。デモ継続優先）')
-            self._emit_event('evt.localize_done', arg)
+            self._emit_localize_done(arg)
 
     def _publish_ramped(self, target_v: float, target_w: float):
         """目標 (v, w) へランプで近づけてから publish（#2: DRIVE_RUNAWAY 対策）。"""
@@ -1101,6 +1109,21 @@ class ReplayRunner(Node):
         self.get_logger().info(f'/system/event 発行: {name} {arg_json}')
 
     # ── ステータス publish ───────────────────────────────
+    def _compute_at_end(self) -> bool:
+        if self._ever_ran or not self._points:
+            return False
+        pose = self._get_pose()
+        if pose is None:
+            return False
+        idx = advance_index(pose, self._points, self._from_index, self._params)
+        return already_at_end(pose, self._points, idx, self._params,
+                              self._resume_tie_m)
+
+    def _emit_localize_done(self, arg='{}'):
+        # READY に入る前に at_end を載せた status を 1 回出す（#52）。
+        self._status_timer()
+        self._emit_event('evt.localize_done', arg)
+
     def _status_timer(self):
         # WS-9Q: 自分のモードのときだけ出す。両方が無条件に出していたため、再生中も
         # route_recorder が points=0 を交互に流し、state_manager の route_loaded が
@@ -1129,6 +1152,8 @@ class ReplayRunner(Node):
         msg.localize_margin = float(self._localize_margin)
         # 1b-11 SG-B14: 保存地図の有無（T-REPLAY-08 の map_update ガードの材料）。
         msg.has_map = bool(self._route_has_map)
+        msg.at_end = bool(self._compute_at_end())
+        msg.reverse = bool(self._at_reverse)
         if self._route is not None:
             info = RouteInfo()
             info.id = self._route.id

@@ -352,6 +352,35 @@ def cross_track_error(
     return best if best != float('inf') else 0.0
 
 
+def _remaining_length(points: Sequence[Pose2D], from_index: int) -> float:
+    if not points:
+        return 0.0
+    idx = max(0, min(from_index, len(points) - 1))
+    total = 0.0
+    for i in range(idx, len(points) - 1):
+        total += math.hypot(points[i + 1][0] - points[i][0],
+                            points[i + 1][1] - points[i][1])
+    return total
+
+
+def already_at_end(pose, points: Sequence[Pose2D], from_index: int,
+                   params: ReplayParams, slack_m: float) -> bool:
+    """いま再生を始めたらすぐ到着になり、かつ残りの道のりが短いか（#52）。
+
+    到着判定は advance_index + pure_pursuit をそのまま使う。残りが
+    `arrive_dist_m + slack_m` 以下のときだけ True なので、始点と終点が
+    近い経路（行って戻る・一周）の始点では False になる。
+    点が無い・姿勢が無いときは False。pure_pursuit 自体は変えない。
+    """
+    if pose is None or not points:
+        return False
+    idx = advance_index(pose, points, from_index, params)
+    cmd = pure_pursuit(pose, points, params, idx)
+    if not cmd.arrived:
+        return False
+    return _remaining_length(points, idx) <= params.arrive_dist_m + slack_m
+
+
 def pure_pursuit(
     robot: Pose2D,
     points: Sequence[Pose2D],

@@ -26,6 +26,8 @@ import {
   S14_QUALITY_OFF_ROUTE,
   S14_QUALITY_OFF_ROUTE_HINT,
   S14_QUALITY_SEARCHING,
+  S14_AT_END_FWD,
+  S14_AT_END_REV,
 } from '../i18n/screens.js'
 
 // quality → { visible, level }。level は 'high' / 'low' / 'failed' /
@@ -83,7 +85,17 @@ export function localizeQualityLabel(level) {
 // READY は押せる（localize_quality='unknown'＝地図の画像が無い経路も、
 // 始点決め打ちで READY に進むので押せる）。PAUSE からの再開（一時停止の続き）も
 // ここでは止めない。RUN の「再生」も止めない（Spec-webui.md §3.7）。
-export function replayRunGate(stateName, quality) {
+// #52: 走る向きの先の端にいるか（at_end は機体側が「まだ走り始めていない」まで込める）。
+// at_end が無い（古い機体）ときは false で、従来どおり。
+export function replayAtEndView(stateName, status) {
+  const atEnd = status?.at_end === true && (stateName === 'READY' || stateName === 'PAUSE')
+  const text = !atEnd ? null : (status?.reverse ? S14_AT_END_REV : S14_AT_END_FWD)
+  return { atEnd, text }
+}
+
+export function replayRunGate(stateName, quality, status) {
+  const endView = replayAtEndView(stateName, status)
+  if (endView.atEnd) return { enabled: false, reason: endView.text }
   if (stateName !== 'LOCALIZE') return { enabled: true, reason: null }
   const { level } = localizeQualityView(quality)
   if (level === 'failed') return { enabled: false, reason: S14_QUALITY_FAILED }

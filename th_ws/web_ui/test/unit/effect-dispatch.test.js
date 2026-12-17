@@ -257,3 +257,11 @@ test('A-16: saveAskItems は何が未保存かを分けて返す', () => {
   assert.deepEqual(saveAskItems({ kind: 'ask_save_if_unsaved' }, null, ['venue_map']),
     { route: false, venueMap: true })
 })
+
+test('#52 route_end の案内は LOCALIZE に入ったら閉じ、他の案内は閉じない', () => {
+  const end = { key: 'route_end', modeAtOpen: 'REPLAY', stampMs: 100000, seenPressed: false }
+  assert.equal(shouldGuideClose(end, { mode: 'REPLAY', stateName: 'LOCALIZE', sinceMs: 100000, estopHw: false }), true)
+  assert.equal(shouldGuideClose(end, { mode: 'REPLAY', stateName: 'PAUSE', sinceMs: 100000, estopHw: false }), false)
+  const other = { key: 'home_arrived', modeAtOpen: 'REPLAY', stampMs: 100000, seenPressed: false }
+  assert.equal(shouldGuideClose(other, { mode: 'REPLAY', stateName: 'LOCALIZE', sinceMs: 100000, estopHw: false }), false)
+})

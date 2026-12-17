@@ -131,8 +131,12 @@ export function initEstopHeldGuideKey({ mode, estopHw }) {
   return (mode === 'INIT' && estopHw === true) ? ESTOP_HELD_AT_BOOT_KEY : null
 }
 
-export function shouldGuideClose(guide, { mode, sinceMs, estopHw }) {
+export const ROUTE_END_GUIDE_KEY = 'route_end'
+
+export function shouldGuideClose(guide, { mode, stateName, sinceMs, estopHw }) {
   if (!guide) return true
+  // #52: 前の再生の終点到着の知らせは、次の位置合わせ（LOCALIZE）に入ったら消す。他の案内は消さない。
+  if (guide.key === ROUTE_END_GUIDE_KEY && stateName === 'LOCALIZE') return true
   if (mode !== guide.modeAtOpen) {
     if (guide.stampMs == null || sinceMs == null) return false
     if (sinceMs > guide.stampMs + GUIDE_SAME_TRANSITION_GRACE_MS) return true

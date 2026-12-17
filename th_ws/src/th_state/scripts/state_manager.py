@@ -289,6 +289,7 @@ class StateManager(Node):
         self._last_reject_reason = ""
         self._route_ids = []          # /route/catalog から。既存経路の選択ガード用（P2）
         self._route_loaded = False    # /route/status から。空振りの再生を止めるガード用
+        self._route_at_end = False    # /route/status の at_end から（#52）
         # 1b-11 SG-B14: 読み込んだ経路に地図があるか（/route/status の has_map。
         # T-REPLAY-08 の map_update ガードへ渡す map_update_available の材料）。
         self._route_has_map = False
@@ -616,6 +617,7 @@ class StateManager(Node):
             ui_estop=self._ui_estop,
             route_ids=tuple(self._route_ids),
             route_loaded=self._route_loaded,
+            route_at_end=bool(self._route_at_end and self.mode == 'REPLAY'),
             pin_kinds=self._pin_kinds,
             venue_unloaded=(self._venue_mode == "UNLOADED"),
             measure_link_ok=link_ok,
@@ -1250,6 +1252,7 @@ class StateManager(Node):
         # 点が 1 つも無ければ「積んでいない」。replay_runner は経路を読み込むと
         # points を載せて publish する（未読込は points=0 / id='' / target_index=-1）。
         self._route_loaded = bool(msg.points > 0 and msg.current.id)
+        self._route_at_end = bool(getattr(msg, 'at_end', False) and msg.points > 0 and msg.current.id)
         # 1b-6 SG-B6: 未保存の教示記録（WebUI の isUnsavedRecording と同じ判定。
         # 再生側は current.id が入るので記録とみなさない。保存済みは除く）。
         self._route_unsaved = bool(

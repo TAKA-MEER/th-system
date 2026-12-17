@@ -539,6 +539,11 @@ def _enter_replay_no_route(mode, state, ctx) -> bool:
     return ctx.arg.get("mode") == "REPLAY" and len(ctx.route_ids) == 0
 
 
+def _route_at_end(mode, state, ctx) -> bool:
+    """まだ走り始めていない再生で、機体が走る向きの先の端にいる（#52）。"""
+    return bool(ctx.route_at_end)
+
+
 def _route_loaded(mode, state, ctx) -> bool:
     """replay_runner が実際に追従できる経路を積んでいるか。
 
@@ -623,6 +628,7 @@ GUARDS: Dict[str, Callable] = {
     "route_exists": _route_exists,
     "enter_replay_no_route": _enter_replay_no_route,
     "route_loaded": _route_loaded,
+    "route_at_end": _route_at_end,
     "home_pin_exists": _home_pin_exists,
     "map_update": _map_update,
     "map_update_off": _map_update_off,
@@ -664,7 +670,7 @@ GUARDS: Dict[str, Callable] = {
     "presence_stops_mode": _presence_stops_mode,
 }
 
-assert len(GUARDS) == 76, len(GUARDS)
+assert len(GUARDS) == 77, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

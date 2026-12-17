@@ -2,11 +2,13 @@
 // screens/s14Localize.js の純関数を試す（Spec-webui.md §3.7）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { replayRunGate, mapLoadingVisible } from '../../src/screens/s14Localize.js'
+import { replayRunGate, mapLoadingVisible, replayAtEndView } from '../../src/screens/s14Localize.js'
 import {
   S14_QUALITY_FAILED,
   S14_QUALITY_OFF_ROUTE,
   S14_QUALITY_SEARCHING,
+  S14_AT_END_FWD,
+  S14_AT_END_REV,
 } from '../../src/i18n/screens.js'
 
 test('LOCALIZE は確度にかかわらず「再生」を押せず、理由を返す', () => {
@@ -58,4 +60,17 @@ test('地図の読み込み中は LOCALIZE の間だけ出す', () => {
   // LOCALIZE を抜けたら出さない。
   assert.equal(mapLoadingVisible('READY', 'searching', false), false)
   assert.equal(mapLoadingVisible('RUN', 'searching', false), false)
+})
+
+test('#52 at_end の READY/PAUSE は押せず、逆再生の文は始点・終点を入れ替える', () => {
+  const fwd = { at_end: true, reverse: false }
+  const rev = { at_end: true, reverse: true }
+  assert.deepEqual(replayRunGate('READY', 'high', fwd), { enabled: false, reason: S14_AT_END_FWD })
+  assert.deepEqual(replayRunGate('PAUSE', 'high', fwd), { enabled: false, reason: S14_AT_END_FWD })
+  assert.deepEqual(replayRunGate('READY', 'high', rev), { enabled: false, reason: S14_AT_END_REV })
+  assert.deepEqual(replayAtEndView('READY', rev), { atEnd: true, text: S14_AT_END_REV })
+  // at_end が無い（古い機体）・false は従来どおり押せる。
+  assert.equal(replayRunGate('READY', 'high', {}).enabled, true)
+  assert.equal(replayRunGate('READY', 'high', { at_end: false }).enabled, true)
+  assert.equal(replayAtEndView('RUN', fwd).atEnd, false)
 })

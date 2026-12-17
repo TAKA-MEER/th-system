@@ -1088,6 +1088,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_replay_route_close_delete_node
     test/test_replay_route_close_delete_node.py
     TIMEOUT 180)
+  # #52: 終わりの端での再生拒否（at_end・READY からの選び直し。
+  # state_manager＋route_recorder＋replay_runner の本番の経路。rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_replay_at_end_node
+    test/test_replay_at_end_node.py
+    TIMEOUT 180)
   # D114: 削除の純判定（plan_route_delete。ROS2 不要）
   ament_add_pytest_test(test_route_delete
     test/test_route_delete.py

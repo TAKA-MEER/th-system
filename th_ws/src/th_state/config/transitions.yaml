@@ -1729,6 +1729,18 @@
   to_state: READY
   effects: []
   spec_ref: SM-3.1.2-023
+- id: T-REPLAY-04X
+  layer: 10
+  mode: REPLAY
+  state: READY
+  event: ui.run
+  guard: route_at_end
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-161
+  reject: true
+  reject_reason_key: replay_at_end
 - id: T-REPLAY-05
   layer: 10
   mode: REPLAY
@@ -1751,6 +1763,18 @@
   to_state: PAUSE
   effects: []
   spec_ref: SM-3.1.2-025
+- id: T-REPLAY-06X
+  layer: 10
+  mode: REPLAY
+  state: PAUSE
+  event: ui.run
+  guard: route_at_end
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-161
+  reject: true
+  reject_reason_key: replay_at_end
 - id: T-REPLAY-07
   layer: 10
   mode: REPLAY
@@ -1819,7 +1843,9 @@
 - id: T-REPLAY-11
   layer: 10
   mode: REPLAY
-  state: PAUSE
+  state:
+  - PAUSE
+  - READY
   event: ui.route_select
   guard: route_exists
   to_mode: '='
