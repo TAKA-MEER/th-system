@@ -1591,6 +1591,19 @@ TEST(ObstacleLimiterCoreSlowing, ScreenLimitOnlyIsNotSlowing) {
   EXPECT_FALSE(o.slowing);
 }
 
+// 画面の上限が障害物の上限よりわずかに低い。上限 0.43 < v_allow(0.5)=0.44721 で、出力 0.43 は
+// 張り付きの幅（0.44721-0.03=0.41721）には入るが、抑えているのは画面の上限なので false。
+TEST(ObstacleLimiterCoreSlowing, ScreenLimitJustBelowObstacleLimitIsNotSlowing) {
+  const ObstacleLimiterParams p = make_ramp_params(0.0);
+  ObstacleLimiterCore core;
+  auto in = make_slow_in(1000.0, 1.0, 0.5);
+  in.screen_limit_mps = 0.43;
+  in.mode_limit_mps = 0.43;
+  const auto o = core.update(in, p);
+  EXPECT_NEAR(o.out.linear_x, 0.43, 1e-9);
+  EXPECT_FALSE(o.slowing);
+}
+
 // 測定機能の速度指定（measure_v_cap）も「障害物以外の上限」。0.3 なら false、0.9 なら障害物が効く。
 TEST(ObstacleLimiterCoreSlowing, MeasureVCapIsNonObstacleLimit) {
   const ObstacleLimiterParams p = make_ramp_params(0.0);
