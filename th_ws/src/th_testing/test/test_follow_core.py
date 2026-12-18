@@ -302,6 +302,7 @@ class TestBandAvoidance:
         assert core.lateral_offset_m != 0.0
         assert abs(core.lateral_offset_m) <= 0.1
         assert core.follow_path and core.follow_path[0][1] == core.lateral_offset_m
+        assert out.w * core.lateral_offset_m > 0.0
 
     def test_cluster_at_015_cannot_be_avoided_and_stops(self):
         core, out = self._run_scan(0.15)

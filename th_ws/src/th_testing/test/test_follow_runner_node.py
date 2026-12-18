@@ -83,6 +83,7 @@ def generate_test_description():
             'follow_target_stale_ms': 800,
             'state_stale_ms': 800,
             'obstacle_stop_distance_m.v_max': 0.9,
+            'follow_avoid_clearance_m': 0.10,
         }],
         output='screen',
     )
@@ -312,9 +313,9 @@ class TestFollowRunnerNode(unittest.TestCase):
         # 3-point cluster at (0.60, +0.30) in base_link. It blocks d=0 but is
         # avoidable inside the ±0.10m band; the physical command remains forward.
         ranges = [math.inf] * _N_BEAMS
-        for x, y in ((0.60, 0.29), (0.60, 0.30), (0.60, 0.31)):
-            index = round((math.atan2(y, x) - _ANGLE_MIN) / _ANGLE_INC)
-            ranges[index] = math.hypot(x, y)
+        mid = round((math.atan2(0.30, 0.60) - _ANGLE_MIN) / _ANGLE_INC)
+        for index in (mid - 1, mid, mid + 1):
+            ranges[index] = math.hypot(0.60, 0.30)
         self._scan_ranges = ranges
         self._paths.clear()
         self._cmds.clear()
@@ -323,11 +324,14 @@ class TestFollowRunnerNode(unittest.TestCase):
             self._spin(0.1)
         assert any(c.linear.x > 0.02 for c in self._cmds), '帯内障害物を避けて前進しない'
         deadline = time.time() + 3.0
-        while time.time() < deadline and not self._paths:
+        while time.time() < deadline and not (
+                self._paths and any(abs(p.pose.position.y) > 1e-6
+                                    for p in self._paths[-1].poses)):
             self._spin(0.1)
         assert self._paths and self._paths[-1].header.frame_id == 'base_link'
         lateral = [p.pose.position.y for p in self._paths[-1].poses]
-        assert lateral and any(abs(y) > 0.02 for y in lateral), lateral
+        assert lateral and any(abs(y) > 0.05 for y in lateral), lateral
+        assert all(abs(y) <= 0.1 + 1e-6 for y in lateral), lateral
 
     def test_d_is_lost_stops_and_insurance_emits_once_after_stale(self):
         # #61/#62: 設計変更。従来は「is_lost の evt は bridge の担当で
@@ -479,18 +483,18 @@ class TestFollowRunnerNode(unittest.TestCase):
 
     def test_i2_pause_keeps_recording_trail(self):
         # 一時停止中に対象が角を曲がっても、再開後は通った跡をたどる（近道しない）。
-        self._to_running((1.2, 0.0))
+        self._to_running((2.0, 0.0))
         self._set_state('FOLLOW', 'PAUSE')
         # 機体を飛ばす間は対象を送らない（飛ぶ前後の位置が混ざると、実際には
         # 無い点が軌跡に入る）。途絶の判定（800 ms）より短く止める。
         self._targets_override = lambda: None
         self._spin(0.15)
-        self._odom_pose = (1.2, 0.0, 0.0)
+        self._odom_pose = (2.0, 0.0, 0.0)
         self._person_xy = (0.1, 0.0)
         self._spin(0.25)
         self._targets_override = None
         self._spin(0.5)
-        # odom 座標で (1.2,0) → (3.2,0) → (3.2,2.0) と歩く
+        # odom 座標で (2.1,0) → (4.0,0) → (4.0,2.0) と歩く
         walk = [(0.2 * i, 0.0) for i in range(1, 11)]
         walk += [(2.0, 0.2 * i) for i in range(1, 11)]
         for xy in walk:
