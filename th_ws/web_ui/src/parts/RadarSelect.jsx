@@ -252,7 +252,7 @@ export default function RadarSelect({
                     {...handle}
                   >
                     <g transform={`rotate(${deg})`}>
-                      <circle r={15} fill="transparent" stroke="none" />
+                      <circle className="rv-hit" r={15} fill="transparent" stroke="none" />
                       <polygon className="rv-tri" points="11,0 -7,-9 -7,9" strokeLinejoin="round" />
                     </g>
                     <text x={numDx} y={numDy + 4} textAnchor="middle" className="rv-num">{i + 1}</text>

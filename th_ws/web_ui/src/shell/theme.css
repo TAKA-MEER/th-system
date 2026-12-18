@@ -385,6 +385,9 @@ table.lst td.r{text-align:right}
 /* 範囲の外の候補の縁の印（三角）。選択中は反転の見た目（候補の丸と同じ濃淡）。 */
 .rv-edge .rv-tri{fill:#808080;stroke:#ffffff;stroke-width:1.5}
 .rv-edge.sel .rv-tri{fill:#1a1a1a;stroke:#ffffff;stroke-width:2}
+/* 縁の印の当たり判定の円は塗らない（.rv-cand circle の灰を上書きする） */
+.rv-cand circle.rv-hit{fill:transparent;stroke:none}
+.rv-cand.sel circle.rv-hit{fill:transparent;stroke:none}
 .rv-edge .rv-num{fill:var(--tx)}
 .rv-edge.sel .rv-num{fill:#1a1a1a}
 
