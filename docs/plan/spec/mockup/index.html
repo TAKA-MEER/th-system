@@ -216,6 +216,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .radar .rv-range label{font-weight:700;flex:none}
 .radar .rv-range input{flex:1;min-width:60px}
 .radar .rv-range .rv-range-value{font-weight:700;flex:none;min-width:3em}
+/* S-12 記録中: 左下の小さい地図の下にスライダが隠れないよう、帯を地図の右から始める（実機と同じ） */
+.mainv:has(.minimap) .radar .rv-range{padding-left:324px}
 .toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#263248;border:1px solid var(--brand);color:#fff;padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:5}
 .toast.show{opacity:1}
 /* 押せない理由（§6.6）: 押したボタンのすぐ上（入らなければ下）に、そのボタンを指して出す */
