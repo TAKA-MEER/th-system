@@ -663,6 +663,10 @@ export const RADAR_SELECTED = '対象'
 export const RADAR_CONFIDENCE = (c) => `確信度 ${c}`
 // brief-onsite-fix F-2: レーダー機体マークの「前」ラベル。
 export const RADAR_HEADING = '前'
+// 表示範囲（2026-12-18 決定）。スライダのラベルと、輪・スライダ横の距離の数字（m）。
+export const RADAR_RANGE_LABEL = '表示範囲'
+export const RADAR_METERS = (v) => `${v} m`
+export const RADAR_RANGE_ARIA = 'レーダーの表示範囲'
 
 // ---------------------------------------------------------------- 人検出の開始/停止
 // brief-tracker-default-off §3.4: S-20/S-21 の対象選択タブに出す共通 UI

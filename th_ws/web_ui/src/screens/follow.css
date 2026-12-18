@@ -17,7 +17,7 @@
 .radar-full > .cap b.warn { font-weight: 700; color: var(--warn-tx); }
 .radar-full .card { position: absolute; inset: 0; display: flex; margin: 0; padding: 0; border: 0; background: transparent; }
 .radar-full .rv-ring, .radar-full .rv-axis { stroke: #2a2d35; }
-.radar-full svg.radar { width: 100%; height: 100%; max-height: none; min-height: 0; border: 0; border-radius: 0; background: transparent; }
+.radar-full svg.radar { width: 100%; height: auto; flex: 1 1 0; max-height: none; min-height: 0; border: 0; border-radius: 0; background: transparent; }
 /* ① 対象まで: 語は左、値は右（.g-drv .where の span は伸びる）。未選択は注意の黄の字 */
 :is(#s10) .where > .help-wrap { flex: 1; min-width: 0; display: flex; }
 .s10-where { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
