@@ -133,7 +133,7 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 | 項目 | 内容 |
 | --- | --- |
 | sub | `/system/state` / `/person/targets` / `/scan_filtered` / `/odometry/filtered`（途絶時は `/odom`。`odom_source.py`） |
-| pub | `/cmd_vel_behavior` / `/system/event` |
+| pub | `/cmd_vel_behavior` / `/system/event` / **`/follow/trail`・`/follow/path`**（2026-12-18。§1.4.2） |
 | 走る状態 | `CONFIRM`（旋回のみ）／ `RUN`。ほかの状態では 0 まで減速してから黙る（`replay_runner` と同じ） |
 | レート | 20 Hz |
 
@@ -151,21 +151,73 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 **`get_trail_goal()` は使わない。**「対象から一定距離だけ遡った点」を狙うので、対象との距離が
 その値より開くと角をショートカットする（spec §1 に反する）。**機体側の進み具合から**目標点を取る。
 
+**2026-12-18 改定**（spec Spec-transit §0.3・§1.2）: 停止・減速の距離を機体の前面基準にし（4・6）、
+人の位置の時刻を観測時刻に直し（1。§1.4.1）、進む方向の扇の判定を「帯の中で避ける」に置き換えた（5。§1.4.3）。
+
 ```
-1. 選択中の候補の位置を、検出の時刻（header.stamp）の odom 姿勢で絶対座標へ直す
+1. 選択中の候補の位置を、検出の時刻（header.stamp ＝ LiDAR の観測時刻。§1.4.1）の odom 姿勢で絶対座標へ直す
 2. 軌跡（odom 座標）に足す。RUN に入った時点で軌跡を「機体位置 → 対象位置」から始め直す
    （CONFIRM で左右に動いた分はなぞらない）。PAUSE の間は足し続ける
 3. 機体が通り過ぎた点まで添字を進め、そこから先読み距離だけ先の点を目標にする
-4. 残り = min(対象との直線距離, 軌跡に沿った残り)
-     残り < follow_stop_distance_m          → 停止（退避しない）
-     残り ≥ follow_stop_distance_m + 帯      → 再開。近づいて止まったあとは軌跡を始め直す
-     残り < follow_stop_distance_m + 帯 で、進もうとしても 1 秒動けない → 近づいて止まったとみなす
+4. 残り = min(対象との直線距離, 軌跡に沿った残り)（中心どうし）
+   停止距離 d_stop = body_half_length_m + follow_stop_from_front_m（1.275 m）
+   減速開始 d_slow = body_half_length_m + follow_slow_from_front_m（1.775 m）
+     残り < d_stop                          → 停止（退避しない）
+     残り ≥ d_stop + follow_resume_band_m   → 再開。近づいて止まったあとは軌跡を始め直す
+     残り < d_stop + 帯 で、進もうとしても 1 秒動けない → 近づいて止まったとみなす
        （obstacle_limiter は対象の脚も障害物として数え、停止距離の少し手前で先に止める。
          みなさないと帯が効かず、人が少し動くだけで動き出す。2026-12-15 に sim で確認）
-5. 進む方向の障害物（追従対象は除く）が obstacle_stop_distance_m 以内 → 停止
-6. 速度 = min(巡航速度, √(2・減速度・(残り − 停止距離)))×max(0, cos(方位差))
-   減速度は obstacle_limiter の通常ランプ（normal_accel_mps2）より小さく取る
+5. 帯の中で避ける（§1.4.3）。通れる道が無ければ停止
+6. 速度 = min(巡航速度, √(2・a・(残り − d_stop)))×max(0, cos(方位差))
+   a = 巡航速度² / (2・(d_slow − d_stop))。d_slow でちょうど巡航から減速が始まる
+   （巡航 0.45・差 0.5 m なら a ≈ 0.20 m/s²。follow_decel_mps2 は廃止）
 ```
+
+`d_stop` は registry の導出値 `follow_stop_distance_m`（制動距離＋`person_margin_m`）を**下限**として使う。
+`d_stop < follow_stop_distance_m` なら registry の検査で落とす（A2c）。`person_margin_m`・`clear_distance_m` は変えない
+（退避待ちは追従と別。spec の「追従専用」）。
+
+### 1.4.1 人の位置の時刻（2026-12-18）
+
+| 段 | 直すこと |
+| --- | --- |
+| `multiple_sensor_person_tracker` | 候補一覧（`PersonCandidates`）と `FollowingPosition` の `header.stamp` を、処理した時刻（`now()`）ではなく**DR-SPAAM の検出の stamp（＝スキャンの stamp）**にする。DR-SPAAM が stamp を持たない（0）ときは使ったスキャンの stamp。自己運動補償の odom 姿勢も最新ではなくその stamp の TF で引く（取れなければ最新に落とす） |
+| `person_tracker_bridge` | `/person/targets` の stamp は上の stamp をそのまま渡す（今どおり） |
+| `follow_runner` | 今どおり stamp の時刻の姿勢で補間する。**stamp が odom の履歴より新しいか 3 秒より古いときは警告を出す**（時刻のずれ・chrony の不調を実機で気づけるように。点は今どおり端の姿勢で置く） |
+
+候補の位置は base_link 基準のまま（laser→base_link は固定なので時刻に依らない）。
+
+### 1.4.2 経路の発行（2026-12-18）
+
+| トピック | 型 | フレーム | 中身 | 周期 |
+| --- | --- | --- | --- | --- |
+| `/follow/trail` | `nav_msgs/Path` | `odom` | 人の通った軌跡のうち、機体の添字から先（解析・rosbag 用） | 5 Hz。RUN・PAUSE・CONFIRM の間だけ。軌跡を捨てたら空の Path を 1 回 |
+| `/follow/path` | `nav_msgs/Path` | `base_link` | **機体がたどる経路**（帯の中でずらしたときはずらした道）を、いまの姿勢で機体基準に直したもの。レーダーの描画用 | 同上 |
+
+QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿勢との合成を画面でしない）。
+
+### 1.4.3 帯の中で避ける（2026-12-18。spec Spec-transit §0.3）
+
+```
+帯の半幅の余裕 m = follow_band_margin_m（0.1）     → 中心の横ずれ d ∈ [−m, +m]
+空ける距離 c    = follow_avoid_clearance_m（0.05）
+判定する長さ L  = obstacle_stop_distance_m（v_max 軸。いまの扇の判定距離と同じ）
+
+毎周期、機体の射影位置から軌跡に沿って L の区間について:
+  候補 d を 0, 現在の d, それ以外を |d| の小さい順（follow_band_step_m 刻み）で試す
+  道 = 区間の各点を、その点の進む向きの左へ d だけずらした点列
+  道の上に follow_band_step_m おきに機体の形（body_length_m × body_width_m の長方形。
+  向きは道の接線）を置き、各長方形を c だけ外へ広げた中に LiDAR の点が 1 つでもあれば不可
+  （追従対象の脚＝対象の位置から person_exclude_tolerance_m 以内の点は数えない。点は obstacle_min_points
+   以上で「あり」とする規則を残す）
+  最初に可になった d を採る。どれも不可 → 停止（reason "obstacle"）。塞がり解消後の unblocked_hold_ms は今どおり
+採った d は先読み目標にも掛ける（目標点も左へ d ずらす）。d=0 が可になれば 0 へ戻す
+```
+
+- **帯の外へは出ない**（|d| ≤ m を超える候補を作らない）。遠回り・引き返し・別の道の探索はしない。
+- その場旋回のときの角の掃く範囲（半径 0.39 m）は今回は見ない（2026-12-18 の依頼外。spec に無い）。
+- 下流の `obstacle_limiter`（真正面 ±0.5 rad・床距離）は今どおり。帯の中で避けても、リミッタが止めるならそれが勝つ。
+- 教示（追従）の記録は route_recorder が機体の姿勢で取るので、ずらした分も記録に残る（spec のとおり）。教示再生（`replay_runner`）は対象外。
 
 **フェイルセーフ**: TF が未確立、または `/scan_filtered` を一度も受信していない場合は**停止する**
 （`mapless_follow_core.py:128-133` と同じ。他に障害物安全層が無かった名残ではなく、二重化として維持）。
