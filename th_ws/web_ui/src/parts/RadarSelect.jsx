@@ -282,7 +282,7 @@ export default function RadarSelect({
         {/* 機体マークと「前」は一番上のレイヤ。経路の線・点・候補の丸が重なっても
             「前」が隠れたり線で読みにくくなったりしないようにする（文字には乳の縁取り＝
             .rv-heading-text の paint-order。2026-12-18 差し戻し対応）。 */}
-        <g data-testid="radar-heading">
+        <g data-testid="radar-heading" pointerEvents="none">
           <polygon
             points={`${CX},${CY - 20} ${CX - 10},${CY + 6} ${CX + 10},${CY + 6}`}
             fill={MAP_GO}
