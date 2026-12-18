@@ -272,11 +272,14 @@ class FollowCore:
         return (point[0] - math.sin(yaw) * offset,
                 point[1] + math.cos(yaw) * offset)
 
-    def _path_ahead(self, robot_pose: Pose2D, offset: float = 0.0,
-                    max_length: float | None = None) -> List[Pose2D]:
-        remaining, projection, segments = self._projection(robot_pose)
+    def _path_from_projection(self, projection: Point2D, segments, remaining: float,
+                              offset: float = 0.0,
+                              max_length: float | None = None) -> List[Pose2D]:
         if not segments:
-            return [(projection[0], projection[1], 0.0)] if self.trail else []
+            if not self.trail:
+                return []
+            x, y = self._offset_point(projection, 0.0, offset)
+            return [(x, y, 0.0)]
         length = remaining if max_length is None else min(remaining, max(0.0, max_length))
         step = max(0.005, self.params.band_step_m)
         out = []
@@ -290,6 +293,12 @@ class FollowCore:
         x, y = self._offset_point(point, yaw, offset)
         out.append((x, y, yaw))
         return out
+
+    def _path_ahead(self, robot_pose: Pose2D, offset: float = 0.0,
+                    max_length: float | None = None) -> List[Pose2D]:
+        remaining, projection, segments = self._projection(robot_pose)
+        return self._path_from_projection(projection, segments, remaining,
+                                          offset, max_length)
 
     def _candidate_offsets(self) -> List[float]:
         margin = max(0.0, self.params.band_margin_m)
@@ -307,35 +316,51 @@ class FollowCore:
         ordered.extend(sorted(set(candidates) - set(ordered), key=lambda d: (abs(d), d)))
         return ordered
 
-    def _path_blocked(self, robot_pose: Pose2D, angles, ranges,
-                      target_abs: Point2D, offset: float) -> bool:
+    def _scan_points_odom(self, robot_pose: Pose2D, angles, ranges,
+                          target_abs: Point2D) -> List[Point2D]:
+        """スキャンの点を odom へ直し、対象の脚と遠すぎる点を除く（1 周期 1 回）。"""
         p = self.params
-        path = self._path_ahead(robot_pose, offset, p.obstacle_stop_distance_m)
-        if not path:
-            return False
         rx, ry, yaw = robot_pose
-        scan_points = []
+        half_diag = 0.5 * math.hypot(max(0.0, p.body_length_m),
+                                     max(0.0, p.body_width_m))
+        max_dist = (p.obstacle_stop_distance_m + half_diag
+                    + max(0.0, p.avoid_clearance_m)
+                    + max(0.0, p.band_margin_m))
         c, s = math.cos(yaw), math.sin(yaw)
+        tx, ty = float(target_abs[0]), float(target_abs[1])
+        tol = p.person_exclude_tolerance_m
+        points = []
         for angle, distance in zip(angles, ranges):
-            if not _finite(angle) or not _finite(distance) or distance < 0.0:
+            if not _finite(angle) or not _finite(distance):
+                continue
+            distance = float(distance)
+            if distance < 0.0 or distance > max_dist:
                 continue
             bx, by = distance * math.cos(angle), distance * math.sin(angle)
             ox, oy = rx + bx * c - by * s, ry + bx * s + by * c
-            if math.hypot(ox - target_abs[0], oy - target_abs[1]) <= p.person_exclude_tolerance_m:
+            if math.hypot(ox - tx, oy - ty) <= tol:
                 continue
-            scan_points.append((ox, oy))
+            points.append((ox, oy))
+        return points
+
+    def _path_blocked(self, triggers, scan_points: List[Point2D], offset: float) -> bool:
+        if not triggers:
+            return False
+        p = self.params
         half_l = max(0.0, p.body_length_m) * 0.5 + p.avoid_clearance_m
         half_w = max(0.0, p.body_width_m) * 0.5 + p.avoid_clearance_m
+        min_points = max(1, int(p.obstacle_min_points))
         hits = 0
         for ox, oy in scan_points:
-            for cx, cy, cyaw in path:
+            for cx, cy, c, s in triggers:
                 dx, dy = ox - cx, oy - cy
-                along = dx * math.cos(cyaw) + dy * math.sin(cyaw)
-                lateral = -dx * math.sin(cyaw) + dy * math.cos(cyaw)
-                if abs(along) <= half_l and abs(lateral) <= half_w:
-                    hits += 1
-                    break
-            if hits >= max(1, int(p.obstacle_min_points)):
+                if abs(dx * c + dy * s) > half_l:
+                    continue
+                if abs(-dx * s + dy * c - offset) > half_w:
+                    continue
+                hits += 1
+                break
+            if hits >= min_points:
                 return True
         return False
 
@@ -419,7 +444,11 @@ class FollowCore:
             return self._ramp(0.0, 0.0, dt_s, "no_scan")
         self._advance(robot_pose)
         direct = math.hypot(float(target_abs[0]) - rx, float(target_abs[1]) - ry)
-        along, goal = self._along(robot_pose)
+        along, projection, segments = self._projection(robot_pose)
+        if segments:
+            goal, goal_yaw = self._point_on_segments(segments, p.lookahead_m, projection)
+        else:
+            goal, goal_yaw = projection, 0.0
         remaining = min(direct, along)
 
         # 近づいて止まったあとの再開では軌跡を始め直す。
@@ -428,7 +457,12 @@ class FollowCore:
                 self.stopped_close = False
                 self.begin_run(robot_pose, target_abs)
                 direct = math.hypot(float(target_abs[0]) - rx, float(target_abs[1]) - ry)
-                along, goal = self._along(robot_pose)
+                along, projection, segments = self._projection(robot_pose)
+                if segments:
+                    goal, goal_yaw = self._point_on_segments(
+                        segments, p.lookahead_m, projection)
+                else:
+                    goal, goal_yaw = projection, 0.0
                 remaining = min(direct, along)
         elif remaining < p.stop_distance_m:
             self.stopped_close = True
@@ -437,23 +471,28 @@ class FollowCore:
             return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
 
         # 帯の中で通れる横ずれを選ぶ。全候補が不可なら直ちに停止。
+        scan_points = self._scan_points_odom(robot_pose, scan_angles, scan_ranges,
+                                             target_abs)
+        base_path = self._path_from_projection(projection, segments, along, 0.0,
+                                               p.obstacle_stop_distance_m)
+        triggers = [(cx, cy, math.cos(cyaw), math.sin(cyaw))
+                    for cx, cy, cyaw in base_path]
         chosen = None
         for offset in self._candidate_offsets():
-            if not self._path_blocked(robot_pose, scan_angles, scan_ranges,
-                                      target_abs, offset):
+            if not self._path_blocked(triggers, scan_points, offset):
                 chosen = offset
                 break
-        self.follow_path = self._path_ahead(robot_pose, self.lateral_offset_m)
         if chosen is None:
+            self.follow_path = self._path_from_projection(
+                projection, segments, along, self.lateral_offset_m)
             self._blocked = True
             self._clear_since_ms = None
             if self._held_near(rx, ry, remaining, True, now_ms):
                 return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
             return self._ramp(0.0, 0.0, dt_s, "obstacle", remaining)
         self.lateral_offset_m = chosen
-        self.follow_path = self._path_ahead(robot_pose, chosen)
-        _, projection, segments = self._projection(robot_pose)
-        goal, goal_yaw = self._point_on_segments(segments, p.lookahead_m, projection)
+        self.follow_path = self._path_from_projection(
+            projection, segments, along, chosen)
         goal = self._offset_point(goal, goal_yaw, chosen)
         bearing_goal = math.atan2(goal[1] - ry, goal[0] - rx)
         if self._blocked:
