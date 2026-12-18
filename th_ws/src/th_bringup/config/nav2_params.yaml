@@ -83,7 +83,7 @@ controller_server:
       regulated_linear_scaling_min_radius: 0.9
       regulated_linear_scaling_min_speed: 0.25
       use_rotate_to_heading: true
-      allow_reversing: true          # 退避動作のため後退を許可
+      allow_reversing: false         # Nav2 は use_rotate_to_heading と両立しないため実際は無効。明示する（#84）
       rotate_to_heading_min_angle: 0.785
       max_angular_accel: 3.2
       max_robot_pose_search_dist: 10.0
