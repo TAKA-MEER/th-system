@@ -1080,6 +1080,7 @@ export default function S20Prep() {
                   isLost={personTargets.is_lost}
                   confidence={personTargets.confidence}
                   onSelect={handleSelectTarget}
+                  storageKey="s20"
                 />
               ) : (
                 <TrackerControl

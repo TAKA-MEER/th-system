@@ -2,9 +2,16 @@
 // base_link（+x 前方 / +y 左）を「前方＝上・左＝左」の見下ろし図に写す
 // （車のパーキングセンサ表示と同じ直感）。変更前は「前方として右」に描かれる
 // 90°ずれの写像だった。
+// 2026-12-18: 表示範囲は人が変える（自動補正の廃止）。範囲→倍率・輪の刻み・
+// 範囲外候補の縁の位置・localStorage 保存値の解釈を縛る。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { radarLabelPlacements, radarTextBox, radarToSvg, radarViewBox, RADAR_PX_PER_M, RADAR_CX, RADAR_CY } from '../../src/parts/radarGeometry.js'
+import {
+  radarLabelPlacements, radarTextBox, radarToSvg, radarViewBox, radarCandidateDisplay,
+  radarPxPerM, radarRingDistances, radarRangeForPinch, formatRadarMeters,
+  clampRadarRange, parseRadarRange, readRadarRange, writeRadarRange,
+  RADAR_CX, RADAR_CY, RADAR_OUTER_PX, RADAR_RANGE_DEFAULT_M,
+} from '../../src/parts/radarGeometry.js'
 
 const CX = RADAR_CX
 const CY = RADAR_CY
@@ -13,19 +20,20 @@ test('radarToSvg: 機体真正面（x=1, y=0）は中心より上', () => {
   const [px, py] = radarToSvg(1, 0)
   assert.equal(px, CX)                       // 左右は不変
   assert.ok(py < CY, '前方（+x）は画面上側（y が小さい）')      // 上
-  assert.equal(py, CY - 1 * RADAR_PX_PER_M)
+  assert.equal(py, CY - 1 * radarPxPerM())
 })
 
 test('radarToSvg: 機体左（x=0, y=1）は中心より左', () => {
   const [px, py] = radarToSvg(0, 1)
   assert.ok(px < CX, '左（+y）は画面左側（x が小さい）')
-  assert.equal(px, CX - 1 * RADAR_PX_PER_M)
+  assert.equal(px, CX - 1 * radarPxPerM())
   assert.equal(py, CY)
 })
 
 test('radarToSvg: 機体右（x=0, y=-1）は中心より右', () => {
   const [px, py] = radarToSvg(0, -1)
-  assert.equal(px, CX + 1 * RADAR_PX_PER_M)
+  assert.ok(px < CX + 2 * radarPxPerM(), '右（y=-1）は画面右側')
+  assert.equal(px, CX + 1 * radarPxPerM())
   assert.equal(py, CY)
 })
 
@@ -33,21 +41,131 @@ test('radarToSvg: 機体中心（0,0）はビュー中心', () => {
   assert.deepEqual(radarToSvg(0, 0), [CX, CY])
 })
 
-// H1-4: 遠い候補でも全部見える（viewBox の拡張）。基準内なら従来どおり。
+// 表示範囲 → 倍率: 外の輪（RADAR_OUTER_PX）が常に「範囲」に対応する。
+test('radarPxPerM: 範囲が広がるほど 1 m は短くなる（外の輪は範囲に一致）', () => {
+  for (const range of [1, 2, 3, 5, 10]) {
+    assert.equal(radarPxPerM(range) * range, RADAR_OUTER_PX, `範囲 ${range} m`)
+  }
+  assert.ok(radarPxPerM(10) < radarPxPerM(1))
+  // 既定範囲では外の輪の上（前方 = 範囲）が中心から外の輪の半径だけ上にある
+  assert.deepEqual(radarToSvg(RADAR_RANGE_DEFAULT_M, 0), [CX, CY - RADAR_OUTER_PX])
+  // 同じ点でも範囲で位置が変わる（自動補正ではなく人が決める）
+  assert.ok(radarToSvg(1, 0, 10)[1] > radarToSvg(1, 0, 1)[1])
+})
+
+test('clampRadarRange: 1〜10 m に収め、壊れた値は既定（3 m）', () => {
+  assert.equal(clampRadarRange(0.2), 1)
+  assert.equal(clampRadarRange(99), 10)
+  assert.equal(clampRadarRange(3), 3)
+  assert.equal(clampRadarRange(NaN), RADAR_RANGE_DEFAULT_M)
+  assert.equal(clampRadarRange('x'), RADAR_RANGE_DEFAULT_M)
+  assert.equal(clampRadarRange(undefined), RADAR_RANGE_DEFAULT_M)
+})
+
+// 画面ごとの localStorage 保存: 書き込み→読み込みで同じ値、壊れた値は既定。
+test('localStorage: 範囲を画面ごとに保存して開き直しても保つ', () => {
+  const store = new Map()
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  }
+  writeRadarRange(storage, 'th.radarRange.s10', 5)
+  writeRadarRange(storage, 'th.radarRange.s20', 2)
+  assert.equal(readRadarRange(storage, 'th.radarRange.s10'), 5)
+  assert.equal(readRadarRange(storage, 'th.radarRange.s20'), 2, '画面ごとに別の値')
+  assert.equal(readRadarRange(storage, 'th.radarRange.s12'), RADAR_RANGE_DEFAULT_M, '未保存は既定')
+})
+
+test('保存値の解釈: 壊れた保存値は既定に戻す', () => {
+  for (const raw of [null, '', 'abc', 'NaN', '0', '-2', '0.5', '42', '{}']) {
+    assert.equal(parseRadarRange(raw), RADAR_RANGE_DEFAULT_M, `保存値 ${JSON.stringify(raw)}`)
+  }
+  assert.equal(parseRadarRange('1'), 1)
+  assert.equal(parseRadarRange('3.5'), 3.5)
+  assert.equal(parseRadarRange('10'), 10)
+  // 保存先が使えない（例外）ときも既定で続ける
+  const bad = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+  assert.equal(readRadarRange(bad, 'k'), RADAR_RANGE_DEFAULT_M)
+  writeRadarRange(bad, 'k', 5) // 例外を外に出さない
+  assert.equal(readRadarRange(null, 'k'), RADAR_RANGE_DEFAULT_M)
+})
+
+// viewBox は候補にも範囲にも合わせない（自動補正の廃止＝今回の主眼）。
+test('radarViewBox: 候補・範囲によらず常に同じ大きさ', () => {
+  assert.equal(radarViewBox(30), '-30 -30 300 300')
+  assert.equal(radarViewBox(0), '0 0 240 240')
+  assert.equal(radarViewBox(), '0 0 240 240')
+})
+
+// 範囲の外の候補: 縁（外の輪）の向きの印の位置に寄せる。
+test('radarCandidateDisplay: 範囲内はそのまま、範囲外は外の輪の縁', () => {
+  const inside = radarCandidateDisplay(1.2, 0.4, 3)
+  assert.equal(inside.outside, false)
+  assert.deepEqual([inside.sx, inside.sy], radarToSvg(1.2, 0.4, 3))
+
+  // 前方 6 m（範囲 3 m）→ 真上の縁
+  const front = radarCandidateDisplay(6, 0, 3)
+  assert.equal(front.outside, true)
+  assert.deepEqual([front.sx, front.sy], [CX, CY - RADAR_OUTER_PX])
+  // 左 6 m → 真左の縁
+  const left = radarCandidateDisplay(0, 6, 3)
+  assert.deepEqual([left.sx, left.sy], [CX - RADAR_OUTER_PX, CY])
+  // 斜め遠い候補も外の輪の上にあり、向き（斜め45°）を保つ
+  const diag = radarCandidateDisplay(-6, 6, 3)
+  assert.equal(diag.outside, true)
+  assert.ok(Math.abs(Math.hypot(diag.sx - CX, diag.sy - CY) - RADAR_OUTER_PX) < 1e-9)
+  assert.ok(diag.sx < CX && diag.sy > CY, '右後ろ（x=-6,y=6 は画面右下）の向き')
+  // 範囲ぴったりの候補は範囲内（縁の印にしない）
+  assert.equal(radarCandidateDisplay(3, 0, 3).outside, false)
+  // 範囲を広げれば同じ候補が範囲内に戻る
+  assert.equal(radarCandidateDisplay(6, 0, 10).outside, false)
+})
+
+// 輪の刻み: 範囲に合わせて読みやすい間隔で 2〜4 本。
+test('radarRingDistances: 範囲に合わせた刻みで外の輪まで', () => {
+  assert.deepEqual(radarRingDistances(3), [1, 2, 3])
+  assert.deepEqual(radarRingDistances(1), [0.5, 1])
+  assert.deepEqual(radarRingDistances(2), [0.5, 1, 1.5, 2])
+  assert.deepEqual(radarRingDistances(10), [2.5, 5, 7.5, 10])
+  assert.deepEqual(radarRingDistances(6), [2, 4, 6])
+  for (const r of [1.5, 4, 7, 9]) {
+    const ds = radarRingDistances(r)
+    assert.equal(ds[ds.length - 1], r, `範囲 ${r} の最後は外の輪`)
+    assert.ok(ds.length >= 2 && ds.length <= 5, `範囲 ${r} の輪の数 ${ds.length}`)
+  }
+  assert.equal(formatRadarMeters(3), '3')
+  assert.equal(formatRadarMeters(2.5), '2.5')
+  assert.equal(formatRadarMeters(0.5), '0.5')
+})
+
+// ピンチ: 指が広がれば範囲は狭く、狭まれば広く（連続）。
+test('radarRangeForPinch: 間隔の比で連続に変える', () => {
+  assert.equal(radarRangeForPinch(3, 100, 200), 1.5, '2倍広げれば範囲は半分（拡大）')
+  assert.equal(radarRangeForPinch(3, 200, 100), 6, '半分に狭めれば範囲は2倍')
+  assert.equal(radarRangeForPinch(3, 100, 150), 2)
+  assert.equal(radarRangeForPinch(3, 100, 10000), 1, '下限 1 m')
+  assert.equal(radarRangeForPinch(3, 10000, 100), 10, '上限 10 m')
+  assert.equal(radarRangeForPinch(3, 0, 100), 3, '壊れた間隔は変えない')
+})
+
 // #42: 選択中ラベルが「前」・機体・他の候補と重ならず viewBox に収まる。
 function overlaps(a, b) {
   return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
 }
 test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補でもラベルが重ならない', () => {
   const cases = [
-    [{ x: 0.5, y: 0 }], [{ x: 1, y: 0 }], [{ x: 3, y: 0 }],
+    [{ x: 0.5, y: 0 }], [{ x: 1, y: 0 }], [{ x: 3, y: 0 }], [{ x: 6, y: 0 }],
     [{ x: 0.2, y: 1.8 }], [{ x: 0.2, y: -1.8 }], [{ x: 0, y: 0 }],
     [{ x: 1, y: 0 }, { x: 1, y: -0.7 }], // 右隣がいる正面
     [{ x: 1, y: 0 }, { x: 1, y: 0.7 }], // 左隣がいる正面
   ]
   for (const cands of cases) {
-    const coords = cands.map((c) => radarToSvg(c.x, c.y))
-    const vb = radarViewBox(cands, 30).split(' ').map(Number)
+    // 表示位置（範囲外は縁の印の位置）でラベルを置く
+    const coords = cands.map((c) => {
+      const d = radarCandidateDisplay(c.x, c.y, 3)
+      return [d.sx, d.sy]
+    })
+    const vb = radarViewBox(30).split(' ').map(Number)
     const bounds = { minX: vb[0], minY: vb[1], maxX: vb[0] + vb[2], maxY: vb[1] + vb[3] }
     const { selected, confidence } = radarLabelPlacements(coords, 0, {
       selectedText: '対象', confidenceText: '確信度 92', bounds,
@@ -65,21 +183,4 @@ test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補で�
     }
     assert.ok(!overlaps(selected.box, confidence.box), `selected と confidence が重なる: ${JSON.stringify(cands)}`)
   }
-})
-
-test('radarViewBox: 候補が基準内なら従来の viewBox（pad 込み）', () => {
-  assert.equal(radarViewBox([{ x: 1.2, y: 0.4 }], 30), '-30 -30 300 300')
-  assert.equal(radarViewBox([], 0), '0 0 240 240')
-  assert.equal(radarViewBox(null, 0), '0 0 240 240')
-})
-
-test('radarViewBox: 外の輪（2 m）より遠い候補を全部含む', () => {
-  // 前方 3 m: sy = 120 - 180 = -60、余裕 34 で minY = -94
-  assert.equal(radarViewBox([{ x: 3.0, y: 0 }], 30), '-30 -94 300 364')
-  // 左 2.6 m: sx = 120 - 156 = -36、余裕 34 で minX = -70
-  assert.equal(radarViewBox([{ x: 0, y: 2.6 }], 30), '-70 -30 340 300')
-  // 右・後ろも同様（候補の側だけ広がる）
-  const vb = radarViewBox([{ x: -2.6, y: -2.6 }], 0).split(' ').map(Number)
-  assert.ok(vb[1] === 0 && vb[0] === 0, '前方・左には広げない')
-  assert.ok(vb[2] > 240 && vb[3] > 240, '右・後ろ側に広げる')
 })

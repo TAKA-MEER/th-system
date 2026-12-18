@@ -662,6 +662,7 @@ export default function S21Test({ onExit }) {
                 isLost={personTargets.is_lost}
                 confidence={personTargets.confidence}
                 onSelect={handleSelectTarget}
+                storageKey="s21"
               />
             </div>
           )}
