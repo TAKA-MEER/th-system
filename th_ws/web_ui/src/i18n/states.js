@@ -132,12 +132,6 @@ export const ESTOP_ACTIVE_LABEL = '非常停止中'
 export const ESTOP_CAUSE_UI = '画面の非常停止'
 export const ESTOP_CAUSE_HW = '機体の非常停止ボタン'
 
-// DetailedDesign-safety.md §8.3 / WP-UI-02: Wi-Fi AP is a single point of
-// failure; S-00 shows it as a device-list row, the header carries the same
-// note as a tooltip (no extra layout width, so it can't break U-10's
-// "header never wraps past 2 rows").
-export const AP_SPOF_NOTE = 'Wi-Fi AP は単一障害点です'
-
 // Release bar (bottom-fixed; distinct wording from the header estop button
 // per §2.2 — it must not be mistaken for the same control).
 export const ESTOP_RELEASE_NOTE = '非常停止中です。解除するには下のボタンを押してください。'

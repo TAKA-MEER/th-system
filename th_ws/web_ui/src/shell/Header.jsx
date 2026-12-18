@@ -9,7 +9,7 @@ import { faultShortLabel } from '../i18n/faults.js'
 import { headerTone } from './limits.js'
 import {
   CONNECTED_LABEL, DISCONNECTED_LABEL, ESTOP_ACTIVE_LABEL, ESTOP_BUTTON_LABEL,
-  PROJECT_NAME_JA, REOPEN_WINDOW_LABEL, ZONE_LABELS, DEV_MODE_LABEL, AP_SPOF_NOTE,
+  PROJECT_NAME_JA, REOPEN_WINDOW_LABEL, ZONE_LABELS, DEV_MODE_LABEL,
   ESTOP_CAUSE_UI, ESTOP_CAUSE_HW,
 } from '../i18n/states.js'
 
@@ -106,7 +106,7 @@ export default function Header({
           data-rec={!stale && !inEstop && stateName === 'REC' ? '' : undefined}>{stateText}</div>}
       </div>
       <div className="row2">
-        <div id="faultBox" title={AP_SPOF_NOTE}>
+        <div id="faultBox">
           {faultText && <><span id="faultDot" className={faultDotClass} />
             <span id="faultTx" className={faultTone}>{faultTone === 'ab' && WARN_ICON}{faultText}</span></>}
           {/* 解消した直近の異常を残す（Spec-webui.md §1）。押すと履歴の一覧。
