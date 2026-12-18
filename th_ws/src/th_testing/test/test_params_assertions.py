@@ -39,6 +39,12 @@ def test_a2b_floor_before_follow():
     assert assertions.a2b_floor_before_follow(0.4, 0.5) == []
 
 
+def test_a2c_follow_front_distances():
+    assert assertions.a2c_follow_front_distances(0.275, 1.0, 1.275, 1.5) == []
+    assert assertions.a2c_follow_front_distances(0.275, 0.9, 1.275, 1.5) != []
+    assert assertions.a2c_follow_front_distances(0.275, 1.0, 1.275, 1.0) != []
+
+
 def test_a3_tracker_lost_grace():
     # 違反: grace(0) は 0 より大きくない
     assert assertions.a3_tracker_lost_grace(0, 1000) != []

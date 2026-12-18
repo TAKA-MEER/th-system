@@ -25,7 +25,7 @@ import rclpy
 from rcl_interfaces.srv import SetParameters
 from rclpy.parameter import Parameter
 from geometry_msgs.msg import Point, Quaternion, Twist
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import LaserScan
 
 import launch
@@ -113,6 +113,12 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._cmds = []
         self._events = []
         self.node.create_subscription(Twist, '/cmd_vel_behavior', self._cmds.append, 10)
+        self._trails = []
+        self._paths = []
+        path_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+                              history=QoSHistoryPolicy.KEEP_LAST)
+        self.node.create_subscription(Path, '/follow/trail', self._trails.append, path_qos)
+        self.node.create_subscription(Path, '/follow/path', self._paths.append, path_qos)
         self.node.create_subscription(StateEvent, '/system/event', self._events.append, 10)
         self.pub_state = self.node.create_publisher(SystemState, '/system/state', _STATE_QOS)
         self.pub_targets = self.node.create_publisher(PersonTargets, '/person/targets', 10)
@@ -125,6 +131,7 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._state_on = True
         self._scan_on = True
         self._scan_ranges = [math.inf] * _N_BEAMS
+        self._scan_frame = 'laser_link'
         self._person_xy = (2.0, 0.0)
         self._stamp_seq = 0
         self._fixed_stamp = None
@@ -178,7 +185,7 @@ class TestFollowRunnerNode(unittest.TestCase):
             return
         msg = LaserScan()
         msg.header.stamp = self.node.get_clock().now().to_msg()
-        msg.header.frame_id = 'laser_link'
+        msg.header.frame_id = self._scan_frame
         msg.angle_min = _ANGLE_MIN
         msg.angle_increment = _ANGLE_INC
         msg.angle_max = _ANGLE_MIN + _ANGLE_INC * (_N_BEAMS - 1)
@@ -281,6 +288,46 @@ class TestFollowRunnerNode(unittest.TestCase):
 
     def test_c_run_moves_forward(self):
         self._to_running((2.0, 0.0))
+
+    def test_follow_paths_publish_and_clear_when_follow_exits(self):
+        self._to_running((2.0, 0.0))
+        deadline = time.time() + 4.0
+        while time.time() < deadline and (not self._trails or not self._paths):
+            self._spin(0.1)
+        assert self._trails and self._trails[-1].header.frame_id == 'odom'
+        assert self._trails[-1].poses
+        assert self._paths and self._paths[-1].header.frame_id == 'base_link'
+        assert self._paths[-1].poses
+        self._set_state('IDLE', 'NONE')
+        deadline = time.time() + 3.0
+        while time.time() < deadline and not (
+                self._trails and not self._trails[-1].poses
+                and self._paths and not self._paths[-1].poses):
+            self._spin(0.1)
+        assert not self._trails[-1].poses and not self._paths[-1].poses
+
+    def test_band_obstacle_changes_path_and_still_moves(self):
+        self._scan_frame = 'base_link'
+        self._to_running((2.0, 0.0))
+        # 3-point cluster at (0.60, +0.30) in base_link. It blocks d=0 but is
+        # avoidable inside the ±0.10m band; the physical command remains forward.
+        ranges = [math.inf] * _N_BEAMS
+        for x, y in ((0.60, 0.29), (0.60, 0.30), (0.60, 0.31)):
+            index = round((math.atan2(y, x) - _ANGLE_MIN) / _ANGLE_INC)
+            ranges[index] = math.hypot(x, y)
+        self._scan_ranges = ranges
+        self._paths.clear()
+        self._cmds.clear()
+        deadline = time.time() + 5.0
+        while time.time() < deadline and not any(c.linear.x > 0.02 for c in self._cmds):
+            self._spin(0.1)
+        assert any(c.linear.x > 0.02 for c in self._cmds), '帯内障害物を避けて前進しない'
+        deadline = time.time() + 3.0
+        while time.time() < deadline and not self._paths:
+            self._spin(0.1)
+        assert self._paths and self._paths[-1].header.frame_id == 'base_link'
+        lateral = [p.pose.position.y for p in self._paths[-1].poses]
+        assert lateral and any(abs(y) > 0.02 for y in lateral), lateral
 
     def test_d_is_lost_stops_and_insurance_emits_once_after_stale(self):
         # #61/#62: 設計変更。従来は「is_lost の evt は bridge の担当で
