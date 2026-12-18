@@ -470,10 +470,13 @@ document.querySelectorAll('[data-tool]').forEach((btn) => {
   })
 })
 $('clearBoxes').addEventListener('click', () => send({ type: 'box_clear' }))
-$('showScan').addEventListener('change', (event) => {
-  scanPoints.visible = event.target.checked
+function syncScanVisibility() {
+  scanPoints.visible = pure.scanPointsShouldBeVisible($('showScan').checked)
   if (scanPoints.visible) updateScanPoints()
-})
+}
+$('showScan').addEventListener('change', syncScanVisibility)
+window.addEventListener('pageshow', syncScanVisibility)
+syncScanVisibility()
 
 report.attachReportButtons({
   bugButton: $('reportBug'),

@@ -6,6 +6,10 @@
 export const INTERP_DELAY_MS = 40
 export const STALE_MS = 500
 
+export function scanPointsShouldBeVisible(checked) {
+  return Boolean(checked)
+}
+
 export function wrapAngle(angle) {
   let a = (Number(angle) + Math.PI) % (2 * Math.PI)
   if (a < 0) a += 2 * Math.PI

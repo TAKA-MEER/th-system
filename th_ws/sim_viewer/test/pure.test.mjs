@@ -1,10 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import * as pure from '../web/pure.js'
+
+const appSource = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8')
 
 const approx = (actual, expected, eps = 1e-9) => {
   assert.ok(Math.abs(actual - expected) <= eps, `${actual} != ${expected}`)
 }
+
+test('LiDAR 表示の初期値はチェック状態に従い、表示時は点の更新を行う', () => {
+  assert.equal(pure.scanPointsShouldBeVisible(true), true)
+  assert.equal(pure.scanPointsShouldBeVisible(false), false)
+  assert.match(appSource, /window\.addEventListener\('pageshow', syncScanVisibility\)/)
+  assert.match(appSource, /window\.addEventListener\('pageshow', syncScanVisibility\)\s+syncScanVisibility\(\)/)
+  assert.match(appSource, /if \(scanPoints\.visible\) updateScanPoints\(\)/)
+})
 
 test('worldToThree / threeToWorld は互いに戻る', () => {
   assert.deepEqual(pure.worldToThree([1, 2, 3]), [1, 3, -2])
