@@ -17,6 +17,15 @@ test('LiDAR 表示の初期値はチェック状態に従い、表示時は点�
   assert.match(appSource, /if \(scanPoints\.visible\) updateScanPoints\(\)/)
 })
 
+test('ポインタの取りこぼしではドラッグを終了し、app が capture と cancel を配線する', () => {
+  assert.equal(pure.shouldEndPointerDrag(0), true)
+  assert.equal(pure.shouldEndPointerDrag(1), false)
+  assert.match(appSource, /renderer\.domElement\.setPointerCapture\(event\.pointerId\)/)
+  assert.match(appSource, /pure\.shouldEndPointerDrag\(event\.buttons\)/)
+  assert.match(appSource, /addEventListener\('pointercancel',[^\n]*downInfo = null/)
+  assert.match(appSource, /addEventListener\('lostpointercapture',[^\n]*downInfo = null/)
+})
+
 test('worldToThree / threeToWorld は互いに戻る', () => {
   assert.deepEqual(pure.worldToThree([1, 2, 3]), [1, 3, -2])
   assert.deepEqual(pure.threeToWorld([1, 3, -2]), [1, 2, 3])

@@ -10,6 +10,10 @@ export function scanPointsShouldBeVisible(checked) {
   return Boolean(checked)
 }
 
+export function shouldEndPointerDrag(buttons) {
+  return buttons === 0
+}
+
 export function wrapAngle(angle) {
   let a = (Number(angle) + Math.PI) % (2 * Math.PI)
   if (a < 0) a += 2 * Math.PI
