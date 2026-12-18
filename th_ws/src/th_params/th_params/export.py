@@ -611,6 +611,13 @@ def run_assertions(rows: list[dict], resolved: Mapping[str, tuple[str, Any]],
         if not is_placeholder("follow_stop_distance_m"):
             errors.extend(assertions.a2b_floor_before_follow(floor_m, val("follow_stop_distance_m")))
 
+    if not any(is_placeholder(n) for n in (
+            "body_half_length_m", "follow_stop_from_front_m",
+            "follow_stop_distance_m", "follow_slow_from_front_m")):
+        errors.extend(assertions.a2c_follow_front_distances(
+            val("body_half_length_m"), val("follow_stop_from_front_m"),
+            val("follow_stop_distance_m"), val("follow_slow_from_front_m")))
+
     # A3
     if not is_placeholder("tracker_lost_grace_ms") and not is_placeholder("person_timeout_ms"):
         errors.extend(assertions.a3_tracker_lost_grace(

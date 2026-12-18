@@ -25,7 +25,9 @@ REGISTRY_YAML = os.path.join(_SRC, "th_params", "config", "registry.yaml")
 
 NEW_ROWS = {
     'follow_cruise_mps': 0.45, 'follow_lookahead_m': 0.6,
-    'follow_decel_mps2': 0.3, 'follow_linear_accel_mps2': 0.5,
+    'follow_stop_from_front_m': 1.0, 'follow_slow_from_front_m': 1.5,
+    'follow_band_margin_m': 0.1, 'follow_avoid_clearance_m': 0.05,
+    'follow_band_step_m': 0.02, 'follow_linear_accel_mps2': 0.5,
     'follow_yaw_rate_rps': 0.9, 'follow_angular_accel_rps2': 1.5,
     'follow_yaw_gain': 2.0, 'follow_face_tolerance_rad': 0.1,
     'follow_resume_band_m': 0.3, 'follow_trail_sample_interval_m': 0.05,
@@ -63,6 +65,14 @@ def test_stage4_generation_succeeds_and_carries_new_rows(tmp_path):
         assert name in params, name
     # tracker_lost_grace_ms は placeholder のため生成物に載らない（null 除去）。
     assert "tracker_lost_grace_ms" not in params
+
+
+def test_follow_runner_geometry_reaches_generated_yaml(tmp_path):
+    params = _generate(tmp_path, stage=4)
+    assert params['body_half_length_m'] == 0.275
+    assert params['body_length_m'] == 0.55
+    assert params['body_width_m'] == 0.55
+    assert 'follow_decel_mps2' not in params
 
 
 def test_tracker_lost_grace_row_unchanged():

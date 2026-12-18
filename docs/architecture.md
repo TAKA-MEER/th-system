@@ -328,6 +328,10 @@ person_tracker_bridge ─→ /person/targets ─→ follow_runner ← follow_cor
 - 教示（追従）で人を見失うと `PAUSE` になり、選択が外れる（記録は残る）。選び直すと追従の軌跡を捨てて始め直す。
 - 対象を見失うと止まる。`evt.target_lost` は通常 `person_tracker_bridge` が出し、`follow_runner` は
   データが途絶えたときと、入った時点ですでに見失っていたときに出す。
+- 停止・減速は機体前面基準の距離から導く。前面から対象まで 1.0 m で止まり、1.5 m から減速する（`follow_stop_distance_m` を下限とする）。
+- RUN の障害物判定は、人の軌跡の中心から左右 0.1 m まで機体の中心を動かせる帯（全幅 0.75 m = 機体幅 0.55 m＋片側 0.1 m）の中で、機体の長方形＋0.05 m の余裕で走査する。通れる横ずれだけを選び、全候補が塞がれば停止する。人の軌跡 `trail` は維持し、採用した道を先読み目標と `/follow/path` に反映する。
+- `/follow/trail` は odom 上の人の軌跡、`/follow/path` は base_link 上の現在姿勢から見た追従経路。5 Hz・reliable/depth 1 で CONFIRM/RUN/PAUSE 中に出す。
+- 人の位置は検出 stamp の odom 姿勢で軌跡へ置く。DR-SPAAM の stamp が 0 の場合は LiDAR スキャン stamp を使う。odom 履歴外は端の姿勢を使い、警告する。
 - 値は `registry.yaml` の `follow_*`（いずれも暫定値・実機未確認）。
 - `bringup.launch.py` では `stage>=4` か `use_stub` のときだけ起動する。
 - 旧設計の `follow_planner` / `follow_planner_mapless` とは別物。

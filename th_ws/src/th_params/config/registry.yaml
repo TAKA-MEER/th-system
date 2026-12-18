@@ -334,7 +334,7 @@
   class: b
   status: given
   value: 0.55
-  consumers: [params_audit, obstacle_limiter]
+  consumers: [params_audit, obstacle_limiter, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-params.md §6.1"
   note: "機体外形（幅）。2026-08-18 に巻尺で実測（最外形）。記録ファイルは NTFS 破損で消失したため、この registry の記載が唯一の出典"
 
@@ -343,7 +343,7 @@
   class: b
   status: given
   value: 0.55
-  consumers: [params_audit, obstacle_limiter]
+  consumers: [params_audit, obstacle_limiter, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.2"
   note: "機体外形（全長）。2026-08-18 に巻尺で実測（最外形）。記録ファイルは NTFS 破損で消失したため、この registry の記載が唯一の出典"
 
@@ -352,7 +352,7 @@
   class: b
   status: given
   value: 0.275
-  consumers: [obstacle_limiter, params_audit]
+  consumers: [obstacle_limiter, params_audit, follow_runner]
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-safety.md §3.1"
   note: "body_length_m / 2。floor_distance() の入力（d_floor は速度非依存）。**body_length_m と二重持ちになっている（open.md N-8）。片方だけ直さないこと**"
 
@@ -409,14 +409,50 @@
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
   note: "軌跡に沿った先読み距離。暫定値。実機未確認"
 
-- name: follow_decel_mps2
-  unit: m/s2
+- name: follow_stop_from_front_m
+  unit: m
   class: b
   status: given
-  value: 0.3
+  value: 1.0
   consumers: [follow_runner]
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
-  note: "残り距離から速度を決める減速度。リミッタの通常ランプ（normal_accel_mps2）より小さく取る。暫定値。実機未確認"
+  note: "追従停止距離（機体前面から対象まで）。中心距離は body_half_length_m を加算。A2c で follow_stop_distance_m を下回らないこと"
+
+- name: follow_slow_from_front_m
+  unit: m
+  class: b
+  status: given
+  value: 1.5
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4"
+  note: "追従の減速開始距離（機体前面から対象まで）。follow_stop_from_front_m より大きい"
+
+- name: follow_band_margin_m
+  unit: m
+  class: b
+  status: given
+  value: 0.1
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4.3"
+  note: "人の軌跡から機体中心がずれてよい片側の上限"
+
+- name: follow_avoid_clearance_m
+  unit: m
+  class: b
+  status: given
+  value: 0.05
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4.3"
+  note: "帯内回避で機体形状からLiDAR点まで空ける距離"
+
+- name: follow_band_step_m
+  unit: m
+  class: b
+  status: given
+  value: 0.02
+  consumers: [follow_runner]
+  spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-transit.md §1.4.3"
+  note: "帯内回避の候補横ずれと経路上の機体配置間隔"
 
 - name: follow_linear_accel_mps2
   unit: m/s2

@@ -88,6 +88,24 @@ def a2b_floor_before_follow(floor_m: float, follow_stop_m: float) -> list[str]:
     return []
 
 
+def a2c_follow_front_distances(body_half_length_m: float, follow_stop_from_front_m: float,
+                               follow_stop_distance_m: float,
+                               follow_slow_from_front_m: float) -> list[str]:
+    """A2c: 前面基準の停止距離が導出下限以上、減速距離は停止距離より長い。"""
+    errors = []
+    center_stop = body_half_length_m + follow_stop_from_front_m
+    if not (center_stop >= follow_stop_distance_m):
+        errors.append(
+            f"A2c 違反: body_half_length_m({body_half_length_m}) + "
+            f"follow_stop_from_front_m({follow_stop_from_front_m}) = {center_stop} が "
+            f"follow_stop_distance_m({follow_stop_distance_m}) 未満")
+    if not (follow_slow_from_front_m > follow_stop_from_front_m):
+        errors.append(
+            f"A2c 違反: follow_slow_from_front_m({follow_slow_from_front_m}) が "
+            f"follow_stop_from_front_m({follow_stop_from_front_m}) より大きくない")
+    return errors
+
+
 def a3_tracker_lost_grace(tracker_lost_grace_ms: float, person_timeout_ms: float) -> list[str]:
     """A3: 0 < tracker_lost_grace_ms < person_timeout_ms"""
     if not (0 < tracker_lost_grace_ms < person_timeout_ms):
