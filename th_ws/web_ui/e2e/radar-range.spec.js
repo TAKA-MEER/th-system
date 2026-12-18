@@ -120,6 +120,70 @@ test('S-10 に LiDAR の点と経路の線が出て、空の Path で消える',
   await expect(page.getByTestId('radar-path')).toHaveCount(0)
 })
 
+// 差し戻し (1): S-12 でも点と線を縛る（入口 ROUTE_SEL と記録中 REC の両方）。
+// S10Follow だけを縛ると S12TeachFollow の配線が消えても緑になるため。
+async function openS12(page, state) {
+  await page.addInitScript(({ s, p, sc }) => {
+    window.__thTestState = s
+    window.__thTestScreen = 'S12'
+    window.__thTestPersonTargets = {
+      candidates: [{ x: 1.2, y: 0.4 }, { x: -0.8, y: 0.6 }],
+      selected_index: 0, confidence: 0.87, is_lost: false, lost_reason: '',
+    }
+    window.__thTestRouteCatalog = [
+      { id: 'route_a', name: '廊下の往復', length_m: 12.3, point_count: 40, start_yaw: 0, recorded_at: 0 },
+    ]
+    window.__thTestFollowPath = p
+    window.__thTestScan = sc
+  }, {
+    s: { mode: 'TEACH_FOLLOW', state, tracker_enabled: true },
+    p: PATH, sc: SCAN,
+  })
+  await page.goto('/')
+  await page.locator('#s12').waitFor()
+}
+
+for (const state of ['ROUTE_SEL', 'REC']) {
+  test(`S-12（${state}）に LiDAR の点と経路の線が出て、空の Path で消える`, async ({ page }) => {
+    await openS12(page, state)
+    await expect(page.getByTestId('radar')).toBeVisible()
+    await expect(page.getByTestId('radar-scan-points'), 'S-12 にスキャンの点が出ていない').toBeVisible()
+    const dots = await page.locator('[data-testid="radar-scan-points"] circle').count()
+    expect(dots, 'S-12 のスキャンの点が描かれていない').toBeGreaterThan(0)
+    await expect(page.getByTestId('radar-path'), 'S-12 に経路の線が出ていない').toBeVisible()
+
+    await page.evaluate(() => window.__thSetTestFollowPath({ header: { frame_id: 'base_link' }, poses: [] }))
+    await expect(page.getByTestId('radar-path'), '空の Path で S-12 の線が残った').toHaveCount(0)
+  })
+}
+
+// 差し戻し (2): ピンチの配線を縛る。純関数（radarRangeForPinch）の単体試験だけでは、
+// 部品の setRange(radarRangeForPinch(...)) が消えても緑だった。
+// 2 本の pointerdown（pointerId を分ける）→ pointermove で間隔を変え、
+// 広げると範囲が小さく（拡大）・狭めると大きくなることを輪の数字で確かめる。
+test('ピンチで広げると範囲が小さく、狭めると大きくなる', async ({ page }) => {
+  await openS10(page)
+  const label = page.getByTestId('radar-range-label')
+  await expect(label).toHaveText('3 m')
+  const box = await page.getByTestId('radar').boundingBox()
+  const cx = box.x + box.width / 2
+  const cy = box.y + box.height / 2
+  const send = (type, id, x, y) => page.evaluate(([ty, pid, px, py]) => {
+    const svg = document.querySelector('[data-testid="radar"]')
+    svg.dispatchEvent(new PointerEvent(ty, { pointerId: pid, clientX: px, clientY: py, bubbles: true, cancelable: true }))
+  }, [type, id, x, y])
+  // 2 本指を置く（間隔 50px）→ 2 本目を右へ動かして間隔 100px に広げる: 範囲は半分（3 m → 1.5 m）
+  await send('pointerdown', 1, cx - 25, cy)
+  await send('pointerdown', 2, cx + 25, cy)
+  await send('pointermove', 2, cx + 75, cy)
+  await expect(label, 'ピンチで広げても範囲が小さくならない').toHaveText('1.5 m')
+  // さらに狭めて間隔 25px にする: 範囲は 2 倍（3 m → 6 m）
+  await send('pointermove', 2, cx, cy)
+  await expect(label, 'ピンチで狭めても範囲が大きくならない').toHaveText('6 m')
+  await send('pointerup', 2, cx, cy)
+  await send('pointerup', 1, cx - 25, cy)
+})
+
 test('S-20 のレーダーには点も線も出ない（スライダはある）', async ({ page }) => {
   await page.addInitScript(({ p, s }) => {
     window.__thTestFollowPath = p

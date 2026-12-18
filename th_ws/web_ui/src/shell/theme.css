@@ -378,6 +378,9 @@ table.lst td.r{text-align:right}
 .rv-range input[type=range]{flex:1 1 auto;min-width:60px;accent-color:var(--ok)}
 .rv-range-value{flex:none;min-width:3.2em;font-weight:700;color:var(--tx)}
 .rv-ring-label{fill:var(--mut);font-size:9px;pointer-events:none}
+/* 「前」の文字の縁取り。経路の線や点が文字の下を通っても読みにくくしない
+   （塗りの下にパネルの色の太い縁を敷く。候補より上のレイヤに描くことと対）。 */
+.rv-heading-text{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .rv-scan circle{fill:#5a6270;pointer-events:none}
 .rv-scan{pointer-events:none}
 .rv-path{fill:none;stroke:var(--ok);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}

@@ -184,20 +184,6 @@ export default function RadarSelect({
         {pathSvg.length === 1 && (
           <circle className="rv-path-dot" data-testid="radar-path" cx={pathSvg[0][0]} cy={pathSvg[0][1]} r={3} />
         )}
-        {/* 機体マーク（中心の丸＋上向き三角。進むの色＝緑。候補より下のレイヤに描いて隠れないようにする。 */}
-        <g data-testid="radar-heading">
-          <polygon
-            points={`${CX},${CY - 20} ${CX - 10},${CY + 6} ${CX + 10},${CY + 6}`}
-            fill={MAP_GO}
-            stroke={MAP_PIN_EDGE}
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <circle cx={CX} cy={CY} r={6} fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth="1.5" />
-          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO} data-testid="radar-heading-text">
-            {RADAR_HEADING}
-          </text>
-        </g>
         {isLost && candidates.length === 0 ? (
           <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-lost">
             {RADAR_LOST}
@@ -293,6 +279,22 @@ export default function RadarSelect({
             })}
           </>
         )}
+        {/* 機体マークと「前」は一番上のレイヤ。経路の線・点・候補の丸が重なっても
+            「前」が隠れたり線で読みにくくなったりしないようにする（文字には乳の縁取り＝
+            .rv-heading-text の paint-order。2026-12-18 差し戻し対応）。 */}
+        <g data-testid="radar-heading">
+          <polygon
+            points={`${CX},${CY - 20} ${CX - 10},${CY + 6} ${CX + 10},${CY + 6}`}
+            fill={MAP_GO}
+            stroke={MAP_PIN_EDGE}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <circle cx={CX} cy={CY} r={6} fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth="1.5" />
+          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO} className="rv-heading-text" data-testid="radar-heading-text">
+            {RADAR_HEADING}
+          </text>
+        </g>
       </svg>
       {/* 表示範囲のスライダ。レーダーの区画の下端に置く（右列も骨組みも動かさない）。 */}
       <div
