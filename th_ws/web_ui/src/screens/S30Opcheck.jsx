@@ -146,8 +146,8 @@ function EstopPict({ pushed }) {
       {!pushed && (
         <path
           data-testid="s30-estop-release-arrow-back"
-          d="M12 100A88 22 0 0 1 188 100"
-          stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round"
+          d="M8 100A92 18 0 0 1 192 100"
+          stroke="currentColor" strokeWidth="7" fill="none" strokeLinecap="round"
         />
       )}
       <rect x="30" y={pushed ? 96 : 80} width="140" height={pushed ? 40 : 56} rx="10" fill="#b71c1c" />
@@ -162,12 +162,12 @@ function EstopPict({ pushed }) {
           <>
             <path
               data-testid="s30-estop-release-arrow"
-              d="M188 100A88 22 0 0 1 12 100"
-              stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round"
+              d="M192 100A92 18 0 0 1 29.5 111.6"
+              stroke="currentColor" strokeWidth="7" fill="none" strokeLinecap="round"
             />
             <polygon
               data-testid="s30-estop-release-arrowhead"
-              points="24,114 43,108 41,122"
+              points="10,107 31.8,101.2 27.3,121.6"
               fill="currentColor"
             />
           </>
