@@ -409,9 +409,14 @@ const pointer = new THREE.Vector2()
 let downInfo = null
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
+  renderer.domElement.setPointerCapture(event.pointerId)
   downInfo = { x: event.clientX, y: event.clientY, t: performance.now() }
 })
 renderer.domElement.addEventListener('pointermove', (event) => {
+  if (pure.shouldEndPointerDrag(event.buttons)) {
+    downInfo = null
+    return
+  }
   if (!downInfo || viewMode !== 'free' || tool !== 'view') return
   const dx = event.clientX - downInfo.x
   const dy = event.clientY - downInfo.y
@@ -425,6 +430,8 @@ renderer.domElement.addEventListener('wheel', (event) => {
   orbit.distance = Math.min(60, Math.max(2, orbit.distance * Math.exp(event.deltaY * 0.001)))
 }, { passive: true })
 
+renderer.domElement.addEventListener('pointercancel', () => { downInfo = null })
+renderer.domElement.addEventListener('lostpointercapture', () => { downInfo = null })
 renderer.domElement.addEventListener('pointerup', (event) => {
   if (!downInfo) return
   const moved = Math.hypot(event.clientX - downInfo.x, event.clientY - downInfo.y)
@@ -470,10 +477,13 @@ document.querySelectorAll('[data-tool]').forEach((btn) => {
   })
 })
 $('clearBoxes').addEventListener('click', () => send({ type: 'box_clear' }))
-$('showScan').addEventListener('change', (event) => {
-  scanPoints.visible = event.target.checked
+function syncScanVisibility() {
+  scanPoints.visible = pure.scanPointsShouldBeVisible($('showScan').checked)
   if (scanPoints.visible) updateScanPoints()
-})
+}
+$('showScan').addEventListener('change', syncScanVisibility)
+window.addEventListener('pageshow', syncScanVisibility)
+syncScanVisibility()
 
 report.attachReportButtons({
   bugButton: $('reportBug'),
