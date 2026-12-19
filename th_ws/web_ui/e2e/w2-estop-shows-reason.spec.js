@@ -94,3 +94,55 @@ test('the estop button does not visually claim success (no "engaged" look) while
   await expect(estopBtn).toHaveClass(/disabled-in-carry/)
   await expect(estopBtn).toBeEnabled()
 })
+
+// #90: W-2 のアイコンも、ドームのまわりを回る楕円の矢印（上から見て時計回り＝手前は右から左へ、左寄りに左向きの矢じり）。
+function parsePoints(points) {
+  return points.trim().split(/\s+/).map((p) => p.split(',').map(Number))
+}
+
+// 矢じりの三角形のうち、他の 2 点を結ぶ辺から最も遠い頂点が先端（形から向きを判定する）。
+function arrowheadTip(points) {
+  let tip = null
+  let far = -1
+  for (let i = 0; i < points.length; i += 1) {
+    const p = points[i]
+    const a = points[(i + 1) % points.length]
+    const b = points[(i + 2) % points.length]
+    const area2 = Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]))
+    const h = area2 / Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (h > far) { far = h; tip = p }
+  }
+  return { tip, roots: points.filter((p) => p !== tip) }
+}
+
+test('W-2 のアイコンはドームのまわりを回る楕円の矢印で、手前の左寄りに左向きの矢じりがある (#90)', async ({ page }) => {
+  await gotoWithState(page, { mode: 'CARRY', estop_hw: true })
+  const win = page.locator('.win.carry.show')
+  const front = win.getByTestId('estop-knob-arrow')
+  await expect(front).toHaveCount(1)
+  // 奥はドームのところで切れていて、左右に弧だけが見える
+  await expect(win.getByTestId('estop-knob-arrow-back-left')).toHaveCount(1)
+  await expect(win.getByTestId('estop-knob-arrow-back-right')).toHaveCount(1)
+
+  // 楕円の輪: 3 本の弧を合わせた幅が高さより十分大きい（横長の輪）
+  const ring = await win.evaluate((el) => {
+    const box = (id) => el.querySelector(`[data-testid="${id}"]`).getBBox()
+    const bs = ['estop-knob-arrow-back-left', 'estop-knob-arrow-back-right', 'estop-knob-arrow'].map(box)
+    const x1 = Math.min(...bs.map((b) => b.x))
+    const y1 = Math.min(...bs.map((b) => b.y))
+    const x2 = Math.max(...bs.map((b) => b.x + b.width))
+    const y2 = Math.max(...bs.map((b) => b.y + b.height))
+    return { width: x2 - x1, height: y2 - y1 }
+  })
+  expect(ring.width).toBeGreaterThan(ring.height * 2)
+
+  // 手前の弧は中心より下だけなので、その bbox の上端が楕円の中心の高さ
+  const centerY = await front.evaluate((el) => el.getBBox().y)
+  const points = parsePoints(await win.getByTestId('estop-knob-arrowhead').getAttribute('points'))
+  const { tip, roots } = arrowheadTip(points)
+  expect(roots).toHaveLength(2)
+  expect(tip[0]).toBeLessThan(roots[0][0])
+  expect(tip[0]).toBeLessThan(roots[1][0])
+  expect(tip[1]).toBeGreaterThan(centerY)
+  expect((roots[0][1] + roots[1][1]) / 2).toBeGreaterThan(centerY)
+})
