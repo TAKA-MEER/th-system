@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, jogAllowedForMode, nextDest, nextPanelPin, onsiteReasons,
+  GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, atHomeHeading, jogAllowedForMode, nextDest, nextPanelPin, onsiteReasons,
   prepSteps, remainingToDest, runBlockedByVenue, testSteps,
 } from '../../src/screens/onsiteSteps.js'
 import { OP_BUTTON_KINDS } from '../../src/parts/opKinds.js'
@@ -457,6 +457,39 @@ test('nextDest: 最後の盤の次は待機場所、待機場所からは先頭�
   // 盤なし → null
   assert.equal(nextDest([H(0)], { x: 0, y: 0 }), null)
   assert.equal(nextDest([], null), null)
+})
+
+// ── #68: 行き先が無い待機（AT_HOME）の右列 ① の見出し ───────────────────
+test('#68: atHomeHeading は待機場所の上で HOME、離れていれば MIDWAY（盤が無ければ距離だけ）', () => {
+  const H = { id: 'h1', kind: 'HOME', pose: { position: { x: 0, y: 0 } } }
+  assert.equal(atHomeHeading([H], { x: 0, y: 0 }), 'HOME')
+  assert.equal(atHomeHeading([H], { x: 1, y: 0 }), 'MIDWAY')
+  const P = { id: 'p1', kind: 'PANEL', pose: { position: { x: 10, y: 0 } } }
+  assert.equal(atHomeHeading([P, H], { x: 0.1, y: 0 }), 'HOME')
+  assert.equal(atHomeHeading([P, H], { x: 1, y: 0 }), 'MIDWAY')
+})
+
+test('#68: atHomeHeading の境界は 0.49 m が HOME、0.5 m が MIDWAY', () => {
+  const H = { id: 'h1', kind: 'HOME', pose: { position: { x: 0, y: 0 } } }
+  assert.equal(atHomeHeading([H], { x: 0.49, y: 0 }), 'HOME')
+  assert.equal(atHomeHeading([H], { x: 0.5, y: 0 }), 'MIDWAY')
+})
+
+test('#68: atHomeHeading は待機場所より盤が近ければ MIDWAY（同距離も盤を優先）', () => {
+  const H = { id: 'h1', kind: 'HOME', pose: { position: { x: 0, y: 0 } } }
+  const nearerPanel = { id: 'p1', kind: 'PANEL', pose: { position: { x: 0.05, y: 0 } } }
+  assert.equal(atHomeHeading([H, nearerPanel], { x: 0.1, y: 0 }), 'MIDWAY')
+  const sameDistance = { id: 'p1', kind: 'PANEL', pose: { position: { x: 0.2, y: 0 } } }
+  assert.equal(atHomeHeading([H, sameDistance], { x: 0.1, y: 0 }), 'MIDWAY')
+})
+
+test('#68: atHomeHeading は待機場所ピンが無い・位置が無い・frame が map でないとき UNKNOWN', () => {
+  const H = { id: 'h1', kind: 'HOME', pose: { position: { x: 0, y: 0 } } }
+  const P = { id: 'p1', kind: 'PANEL', pose: { position: { x: 10, y: 0 } } }
+  assert.equal(atHomeHeading([P], { x: 0, y: 0 }), 'UNKNOWN')
+  assert.equal(atHomeHeading([H], null), 'UNKNOWN')
+  assert.equal(atHomeHeading([H], { x: 0, y: 0, frame: 'odom' }), 'UNKNOWN')
+  assert.equal(atHomeHeading([H], { x: 0, y: 0, frame: 'map' }), 'HOME')
 })
 
 // ── #66: frame が map でない位置・開いた直後は順番の先頭 ──
