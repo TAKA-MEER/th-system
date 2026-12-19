@@ -14,6 +14,19 @@
   --warn: #d9a800;
   --estop: #b71c1c;
   --sel-bg: #5b6675;
+  /* ツールバーの役割ごとの色。形は下の role-* で分ける。 */
+  --view: #1f4f96;
+  --view-bg: #e8f0fb;
+  --view-bd: #8aa9d6;
+  --click: #17633b;
+  --click-bg: #e6f4ec;
+  --click-bd: #7fba98;
+  --once: #7a4500;
+  --once-bg: #fff2d9;
+  --once-bd: #d7a34a;
+  --display: #4a3180;
+  --display-bg: #f0eafb;
+  --display-bd: #a48cc8;
 }
 
 * { box-sizing: border-box; }
@@ -77,14 +90,19 @@ body { display: flex; flex-direction: column; }
   border-bottom: 1px solid var(--bd);
 }
 
+.toolbar .group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.toolbar .group + .group {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--bd-hi);
+}
 .toolbar .group-label { color: var(--mut); font-size: 12px; margin: 0 2px; }
-.toolbar .sep { width: 1px; height: 20px; background: var(--bd-hi); margin: 0 6px; }
 
-button.seg, #clearBoxes, .report button {
+button.seg, .report button {
   font: inherit;
   font-size: 13px;
   padding: 4px 10px;
-  border: 1px solid var(--bd-hi);
+  border: 2px solid var(--bd-hi);
   border-radius: 6px;
   background: var(--ctrl);
   color: var(--tx);
@@ -92,10 +110,62 @@ button.seg, #clearBoxes, .report button {
 }
 
 .report button { border-color: var(--brand); background: var(--panel); color: var(--brand); font-weight: 700; }
-button.seg.active { background: var(--sel-bg); color: #fff; border-color: var(--sel-bg); }
-button:hover { filter: brightness(0.97); }
 
-.toolbar .check { margin-left: 8px; color: var(--mut); cursor: pointer; }
+/* 視点: 青い丸（ピル）。 */
+button.seg.role-view {
+  border-color: var(--view-bd);
+  border-radius: 999px;
+  background: var(--view-bg);
+  color: var(--view);
+}
+button.seg.role-view.active {
+  border-color: var(--view);
+  background: var(--view);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--view-bg) inset;
+}
+
+/* クリックでする操作: 緑の四角に近い形。 */
+button.seg.role-click {
+  border-color: var(--click-bd);
+  border-radius: 4px;
+  background: var(--click-bg);
+  color: var(--click);
+}
+button.seg.role-click.active {
+  border-color: var(--click);
+  background: var(--click);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--click-bg) inset;
+}
+
+/* 一度押すだけの操作: 山吹色の角を落とした形。 */
+button.seg.role-once {
+  border-color: var(--once-bd);
+  border-radius: 12px 3px 12px 3px;
+  background: var(--once-bg);
+  color: var(--once);
+  font-weight: 700;
+}
+button.seg.role-once:hover { background: #ffe6b3; }
+
+/* 表示の切り替え: 紫の点線の枠。 */
+.toolbar .check.role-display {
+  margin-left: 0;
+  padding: 4px 10px;
+  border: 2px dashed var(--display-bd);
+  border-radius: 999px;
+  background: var(--display-bg);
+  color: var(--display);
+  font-weight: 700;
+}
+.toolbar .check.role-display:has(input:checked) {
+  border-style: solid;
+  border-color: var(--display);
+}
+
+button.seg.active::before { content: "✓ "; }
+button:hover { filter: brightness(0.97); }
 
 .canvasWrap { position: relative; flex: 1; min-height: 0; }
 #scene { position: absolute; inset: 0; }

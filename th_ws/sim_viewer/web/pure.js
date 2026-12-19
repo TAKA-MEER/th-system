@@ -14,6 +14,80 @@ export function shouldEndPointerDrag(buttons) {
   return buttons === 0
 }
 
+export const DESTINATION_ARRIVE_M = 0.3
+
+// ツールバーの「クリックで:」の札を、床クリックのメッセージへ対応づける。
+// 操作しない（view）と、床クリックでない箱消しは null。
+export function floorClickMessage(tool, x, y, speed = 0.8) {
+  if (tool === 'person_goto') return { type: 'person_goto', x, y, speed }
+  if (tool === 'person_place') return { type: 'person_place', x, y }
+  if (tool === 'box_put') return { type: 'box_put', x, y }
+  return null
+}
+
+// 自由視点のドラッグ種別。右ドラッグか Shift＋左ドラッグで平行移動、
+// 左ドラッグは「操作しない」のときだけ回転。視点が自由でなければ none。
+export function orbitDragKind({ viewMode, tool = 'view', button = 0, shiftKey = false }) {
+  if (viewMode !== 'free') return 'none'
+  if (button === 2 || (button === 0 && shiftKey)) return 'pan'
+  if (button === 0 && tool === 'view') return 'rotate'
+  return 'none'
+}
+
+// 自由視点の中心。null のときは今までどおり機体の位置に付いて回る。
+export function effectiveOrbitCenter(robotPose, center) {
+  if (Array.isArray(center) && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
+    return [center[0], center[1]]
+  }
+  return [robotPose[0], robotPose[1]]
+}
+
+// 「機体に戻す」: null に戻して機体追従へ。
+export function resetOrbitCenter() {
+  return null
+}
+
+// 自由視点の中心を床に沿って動かす（ドラッグの掴んだ物が指に付いて来る向き）。
+// three のカメラ位置・上方向から、画面上の右と手前をワールドへ写す。
+export function panOrbitCenter(center, {
+  dx = 0, dy = 0, azimuth = 0, distance = 8, viewportHeight = 600, fovDeg = 55,
+} = {}) {
+  const x = Array.isArray(center) ? center[0] : 0
+  const y = Array.isArray(center) ? center[1] : 0
+  if (![x, y, dx, dy, azimuth, distance, viewportHeight, fovDeg].every(Number.isFinite)
+      || viewportHeight <= 0) {
+    return [x, y]
+  }
+  const scale = (2 * distance * Math.tan((fovDeg * Math.PI / 180) / 2)) / viewportHeight
+  // ワールドは Z 上（x 前・y 左）。右 = [sin az, cos az]、手前 = [-cos az, sin az]。
+  const rightX = Math.sin(azimuth)
+  const rightY = Math.cos(azimuth)
+  const forwardX = -Math.cos(azimuth)
+  const forwardY = Math.sin(azimuth)
+  return [
+    x + (-rightX * dx + forwardX * dy) * scale,
+    y + (-rightY * dx + forwardY * dy) * scale,
+  ]
+}
+
+// 人の行き先の印を消すか。着いた（0.3 m 以内）か、止まった知らせ・
+// 置き直し・非表示・停止のどれかで消す。
+export function destinationMarkerShouldClear(marker, personPose, event = null) {
+  if (!marker) return false
+  if (event === 'notice' || event === 'person_stop'
+      || event === 'person_place' || event === 'person_hide') {
+    return true
+  }
+  if (!personPose) return false
+  const mx = Array.isArray(marker) ? marker[0] : marker.x
+  const my = Array.isArray(marker) ? marker[1] : marker.y
+  if (!Number.isFinite(mx) || !Number.isFinite(my)
+      || !Number.isFinite(personPose[0]) || !Number.isFinite(personPose[1])) {
+    return false
+  }
+  return Math.hypot(personPose[0] - mx, personPose[1] - my) <= DESTINATION_ARRIVE_M
+}
+
 export function wrapAngle(angle) {
   let a = (Number(angle) + Math.PI) % (2 * Math.PI)
   if (a < 0) a += 2 * Math.PI
