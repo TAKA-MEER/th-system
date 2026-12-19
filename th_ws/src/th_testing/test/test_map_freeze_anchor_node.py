@@ -84,7 +84,8 @@ def _patch(slam, monkeypatch, tmp_path):
     monkeypatch.setattr(slam, '_save_occupancy_grid', lambda b: None)
     monkeypatch.setattr(slam, '_serialize', lambda b: None)
     monkeypatch.setattr(slam, '_apply_mapping',
-                        lambda active: (slam._set_active(active), None)[1])
+                        lambda active, timeout_s=None: (
+                            slam._set_active(active), None)[1])
     monkeypatch.setattr(slam_control, 'call_and_wait',
                         lambda *a: (SimpleNamespace(), None))
     monkeypatch.setattr(slam_control, '_find_slam_toolbox_pids', lambda: [424242])
