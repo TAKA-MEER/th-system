@@ -548,10 +548,13 @@ class TestPersonTimerNoticeWiring:
     def _make_node(self, server):
         node = object.__new__(server.SimViewNode)
         node._person = core.PersonMotion()
+        node._person_hidden = False
+        node._person_saved_base_z = None
         node._primitives = [_box(center=(2.0, 0.0), size=(1.0, 1.0))]
         node._incoming = queue.Queue()
         node._lock = threading.Lock()
         node._models = {'th_robot': [0.0, 0.0, 0.0, 0.0]}
+        node._bounds = (-6.0, 6.0, -4.0, 4.0)
         node._set_entity = lambda *args, **kwargs: None
         notices = []
         node.broadcast = lambda message: notices.append(message)
@@ -593,3 +596,96 @@ class TestPersonTimerNoticeWiring:
             node._person_timer()
             assert not node._person.moving
             assert len(notices) == 2
+
+
+class TestPersonHide:
+    @staticmethod
+    def _make_node(server):
+        node = object.__new__(server.SimViewNode)
+        node._person = core.PersonMotion()
+        node._person_hidden = False
+        node._person_saved_base_z = None
+        node._primitives = []
+        node._incoming = queue.Queue()
+        node._lock = threading.Lock()
+        node._models = {
+            'th_robot': [0.0, 0.0, 0.0, 0.0],
+            # 既存ワールドの inspector は中心が 0.9 m 浮いている。
+            'inspector': [1.0, 2.0, 0.9, 0.0],
+        }
+        node._bounds = (-6.0, 6.0, -4.0, 4.0)
+        calls = []
+        node._set_entity = lambda *args: calls.append(args)
+        warnings = []
+
+        class _Logger:
+            def warn(self, text):
+                warnings.append(text)
+
+        node.get_logger = lambda: _Logger()
+        node.broadcast = lambda message: None
+        return node, calls, warnings
+
+    def _drain(self, node):
+        node._person_timer()
+
+    def test_hide_moves_person_underground_and_stops_walking(self):
+        with _server_module() as server:
+            node, calls, _warnings = self._make_node(server)
+            node._person.set_pose([1.0, 2.0, 0.4])
+            node._person.set_target(4.0, 2.0, 1.0)
+            assert node._person.moving
+            node.enqueue_incoming({'type': 'person_hide'})
+            self._drain(node)
+            assert not node._person.moving
+            assert node._person_hidden is True
+            assert calls[-1] == ('inspector', 1.0, 2.0, -5.0, 0.4)
+
+    def test_place_returns_person_to_original_height(self):
+        with _server_module() as server:
+            node, calls, _warnings = self._make_node(server)
+            node._person.set_pose([1.0, 2.0, 0.4])
+            node.enqueue_incoming({'type': 'person_hide'})
+            self._drain(node)
+            assert calls[-1][3] == -5.0
+            # 床下の姿勢が _on_models から届いても、元の高さで置き直せる。
+            node._models['inspector'] = [1.0, 2.0, -5.0, 0.0]
+            node.enqueue_incoming({'type': 'person_place', 'x': 3.0, 'y': 1.0})
+            self._drain(node)
+            assert node._person_hidden is False
+            assert node._person.pose[:2] == pytest.approx([3.0, 1.0])
+            assert calls[-1] == ('inspector', 3.0, 1.0, 0.9, 0.4)
+
+    def test_goto_while_hidden_is_rejected(self):
+        with _server_module() as server:
+            node, calls, warnings = self._make_node(server)
+            node.enqueue_incoming({'type': 'person_hide'})
+            self._drain(node)
+            before = len(calls)
+            node.enqueue_incoming(
+                {'type': 'person_goto', 'x': 3.0, 'y': 1.0, 'speed': 1.0})
+            self._drain(node)
+            assert not node._person.moving
+            assert len(calls) == before
+            assert warnings and '人を置く' in warnings[-1]
+
+    def test_broken_inputs_do_not_raise(self):
+        with _server_module() as server:
+            node, calls, warnings = self._make_node(server)
+            node._person.set_pose([1.0, 2.0, 0.0])
+            node.enqueue_incoming({'type': 'person_hide'})
+            self._drain(node)
+            before = len(calls)
+            for bad in (
+                    None, 'x', 123, [], {},
+                    {'type': 'person_place', 'x': 'bad', 'y': 0},
+                    {'type': 'person_place', 'x': float('inf'), 'y': 0},
+                    {'type': 'person_hide', 'extra': 'ignored'},
+                    {'type': 'person_goto', 'x': 999, 'y': 0, 'speed': 1}):
+                node.enqueue_incoming(bad)
+            self._drain(node)
+            # 壊れた person_place は捨てられ、人を消したまま。
+            assert node._person_hidden is True
+            assert [call[0] for call in calls[before:]] == ['inspector']
+            assert calls[before:] == [('inspector', 1.0, 2.0, -5.0, 0.0)]
+            assert len(warnings) >= 2

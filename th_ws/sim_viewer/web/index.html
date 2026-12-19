@@ -30,19 +30,29 @@
 <div class="main">
   <section class="viewer" id="viewerPane">
     <div class="toolbar" role="toolbar" aria-label="視点と床の操作">
-      <span class="group-label">視点</span>
-      <button type="button" data-view="follow" class="seg active">追いかける</button>
-      <button type="button" data-view="top" class="seg">真上</button>
-      <button type="button" data-view="free" class="seg">自由</button>
-      <span class="sep"></span>
-      <span class="group-label">床をクリック</span>
-      <button type="button" data-tool="view" class="seg active">視点のみ</button>
-      <button type="button" data-tool="person_goto" class="seg">人を歩かせる</button>
-      <button type="button" data-tool="person_place" class="seg">人を置く</button>
-      <button type="button" data-tool="box_put" class="seg">箱を置く</button>
-      <button type="button" data-tool="box_remove" class="seg">箱を消す</button>
-      <button type="button" id="clearBoxes">箱を全部消す</button>
-      <label class="check"><input type="checkbox" id="showScan"> LiDAR の点</label>
+      <div class="group" role="group" aria-label="視点">
+        <span class="group-label">視点</span>
+        <button type="button" data-view="follow" class="seg role-view active">追いかける</button>
+        <button type="button" data-view="top" class="seg role-view">真上</button>
+        <button type="button" data-view="free" class="seg role-view">自由</button>
+      </div>
+      <div class="group" role="group" aria-label="クリックでする操作">
+        <span class="group-label">クリックで:</span>
+        <button type="button" data-tool="view" class="seg role-click active">操作しない</button>
+        <button type="button" data-tool="person_goto" class="seg role-click">人を歩かせる</button>
+        <button type="button" data-tool="person_place" class="seg role-click">人を置く</button>
+        <button type="button" data-tool="box_put" class="seg role-click">箱を置く</button>
+        <button type="button" data-tool="box_remove" class="seg role-click">箱を消す</button>
+      </div>
+      <div class="group" role="group" aria-label="一度押すだけの操作">
+        <span class="group-label">一度押す:</span>
+        <button type="button" id="hidePerson" class="seg role-once">人を消す</button>
+        <button type="button" id="clearBoxes" class="seg role-once">箱を全部消す</button>
+        <button type="button" id="resetOrbit" class="seg role-once">機体に戻す</button>
+      </div>
+      <div class="group" role="group" aria-label="表示の切り替え">
+        <label class="check role-display"><input type="checkbox" id="showScan"> LiDAR の点</label>
+      </div>
     </div>
     <div class="canvasWrap" id="canvasWrap">
       <div id="scene"></div>

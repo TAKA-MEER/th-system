@@ -12,7 +12,20 @@ person_tracker_bridge と同じ意味にする:
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+
+# 「人を消す」で床下（z=-5 など）へ退かした人を見えている扱いにしない境目。
+UNDERGROUND_Z_MAX_M = -0.5
+
+
+def is_actor_underground(z, threshold_m: float = UNDERGROUND_Z_MAX_M) -> bool:
+    """人物の高さが床より十分下（床下へ退かした）か。有限でない値は False。"""
+    try:
+        value = float(z)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(value) and value <= float(threshold_m)
 
 
 @dataclass

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import * as pure from '../web/pure.js'
 
 const appSource = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8')
+const htmlSource = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8')
+const cssSource = readFileSync(new URL('../web/style.css', import.meta.url), 'utf8')
 
 const approx = (actual, expected, eps = 1e-9) => {
   assert.ok(Math.abs(actual - expected) <= eps, `${actual} != ${expected}`)
@@ -178,4 +180,118 @@ test('rtfClass は 0.9 未満で警告色', () => {
   assert.equal(pure.rtfClass(0.99), 'ok')
   assert.equal(pure.rtfClass(0.85), 'warn')
   assert.equal(pure.rtfClass(null), 'unknown')
+})
+
+test('ツールバーは役割ごとに色と形を分け、札を分かりやすい言葉にする', () => {
+  for (const text of ['視点', 'クリックで:', '操作しない', '一度押す:',
+    '人を消す', '箱を全部消す', '機体に戻す', 'LiDAR の点']) {
+    assert.ok(htmlSource.includes(text), text)
+  }
+  assert.ok(!htmlSource.includes('床をクリック'))
+  assert.ok(!htmlSource.includes('視点のみ'))
+  for (const role of ['role-view', 'role-click', 'role-once', 'role-display']) {
+    assert.ok(htmlSource.includes(role), role)
+    assert.ok(cssSource.includes(`.${role}`), role)
+  }
+  assert.match(cssSource, /button\.seg\.role-click\.active/)
+  assert.match(cssSource, /button\.seg\.role-view\.active/)
+  assert.match(htmlSource, /id="hidePerson"[^>]*>人を消す/)
+  assert.match(htmlSource, /id="resetOrbit"[^>]*>機体に戻す/)
+})
+
+test('floorClickMessage は操作しないを送らず、床クリックの操作をメッセージにする', () => {
+  assert.equal(pure.floorClickMessage('view', 1, 2), null)
+  assert.equal(pure.floorClickMessage('box_remove', 1, 2), null)
+  assert.equal(pure.floorClickMessage('unknown', 1, 2), null)
+  assert.deepEqual(pure.floorClickMessage('person_goto', 1, 2, 0.8),
+    { type: 'person_goto', x: 1, y: 2, speed: 0.8 })
+  assert.deepEqual(pure.floorClickMessage('person_place', 1, 2),
+    { type: 'person_place', x: 1, y: 2 })
+  assert.deepEqual(pure.floorClickMessage('box_put', 1, 2),
+    { type: 'box_put', x: 1, y: 2 })
+})
+
+test('floorClickEffects は送る形と印の出す・消すをまとめて返す', () => {
+  for (const tool of ['view', 'box_remove', 'unknown']) {
+    assert.deepEqual(pure.floorClickEffects(tool, 1, 2), { message: null, marker: null }, tool)
+  }
+  assert.deepEqual(pure.floorClickEffects('person_goto', 1, 2, 0.8), {
+    message: { type: 'person_goto', x: 1, y: 2, speed: 0.8 },
+    marker: 'show',
+  })
+  assert.deepEqual(pure.floorClickEffects('person_place', 1, 2), {
+    message: { type: 'person_place', x: 1, y: 2 },
+    marker: 'clear',
+  })
+  assert.deepEqual(pure.floorClickEffects('box_put', 1, 2), {
+    message: { type: 'box_put', x: 1, y: 2 },
+    marker: null,
+  })
+  assert.match(appSource, /const effects = pure\.floorClickEffects\(tool, x, y, 0\.8\)/)
+  assert.match(appSource, /if \(!effects\.message\) return/)
+  assert.match(appSource, /if \(effects\.marker === 'show'\) showDestinationMarker\(x, y\)/)
+  assert.match(appSource, /else if \(effects\.marker === 'clear'\) clearDestinationMarker\('person_place'\)/)
+  assert.match(appSource, /send\(effects\.message\)/)
+})
+
+test('orbitDragKind は自由視点で右ドラッグか Shift＋左ドラッグを平行移動にする', () => {
+  const free = (extra) => pure.orbitDragKind({ viewMode: 'free', ...extra })
+  assert.equal(free({ tool: 'view', button: 0 }), 'rotate')
+  assert.equal(free({ tool: 'view', button: 2 }), 'pan')
+  assert.equal(free({ tool: 'person_goto', button: 2 }), 'pan')
+  assert.equal(free({ tool: 'person_goto', button: 0, shiftKey: true }), 'pan')
+  assert.equal(free({ tool: 'view', button: 0, shiftKey: true }), 'pan')
+  assert.equal(free({ tool: 'person_goto', button: 0 }), 'none')
+  assert.equal(free({ tool: 'view', button: 1 }), 'none')
+  assert.equal(pure.orbitDragKind({ viewMode: 'follow', button: 2 }), 'none')
+  assert.match(appSource, /pure\.orbitDragKind\(/)
+  assert.match(appSource, /addEventListener\('contextmenu', \(event\) => event\.preventDefault\(\)\)/)
+})
+
+test('panOrbitCenter はドラッグと同じ向きに中心を床に沿って動かす', () => {
+  const opts = { azimuth: 0, distance: 10, viewportHeight: 100, fovDeg: 90 }
+  // 画素あたり 2*10*tan(45°)/100 = 0.2 m。
+  let center = pure.panOrbitCenter([1, 2], { ...opts, dx: 10, dy: 0 })
+  // 右へ 10 px 引くと、掴んだ床が右へ動くよう中心は左（-y ワールド）へ。
+  approx(center[0], 1); approx(center[1], 0)
+  center = pure.panOrbitCenter([1, 2], { ...opts, dx: 0, dy: 10 })
+  // 下へ 10 px 引くと、中心は手前（+x ワールド）ではなく画面の上側へ。
+  approx(center[0], -1); approx(center[1], 2)
+  // 動かさなければ同じ。
+  assert.deepEqual(pure.panOrbitCenter([1, 2], { ...opts, dx: 0, dy: 0 }), [1, 2])
+})
+
+test('panOrbitCenter は方位が変わっても右と手前の向きを回す', () => {
+  const opts = { distance: 10, viewportHeight: 100, fovDeg: 90, dx: 10, dy: 0 }
+  const center = pure.panOrbitCenter([0, 0], { ...opts, azimuth: Math.PI / 2 })
+  // az=90° の画面右は世界の +x。右へ引くと中心は -x へ。
+  approx(center[0], -2); approx(center[1], 0)
+})
+
+test('effectiveOrbitCenter と resetOrbitCenter は機体追従へ戻せる', () => {
+  assert.deepEqual(pure.effectiveOrbitCenter([3, 4, 0], null), [3, 4])
+  const moved = pure.effectiveOrbitCenter([9, 9, 0], [1, 2])
+  assert.deepEqual(moved, [1, 2])
+  assert.equal(pure.resetOrbitCenter(), null)
+  assert.match(appSource, /orbit\.center = pure\.resetOrbitCenter\(\)/)
+  assert.match(appSource, /pure\.effectiveOrbitCenter\(pose\.robot, orbit\.center\)/)
+  assert.match(appSource, /orbit\.center = pure\.panOrbitCenter\(/)
+})
+
+test('destinationMarkerShouldClear は到着と各種の解除で印を消す', () => {
+  const marker = { x: 5, y: 5 }
+  assert.equal(pure.destinationMarkerShouldClear(null, [5, 5], null), false)
+  assert.equal(pure.destinationMarkerShouldClear(marker, [4.7, 5], null), true)
+  assert.equal(pure.destinationMarkerShouldClear(marker, [4.69, 5], null), false)
+  for (const event of ['notice', 'person_stop', 'person_place', 'person_hide']) {
+    assert.equal(pure.destinationMarkerShouldClear(marker, [0, 0], event), true, event)
+  }
+  assert.equal(pure.destinationMarkerShouldClear(marker, null, null), false)
+  assert.match(appSource, /pure\.destinationMarkerShouldClear\(/)
+})
+
+test('人を消すと非表示にし、サーバの person_hidden に従う', () => {
+  assert.match(appSource, /send\(\{ type: 'person_hide' \}\)/)
+  assert.match(appSource, /personObj\.visible = !personHidden/)
+  assert.match(appSource, /personHidden = Boolean\(msg\.person_hidden\)/)
 })

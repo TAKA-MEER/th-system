@@ -25,9 +25,12 @@ $('webuiLink').href = `http://${host}:5173/`
 let bounds = [-10, 10, -10, 10]
 let viewMode = 'follow'
 let tool = 'view'
-const orbit = { azimuth: 0.8, elevation: 0.9, distance: 8 }
+const orbit = { azimuth: 0.8, elevation: 0.9, distance: 8, center: null }
 const samples = []
 let lastScan = null
+let lastRobotPose = [0, 0, 0]
+let lastPersonPose = null
+let personHidden = false
 let ws = null
 // 報告のフォームに書く状況（report.js）。
 let config = null
@@ -128,6 +131,31 @@ const robotObj = makeRobot()
 scene.add(robotObj)
 const personObj = makePerson()
 scene.add(personObj)
+
+// 人の行き先の印（床の上の輪）。
+const destinationMarkerMesh = new THREE.Mesh(
+  new THREE.RingGeometry(0.22, 0.3, 32),
+  new THREE.MeshBasicMaterial({
+    color: '#e07b24', transparent: true, opacity: 0.95, side: THREE.DoubleSide,
+  }),
+)
+destinationMarkerMesh.rotation.x = -Math.PI / 2
+destinationMarkerMesh.visible = false
+scene.add(destinationMarkerMesh)
+let destinationMarker = null
+
+function showDestinationMarker(x, y) {
+  destinationMarker = { x, y }
+  destinationMarkerMesh.position.copy(threePos([x, y, 0.04]))
+  destinationMarkerMesh.visible = true
+}
+
+function clearDestinationMarker(event = null) {
+  if (!destinationMarker) return
+  if (!pure.destinationMarkerShouldClear(destinationMarker, lastPersonPose, event)) return
+  destinationMarker = null
+  destinationMarkerMesh.visible = false
+}
 
 const boxMeshes = new Map()
 for (let i = 1; i <= 6; i += 1) {
@@ -289,6 +317,8 @@ function connect() {
     let msg
     try { msg = JSON.parse(event.data) } catch (_e) { return }
     if (msg.type === 'pose') {
+      personHidden = Boolean(msg.person_hidden)
+      if (personHidden) clearDestinationMarker('person_hide')
       samples.push({
         wallMs: performance.now(),
         robot: msg.robot, person: msg.person, boxes: msg.boxes ?? [],
@@ -299,6 +329,7 @@ function connect() {
       lastScan = msg
       if (scanPoints.visible) updateScanPoints()
     } else if (msg.type === 'notice') {
+      clearDestinationMarker('notice')
       noticeBanner.textContent = msg.text
       noticeBanner.hidden = false
       clearTimeout(noticeBanner.hideTimer)
@@ -343,10 +374,14 @@ function frame() {
   const stale = pure.isStale(samples, now)
   staleBanner.hidden = !stale
   if (pose) {
+    lastRobotPose = [pose.robot[0], pose.robot[1], pose.robot[2] ?? 0]
+    lastPersonPose = pose.person
     robotObj.position.copy(threePos([pose.robot[0], pose.robot[1], 0]))
     robotObj.rotation.y = pose.robot[2] ?? 0
+    personObj.visible = !personHidden
     personObj.position.copy(threePos([pose.person[0], pose.person[1], 0]))
     personObj.rotation.y = pose.person[2] ?? 0
+    clearDestinationMarker()
     const byId = new Map((pose.boxes ?? []).map((b) => [b[0], b]))
     for (const [id, mesh] of boxMeshes) {
       const box = byId.get(id)
@@ -393,7 +428,10 @@ function frame() {
     } else {
       let cam
       if (viewMode === 'top') cam = pure.topCamera(pose.robot)
-      else cam = pure.orbitCamera(pose.robot, orbit.azimuth, orbit.elevation, orbit.distance)
+      else {
+        const center = pure.effectiveOrbitCenter(pose.robot, orbit.center)
+        cam = pure.orbitCamera(center, orbit.azimuth, orbit.elevation, orbit.distance)
+      }
       camera.position.set(...cam.position)
       camera.lookAt(...cam.target)
       cameraInitialized = true
@@ -408,21 +446,41 @@ const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 let downInfo = null
 
+renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault())
 renderer.domElement.addEventListener('pointerdown', (event) => {
   renderer.domElement.setPointerCapture(event.pointerId)
-  downInfo = { x: event.clientX, y: event.clientY, t: performance.now() }
+  downInfo = {
+    x: event.clientX, y: event.clientY, t: performance.now(),
+    button: event.button,
+    drag: pure.orbitDragKind({
+      viewMode, tool, button: event.button, shiftKey: event.shiftKey,
+    }),
+  }
 })
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (pure.shouldEndPointerDrag(event.buttons)) {
     downInfo = null
     return
   }
-  if (!downInfo || viewMode !== 'free' || tool !== 'view') return
+  if (!downInfo || viewMode !== 'free') return
   const dx = event.clientX - downInfo.x
   const dy = event.clientY - downInfo.y
   if (Math.abs(dx) + Math.abs(dy) < 2) return
-  orbit.azimuth -= dx * 0.005
-  orbit.elevation = Math.min(1.45, Math.max(0.1, orbit.elevation + dy * 0.005))
+  if (downInfo.drag === 'rotate' && tool === 'view') {
+    orbit.azimuth -= dx * 0.005
+    orbit.elevation = Math.min(1.45, Math.max(0.1, orbit.elevation + dy * 0.005))
+  } else if (downInfo.drag === 'pan') {
+    const center = pure.effectiveOrbitCenter(lastRobotPose, orbit.center)
+    orbit.center = pure.panOrbitCenter(center, {
+      dx, dy,
+      azimuth: orbit.azimuth,
+      distance: orbit.distance,
+      viewportHeight: renderer.domElement.clientHeight || 1,
+      fovDeg: camera.fov,
+    })
+  } else {
+    return
+  }
   downInfo = { ...downInfo, x: event.clientX, y: event.clientY }
 })
 renderer.domElement.addEventListener('wheel', (event) => {
@@ -436,8 +494,10 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   if (!downInfo) return
   const moved = Math.hypot(event.clientX - downInfo.x, event.clientY - downInfo.y)
   const heldMs = performance.now() - downInfo.t
+  const wasPan = downInfo.drag === 'pan'
+  const wasRight = downInfo.button !== 0
   downInfo = null
-  if (moved > 5 || heldMs > 500 || tool === 'view') return
+  if (moved > 5 || heldMs > 500 || tool === 'view' || wasPan || wasRight) return
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.set(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -458,9 +518,11 @@ renderer.domElement.addEventListener('pointerup', (event) => {
     [origin.x, origin.y, origin.z], [dir.x, dir.y, dir.z])
   if (!hit || !pure.isInsideBounds(hit[0], hit[1], bounds)) return
   const [x, y] = hit
-  if (tool === 'person_goto') send({ type: 'person_goto', x, y, speed: 0.8 })
-  else if (tool === 'person_place') send({ type: 'person_place', x, y })
-  else if (tool === 'box_put') send({ type: 'box_put', x, y })
+  const effects = pure.floorClickEffects(tool, x, y, 0.8)
+  if (!effects.message) return
+  if (effects.marker === 'show') showDestinationMarker(x, y)
+  else if (effects.marker === 'clear') clearDestinationMarker('person_place')
+  send(effects.message)
 })
 
 // ── ツールバーと分割線 ─────────────────────────────────────────
@@ -476,7 +538,14 @@ document.querySelectorAll('[data-tool]').forEach((btn) => {
     document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b === btn))
   })
 })
+$('hidePerson').addEventListener('click', () => {
+  clearDestinationMarker('person_hide')
+  send({ type: 'person_hide' })
+})
 $('clearBoxes').addEventListener('click', () => send({ type: 'box_clear' }))
+$('resetOrbit').addEventListener('click', () => {
+  orbit.center = pure.resetOrbitCenter()
+})
 function syncScanVisibility() {
   scanPoints.visible = pure.scanPointsShouldBeVisible($('showScan').checked)
   if (scanPoints.visible) updateScanPoints()

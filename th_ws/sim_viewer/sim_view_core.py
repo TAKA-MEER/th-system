@@ -18,6 +18,8 @@ PERSON_SPEED_MAX_MPS = 2.0
 ROBOT_STOP_DIST_M = 0.6
 # 人・箱を機体のすぐ上（この距離以内）に置かない。
 ROBOT_PLACE_MIN_DIST_M = 0.5
+# 「人を消す」で退かす床下の高さ（箱を退かすのと同じ）。
+PERSON_HIDDEN_Z = -5.0
 BOX_NAMES = tuple(f'sim_box_{i}' for i in range(1, 7))
 _BOX_NAME_RE = re.compile(r'^sim_box_[1-6]$')
 _LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
@@ -270,7 +272,7 @@ class PersonMotion:
         return list(self.pose)
 
 
-def build_pose_message(t, models, cmd, vel):
+def build_pose_message(t, models, cmd, vel, person_hidden=False):
     """→画面 50 Hz の pose メッセージ。models は {名前: [x,y,z,yaw]}。"""
     models = models or {}
 
@@ -288,6 +290,7 @@ def build_pose_message(t, models, cmd, vel):
         't': float(t),
         'robot': pose3('th_robot'),
         'person': pose3('inspector'),
+        'person_hidden': bool(person_hidden),
         'boxes': boxes,
         'cmd': [float(cmd[0]), float(cmd[1])] if cmd else [0.0, 0.0],
         'vel': [float(vel[0]), float(vel[1])] if vel else [0.0, 0.0],

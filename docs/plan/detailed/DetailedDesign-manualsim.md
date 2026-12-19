@@ -68,7 +68,7 @@
 
 | 向き | 形（JSON） |
 | --- | --- |
-| → 画面 50 Hz | `{"type":"pose","t":sim秒,"robot":[x,y,yaw],"person":[x,y,yaw],"boxes":[[id,x,y],…],"cmd":[v,w],"vel":[v,w]}` |
+| → 画面 50 Hz | `{"type":"pose","t":sim秒,"robot":[x,y,yaw],"person":[x,y,yaw],"person_hidden":false,"boxes":[[id,x,y],…],"cmd":[v,w],"vel":[v,w]}`（`person_hidden` は「人を消す」中は true） |
 | → 画面 10 Hz | `{"type":"scan","t":…,"pose":[x,y,yaw],"a0":…,"da":…,"r":[…]}`（無効は `null`。`pose` はスキャン時の機体） |
 | → 画面 変化時＋1 Hz | `{"type":"status","mode":…,"state":…,"estop":…,"rtf":…}` |
 | ← 画面 | `person_goto {x,y,speed}`・`person_stop`・`person_place {x,y}`・`person_hide`（人を床下へ退かす。#89）・`box_put {x,y}`・`box_remove {id}`・`box_clear` |
