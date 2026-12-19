@@ -516,21 +516,6 @@ function parsePoints(points) {
   return points.trim().split(/\s+/).map((p) => p.split(',').map(Number))
 }
 
-// 矢じりの三角形のうち、他の 2 点を結ぶ辺から最も遠い頂点が先端（形から向きを判定する）。
-function arrowheadTip(points) {
-  let tip = null
-  let far = -1
-  for (let i = 0; i < points.length; i += 1) {
-    const p = points[i]
-    const a = points[(i + 1) % points.length]
-    const b = points[(i + 2) % points.length]
-    const area2 = Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]))
-    const h = area2 / Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (h > far) { far = h; tip = p }
-  }
-  return { tip, roots: points.filter((p) => p !== tip) }
-}
-
 test('ESTOP: 「戻す」の絵はボタンのまわりを回る楕円の矢印で、手前の左寄りに左向きの矢じりがある (#90)', async ({ page }) => {
   await gotoS30(page, { state: { state: 'LIST' } })
   const back = page.getByTestId('s30-estop-release-arrow-back')
@@ -552,8 +537,9 @@ test('ESTOP: 「戻す」の絵はボタンのまわりを回る楕円の矢印�
 
   // 手前の弧は中心より下だけなので、その bbox の上端が楕円の中心の高さ
   const centerY = await front.evaluate((el) => el.getBBox().y)
+  // points の先頭が矢じりの先端、残り 2 点が根元（実装の約束）
   const points = parsePoints(await page.getByTestId('s30-estop-release-arrowhead').getAttribute('points'))
-  const { tip, roots } = arrowheadTip(points)
+  const [tip, ...roots] = points
   expect(roots).toHaveLength(2)
   // 左向き: 先端の x が根元 2 点の x より小さい
   expect(tip[0]).toBeLessThan(roots[0][0])
