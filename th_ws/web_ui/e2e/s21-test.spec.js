@@ -991,3 +991,20 @@ test('会場地図を開くまで行き先は押せず、理由と置き直し�
   await expect(page.locator('[data-testid="s21-open-venue-msg"]')).toContainText('「もう一度」を押してください')
   await expect(page.locator('[data-testid="s21-open-venue-detail"]')).toHaveText('localization モード切替失敗')
 })
+
+// #68: 行き先が無い待機（AT_HOME）の右列 ① の見出しは機体の位置で選ぶ。
+test('#68: AT_HOME/IDLE_H の見出しは待機場所の上で「待機場所」、離れると「途中で止まっています」', async ({ page }) => {
+  await goto21(page, { mode: 'AT_HOME', state: 'IDLE_H' }, { pose: { x: 70, y: 190, yaw: 0, frame: 'map' } })
+  const where = page.locator('[data-testid="s21-where"]')
+  await expect(where).toHaveText('待機場所')
+  await page.evaluate(() => window.__thSetTestRoutePose({ x: 0, y: 0, yaw: 0, frame: 'map' }))
+  await expect(where).toHaveText('途中で止まっています')
+})
+
+test('#68: AT_HOME/WORKING でも同じ判定（待機場所の上→離れる）', async ({ page }) => {
+  await goto21(page, { mode: 'AT_HOME', state: 'WORKING' }, { pose: { x: 70, y: 190, yaw: 0, frame: 'map' } })
+  const where = page.locator('[data-testid="s21-where"]')
+  await expect(where).toHaveText('待機場所')
+  await page.evaluate(() => window.__thSetTestRoutePose({ x: 0, y: 0, yaw: 0, frame: 'map' }))
+  await expect(where).toHaveText('途中で止まっています')
+})

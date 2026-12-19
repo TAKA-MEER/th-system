@@ -56,7 +56,7 @@ import LoadingNote from '../parts/LoadingNote.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import attributes from '../generated/attributes.json'
 import {
-  NAV_MODES, measureOpenableFor, nextDest, nextPanelPin, onsiteReasons, abortAvailable,
+  NAV_MODES, atHomeHeading, measureOpenableFor, nextDest, nextPanelPin, onsiteReasons, abortAvailable,
   pinNearestToPoint, remainingToDest, runBlockedByVenue,
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
@@ -78,7 +78,7 @@ import {
   S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
   S21_ABORT_NONE, S21_RECORD, S21_NO_TARGET,
   S21_BLOCKED_TITLE, S21_BLOCKED_BODY, S21_BLOCKED_REROUTE, S21_BLOCKED_ABORT,
-  S21_WHERE_REMAIN, S21_WHERE_AT_PANEL, S21_WHERE_TO, S21_SUMMON_POS,
+  S21_WHERE_REMAIN, S21_WHERE_AT_PANEL, S21_WHERE_TO, S21_WHERE_MIDWAY, S21_SUMMON_POS,
   S21_WIZ_STEP1, S21_WIZ_STEP2,
   S21_WAIT_TITLE, S21_WAIT_DIST, S21_WAIT_CLEARING, S21_WAIT_CANCEL,
   S21_CAMERA, S21_CAMERA_NO_URL, S21_CAMERA_BAD_URL,
@@ -515,8 +515,13 @@ export default function S21Test({ onExit }) {
     whereText = cur ? S21_WHERE_AT_PANEL(cur.name || cur.id) : S21_SELECT_HINT
   } else if (mode === 'SUMMON') {
     whereText = S21_SUMMON_POS
+  } else if (mode === 'AT_HOME') {
+    // #68: 行き先が無い待機中は機体の位置で見出しを選ぶ（待機場所の上／途中／不明）。
+    const heading = atHomeHeading(pins, routePose)
+    whereText = heading === 'HOME' ? S21_DEST_HOME
+      : heading === 'MIDWAY' ? S21_WHERE_MIDWAY : S21_SELECT_HINT
   } else {
-    whereText = mode === 'AT_HOME' ? S21_DEST_HOME : S21_SELECT_HINT
+    whereText = S21_SELECT_HINT
   }
   if (venueUnloadedNow) whereText = ''   // 会場地図が無い間は「どこへ」も無い（モックアップの unloaded）
   const whereRemain = (isNavMode && remain != null) ? S21_WHERE_REMAIN(remain) : null

@@ -214,6 +214,35 @@ function distTo(pin, robotPose) {
   return Math.hypot(pos.x - robotPose.x, pos.y - robotPose.y)
 }
 
+// 機体が待機場所ピンの上にいるか（#68）。「上」は到着半径（ARRIVED_M）未満で、
+// かつ待機場所がどの配電盤よりも近い（盤が無ければ距離だけ）。nextDest と
+// atHomeHeading が同じ判定を共有する（ずれないように）。
+function onHomePin(home, panels, robotPose) {
+  if (!home) return false
+  const dHome = distTo(home, robotPose)
+  if (dHome >= ARRIVED_M) return false
+  if (panels.length === 0) return true
+  return dHome < Math.min(...panels.map((p) => distTo(p, robotPose)))
+}
+
+/**
+ * 行き先が無い待機（モード `AT_HOME`。状態は `IDLE_H`・`PAUSE`・`WORKING` の
+ * どれでも）で、右列 ① の見出しを機体の位置から選ぶ（#68。Spec-webui.md §3.11）。
+ * 待機場所の上の判定は nextDest と同じ onHomePin を使う。
+ * - HOME: 機体が待機場所ピンの上（到着半径未満で、どの配電盤より近い）。
+ * - MIDWAY: 待機場所から離れている。
+ * - UNKNOWN: 位置が無い・frame が map でない・待機場所ピンが無い。
+ * @param {Array} pins
+ * @param {{x: number, y: number, frame?: string}|null} robotPose
+ * @returns {'HOME'|'MIDWAY'|'UNKNOWN'}
+ */
+export function atHomeHeading(pins = [], robotPose = null) {
+  const home = pins.find((p) => p?.kind === 'HOME') ?? null
+  if (!home || !robotPose || poseFrameUnknown(robotPose)) return 'UNKNOWN'
+  const panels = pins.filter((p) => p?.kind === 'PANEL')
+  return onHomePin(home, panels, robotPose) ? 'HOME' : 'MIDWAY'
+}
+
 /**
  * 「次の配電盤」ボタンの行き先（Spec-webui §3.11「次の配電盤」の行。2026-12-15）。
  * - 位置不明 → 先頭の盤。
@@ -232,11 +261,8 @@ export function nextDest(pins = [], robotPose = null, { forceFirstPanel = false 
   if (panels.length === 0) return null
   if (forceFirstPanel || !robotPose || poseFrameUnknown(robotPose)) return { kind: 'PANEL', pin: panels[0] }
   const home = pins.find((p) => p?.kind === 'HOME') ?? null
-  if (home) {
-    const dHome = distTo(home, robotPose)
-    if (dHome < ARRIVED_M && dHome < Math.min(...panels.map((p) => distTo(p, robotPose)))) {
-      return { kind: 'PANEL', pin: panels[0] }
-    }
+  if (home && onHomePin(home, panels, robotPose)) {
+    return { kind: 'PANEL', pin: panels[0] }
   }
   const next = nextPanelPin(pins, robotPose)
   if (next) return { kind: 'PANEL', pin: next }
