@@ -16,6 +16,11 @@ const SIZES = [
 
 const HEADER_HEIGHT_BUDGET_PX = 230
 
+test('fault box has no tooltip', async ({ page }) => {
+  await gotoWithState(page, { mode: 'FOLLOW', state: 'RUN' })
+  await expect(page.locator('#faultBox')).not.toHaveAttribute('title', /.+/)
+})
+
 for (const size of SIZES) {
   test(`header stays within 2 rows at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size)
