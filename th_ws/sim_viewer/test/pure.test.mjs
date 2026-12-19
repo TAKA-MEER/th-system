@@ -209,7 +209,29 @@ test('floorClickMessage は操作しないを送らず、床クリックの操�
     { type: 'person_place', x: 1, y: 2 })
   assert.deepEqual(pure.floorClickMessage('box_put', 1, 2),
     { type: 'box_put', x: 1, y: 2 })
-  assert.match(appSource, /pure\.floorClickMessage\(tool, x, y, 0\.8\)/)
+})
+
+test('floorClickEffects は送る形と印の出す・消すをまとめて返す', () => {
+  for (const tool of ['view', 'box_remove', 'unknown']) {
+    assert.deepEqual(pure.floorClickEffects(tool, 1, 2), { message: null, marker: null }, tool)
+  }
+  assert.deepEqual(pure.floorClickEffects('person_goto', 1, 2, 0.8), {
+    message: { type: 'person_goto', x: 1, y: 2, speed: 0.8 },
+    marker: 'show',
+  })
+  assert.deepEqual(pure.floorClickEffects('person_place', 1, 2), {
+    message: { type: 'person_place', x: 1, y: 2 },
+    marker: 'clear',
+  })
+  assert.deepEqual(pure.floorClickEffects('box_put', 1, 2), {
+    message: { type: 'box_put', x: 1, y: 2 },
+    marker: null,
+  })
+  assert.match(appSource, /const effects = pure\.floorClickEffects\(tool, x, y, 0\.8\)/)
+  assert.match(appSource, /if \(!effects\.message\) return/)
+  assert.match(appSource, /if \(effects\.marker === 'show'\) showDestinationMarker\(x, y\)/)
+  assert.match(appSource, /else if \(effects\.marker === 'clear'\) clearDestinationMarker\('person_place'\)/)
+  assert.match(appSource, /send\(effects\.message\)/)
 })
 
 test('orbitDragKind は自由視点で右ドラッグか Shift＋左ドラッグを平行移動にする', () => {
@@ -266,7 +288,6 @@ test('destinationMarkerShouldClear は到着と各種の解除で印を消す', 
   }
   assert.equal(pure.destinationMarkerShouldClear(marker, null, null), false)
   assert.match(appSource, /pure\.destinationMarkerShouldClear\(/)
-  assert.match(appSource, /showDestinationMarker\(x, y\)/)
 })
 
 test('人を消すと非表示にし、サーバの person_hidden に従う', () => {

@@ -518,11 +518,11 @@ renderer.domElement.addEventListener('pointerup', (event) => {
     [origin.x, origin.y, origin.z], [dir.x, dir.y, dir.z])
   if (!hit || !pure.isInsideBounds(hit[0], hit[1], bounds)) return
   const [x, y] = hit
-  const message = pure.floorClickMessage(tool, x, y, 0.8)
-  if (!message) return
-  if (tool === 'person_goto') showDestinationMarker(x, y)
-  else if (tool === 'person_place') clearDestinationMarker('person_place')
-  send(message)
+  const effects = pure.floorClickEffects(tool, x, y, 0.8)
+  if (!effects.message) return
+  if (effects.marker === 'show') showDestinationMarker(x, y)
+  else if (effects.marker === 'clear') clearDestinationMarker('person_place')
+  send(effects.message)
 })
 
 // ── ツールバーと分割線 ─────────────────────────────────────────

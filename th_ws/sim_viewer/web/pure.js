@@ -25,6 +25,16 @@ export function floorClickMessage(tool, x, y, speed = 0.8) {
   return null
 }
 
+// 床クリックの効果を 1 つにまとめる。message を送り、marker が show なら
+// 行き先の印を出し、clear なら（人を置き直したので）印を消す。
+export function floorClickEffects(tool, x, y, speed = 0.8) {
+  const message = floorClickMessage(tool, x, y, speed)
+  if (!message) return { message: null, marker: null }
+  if (tool === 'person_goto') return { message, marker: 'show' }
+  if (tool === 'person_place') return { message, marker: 'clear' }
+  return { message, marker: null }
+}
+
 // 自由視点のドラッグ種別。右ドラッグか Shift＋左ドラッグで平行移動、
 // 左ドラッグは「操作しない」のときだけ回転。視点が自由でなければ none。
 export function orbitDragKind({ viewMode, tool = 'view', button = 0, shiftKey = false }) {
