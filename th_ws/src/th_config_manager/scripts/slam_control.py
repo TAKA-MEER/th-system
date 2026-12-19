@@ -117,6 +117,14 @@ DESERIALIZE_TIMEOUT_SEC     = 60.0  # deserialize_map は 6.9MB のポーズグ�
                                      # が 30 秒を超えて 1 回目で失敗する実測があった
                                      # ため 60 秒に緩める（通常の大きさの会場地図は
                                      # 1 回目で開けること。D121）。
+DESERIALIZE_WARMUP_ATTEMPT_SEC = 2.0  # #92: 作り直した直後、deserialize_map の
+                                      # 返事の通り道（DDS の発見）がつながったかを
+                                      # 確かめる 1 回の待ち。地図は 0.13 秒で読めて
+                                      # いるのに、slam_toolbox が返事を捨てる
+                                      # （"failed to send response ... (timeout)"）
+                                      # ため、本物を呼ぶ前に空のファイル名で
+                                      # 応答が返ることだけを短い間隔で確かめる。
+                                      # 全体の上限は RESTART_CALL_TIMEOUT_SEC。
 MAP_SAVE_ATTEMPTS          = 3      # A-21: 占有格子（pgm/yaml）の書き出しを
                                      # やり直す回数。2026-11-13 実機 T-21 で、
                                      # 通信が一瞬切れた瞬間の保存で map_saver が
@@ -173,8 +181,9 @@ from th_config_manager.slam_control_logic import (
     localization_retry_call,
     map_instance_ids_match, map_patch_target,
     map_session_base_dir, map_session_filename, map_session_name,
-    open_session_error, read_venue_view_rotation, rotate_map_previous,
-    slam_restart_complete, venue_session_mode, write_venue_view_rotation,
+    open_session_error, read_venue_view_rotation, response_retry_call,
+    rotate_map_previous, slam_restart_complete, venue_session_mode,
+    write_venue_view_rotation,
 )
 
 
@@ -1187,11 +1196,45 @@ class SlamControl(Node):
             return 'slam_toolbox の set_localization_mode サービスが復帰しません'
         return None
 
+    def _monotonic(self) -> float:
+        """いまの monotonic 秒。試験で時計を差し替えられるよう 1 か所にまとめる。"""
+        return time.monotonic()
+
+    def _warmup_deserialize(self) -> "str | None":
+        """deserialize_map の返事の通り道がつながるまで、空のファイル名で呼び直す。
+
+        作り直した直後は DDS の発見が片側だけ済んでいて、slam_toolbox が処理済みの
+        返事を捨てる（"failed to send response ... (timeout)"）。ファイル名を空に
+        した deserialize_map は slam_toolbox 側で何もしない（地図は変わらない）ので、
+        返事が返ることだけを確かめるのに使える。返事が来たら中身に関わらず止める。
+        上限まで来なければエラー文字列を返す（本物は呼ばない）。
+        """
+        req = DeserializePoseGraph.Request()
+        req.filename = ''
+        req.match_type = 3   # LOCALIZE_AT_POSE（空のファイル名なので何もしない）
+        _result, err = response_retry_call(
+            lambda attempt_timeout: call_and_wait(
+                self, self._cli_deserialize, req, attempt_timeout),
+            total_timeout_sec=RESTART_CALL_TIMEOUT_SEC,
+            attempt_timeout_sec=DESERIALIZE_WARMUP_ATTEMPT_SEC,
+            now=self._monotonic)
+        if err:
+            return ('deserialize_map の返事が届きません'
+                    f'（slam_toolbox と通じていません）: {err}')
+        return None
+
     def _handle_map_reload(self, response, base: str, request=None):
         """slam_toolbox を作り直してから deserialize_map で地図を読み直す（WS-9S）。
 
         順序: (ファイル存在確認) → slam_toolbox を SIGTERM して respawn を待つ
-              → _set_localization(True) → deserialize_map を **1 回だけ**
+              → _set_localization(True) → 返事の通り道の確かめ（空のファイル名で
+              deserialize_map を呼び直す） → deserialize_map を **1 回だけ**
+
+        #92: 作り直した直後は deserialize_map の返事の通り道がまだつながって
+        いないことがある。本物を呼ぶ前に、ファイル名を空にした deserialize_map
+        （slam_toolbox 側では何もしない）で返事が返ることだけを確かめる。返事が
+        来なければ本物は呼ばずに失敗にする（地図は読めているのに 60 秒待って
+        失敗し、地図も捨てていた）。
 
         WS-9S: 経路選択のたび長寿命ノードへ deserialize を反復するとポーズグラフが
         上乗せされ、`/map` が選択のたび形を変え `map→odom` が数 m 飛ぶ（2026-09-04
@@ -1245,6 +1288,15 @@ class SlamControl(Node):
             if err:
                 return self._finish(response, f'localization モード切替失敗: {err}', '')
 
+            # #92: 本物を呼ぶ前に、deserialize_map の返事の通り道がつながったかを
+            # 空のファイル名で確かめる（slam_toolbox 側では何もしない）。ここで
+            # 返事が来ないまま本物を呼ぶと、地図は読めているのに返事を捨てられ、
+            # DESERIALIZE_TIMEOUT_SEC(60 秒) 待って失敗していた。
+            self._set_open_stage('loading')
+            err = self._warmup_deserialize()
+            if err:
+                return self._finish(response, err, '')
+
             # map_freezer: ここから deserialize が終わるまでに届く地図が、開いた地図の
             # 写しになる。respawn 済みでグラフは空なので、これより前の地図は含まれない。
             self._publish_anchor('opening')
@@ -1257,7 +1309,6 @@ class SlamControl(Node):
                 req.initial_pose.y = float(request.initial_y)
                 req.initial_pose.theta = float(request.initial_yaw)
 
-            self._set_open_stage('loading')
             _result, err = call_and_wait(
                 self, self._cli_deserialize, req, DESERIALIZE_TIMEOUT_SEC)
             if err:
