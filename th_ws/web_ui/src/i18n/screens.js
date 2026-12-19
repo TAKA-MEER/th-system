@@ -720,6 +720,8 @@ export const S21_HOME_RETRY_LATER = 'あとで'
 export const S21_PIN_MOVE = '移動'
 export const S21_NEXT_DEST_TITLE = '次の行き先'
 export const S21_DEST_HOME = '待機場所'
+// #68: 行き先が無い待機（AT_HOME）で機体が待機場所ピンの上にいないときの見出し
+export const S21_WHERE_MIDWAY = '途中で止まっています'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
 // 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
 export const S21_DEST_NEXT_DEST = '次の行き先'
