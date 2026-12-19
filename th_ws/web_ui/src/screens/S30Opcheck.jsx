@@ -141,11 +141,37 @@ function useStickyVerdict(status, item) {
 function EstopPict({ pushed }) {
   return (
     <svg viewBox="0 0 200 170" aria-hidden="true">
+      {/* 戻す絵の楕円の矢印: 奥（上側）の弧はボタンの後ろに隠れるよう先に描く。
+          右へひねる＝上から見て時計回りなので、手前（下側）の弧は右から左へ動き、左寄りに左向きの矢じりを置く。 */}
+      {!pushed && (
+        <path
+          data-testid="s30-estop-release-arrow-back"
+          d="M12 100A88 22 0 0 1 188 100"
+          stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round"
+        />
+      )}
       <rect x="30" y={pushed ? 96 : 80} width="140" height={pushed ? 40 : 56} rx="10" fill="#b71c1c" />
       <rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" strokeWidth="2" />
       {pushed
-        ? <path d="M100 10v60M80 50l20 22 20-22" stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round" />
-        : <path d="M60 40a45 45 0 0 1 80 0M140 40l4-22M140 40l-20-6" stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round" />}
+        ? <path
+            data-testid="s30-estop-push-arrow"
+            d="M100 10v60M80 50l20 22 20-22"
+            stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round"
+          />
+        : (
+          <>
+            <path
+              data-testid="s30-estop-release-arrow"
+              d="M188 100A88 22 0 0 1 12 100"
+              stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round"
+            />
+            <polygon
+              data-testid="s30-estop-release-arrowhead"
+              points="24,114 43,108 41,122"
+              fill="currentColor"
+            />
+          </>
+        )}
     </svg>
   )
 }

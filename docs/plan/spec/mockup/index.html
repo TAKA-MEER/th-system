@@ -737,7 +737,7 @@ const P = {
   play:'<path d="M7 5l12 7-12 7z" fill="currentColor" stroke="none"/>',
   warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><circle cx="12" cy="18" r=".6" fill="currentColor"/>',
   lidar:'<circle cx="12" cy="14" r="3"/><path d="M5.5 7.5a9 9 0 0 1 13 0M8 10a5.5 5.5 0 0 1 8 0"/><path d="M12 17v4"/>',
-  estopBtn:'<rect x="4" y="14" width="16" height="7" rx="1"/><path d="M6 14c0-4 2.7-6 6-6s6 2 6 6"/><path d="M16.5 4.5a6 6 0 0 1 3 4"/><path d="M20 5.5l-.5 3-3-.3"/>',
+  estopBtn:'<rect x="4" y="14" width="16" height="7" rx="1"/><path d="M6 14c0-4 2.7-6 6-6s6 2 6 6"/><path d="M2 11A10 3 0 0 1 6 8.6"/><path d="M18 8.6A10 3 0 0 1 22 11"/><path d="M22 11A10 3 0 0 1 7.5 13.68"/><polygon points="1.2,11.7 8.34,11.01 6.66,16.35" fill="currentColor" stroke="none"/>',
   release:'<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 3.5v3.5h3.5"/>',
 }
 const ic = (k, extra='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${P[k]}</svg>`
@@ -2042,8 +2042,11 @@ function checkView(){
     foot:`${btn('chkQuit',quitLabel,{dis:!running,why:'確かめている間だけ使えます',help:'quit'})}<span class="grow"></span>${btn('chkRun','確かめる',{cls:'fwd',dis:running,why:'確かめています',help:'advance'})}`})
 }
 function estopPict(pushed){
-  return `<svg viewBox="0 0 200 170"><rect x="30" y="${pushed?96:80}" width="140" height="${pushed?40:56}" rx="10" fill="#b71c1c"/><rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" stroke-width="2"/>
-    ${pushed?'<path d="M100 10v60M80 50l20 22 20-22" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round"/>':'<path d="M60 40a45 45 0 0 1 80 0M140 40l4-22M140 40l-20-6" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round"/>'}</svg>`
+  const back = pushed ? '' : '<path d="M12 100A88 22 0 0 1 188 100" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round"/>'
+  const front = pushed
+    ? '<path d="M100 10v60M80 50l20 22 20-22" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round"/>'
+    : '<path d="M188 100A88 22 0 0 1 12 100" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round"/><polygon points="24,114 43,108 41,122" fill="currentColor"/>'
+  return `<svg viewBox="0 0 200 170">${back}<rect x="30" y="${pushed?96:80}" width="140" height="${pushed?40:56}" rx="10" fill="#b71c1c"/><rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" stroke-width="2"/>${front}</svg>`
 }
 const robotMini = () => `<svg viewBox="0 0 60 60" width="60" height="60"><rect x="6" y="6" width="48" height="48" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/><path d="M20 40L30 16L40 40Z" style="fill:var(--robot,#7fb4ee)"/></svg>`
 

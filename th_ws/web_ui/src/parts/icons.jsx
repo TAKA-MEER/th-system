@@ -243,11 +243,16 @@ export function IconBack() {
   )
 }
 // 機体の非常停止ボタン（ひねって戻す）。モックアップ ic('estopBtn')。W-2（CARRY）の絵
+// ドームのまわりを回る楕円の矢印（上から見て時計回り＝手前は右から左へ、左寄りに左向きの矢じり）。
+// 奥側の弧はドームに隠れるところで切る。
 export function IconEstopKnob() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="4" y="14" width="16" height="7" rx="1" /><path d="M6 14c0-4 2.7-6 6-6s6 2 6 6" />
-      <path d="M16.5 4.5a6 6 0 0 1 3 4" /><path d="M20 5.5l-.5 3-3-.3" />
+      <path data-testid="estop-knob-arrow-back-left" d="M2 11A10 3 0 0 1 6 8.6" />
+      <path data-testid="estop-knob-arrow-back-right" d="M18 8.6A10 3 0 0 1 22 11" />
+      <path data-testid="estop-knob-arrow" d="M22 11A10 3 0 0 1 7.5 13.68" />
+      <polygon data-testid="estop-knob-arrowhead" points="1.2,11.7 8.34,11.01 6.66,16.35" fill="currentColor" stroke="none" />
     </svg>
   )
 }
