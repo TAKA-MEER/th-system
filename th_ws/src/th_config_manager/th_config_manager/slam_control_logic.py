@@ -297,16 +297,17 @@ def map_patch_target(open_route_base: str, venue_loaded: bool) -> "tuple[str, st
     return None
 
 
-def localization_retry_call(call_once, *, total_timeout_sec: float,
-                            attempt_timeout_sec: float, now=time.monotonic):
-    """set_localization_mode の呼び直し（純ロジック。ROS なしで試験できる）。
+def response_retry_call(call_once, *, total_timeout_sec: float,
+                        attempt_timeout_sec: float, now=time.monotonic):
+    """応答が返るまで（上限つきで）呼び直す汎用ロジック（ROS なしで試験できる）。
 
+    set_localization_mode と deserialize_map（返事の通り道の確かめ）が共用する。
     call_once(timeout_s) -> (result, err)。err は「応答なし（タイムアウト）」を表し、
-    result が返った場合（success=False も含む）は err=None になる。
+    result が返った場合（success=False など中身が失敗でも）は err=None になる。
 
     - 1 回の待ちは attempt_timeout_sec（ただし残り時間で頭打ち）。
     - 応答なしのときだけ呼び直し、全体は total_timeout_sec を超えない。
-    - 応答が返ったら（success=False でも）呼び直さない。そのまま返す。
+    - 応答が返ったら（中身が失敗でも）呼び直さない。そのまま返す。
     """
     start = now()
     result, err = None, '応答がタイムアウトしました'
@@ -317,3 +318,14 @@ def localization_retry_call(call_once, *, total_timeout_sec: float,
         result, err = call_once(min(attempt_timeout_sec, remaining))
         if err is None:
             return result, err
+
+
+def localization_retry_call(call_once, *, total_timeout_sec: float,
+                            attempt_timeout_sec: float, now=time.monotonic):
+    """set_localization_mode の呼び直し（汎用の response_retry_call へ委譲）。
+
+    名前は既存の呼び出し・試験との互換のため残す。挙動は response_retry_call と同じ。
+    """
+    return response_retry_call(
+        call_once, total_timeout_sec=total_timeout_sec,
+        attempt_timeout_sec=attempt_timeout_sec, now=now)
