@@ -65,6 +65,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_slam_control_logic
     test/test_slam_control_logic.py
     TIMEOUT 30)
+  # #92: deserialize_map の返事の通り道を空のファイル名で確かめる呼び直し
+  # （response_retry_call）の純ロジック。ROS2 不要
+  ament_add_pytest_test(test_deserialize_warmup_core
+    test/test_deserialize_warmup_core.py
+    TIMEOUT 30)
   # Spec-onsite §4.0.2: 地図更新 OFF の間 /map を凍結する判定と状態機械
   # （map_freezer_core）と配線の静的確認。ROS2 不要
   ament_add_pytest_test(test_map_freezer_core
