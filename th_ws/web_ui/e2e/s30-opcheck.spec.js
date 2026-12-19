@@ -508,3 +508,50 @@ test('LiDAR: 機体の知らせが 5 秒途切れたら、応答なしと次に�
   await expect(page.getByTestId('s30-no-reply')).toHaveCount(0)
   await expect(page.getByTestId('s30-no-reply')).toContainText('やめる', { timeout: 8000 })
 })
+
+// #90: 非常停止の「戻す」の絵は、ボタンのまわりを回る楕円の矢印。
+// 右へひねる＝上から見て時計回りなので、手前（下側）の弧は右から左へ動き、左寄りに左向きの矢じりを置く。
+// 押す側は下向きの矢印のまま。
+function parsePoints(points) {
+  return points.trim().split(/\s+/).map((p) => p.split(',').map(Number))
+}
+
+test('ESTOP: 「戻す」の絵はボタンのまわりを回る楕円の矢印で、手前の左寄りに左向きの矢じりがある (#90)', async ({ page }) => {
+  await gotoS30(page, { state: { state: 'LIST' } })
+  const back = page.getByTestId('s30-estop-release-arrow-back')
+  const front = page.getByTestId('s30-estop-release-arrow')
+  await expect(back).toHaveCount(1)
+  await expect(front).toHaveCount(1)
+
+  // 楕円の輪: 奥と手前の弧を合わせた幅が高さより十分大きい（横長の輪）
+  const ring = await page.evaluate(() => {
+    const box = (id) => document.querySelector(`[data-testid="${id}"]`).getBBox()
+    const a = box('s30-estop-release-arrow-back')
+    const b = box('s30-estop-release-arrow')
+    return {
+      width: Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x),
+      height: Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y),
+    }
+  })
+  expect(ring.width).toBeGreaterThan(ring.height * 2)
+
+  // 手前の弧は中心より下だけなので、その bbox の上端が楕円の中心の高さ
+  const centerY = await front.evaluate((el) => el.getBBox().y)
+  // points の先頭が矢じりの先端、残り 2 点が根元（実装の約束）
+  const points = parsePoints(await page.getByTestId('s30-estop-release-arrowhead').getAttribute('points'))
+  const [tip, ...roots] = points
+  expect(roots).toHaveLength(2)
+  // 左向き: 先端の x が根元 2 点の x より小さい
+  expect(tip[0]).toBeLessThan(roots[0][0])
+  expect(tip[0]).toBeLessThan(roots[1][0])
+  // 手前: 先端も根元の中点も楕円の中心より下
+  expect(tip[1]).toBeGreaterThan(centerY)
+  expect((roots[0][1] + roots[1][1]) / 2).toBeGreaterThan(centerY)
+})
+
+test('ESTOP: 「押す」の絵は下向きの矢印のまま (#90)', async ({ page }) => {
+  await gotoS30(page, { state: { state: 'LIST' } })
+  const push = page.getByTestId('s30-estop-push-arrow')
+  await expect(push).toHaveCount(1)
+  await expect(push).toHaveAttribute('d', 'M100 10v60M80 50l20 22 20-22')
+})
