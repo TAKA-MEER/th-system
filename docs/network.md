@@ -522,6 +522,13 @@ ESP32 側は同じ形をそのアドレス・ポートへ送り、返事の `pla
    ```
    起動ログに `rpi_serial_relay_run: ESP32 のポート = ...` が出る。候補が 0 個なら 60 秒待って
    終了、2 個以上なら取り違え防止のため起動せず候補を列挙して終了する（`Restart=always` で再試行）。
+
+   > **2026-12-21 から、実機は自動選択ではなく駆動用 ESP32 の ID を固定している。**昇降機 ESP32 も
+   > ラズパイに USB でつなぎ、候補が 2 個になって中継が起動しなくなったため。固定はラズパイの
+   > `/etc/systemd/system/rpi-serial-relay.service.d/port.conf` の `RELAY_SERIAL_PORT`（by-id のパス）で行う。
+   > **駆動用 ESP32 を交換したら、このファイルの ID を直して** `sudo systemctl daemon-reload` と
+   > `sudo systemctl restart rpi-serial-relay` を実行する。
+   > ID（末尾）: 駆動用 = `80763483d099ef11b77f117161ce3355`、昇降機 = `2220e2ce0324ed11ac9e8ee8f9a97352`。
 4. **導入直後に必ず確認すること（advisor 指摘・2026-09-05）**: `pi_serial_relay`
    の起動・再起動のたびに ESP32 が誤って再リセットされていないか。ESP32 の
    起動バナーは電源投入直後の一度しか出ないはずなので、`journalctl -u
@@ -540,7 +547,7 @@ ESP32 側は同じ形をそのアドレス・ポートへ送り、返事の `pla
 | 症状 | 原因 | 対処 |
 | --- | --- | --- |
 | `wheel_feedback` が毎周期バーストする（標準偏差 0.04〜0.08s） | `pi_serial_relay` の `ser.read` が固定50msポーリングになっており、ESP32 の100ms送信周期とビート（うなり）を起こしていた。pyserial の `read(size)` は「timeout の間 size バイト溜まるまで待つ」実装なので、`size > 1` に有限 timeout を付けると必ず timeout の粒度で足止めされる | `read(1, timeout=None)` で1バイト待ち → `in_waiting` 分をまとめて読む2段構えに変更（[`ad3960d`](https://github.com/TAKA-MEER/th-system/commit/ad3960d)）。**教示再生のふらつきの直接原因だった** |
-| サービスが起動しない | （旧構成）unit に固定した by-id が ESP32 交換で消えた（2026-10-14）。現行はラッパーが自動選択するので起きない | `journalctl -u rpi-serial-relay` でラッパーの「候補が 0／複数」メッセージを見る。`ls -l /dev/serial/by-id/` で LiDAR 以外が 1 つか確認 |
+| サービスが起動しない | （旧構成）unit に固定した by-id が ESP32 交換で消えた（2026-10-14）。ラッパーの自動選択では起きないが、2026-12-21 から実機は ID を固定しているので、交換したら `port.conf` を直す（手順 3）。固定が無いまま USB-UART を増やすと「候補が 2 個」で起動しない | `journalctl -u rpi-serial-relay` でラッパーの「候補が 0／複数」メッセージを見る。`ls -l /dev/serial/by-id/` で LiDAR 以外が 1 つか確認 |
 | `pip3: command not found` | ラズパイに `pip3` が無く、`ip route` に default gateway も無い（インターネット非接続） | 上記の wheel 手配り方式（手順2） |
 
 ESP32 の誤リセット（ラッパーの `stty -hupcl` と `open()` 前の DTR/RTS 落としが
