@@ -422,7 +422,8 @@ class TestPinReregister(unittest.TestCase):
         self.assertTrue(res.success, res.message)
         return res
 
-    def test_pin_generation_follows_position_only(self):
+    def test_zz_pin_generation_follows_position_only(self):
+        # 全部消すところまで通すので、種のピンを使う試験より後に回す（名前順）。
         self._set_current_map('gen-A')
         ids = []
         for x in (-3.0, -4.0):
