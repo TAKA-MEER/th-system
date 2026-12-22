@@ -8,7 +8,8 @@ Spec-webui.md §3.11「次の配電盤」「着いたことのある配電盤」
 残すもの（to_dict）: 着いた盤の id、最後に着いた盤、途中で止めた「向かっていた盤」、
 会場地図の識別子（/map_session/status の instance_id）、日付、盤の並び。
 「次の配電盤」はこの記録から決めるので、制御系の再起動や地図の開き直しの
-あとも続きの番号になる（2026-12-23）。
+あとも続きの番号になる（2026-12-23）。会場地図は待機場所で開くので、開いた
+ときからいる待機場所は「着いた」と数えない。
 """
 
 from __future__ import annotations
@@ -51,6 +52,9 @@ class PanelProgress:
         self._home = None           # (id, x, y)
         self._outside = set()       # 開いてから一度でも離れた所にいた盤（「来た」の判定）
         self._on_home = False
+        # 会場地図を開いたときから待機場所にいて、まだ一度も離れていない。
+        # None は位置も待機場所もまだ分からず、決めていない。
+        self._home_from_open = None
 
     def to_dict(self):
         return {
@@ -82,6 +86,7 @@ class PanelProgress:
         loaded = venue_mode == 'LOCALIZING'
         if loaded and not self.loaded:
             self._outside.clear()
+            self._home_from_open = None
             self._samples.clear()
             self.still = False
         self.loaded = loaded
@@ -155,13 +160,20 @@ class PanelProgress:
                 # （そこで中断しても同じ。いったん離れて来直せば数える）。
                 self._outside.discard(pid)
 
+        if self._home is not None:
+            near_home = self._home_dist() < ARRIVED_M
+            if self._home_from_open is None:
+                self._home_from_open = near_home   # 最初に分かった位置で決める
+            elif not near_home:
+                self._home_from_open = False       # 離れた。戻れば「着いた」
+
         on_home = self._is_on_home()
         if not on_home:
             self._on_home = False
         if not (self.still and self.mode in COUNT_MODES):
             return
         if on_home:
-            if not self._on_home:
+            if not (self._on_home or self._home_from_open):
                 # 待機場所に着いた。2 周目は 1 番から（着いた印は残す）。
                 self.last = None
                 self.heading = None
@@ -181,10 +193,13 @@ class PanelProgress:
             return None
         return min(self.order, key=self._dist)
 
+    def _home_dist(self):
+        return math.hypot(self._home[1] - self.pose[0], self._home[2] - self.pose[1])
+
     def _is_on_home(self):
         if self.pose is None or self._home is None:
             return False
-        d = math.hypot(self._home[1] - self.pose[0], self._home[2] - self.pose[1])
+        d = self._home_dist()
         if d >= ARRIVED_M:
             return False
         return all(d < self._dist(pid) for pid in self._panels)
@@ -218,7 +233,10 @@ class PanelProgress:
         if not self.order:
             return (NEXT_NONE, '')
         first = (NEXT_PANEL, self.order[0])
-        if self._start_from_first() or self._is_on_home():
+        if self._start_from_first():
+            return first
+        # 開いたときからいる待機場所では、記録の続きを出す。
+        if self._is_on_home() and not self._home_from_open:
             return first
         if self.heading in self._panels and not self._in_front_of_last():
             return (NEXT_PANEL, self.heading)
@@ -227,6 +245,8 @@ class PanelProgress:
         i = self.order.index(self.last) + 1
         if i < len(self.order):
             return (NEXT_PANEL, self.order[i])
+        if self._home_from_open:
+            return first   # 最後の盤のあとで、もう待機場所にいる
         return (NEXT_HOME, self._home[0] if self._home else '')
 
     def snapshot(self):
