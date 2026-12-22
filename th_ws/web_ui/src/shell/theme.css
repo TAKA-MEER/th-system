@@ -343,7 +343,9 @@ table.lst td.r{text-align:right}
    地図 SVG と対象選択レーダー。mockup の .mapWrap svg とデータテンプレート
    radar の狙い（幅なりに伸びて、操作カードを画面外へ押さない）を踏襲する。
    max-height はモックアップの .mapWrap svg{max-height:min(42cqh,300px)} 相当。 */
-.screen#s20 .mapWrap svg,.screen#s21 .mapWrap svg{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
+/* 当てるのは地図の部品（.mapWrapInner＝地図の SVG と、その上の道具）の中だけ。.mapWrap 全体に
+   当てると、ピンの吹き出しのボタンのアイコン（svg.ic）まで幅 100% に広がる。 */
+.screen#s20 .mapWrapInner svg,.screen#s21 .mapWrapInner svg{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
   background:var(--map-unk);border:1px solid var(--bd);border-radius:var(--r)}
 /* brief-onsite-ux2 F-3: 占有格子ラスタは canvas→toDataURL()→SVG <image> で
    描いており、S-13/S-14（RoutePreview、canvas 直描き + imageSmoothingEnabled
