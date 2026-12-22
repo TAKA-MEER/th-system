@@ -7,7 +7,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const I18N_DIR = fileURLToPath(new URL('../../src/i18n/', import.meta.url))
-const BANNED = /ESP32|ラズパイ|Raspberry|Wi-Fi|車輪/
+const REPAIR_HINTS = fileURLToPath(new URL('../../src/generated/repair_hints.json', import.meta.url))
+const BANNED = /ESP32|ラズパイ|Raspberry|Wi-Fi|車輪|左輪|右輪/
 
 // 画面の文として許すもの（キーは文字列リテラルの中身そのもの）。
 const ALLOWED = new Map([
@@ -73,7 +74,7 @@ test('許す一覧には理由がある', () => {
   }
 })
 
-test('i18n の画面に出る文に ESP32・ラズパイ・Wi-Fi・車輪が無い（許す一覧だけ除く）', () => {
+test('i18n の画面に出る文に ESP32・ラズパイ・Wi-Fi・車輪・左輪・右輪が無い（許す一覧だけ除く）', () => {
   const files = readdirSync(I18N_DIR).filter((f) => f.endsWith('.js'))
   assert.ok(files.length >= 8, `i18n のファイルが少なすぎる: ${files.join(', ')}`)
   const seenAllowed = new Set()
@@ -90,6 +91,20 @@ test('i18n の画面に出る文に ESP32・ラズパイ・Wi-Fi・車輪が無�
   for (const s of ALLOWED.keys()) {
     assert.ok(seenAllowed.has(s), `許す一覧の「${s}」が i18n に見当たらない（もう要らない）`)
   }
+})
+
+test('故障診断の対処の文に製品名・車輪・左輪・右輪が無い', () => {
+  const data = JSON.parse(readFileSync(REPAIR_HINTS, 'utf8'))
+  const texts = []
+  const walk = (v) => {
+    if (typeof v === 'string') texts.push(v)
+    else if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+  }
+  walk(data)
+  assert.ok(texts.length >= 20, `対処の文が少なすぎる: ${texts.length}`)
+  const bad = texts.filter((s) => BANNED.test(s))
+  assert.deepEqual(bad, [], `故障診断の対処の文に製品名／車輪が残っている: ${JSON.stringify(bad)}`)
 })
 
 test('S-00 の箱名は無線・有線とも「機体の通信装置」、ESP32 の箱は「走行制御MCU」', async () => {
