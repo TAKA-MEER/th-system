@@ -610,6 +610,8 @@ export const S20_REG_HOME_SHORT = '待機場所を登録'
 export const S20_RETURN_HOME_SHORT = '待機場所に戻る'
 export const S20_REG_PANEL_SHORT = '配電盤を登録'
 export const S20_RESUME = '続きから再開'
+// 続きから再開の前提（前回の会場地図を開く初期姿勢＝待機場所ピン。Spec-webui §3.10）。
+export const S20_RESUME_HINT = '機体を待機場所に置いてから押してください'
 export const S20_START_MAPPING = '地図作成を開始'
 export const S20_ENTRY_REMAINING = (n) => `前回の試験場内地図とピン（${n} 件）が残っています`
 export const S20_PIN_COUNT = (n) => `ピン ${n} 件`

@@ -1265,7 +1265,7 @@ function prepView(){
   mainInner += `<div class="mapctl">${btn('rotL','左へ回す',{icon:'rotL',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('rotR','右へ回す',{icon:'rotR',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('ordStart','順番を決める',{dis:!mapping||!!p.ordering,why:'地図作成中に決められます'})}</div>`
   if (s!=='entry' && p.method==='person') mainInner += radarSVG(false, !S.tracker)   // H1-5: レーダーは「人の位置で」の登録の間だけ地図の右上に重ねる（§3.10）
   if (p.note) mainInner += `<div class="s20-notes" data-btn data-act="noteClose">${p.note}<div style="text-align:right"><span style="font-weight:800">閉じる</span></div></div>`   // #75: 登録の結果は上部中央（道具・窓・吹き出し・帯と重ならない）
-  if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p>
+  if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p>機体を待機場所に置いてから押してください</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
       ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`
   if (s==='entry_loading') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
@@ -1478,6 +1478,7 @@ const NOTES = {
   },
   prep:{
     changed:[
+      '<b>2026-12-23</b>: 入口の「続きから再開」は前回の会場地図を開いてから地図作成を続ける。「機体を待機場所に置いてから押してください」を足した',
       '<b>2026-12-17（#74・#75）</b>: 下がっても壁から離れない向きでは「壁から離して登録」と点線ピンを出さず案内だけ出す（切り替え「下がっても離れない向き」で試せる）。登録の結果は地図の上端中央に出て道具・窓・吹き出し・帯と重ならず折り返す',
       '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。左上の操作バー・主表示（地図＋レーダー＋地図の道具＋地図の下の登録の帯）・右列 ① ピンの件数 ② 停止│走行（予約。S-14 と同じ高さ）③ 保存・待機場所に戻る ④ 手動（常設）。A〜C の配置の案は消した',
       '<b>2026-11-22（3）</b>: 帯は登録の帯に重ねて出し、地図の大きさを変えない（D66）。順番の番号は配電盤の印の中に出す（D67）',

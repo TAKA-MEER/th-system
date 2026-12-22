@@ -169,3 +169,123 @@ def test_g_route_reload_replaces_venue(slam, probe, monkeypatch, tmp_path):
     res = _open(slam, slot='ROUTE')
     assert res.success is True, res.message
     assert _mode(slam, probe) == 'UNLOADED'
+
+
+# ── 「続きから再開」(/map_session/open VENUE resume) の分岐（Spec-onsite §2）──
+def _resume_patch(slam, monkeypatch, tmp_path, saved_id='map-a', pins_id='map-a'):
+    """slam_toolbox への呼び出しを記録する。calls に順に積む。"""
+    _patch(slam, monkeypatch, tmp_path)
+    base = slam._map_session_base('VENUE', 'venue')
+    with open(base + '.instance_id', 'w') as f:
+        f.write(saved_id)
+    slam._pins_map_instance_id = pins_id
+    slam._home_pose = (1.0, 2.0, 0.5)
+    calls = []
+    monkeypatch.setattr(slam, '_kill_slam_toolbox',
+                        lambda: calls.append(('kill',)) or [424242])
+    monkeypatch.setattr(slam, '_set_localization',
+                        lambda on, *a: calls.append(('loc', on)))
+
+    def call(node, cli, req, timeout):
+        if getattr(req, 'filename', ''):
+            calls.append(('deserialize', req.match_type, req.initial_pose.x,
+                          req.initial_pose.y, req.initial_pose.theta))
+        return SimpleNamespace(), None
+
+    monkeypatch.setattr(slam_control, 'call_and_wait', call)
+    monkeypatch.setattr(slam, '_verify_graph_loaded', lambda b: None)
+    return calls
+
+
+def test_resume_same_map_does_not_reopen(slam, probe, monkeypatch, tmp_path):
+    calls = _resume_patch(slam, monkeypatch, tmp_path, saved_id=slam._instance_id)
+    res = _open(slam, mode='resume')
+    assert res.success is True, res.message
+    assert calls == []
+    assert slam._mapping_active is True
+    assert slam._venue_dirty is True
+    assert _mode(slam, probe) == 'MAPPING'
+
+
+def test_resume_other_map_opens_in_mapping_mode_with_home_pose(
+        slam, probe, monkeypatch, tmp_path):
+    calls = _resume_patch(slam, monkeypatch, tmp_path)
+    slam._open_route_base = '/x/route'
+    res = _open(slam, mode='resume')
+    assert res.success is True, res.message
+    assert calls == [('kill',), ('loc', False), ('deserialize', 2, 1.0, 2.0, 0.5)]
+    assert slam._instance_id == 'map-a'
+    assert slam._mapping_active is True
+    assert slam._venue_dirty is True
+    assert slam._open_route_base == ''
+    assert _mode(slam, probe) == 'MAPPING'
+    # もう一度押しても開き直さない
+    calls.clear()
+    assert _open(slam, mode='resume').success is True
+    assert calls == []
+
+
+def test_resume_after_route_reload_reopens(slam, monkeypatch, tmp_path):
+    """経路の地図を読み直すと生存世代は同じままなので、別に覚えて開き直す。"""
+    calls = _resume_patch(slam, monkeypatch, tmp_path, saved_id=slam._instance_id,
+                          pins_id=slam._instance_id)
+    assert _open(slam, slot='ROUTE').success is True
+    calls.clear()
+    assert _open(slam, mode='resume').success is True
+    assert ('kill',) in calls
+
+
+@pytest.mark.parametrize('broken', ['no_file', 'no_pins', 'other_pins'])
+def test_resume_without_usable_map_touches_nothing(slam, monkeypatch, tmp_path, broken):
+    calls = _resume_patch(slam, monkeypatch, tmp_path,
+                          pins_id='other' if broken == 'other_pins' else 'map-a')
+    if broken == 'no_file':
+        os.remove(slam._map_session_base('VENUE', 'venue') + '.posegraph')
+    if broken == 'no_pins':
+        slam._home_pose = None
+    slam._set_active(False)
+    res = _open(slam, mode='resume')
+    assert res.success is False
+    assert res.message
+    assert calls == []
+    assert slam._mapping_active is False
+    assert slam._venue_dirty is False
+
+
+@pytest.mark.parametrize('fail', ['switch', 'deserialize', 'not_loaded'])
+def test_resume_failure_does_not_start_mapping(slam, monkeypatch, tmp_path, fail):
+    calls = _resume_patch(slam, monkeypatch, tmp_path)
+    if fail == 'switch':
+        monkeypatch.setattr(
+            slam, '_set_localization',
+            lambda on, *a: calls.append(('loc', on)) or (None if on else 'ng'))
+    if fail == 'deserialize':
+        monkeypatch.setattr(
+            slam_control, 'call_and_wait',
+            lambda n, c, req, t: ((None, 'timeout') if req.filename
+                                  else (SimpleNamespace(), None)))
+    if fail == 'not_loaded':
+        monkeypatch.setattr(slam, '_verify_graph_loaded', lambda b: '読めない')
+    slam._set_active(True)   # 起動直後から地図作成中（startup_mapping）
+    res = _open(slam, mode='resume')
+    assert res.success is False, fail
+    assert calls[-1] == ('loc', True), '空の地図を凍結していない'
+    assert slam._mapping_active is False
+    assert slam._venue_dirty is False
+    assert slam._instance_id != 'map-a'
+
+
+def test_resume_same_map_switch_failure_is_failure(slam, monkeypatch, tmp_path):
+    _resume_patch(slam, monkeypatch, tmp_path, saved_id=slam._instance_id)
+    monkeypatch.setattr(slam, '_apply_mapping', lambda *a: 'ng')
+    res = _open(slam, mode='resume')
+    assert res.success is False
+    assert slam._venue_dirty is False
+
+
+def test_resume_is_rejected_while_moving(slam, monkeypatch, tmp_path):
+    calls = _resume_patch(slam, monkeypatch, tmp_path)
+    monkeypatch.setattr(slam, '_stop_only_reject_reason', lambda: '走行中')
+    res = _open(slam, mode='resume')
+    assert res.success is False and res.message == '走行中'
+    assert calls == []

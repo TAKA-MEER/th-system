@@ -25,7 +25,7 @@ WebUI / route_recorder / replay_runner からの地図操作要求を仲介す�
   | /slam_control/set_mapping      | SetBool        | set_localization_mode（明示指定）        |
   | /slam_control/save_map         | Trigger        | save_map + serialize_map                 |
   | /slam_control/discard_map      | Trigger        | slam_toolbox を終了 → respawn で再起動   |
-  | /map_session/open              | OpenMapSession | save: serialize→freeze / reload: freeze→deserialize |
+  | /map_session/open              | OpenMapSession | save: serialize→freeze / reload: freeze→deserialize / resume: deserialize して地図作成を続ける |
 
 「地図作成停止」の意味（Spec-transit.md §4.2.1）
 --------------------------------------
@@ -59,6 +59,13 @@ WebUI / route_recorder / replay_runner からの地図操作要求を仲介す�
    - localization モードで 40 秒後の serialize: 書き出されない（＝地図は読み取り専用）
    - mapping モードで 40 秒後の serialize: .posegraph が 27KB 増える（＝再生中に地図作成を走らせてはいけない）
    - 105 秒間の連続稼働で SIGSEGV なし
+
+  - resume (slot:VENUE のみ。試験準備の「続きから再開」): 保存した会場地図を
+    まだ持っていれば、そのまま地図作成を続ける。持っていなければ slam_toolbox を
+    作り直し、**地図作成モードのまま** `match_type: 2`(START_AT_GIVEN_POSE) +
+    待機場所ピンの姿勢で読み直す。localization モードで読んでから地図作成へ
+    切り替えると、初期姿勢が失われて地図が壊れる（2026-12-23 に本物の
+    slam_toolbox で確認）。読めたかは書き出し直した大きさで確かめる。
 
 地図の破棄について
 ------------------
@@ -178,11 +185,11 @@ from th_config_manager.stop_only_guard import (
     STATE_STALE_SEC, stop_only_allows, teach_reset_allows, venue_open_allows)
 from th_config_manager.slam_control_logic import (
     deserialize_match_type, effective_reload_pose, estimator_restarting,
-    localization_retry_call,
+    graph_reloaded, localization_retry_call,
     map_instance_ids_match, map_patch_target,
     map_session_base_dir, map_session_filename, map_session_name,
     open_session_error, read_venue_view_rotation, response_retry_call,
-    rotate_map_previous, slam_restart_complete, venue_session_mode,
+    resume_plan, rotate_map_previous, slam_restart_complete, venue_session_mode,
     write_venue_view_rotation,
 )
 
@@ -198,6 +205,10 @@ def _yaw_from_quat(q) -> float:
         2.0 * (q.w * q.z + q.x * q.y),
         1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
+
+# slam_toolbox の deserialize_map の match_type（START_AT_GIVEN_POSE）。「続きから
+# 再開」は地図作成モードで読むので、これを使う（LOCALIZE_AT_POSE は自己位置推定用）。
+MATCH_START_AT_GIVEN_POSE = 2
 
 # 破棄で終了させる対象の実行ファイル名。bringup.launch.py が起動するものと
 # 一致させること。pkill -f のようなパターン照合ではなく /proc を直接見るのは、
@@ -256,6 +267,11 @@ class SlamControl(Node):
         # 機体が持つ）。True は VENUE の読み直しが成功したときだけ。起動直後・破棄・まっさらな
         # 作り直し・地図作成の開始・slam_toolbox の再起動・経路地図の読み直しで False に戻す。
         self._venue_loaded = False
+        # slam_toolbox のグラフが self._instance_id の地図の続きでない（読み直しで
+        # 載せ替えた・読み直しに失敗して空・破棄した）とき True。「続きから再開」が
+        # 開き直さずに続けてよいかの判定に使う（経路の地図に書き足して会場地図へ
+        # 保存しないため）。
+        self._graph_replaced = False
         # WS-9L: /map_session/open の保存先ディレクトリ。経路 JSON と同じ場所
         # (routes_dir) でよい。serialize_map は <name>.posegraph / <name>.data を
         # 作るが、/route/catalog は .json しか拾わないため一覧は汚れない。
@@ -560,6 +576,7 @@ class SlamControl(Node):
             self._instance_id = self._new_instance_id()
             self._venue_dirty = False   # 1b-6 SG-B6: まっさらな地図。未保存の中身は無い
             self._venue_loaded = False   # 再起動でグラフは空。読み直し直すまで未読込
+            self._graph_replaced = False   # 新しい世代（空の地図）
             self._publish_anchor('unloaded')
             self._publish_venue_status()
             self._restart_pending = True
@@ -833,6 +850,16 @@ class SlamControl(Node):
         # 1b-5 (SG-A6): slot:VENUE（画面からの会場地図の保存・読み直し）には
         # 停止中だけのガードを掛ける。slot:ROUTE は教示の保存・再生の読み直しが
         # TEACH / REPLAY の最中に呼ぶ内部経路のため対象外（FSM の遷移が縛る）。
+        if request.slot == 'VENUE' and request.mode == 'resume':
+            # 停止中だけ・再起動中でない（set_mapping と同じ条件）。
+            rejected = (self._reject_if_mode_disallows(response)
+                        or self._reject_if_restarting(response))
+            if rejected:
+                return rejected
+            with self._lock:
+                return self._handle_venue_resume(
+                    response, self._map_session_base('VENUE', request.session_id),
+                    request)
         if request.slot == 'VENUE':
             if request.mode == 'reload':
                 # 当日の試験画面は AT_HOME／IDLE_H で開く。ここだけ読み直しを許す。
@@ -901,6 +928,7 @@ class SlamControl(Node):
                         # 付けないと開くたびに別の地図に見える（着いた印が消える）。
                         self._write_venue_instance_id(base, self._instance_id)
                     self._venue_loaded = True
+                    self._graph_replaced = False
                     # D118: 読み直した会場地図に保存済みの向きを読み直す
                     # （別の PC で回した向きもここで反映される）。
                     self._venue_view_rotation_deg = read_venue_view_rotation(base)
@@ -919,6 +947,72 @@ class SlamControl(Node):
             if reloaded.success:
                 self._open_route_base = base
             return reloaded
+
+    def _handle_venue_resume(self, response, base: str, request):
+        """試験準備の「続きから再開」（Spec-onsite.md §2）。
+
+        前回の会場地図を（持っていなければ開いて）地図作成を続ける。開けない・
+        切り替えられないときは失敗を返し、地図作成を始めない。保存してある地図と
+        ピンのファイルは書き換えない。**呼び出し側が self._lock を保持していること。**
+        """
+        saved_iid = self._read_venue_instance_id(base)
+        plan = resume_plan(
+            saved_iid, self._instance_id, self._graph_replaced,
+            os.path.exists(base + '.posegraph') and os.path.exists(base + '.data'),
+            map_instance_ids_match(saved_iid, self._pins_map_instance_id),
+            self._home_pose is not None)
+        if plan == 'no_map':
+            return self._finish(
+                response, '前回の会場地図が保存されていないため、続きから始められません', '')
+        if plan == 'no_home':
+            return self._finish(
+                response,
+                '前回の会場地図に合う待機場所ピンが無いため、続きから始められません', '')
+        if plan == 'continue':
+            err = self._apply_mapping(True)
+            if err:
+                return self._finish(response, err, '')
+            message = '前回の会場地図のまま地図作成を続けます'
+        else:
+            request.has_initial_pose = True
+            request.initial_x, request.initial_y, request.initial_yaw = self._home_pose
+            result = self._handle_map_reload(
+                response, base, request, continue_mapping=True)
+            if not result.success:
+                return result
+            self._instance_id = saved_iid
+            self._graph_replaced = False
+            message = '前回の会場地図を開いて、地図作成を続けます'
+        self._venue_dirty = True   # 終了のときに保存の確認を出す
+        self._venue_loaded = False   # 作成中は読み込んだ地図ではない
+        self._open_route_base = ''
+        self._venue_view_rotation_deg = read_venue_view_rotation(base)
+        self._publish_anchor('unloaded')
+        self._publish_venue_status()
+        return self._finish(response, None, message)
+
+    def _verify_graph_loaded(self, base: str) -> "str | None":
+        """開いた直後のグラフを別名で書き出し、大きさで読めたかを確かめる。"""
+        probe = base + '.resume_check'
+        files = (probe + '.posegraph', probe + '.data')
+        try:
+            for path in files:
+                if os.path.exists(path):
+                    os.remove(path)
+            err = self._serialize(probe)
+            if err:
+                return f'前回の会場地図を読めたか確かめられません: {err}'
+            # 比べるのは .data（スキャンの集まり）。.posegraph は空でも 1.2MB ほどの
+            # 固定分があり、読めていないことが大きさに出ない。
+            if not graph_reloaded(os.path.getsize(base + '.data'),
+                                  os.path.getsize(files[1])):
+                return ('前回の会場地図を読み込めませんでした'
+                        '（地図ファイルが壊れている可能性があります）')
+            return None
+        finally:
+            for path in files:
+                if os.path.exists(path):
+                    os.remove(path)
 
     def _handle_venue_commit(self, response):
         """VENUE の保存（/map_session/open slot:VENUE mode:save のサービス経路）。
@@ -1206,7 +1300,7 @@ class SlamControl(Node):
         """いまの monotonic 秒。試験で時計を差し替えられるよう 1 か所にまとめる。"""
         return time.monotonic()
 
-    def _warmup_deserialize(self) -> "str | None":
+    def _warmup_deserialize(self, match_type: int = 3) -> "str | None":
         """deserialize_map の返事の通り道がつながるまで、空のファイル名で呼び直す。
 
         作り直した直後は DDS の発見が片側だけ済んでいて、slam_toolbox が処理済みの
@@ -1217,7 +1311,7 @@ class SlamControl(Node):
         """
         req = DeserializePoseGraph.Request()
         req.filename = ''
-        req.match_type = 3   # LOCALIZE_AT_POSE（空のファイル名なので何もしない）
+        req.match_type = match_type   # 空のファイル名なので何もしない
         _result, err = response_retry_call(
             lambda attempt_timeout: call_and_wait(
                 self, self._cli_deserialize, req, attempt_timeout),
@@ -1229,7 +1323,8 @@ class SlamControl(Node):
                     f'（slam_toolbox と通じていません）: {err}')
         return None
 
-    def _handle_map_reload(self, response, base: str, request=None):
+    def _handle_map_reload(self, response, base: str, request=None,
+                           continue_mapping: bool = False):
         """slam_toolbox を作り直してから deserialize_map で地図を読み直す（WS-9S）。
 
         順序: (ファイル存在確認) → slam_toolbox を SIGTERM して respawn を待つ
@@ -1255,6 +1350,10 @@ class SlamControl(Node):
         - 再生中は localization モードのまま維持し、地図作成（mapping）には戻さない
           （戻すと地図が汚れ自己位置が発散する。ここが欠陥の中心）。
         - _set_active(False) で「地図作成停止」を publish する。
+
+        continue_mapping=True（「続きから再開」）は、localization にせず地図作成
+        モードのまま START_AT_GIVEN_POSE で読み、読めたことを確かめてから
+        「地図作成中」にする。失敗したら空の地図を凍結して地図作成を始めない。
         """
         graph_path = base + '.posegraph'
         data_path = base + '.data'
@@ -1272,6 +1371,7 @@ class SlamControl(Node):
         self._reload_in_progress = True
         # 作り直すので、いま載っている会場地図は失われる（成功時に呼び出し側が立て直す）。
         self._venue_loaded = False
+        self._graph_replaced = True
         reload_ok = False
         # O-e3: kill の前に true（_reload_in_progress と同じ区間）。
         self._sync_estimator_restarting()
@@ -1290,16 +1390,25 @@ class SlamControl(Node):
             # WS-9N: localization モードへ切り替えて地図を凍結する
             # (/slam_toolbox/set_localization_mode)。再起動直後の初回なので
             # SERVICE_TIMEOUT_SEC(5s) ではなく RESTART_CALL_TIMEOUT_SEC(20s) を使う（H7）。
-            err = self._set_localization(True, RESTART_CALL_TIMEOUT_SEC)
-            if err:
-                return self._finish(response, f'localization モード切替失敗: {err}', '')
+            if continue_mapping:
+                # 読んだあとに切り替えると初期姿勢が失われて地図が壊れるので、
+                # 地図作成モードを先に確かめてから読む。
+                err = self._set_localization(False, RESTART_CALL_TIMEOUT_SEC)
+                if err:
+                    return self._finish(response, f'mapping モード切替失敗: {err}', '')
+            else:
+                err = self._set_localization(True, RESTART_CALL_TIMEOUT_SEC)
+                if err:
+                    return self._finish(
+                        response, f'localization モード切替失敗: {err}', '')
 
             # #92: 本物を呼ぶ前に、deserialize_map の返事の通り道がつながったかを
             # 空のファイル名で確かめる（slam_toolbox 側では何もしない）。ここで
             # 返事が来ないまま本物を呼ぶと、地図は読めているのに返事を捨てられ、
             # DESERIALIZE_TIMEOUT_SEC(60 秒) 待って失敗していた。
             self._set_open_stage('loading')
-            err = self._warmup_deserialize()
+            err = self._warmup_deserialize(
+                MATCH_START_AT_GIVEN_POSE if continue_mapping else 3)
             if err:
                 return self._finish(response, err, '')
 
@@ -1309,7 +1418,8 @@ class SlamControl(Node):
             req = DeserializePoseGraph.Request()
             req.filename = base   # WS-9M: slam_toolbox が `.posegraph` を付けるため拡張子なし
             has_init = bool(getattr(request, 'has_initial_pose', False)) if request else False
-            req.match_type = deserialize_match_type(has_init)
+            req.match_type = (MATCH_START_AT_GIVEN_POSE if continue_mapping
+                              else deserialize_match_type(has_init))
             if has_init:
                 req.initial_pose.x = float(request.initial_x)
                 req.initial_pose.y = float(request.initial_y)
@@ -1320,8 +1430,13 @@ class SlamControl(Node):
             if err:
                 return self._finish(response, f'deserialize_map 呼び出し失敗: {err}', '')
 
-            # 再生中は localization モードのまま維持（地図作成に戻さない）
-            self._set_active(False)
+            if continue_mapping:
+                err = self._verify_graph_loaded(base)
+                if err:
+                    return self._finish(response, err, '')
+            # 再生中は localization モードのまま維持（地図作成に戻さない）。
+            # 「続きから再開」は地図作成中。
+            self._set_active(continue_mapping)
             # サービス復帰は確認済み。次周期の _check_slam_restart に
             # 「再起動を検知」させて余計なモード再適用を走らせない。
             self._slam_ready = True
@@ -1332,6 +1447,8 @@ class SlamControl(Node):
             if not reload_ok:
                 # kill 済みなので前の地図は無く、読み直しも済んでいない
                 self._publish_anchor('unloaded')
+                if continue_mapping:
+                    self._freeze_blank_map()
             self._reload_in_progress = False
             # O-e3: finally で必ず下ろす（例外・タイムアウトでも true のままにしない）。
             self._sync_estimator_restarting()
@@ -1339,6 +1456,17 @@ class SlamControl(Node):
         return self._finish(
             response, None,
             '地図を読み直しました（地図を凍結して自己位置推定に切り替えました）')
+
+    def _freeze_blank_map(self) -> None:
+        """「続きから再開」で開けなかったあとに、地図作成を始めない。
+
+        作り直した slam_toolbox は地図作成モードの空の地図。凍結して停止中にする
+        （凍結できなくても停止中の扱いにする。再起動の再適用がそれを入れ直す）。
+        """
+        err = self._set_localization(True)
+        if err:
+            self.get_logger().warn(f'空の地図の凍結に失敗: {err}')
+        self._set_active(False)
 
     def _start_fresh_measure_mapping(self) -> "str | None":
         """slam_toolbox を作り直し、まっさらな地図作成から始める。
@@ -1370,6 +1498,7 @@ class SlamControl(Node):
             self._slam_ready = True
             self._open_route_base = ''   # 前の経路の地図への書き足し保存を向けない
             self._instance_id = self._new_instance_id()
+            self._graph_replaced = False
             self._venue_dirty = False
             self._venue_loaded = False
             self._publish_venue_status()
@@ -1415,6 +1544,7 @@ class SlamControl(Node):
             self._set_active(False)
             self._venue_dirty = False   # 1b-6 SG-B6: 捨てた＝未保存は残らない
             self._venue_loaded = False
+            self._graph_replaced = True
             self._publish_anchor('unloaded')
             # _handle_map_reload と違い、ここは respawn を待たない。再起動の検知と
             # モード再適用は _check_slam_restart() に任せる（従来どおり即返す）。
