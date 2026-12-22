@@ -51,7 +51,8 @@ test('WS-9O: fault 起因の ESTOP もフォルトが消えていれば「確認
   // 「画面の非常停止」ではなく、止めたフォルトの短い名前（ヘッダの文も同じ）。
   await expect(page.getByTestId('w1-cause')).toContainText('駆動の暴走')
   await expect(page.getByTestId('w1-cause')).not.toContainText('画面の非常停止')
-  await expect(page.locator('#faultTx')).toHaveText('駆動の暴走')
+  await expect(page.locator('[data-testid="band-item"][data-key="DRIVE_RUNAWAY"]')).toContainText('駆動の暴走')
+  await expect(page.locator('[data-testid="band-item"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: '元のモードに戻る' })).toHaveCount(0)
   const back = page.getByTestId('w1-confirm')
   await expect(back).toBeVisible()

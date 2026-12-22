@@ -50,8 +50,8 @@ export const STATE_NAMES = {
   // 8-g P5a-ui: 自律測定（AUTO_MEASURE）のサブ状態（Spec-modes.md SM-3.1.2-120）。
   // PAUSE は既存の「一時停止中」をそのまま使う（仕様 §3.16 の「一時停止」）。
   WAIT: '指示待ち',
-  // T-PNAV-04/T-HNAV-04（evt.blocked）。stop-banner（STOP_REASON_LABELS.blocked）
-  // が詳しい理由を出すので、ここは短い状態語のみ。
+  // T-PNAV-04/T-HNAV-04（evt.blocked）。状態の帯（i18n/band.js）が詳しい理由を
+  // 出すので、ここは短い状態語のみ。
   BLOCKED: '経路待ち',
   // WP-UI-08: OPCHECK のサブ状態（transitions.yaml T-OPC-01〜08）。
   RUNNING_CHECK: '確認中',
@@ -248,21 +248,6 @@ export const OP_LABELS = {
   save: '保存',
   manual: '手動',
   finish: '終了',
-}
-
-// WS-9R (2026-09-04): 速度上限が 0 に落ちている理由。黙って止まるのをやめる。
-export const STOP_REASON_LABELS = {
-  fault: '異常を検知して停止しています。',
-  presence: '画面との通信を確かめています。消えないときは、この画面に 1 回触れてください。',
-  obstacle: '前方に障害物があるため停止しています。',
-  uncalibrated: '死角の校正が済んでいないため停止しています。',
-  // 2026-09-09: venue_navigator が経路を見つけられず自動で再試行している状態
-  // （evt.blocked。ゴールは変えず、経路が見つかり次第自動で動き出す）。
-  blocked: '目的地までの経路が見つからず、自動で再試行しています。行く手に障害物が無いか確認してください。',
-}
-
-export function stopReasonLabel(reason) {
-  return STOP_REASON_LABELS[reason] ?? null
 }
 
 // フォルト履歴（Spec-webui.md §1・§3.15・§4.1、Spec-safety.md §3.5.5。2026-10-12）。

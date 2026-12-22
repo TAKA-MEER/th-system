@@ -62,7 +62,7 @@ test('MANUAL で STOP から PAUSE になると、帯は残ったまま札はす
   await page.clock.pauseAt(new Date(Date.now() + 1000))
   await setTestLimiter(page, LIMITER_STOP)
   await expect(pill(page)).toHaveText('障害物待ち')
-  const banner = page.getByTestId('stop-banner')
+  const banner = page.locator('[data-testid="band-item"][data-key="obstacle"]')
   await expect(banner).toContainText('障害物')
   await setTestState(page, { state: 'PAUSE', jog_active: false })
   await expect(pill(page)).toHaveText('一時停止中')

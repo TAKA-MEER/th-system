@@ -71,20 +71,27 @@ test('ヘッダーの高さと row1 の配置がフォルト文の長さで変�
   }
 })
 
-test('長いフォルト文は行を増やさず省略記号で切り詰められる', async ({ page }) => {
+// D123: 名前は省略記号にも切り落としにもしない（以前の「省略記号で切り詰める」は廃止）。
+// 長い文でも行は増やさず、非常停止の板の手前に収める。
+test('長いフォルト文でも行を増やさず、名前を省略しない', async ({ page }) => {
   await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: true })
   await page.evaluate(() => window.__thSetTestFault(
     { active: true, fault_type: 'LIDAR_LOST', severity: 'RECOVERABLE' }))
   await page.waitForTimeout(50)
 
-  const g = await headerGeometry(page)
-  // 1 行に収まっている = フォルト文の行数が増えてヘッダーが伸びていない。
-  const oneLine = await page.evaluate(() => {
-    const el = document.getElementById('faultTx')
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || el.getBoundingClientRect().height
-    return el.getBoundingClientRect().height <= lh * 1.6
+  const r = await page.evaluate(() => {
+    const name = document.querySelector('#stateBand .bi-name')
+    const band = document.getElementById('stateBand')
+    const estop = document.querySelector('.estop-plate').getBoundingClientRect()
+    const cs = getComputedStyle(name)
+    return {
+      ellipsis: cs.textOverflow, lines: name.getClientRects().length,
+      clipped: name.scrollWidth > name.clientWidth + 1 || band.scrollWidth > band.clientWidth,
+      gap: estop.left - band.getBoundingClientRect().right,
+    }
   })
-  expect(oneLine, 'フォルト文が複数行になっている').toBe(true)
-  // 実際に溢れているなら ellipsis が働いていること（幅次第なので溢れ自体は必須にしない）
-  expect(g.estop).toBeTruthy()
+  expect(r.ellipsis).not.toBe('ellipsis')
+  expect(r.lines).toBe(1)
+  expect(r.clipped, '名前が切れている').toBe(false)
+  expect(r.gap).toBeGreaterThanOrEqual(-1)
 })

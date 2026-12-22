@@ -62,7 +62,8 @@ test('LOCALIZE に入ると前の再生の終点の知らせが消える', async
   const guide = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'route_end' }) }
   await gotoScreenWithEffect(page, 'S14', { mode: 'REPLAY', state: 'PAUSE' }, guide)
   await page.locator('#s14').waitFor()
-  await expect(page.getByTestId('w3-guide')).toContainText('経路の終点に到着しました')
+  const item = page.locator('[data-testid="band-item"][data-key="route_end"]')
+  await expect(item).toContainText('経路の終点に到着しました')
   await setTestState(page, { mode: 'REPLAY', state: 'LOCALIZE' })
-  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
+  await expect(item).toHaveCount(0)
 })

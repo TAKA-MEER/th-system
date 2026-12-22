@@ -2,7 +2,9 @@
 // ROS も React も持ち込まない純関数。時刻は引数。node --test で直接試験する。
 import { faultShortLabel, faultNextLabel, FAULT_DEVICE_LABELS } from '../i18n/faults.js'
 import { guideText } from '../i18n/guides.js'
-import { ESTOP_CAUSE_UI, ESTOP_CAUSE_HW, AUTO_BRAKE_OFF_LABEL } from '../i18n/states.js'
+import {
+  ESTOP_CAUSE_UI, ESTOP_CAUSE_HW, ESTOP_ACTIVE_LABEL, AUTO_BRAKE_OFF_LABEL,
+} from '../i18n/states.js'
 import {
   BAND_LINK_DOWN_NAME, BAND_LINK_DOWN_NEXT, BAND_STALE_NAME, BAND_STALE_NEXT,
   BAND_STOP_REASONS, BAND_TARGET_LOST, BAND_GUIDES, BAND_SAVING, BAND_SAVED, BAND_SAVED_LENGTH,
@@ -102,6 +104,13 @@ export function stateBandItems({
     ...faultItems(unionFaultTypes(activeFaultTypes, fault)),
     ...estopItems({ mode, estopUi, estopHw, estopFromUi }),
   ]
+  // 重大フォルトで入った非常停止は、原因が解消しても「確認」までは止まったまま。
+  // どのボタンも押されていないので、止めたフォルトの名前（無ければ「非常停止中」）を出す
+  if (mode === 'ESTOP' && red.length === 0) {
+    const type = fault?.fault_type && fault.fault_type !== 'NONE' ? fault.fault_type : null
+    red.push(type ? item(type, 'red', faultShortLabel(type), { next: faultNextLabel(type), icon: 'ng' })
+      : item('estop', 'red', ESTOP_ACTIVE_LABEL))
+  }
 
   const yellow = []
   // W-1 の窓と、S-21 の経路が塞がれた窓（W-5）が説明している間は重ねて出さない

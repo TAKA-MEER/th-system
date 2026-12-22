@@ -77,6 +77,9 @@ test('非常停止は押された所だけ、赤の最後で × 印なし', () =
   assert.deepEqual(keys(stateBandItems({ mode: 'ESTOP', estopFromUi: true })), ['estop_ui'])
   // 重大フォルトで入ったときは、押されていないボタンの文を出さない
   assert.deepEqual(keys(stateBandItems({ mode: 'ESTOP', activeFaultTypes: ['MUX_DEAD'] })), ['MUX_DEAD'])
+  // 解消して確認を待つ間は、止めたフォルトの名前を出し続ける
+  assert.deepEqual(keys(stateBandItems({ mode: 'ESTOP', fault: fault('DRIVE_RUNAWAY', false) })), ['DRIVE_RUNAWAY'])
+  assert.deepEqual(keys(stateBandItems({ mode: 'ESTOP', fault: fault('NONE', false) })), ['estop'])
 })
 
 test('通信断は赤 1 件だけ（古い知らせも自動ブレーキなしも出さない）', () => {

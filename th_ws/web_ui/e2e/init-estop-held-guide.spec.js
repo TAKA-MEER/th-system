@@ -6,36 +6,42 @@
 import { test, expect } from '@playwright/test'
 import { gotoScreen, setTestState } from './helpers.js'
 
+const held = (page) => page.locator('[data-testid="band-item"][data-key="estop_held_at_boot"]')
+
 test('effect が無くても S-00 に案内が出て、IDLE へ進む導線が無い', async ({ page }) => {
   await gotoScreen(page, 'S00', { mode: 'INIT', state: 'CHECK', estop_hw: true })
-  await expect(page.getByTestId('w3-guide'))
-    .toContainText('起動時に非常停止ボタンが押されたままです。戻してください')
+  await expect(held(page).locator('.bi-name')).toHaveText('起動時に非常停止ボタンが押されたままです')
+  await expect(held(page).locator('.bi-next')).toHaveText('戻してください')
   await expect(page.getByTestId('s00-advance')).toBeVisible()
   await expect(page.getByTestId('s00-advance')).toHaveClass(/dis/)
+  // D123: 状態の帯に 1 か所だけ。W-3 には出さない
+  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
 })
 
 test('ボタンを戻すと案内が消える', async ({ page }) => {
   await gotoScreen(page, 'S00', { mode: 'INIT', state: 'CHECK', estop_hw: true })
-  await expect(page.getByTestId('w3-guide')).toBeVisible()
+  await expect(held(page)).toBeVisible()
   await setTestState(page, { estop_hw: false })
-  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
+  await expect(held(page)).toHaveCount(0)
 })
 
 test('押されていない INIT では案内が出ない', async ({ page }) => {
   await gotoScreen(page, 'S00', { mode: 'INIT', state: 'CHECK', estop_hw: false })
-  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
+  await expect(page.locator('#stateBand')).toBeAttached()
+  await expect(held(page)).toHaveCount(0)
 })
 
-test('閉じても押し直すと出し直す', async ({ page }) => {
+// 帯には閉じるボタンが無い（原因がある間は出し続ける）
+test('戻してから押し直すと出し直す', async ({ page }) => {
   await gotoScreen(page, 'S00', { mode: 'INIT', state: 'CHECK', estop_hw: true })
-  await page.getByTestId('w3-guide-close').click()
-  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
   await setTestState(page, { estop_hw: false })
+  await expect(held(page)).toHaveCount(0)
   await setTestState(page, { estop_hw: true })
-  await expect(page.getByTestId('w3-guide')).toBeVisible()
+  await expect(held(page)).toBeVisible()
 })
 
 test('INIT 以外 (IDLE) で押下されても起動時の案内は出ない', async ({ page }) => {
   await gotoScreen(page, 'S01', { mode: 'IDLE', state: 'NONE', estop_hw: true })
-  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
+  await expect(page.locator('#stateBand')).toBeAttached()
+  await expect(held(page)).toHaveCount(0)
 })

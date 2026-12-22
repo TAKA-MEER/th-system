@@ -146,20 +146,38 @@ table{border-collapse:collapse;width:100%}
 #hdr .row2{flex:1;display:flex;align-items:stretch;min-height:0;background:var(--hdr-row2,#d1d7e0);
   border-bottom:1px solid var(--hdr-row2-bd,#b9c2ce);padding-right:var(--estop-plate-w)}
 #faultBox{flex:1 1 auto;display:flex;align-items:stretch;gap:0;padding:0;min-width:0;color:var(--tx);font-size:18px}
-#faultBox > .spacer.grow{flex:1 1 0;min-width:0}
-#faultDot{display:none}
-/* 異常の文（モックアップ .hdr .r2 .al）。異常＝黄・非常停止中／切断＝赤 */
-#faultTx{display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#faultTx.ab{background:var(--jis-y);color:#161b22}
-#faultTx.em{background:#b71c1c;color:#fff}
-#faultTx svg{width:24px;height:24px;flex:none}
-/* 直近の異常（モックアップ .al.past）。押すと履歴 */
-#recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#faultBox:has(.stop-banner) #recentFault{display:none}
-/* 自動ブレーキなし（D74。モックアップ .al.brkoff）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま */
-#autoBrakeOff{flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
-  background:var(--jis-y);color:#161b22;white-space:nowrap}
+/* 状態の帯（D123。Spec-webui §1.0.1。見本 docs/plan/spec/img/state-band-*.png）。
+   平らに塗る（影・グラデーション・角丸のボタン風にしない＝非常停止と見分ける）。
+   段の数・名前の字の大きさ・省く「次にすること」は shell/bandFit.js が幅を測って決める。 */
+#stateBand{flex:1 1 0;min-width:0;min-height:0;display:flex;align-items:stretch;align-content:flex-start;
+  flex-wrap:nowrap;overflow:hidden}
+#stateBand:not([data-rows="1"]){flex-wrap:wrap}
+#stateBand .bi{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:0 14px;overflow:hidden;
+  border-right:2px solid #161b22;border-bottom:1px solid transparent;height:var(--bi-h,auto)}
+#stateBand:not([data-rows="1"]) .bi{flex-grow:1;gap:8px;padding:0 10px;border-bottom-color:#161b22}
+#stateBand:not([data-rows="1"]) .bi.lead{flex-basis:100%}
+#stateBand .bi[data-tone="red"]{background:var(--fault);color:var(--fault-on);border-right-color:#fff}
+#stateBand .bi[data-tone="yellow"]{background:var(--jis-y);color:#161b22}
+#stateBand .bi[data-tone="white"]{background:#fff;color:#161b22}
+/* 両方切れたときの共通の元は太枠 */
+#stateBand .bi.lead{box-shadow:inset 0 0 0 4px #fff}
+/* 3 段以上は 1 段が低いので、枠を細くして名前に重ねない */
+#stateBand[data-rows="3"] .bi.lead,#stateBand[data-rows="4"] .bi.lead{box-shadow:inset 0 0 0 2px #fff}
+#stateBand .bi-mark{font-size:14px;margin-right:4px}
+#stateBand:not([data-rows="1"]) .bi-mark{display:none}
+#stateBand .bi-ic{width:28px;height:28px;flex:none}
+#stateBand:not([data-rows="1"]) .bi-ic{width:18px;height:18px}
+#stateBand .bi-text{display:flex;flex-direction:column;gap:2px}
+#stateBand:not([data-rows="1"]) .bi-text{flex-direction:row;align-items:baseline;gap:10px}
+#stateBand .bi-name{font-size:var(--band-fs,20px);font-weight:800;line-height:1.15;white-space:nowrap}
+#stateBand .bi-next{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap}
+#stateBand .bi[data-nonext] .bi-next{display:none}
+#stateBand[data-wrap] .bi{flex-shrink:1;min-width:0}
+#stateBand[data-wrap] .bi-text{min-width:0}
+#stateBand[data-wrap] .bi-name{white-space:normal;overflow-wrap:anywhere;min-width:0}
+/* 直近の異常（モックアップ .al.past）。ほかの知らせが無いときだけ。押すと履歴 */
+#recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);flex:0 1 auto;min-width:0;text-align:left}
+/* 自動ブレーキなし（D74）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま。縮めない */
 @media (prefers-reduced-motion:no-preference){#autoBrakeOff{animation:abBlink 1s steps(1,end) infinite}}
 @keyframes abBlink{50%{opacity:.15}}
 #faultBadge{flex:none;display:none;align-self:center;margin-right:12px;font-size:15px;font-weight:700;padding:3px 10px;border-radius:999px;
@@ -364,7 +382,7 @@ table.lst td.r{text-align:right}
 .rv-ring{fill:none;stroke:var(--bd);stroke-width:1}
 .rv-axis{stroke:var(--bd);stroke-width:1}
 .rv-msg{fill:var(--mut);font-size:11px;pointer-events:none}
-/* 2026-09-08: 候補があるまま isLost のときに出す非ブロッキングの帯（候補は隠さない）。
+/* isLost 中の再選択を促す一言（2026-09-08 追加。F-2 後）。候補の上に小さく出す。
    .rv-msg と違って中心を占有しない（候補のタップを妨げない）ので pointer-events は既定のまま。 */
 .rv-msg-lost{fill:var(--warn);font-size:10px;font-weight:700}
 .rv-cand{cursor:pointer}
@@ -629,18 +647,6 @@ table.lst td.r{text-align:right}
 #release .rt{font-size:calc(var(--fs) * .85);color:var(--tx)}
 #releaseBtn{background:#ffffff;border:3px solid #161b22;border-radius:0;padding:9px 16px;
   font-weight:800;color:#161b22;min-height:56px}
-
-/* WS-9R / #49: 止まっている理由はヘッダ下段の項目として表示する。
-   ヘッダや安全表示を覆わず、固定高の下段内で帯の文は折り返して全文を見せる。
-   自動ブレーキと再表示ボタンは縮めない。幅が足りなければ帯が先に縮み、
-   それでも足りなければ異常の文（faultTx）を省略記号で縮める。
-   帯が存在するときは帯自身を折り返し、文字を省略しない。 */
-.stop-banner{
-  display:flex;align-items:center;align-self:stretch;flex:0 1000 auto;min-width:0;
-  background:#3a1414;border:1px solid #8a3030;border-radius:0;
-  padding:4px 10px;color:#ffd7d7;font-size:calc(var(--fs) * .95);line-height:1.2;
-  white-space:normal;overflow-wrap:anywhere;overflow:hidden;
-}
 
 /* ================= UX-2: ボタンの形とアイコン（brief-onsite-ux UX-2-a） ==============
    識別を色だけにしない。形（塗りつぶし/枠線、停止は丸太枠）とアイコン、ラベルの
@@ -1013,8 +1019,6 @@ table.lst td.r{text-align:right}
 /* S-21: 次の配電盤は出発の色（進むの緑）で塗る（モックアップ）。押せない間は塗りを外す。 */
 .btn.go-paint{background:var(--ok);color:#fff}
 .btn.go-paint.dis{background:transparent;color:var(--dim)}
-/* 経路が塞がれた（再試行中）の停止理由も注意の帯（明るい地・濃い文字）。 */
-.stop-banner.warn{background:#f7e3a1;border-color:#b58900;color:#3a2d00}
 /* ---------- 手順を進める型（S-30/S-31/S-40。Layouts.jsx の StepsLayout） ----------
    モックアップ .content.g-list と同じ値: 左=一覧・右=手順。操作バー高さ 68・
    左右余白 14・中身上下 12・左右 14・区画間 12。主表示は高さいっぱい。
