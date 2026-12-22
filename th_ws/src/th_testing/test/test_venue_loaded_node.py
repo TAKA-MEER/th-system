@@ -348,6 +348,10 @@ def test_resume_does_not_continue_on_blank_or_other_map(
 def test_resume_after_save_continues_without_dirty(slam, monkeypatch, tmp_path):
     """保存（終了の確認の「保存」と同じ経路）のあとは、保存した地図として続ける。"""
     calls = _resume_patch(slam, monkeypatch, tmp_path)
+    # 保存の書き出し先（venue_map_dir/map）と開く側を同じ場所にする
+    base = os.path.join(str(tmp_path), 'map')
+    monkeypatch.setattr(slam, '_venue_map_dir', str(tmp_path))
+    monkeypatch.setattr(slam, '_map_session_base', lambda slot, sid: base)
     _hold_unsaved_map(slam)
     monkeypatch.setattr(slam, '_serialize', lambda p: None)
     assert _open(slam, mode='save').success is True

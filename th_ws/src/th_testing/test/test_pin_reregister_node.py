@@ -392,7 +392,7 @@ class TestPinReregister(unittest.TestCase):
     def _set_current_map(self, instance_id):
         if not hasattr(self, '_status_pub'):
             self._status_pub = self.node.create_publisher(
-                MapSessionStatus, '/map_session/status', 10)
+                MapSessionStatus, '/map_session/status', _tl_qos())
             deadline = time.monotonic() + 8.0
             while (self._status_pub.get_subscription_count() == 0
                    and time.monotonic() < deadline):
