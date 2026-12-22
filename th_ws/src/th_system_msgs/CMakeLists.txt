@@ -36,6 +36,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PersonTargets.msg"
   "msg/Pin.msg"
   "msg/PinList.msg"
+  "msg/PanelProgress.msg"
   "msg/RouteStatus.msg"
   "msg/StateEffect.msg"
   "msg/MapSessionStatus.msg"

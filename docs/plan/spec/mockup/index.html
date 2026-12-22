@@ -921,7 +921,7 @@ function wallBoxes(partial){
        + `<path d="${sl[0]}" fill="${col.sideL}"/><path d="${sr[0]}" fill="${col.sideR}"/><path d="${tp[0]}" fill="${col.top}"/>` }
   return wallCache[key]=`<g pointer-events="none">${out}</g>`
 }
-function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, scan=true, bubBody=null, order=false, orderList=null, costmap=true, block=null, kit=true}){
+function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, scan=true, bubBody=null, order=false, orderList=null, costmap=true, block=null, kit=true, visited=[]}){
   const OL = orderList || S.order
   const {P, sc, d3, mtx, hpx} = mapProj()
   const pt = q => q.map(v=>v.toFixed(1)).join(',')
@@ -980,7 +980,7 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
     items.push([gy+2, `<g data-act="pin" data-id="${p.id}" style="cursor:pointer">
       ${d3?`<ellipse cx="${gx}" cy="${gy}" rx="9" ry="6" fill="#000" opacity=".45"/><path d="M${gx} ${gy}V${y}" stroke="#0f1117" stroke-width="6"/><path d="M${gx} ${gy}V${y}" stroke="#e6e8ec" stroke-width="3"/>`:''}
       <circle cx="${x}" cy="${y}" r="${Z.hit}" fill="transparent"/>
-      ${pinShape(p.kind, x, y, d3 ? 0 : (p.yaw??0)+S.map.rot, {r:Z.r, fill: p.kind==='home' ? (isSel?'var(--pin-homesel,#8fd694)':'var(--pin-home,#4caf50)') : (isSel?'var(--pin-sel,#7fb4ee)':'var(--pin-panel,#3f8ae0)')})}
+      ${pinShape(p.kind, x, y, d3 ? 0 : (p.yaw??0)+S.map.rot, {r:Z.r, fill: p.kind==='home' ? (isSel?'var(--pin-homesel,#8fd694)':'var(--pin-home,#4caf50)') : (isSel?'var(--pin-sel,#7fb4ee)':visited.includes(p.id)?'#6b7380':'var(--pin-panel,#3f8ae0)')})}
       ${dest===p.id?`<circle cx="${x}" cy="${y}" r="${Z.r+16}" fill="none" style="stroke:var(--dest,#ffd54f)" stroke-width="5"/>`:''}
       ${isSel?`<circle cx="${x}" cy="${y}" r="${Z.r+10}" fill="none" stroke="#fff" stroke-width="3"/>`:''}
       ${order && p.kind==='panel' && OL.includes(p.id) ? `<text x="${x}" y="${y+8}" text-anchor="middle" font-size="23" font-weight="800" style="fill:var(--pin-tx,#0f1117)" pointer-events="none">${OL.indexOf(p.id)+1}</text>` : ''}
@@ -1137,7 +1137,7 @@ function dayView(){
   } else if (s==='unloaded_loading'){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
   } else {
-    mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null})
+    mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null, visited: s==='panel'||s==='working' ? [S.order[0]] : []})
     if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
     // 退避待ち（§3.11）: 呼び寄せの手順と同じ地図の下の帯に、距離と案内を出す（D108 で窓から帯へ）
     if (s==='waitclear') mainInner += `<div class="flow reg" data-pos="band"><span class="stp">退いてください</span><span class="msg">あと 0.8 m　空いたら自動で走り出します</span>${btn('waitStop','中止')}</div>`
@@ -1626,7 +1626,7 @@ const HELP = {
   jog:['手動','手動操作パネルを開きます。スティックに触れている間だけ動きます。移動中に触れると一時停止します。'],
   abort:['中断','移動をやめて、行き先を選び直します。待機場所へは戻りません。'],
   home:['待機場所','待機場所へ移動します。押すとそのまま出発します。'],
-  next:['次の配電盤','登録した順で次の配電盤へ移動します。押すとそのまま出発します。'],
+  next:['次の配電盤','番号の順で次の配電盤へ移動します。飛ばした盤には戻りません。押すとそのまま出発します。'],
   summon:['呼び寄せ','選んでいる人のいる位置へ機体を呼びます。位置と向きを記録すると出発します。'],
   measure:['測定機能へ','測定機能の画面を開きます。測定中は機体が動きません。'],
   delroute:['削除','選んだ経路（記録と地図の画像）をまとめて消します。1 回目で「もう一度押すと削除」に変わり、2 回目で機体へ送ります。'],

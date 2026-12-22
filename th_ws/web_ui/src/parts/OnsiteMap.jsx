@@ -38,7 +38,7 @@ import { JogPanelContext } from '../shell/jogPanel.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
 import {
-  MAP_GO, MAP_SCAN, MAP_NEAR, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_UNKNOWN,
+  MAP_GO, MAP_SCAN, MAP_NEAR, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN,
   SLOWDOWN_DISTANCE_M, ROBOT_HALF_M,
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
@@ -83,6 +83,8 @@ export default function OnsiteMap({
   robotPose,
   selectedPinId,
   onSelectPin,
+  // D126: 着いたことのある配電盤の id（塗りを灰色にする。S-21 だけが渡す）。
+  visitedPinIds = [],
   ariaLabel,
   noPoseLabel,
   robotLabel,
@@ -661,7 +663,8 @@ export default function OnsiteMap({
           : 0
         const pinDeg = yawToSvgDeg(pinYaw)
         // 選んでいるものは反転（中立の色同士の反転）。
-        const fill = sel ? MAP_PIN_EDGE : MAP_PIN
+        const visited = !home && visitedPinIds.includes(pin.id)
+        const fill = sel ? MAP_PIN_EDGE : (visited ? MAP_PIN_VISITED : MAP_PIN)
         const edge = sel ? MAP_PIN : MAP_PIN_EDGE
         const textFill = sel ? MAP_PIN : MAP_PIN_EDGE
         // brief-MAPTAP-FRONTEND: tapMode の間はドラッグ＝タップジェスチャーなので
