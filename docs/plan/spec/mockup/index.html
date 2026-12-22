@@ -643,14 +643,15 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .portrait .content.g-conn{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
 
 /* 手動の窓（W-6）: 上＝自動ブレーキ、下＝手動の一式の縦並び（A-18: スティックが窓の外へはみ出さない）。
-   右列（停止│走行・中断）を覆わないよう、主表示の右下に浮かせる（縦長は主表示の上） */
+   右列（停止│走行・中断）を覆わないよう、主表示の右下に浮かせる。縦長も同じ大きさで主表示の右下（D128。窓は主表示の中に置く）。
+   開いている間の地図の寄せ方（パネルに隠れていない所の中央に機体。まわり約 2 m を拡大して追い、閉じたら戻す）はモックアップでは動かさない */
 .w6{position:absolute;z-index:5;right:440px;bottom:26px;width:420px;height:470px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;box-shadow:0 6px 20px #0004}
 .w6 .w6h{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
 .w6 .w6h b{flex:1}
 .w6 .w6b{display:flex;align-items:center;gap:10px}
 .w6 .w6b .cap{font-size:16px;color:var(--mut);font-weight:700}
 .w6 .jogc{flex:1;min-height:0}
-.portrait .w6{left:26px;right:26px;top:94px;bottom:auto;width:auto;height:430px}
+.portrait .w6{right:14px;bottom:14px}
 .tg.sm.brk{width:200px}
 .b.lockb{min-width:200px;gap:10px}
 /* 地図の地（未探索と同じ色。2026-11-23 案）: 地図の外側も同じ色にして境目を出さない */
@@ -1586,7 +1587,7 @@ function render(){
   catch(err){ view = `<div class="broken">表示の不具合: ${err.message}</div>` }
   dev.insertAdjacentHTML('afterbegin', view)
   if (S.scr==='menu') dev.querySelector('.body')?.insertAdjacentHTML('beforeend', menuWin())
-  if (S.scr==='day') dev.querySelector('.body')?.insertAdjacentHTML('beforeend', w6HTML()+modalHTML())
+  if (S.scr==='day') dev.querySelector('.body')?.insertAdjacentHTML('beforeend', modalHTML())
   applyAb(dev)
   if (brakeOffNow()) dev.querySelector('.hdr .r2')?.insertAdjacentHTML('beforeend', `<div class="al brkoff">${ic('warn')}自動ブレーキなし</div>`)
   // 自律走行中の枠（options §6.5・案）。機体が自分で走っている間だけ出す。手動・一時停止では出さない
@@ -1734,9 +1735,9 @@ function modalHTML(){
 // 走らせる型（§0）: 主表示＋右列（① どこへ・あとどれだけ ② 停止│走行 ③ その画面の操作 ④ 手動）
 function drvView({title, zone=false, state='', stCls, opbar, main, where='', toggle, ops='', jog, win=''}){
   return header(title, zone, state, '', stCls) + `<div class="body"><div class="opbar">${opbar}</div>
-    <div class="content g-drv"><div class="mainv">${main}</div>
+    <div class="content g-drv"><div class="mainv">${main}${S.ori==='P'?w6HTML():''}</div>
       <div class="rcol"><div class="rops"><div class="where" data-pos="where">${where||'<span>&nbsp;</span>'}</div><div data-pos="toggle">${toggle}</div><div class="rrow" data-pos="ops">${ops}</div></div>
-      <div class="rjog" data-pos="jog">${jog}</div></div></div>${win}${w6HTML()}${modalHTML()}</div>`
+      <div class="rjog" data-pos="jog">${jog}</div></div></div>${win}${S.ori==='P'?'':w6HTML()}${modalHTML()}</div>`
 }
 // 手順を進める型・見る型（§0）: 左＝一覧、右＝中身、下端＝ 左 やめる ｜ 右 進む／保存
 function listView({title, state='', opbar, lhd='', rows, cls='', phd='', body, foot}){
@@ -2307,7 +2308,7 @@ Object.assign(NOTES, {
     look:['死角は 4 本の柱だけを図に細い灰の扇形で描く。「後方は死角があります」の文は出さない（D69）','「記録中」は中立の札＋丸の印（D70）','スティックを右列の残り全部に広げた大きさ'],
     opts:[{q:'画面', k:['manual','teach'], v:[[false,'S-11 手動走行'],[true,'S-13 教示（手動）']], why:''},{q:'計器の位置（S-11）', k:['manual','tpos'], v:[['left','左（横長は決定 D82。縦長も左に並べる案）'],['right','右（11-26 の最初の版。縦長は下）']], why:'横長は計器を左・まわりの図を右に決めた（D82）。縦長は図の左右の余白が大きかったので、横長と同じく左右に並べ、車輪のゲージを縦に伸ばして計器の高さを埋める案'},
       ]},
-  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋順│逆（R-91）＋「この経路で進む」。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。終わりにいる間は地図の上に「機体は経路の終点にいます…」の帯が出て再生できず、「経路を選び直す」（選べる状態では点滅）で選び直す（#52）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）'],
+  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋順│逆（R-91）＋「この経路で進む」。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。終わりにいる間は地図の上に「機体は経路の終点にいます…」の帯が出て再生できず、「経路を選び直す」（選べる状態では点滅）で選び直す（#52）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）','W-6 は縦長も主表示の右下。開いている間は地図を機体へ寄せて追い、閉じたら戻す（D128。地図の動きは実装のみ）'],
     look:['「経路を選ぶ」→「この経路で進む」→ 読み込み → 位置を探す → 決まる、の流れで、次に押すものが目で追えるか','「経路を選び直す」は再生の前・一時停止中・終わりにいる間も押せる（SM-3.1.2-103、SM-3.1.2-161。G3 の B7）'],
     opts:[{q:'開発モードの auto_brake', k:['replay','devab'], v:[[false,'選んでいない'],[true,'選んでいる']], why:'選んでいるときだけ左上に自動ブレーキの切り替え（Spec-webui.md §3.5）。A-18 の「ほかの表示を押しのける」を左上に置いて解く'}]},
   check:{changed:['<b>型: 手順を進める</b>。左＝4 項目と結果の印（✓・×・—。形で区別し、赤は ×＝だめだけ。P1・D124）、右＝手順の図','下端: 左「やめる」（確かめている間だけ）／右「確かめる」（位置は固定）','だめのときの「校正へ」「故障診断へ」は結果の表の下（右下のボタンの語を変えない。R2 (a)）','結果は測った値と基準を並べ、外れた値だけ黄の地（P5）','S-31 故障診断も同じ型: 確かめることを並べて押すと ✓（画面の中だけの控え）'],

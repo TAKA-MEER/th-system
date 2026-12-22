@@ -31,6 +31,7 @@
 // と #jogWin は absolute で本文に重ねる（theme.css。流れに入れないので出入りで
 // 本文は動かない）ため、JSX のどこに置いても位置は変わらず、同じ Fragment に置ける。
 import { useEffect, useState } from 'react'
+import { useJogWinPlacement } from './useJogWinPlacement.js'
 import { resumeChoices } from './limits.js'
 import { faultAction, faultShortLabel } from '../i18n/faults.js'
 import { needsArmConfirmForExit } from '../modes/armConfirm.js'
@@ -114,6 +115,7 @@ export default function Windows({
   useEffect(() => {
     if ((mode === 'ESTOP' || faultActive) && jogOpen) onJogClose()
   }, [mode, faultActive, jogOpen, onJogClose])
+  useJogWinPlacement(jogOpen)
 
   // §4.1: W-1 は隠せない（旧「非表示」は廃止）＝異常が続く間は出し続ける。
   // 解消後に「確認」を押したときだけ閉じる（H1-1。閉じた状態は AppShell の

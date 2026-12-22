@@ -543,7 +543,7 @@ table.lst td.r{text-align:right}
    実機 report). See the S-20/S-21 override below (案A: dock right, capped to
    the right column's width instead). */
 /* W-6（モックアップ .w6。UIR-F4）: 本文（y 134〜）の右下、右列（幅 400＋間）の左に 420×470 で浮かせる。
-   右列（停止│走行・中断）を覆わない（Spec-webui §4.0）。縦長は主表示の上（左右 26・本文の上から 94・高さ 430） */
+   右列（停止│走行・中断）を覆わない（Spec-webui §4.0）。縦長も同じ大きさで主表示の右下 */
 #jogWin{
   position:absolute;display:none;z-index:60;
   right:440px;bottom:26px;width:420px;height:470px;box-sizing:border-box;
@@ -551,7 +551,9 @@ table.lst td.r{text-align:right}
   background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;box-shadow:0 6px 20px #0004;
 }
 #jogWin.show{display:flex}
-#stage[data-orientation="portrait"] #jogWin{left:26px;right:26px;top:calc(var(--hdr) + 94px);bottom:auto;width:auto;height:430px}
+/* 縦長も横長と同じ大きさで主表示の右下（D128）。下端は主表示の下に並ぶ操作の高さで変わるので、
+   shell/useJogWinPlacement.js が主表示を測って style に入れる。ここは主表示の無い画面の置き場所 */
+#stage[data-orientation="portrait"] #jogWin{right:26px}
 #jogWin .jw-hd{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
 #jogWin .jw-hd .jw-t{flex:1;min-width:0}
 #jogWin .jw-hd .btn{font-size:18px}
