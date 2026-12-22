@@ -99,9 +99,9 @@ for (const [screen, conf] of Object.entries(SCREENS)) {
         expect(m.bg, '地図本体の地').toBe('rgb(221, 226, 232)')
         expect(m.border, '地図本体の枠').toBe(conf.border)
 
-        // 凡例の SVG の見本（機体・待機場所・配電盤）
+        // 凡例の SVG の見本（機体・待機場所・配電盤。S-21 は着いた配電盤も）
         const svgs = await look(legend.locator('li > svg'))
-        expect(svgs).toHaveLength(3)
+        expect(svgs).toHaveLength(screen === 'S21' ? 4 : 3)
         for (const s of svgs) {
           expect(s, '凡例の SVG の見本').toEqual({ w: '22px', h: '14px', bg: CLEAR, border: '0px', radius: '0px' })
         }
