@@ -7,7 +7,8 @@ Spec-webui.md §3.11「次の配電盤」「着いたことのある配電盤」
 
 残すもの（to_dict）: 着いた盤の id、最後に着いた盤、途中で止めた「向かっていた盤」、
 会場地図の識別子（/map_session/status の instance_id）、日付、盤の並び。
-残さないもの: 「会場地図を開いてから出発したか」（開くたびに「していない」に戻る）。
+「次の配電盤」はこの記録から決めるので、制御系の再起動や地図の開き直しの
+あとも続きの番号になる（2026-12-23）。
 """
 
 from __future__ import annotations
@@ -40,7 +41,6 @@ class PanelProgress:
         self.date = _str_or_none(saved.get('date')) or ''
         self.order = _str_list(saved.get('order'))
         # ── ここから下は残さない ──
-        self.departed = False       # 会場地図を開いてから出発したか
         self.loaded = False         # 会場地図を開いている
         self.mode = ''
         self.state = ''
@@ -81,7 +81,6 @@ class PanelProgress:
         """
         loaded = venue_mode == 'LOCALIZING'
         if loaded and not self.loaded:
-            self.departed = False
             self._outside.clear()
             self._samples.clear()
             self.still = False
@@ -121,14 +120,11 @@ class PanelProgress:
         if not self.loaded:
             return
         if mode in TRAVEL_MODES and state in TRAVEL_STATES:
-            self.departed = True
             if mode != 'PANEL_NAV':
                 # 待機場所へ・呼び寄せで走り出した＝盤へ向かうのはやめた。
                 self.heading = None
-        if mode == 'AT_PANEL':
-            self.departed = True
-            if prev == 'PANEL_NAV' and self.heading in self._panels:
-                self._arrive(self.heading)
+        if mode == 'AT_PANEL' and prev == 'PANEL_NAV' and self.heading in self._panels:
+            self._arrive(self.heading)
 
     def on_panel_goal(self, pin_id: str):
         """/onsite/panel_goal（PANEL_NAV の行き先）。空は「行き先なし」で、忘れない。"""
@@ -197,7 +193,6 @@ class PanelProgress:
         self.visited.add(pid)
         self.last = pid
         self.heading = None
-        self.departed = True
         # いま前にいる盤は、いったん離れるまで「来た」と数え直さない。
         if self.pose is not None:
             self._outside -= {p for p in self._panels if self._dist(p) < ARRIVED_M}
@@ -209,11 +204,13 @@ class PanelProgress:
                 and self._dist(self.last) < ARRIVED_M)
 
     def _start_from_first(self) -> bool:
-        """「出発していないので 1 番」の判定はここだけ。
+        """記録を見ずに 1 番にする判定はここだけ: 位置が分からない。
 
-        位置が分からない、または会場地図を開いてから一度も出発していない。
+        会場地図を開いてから出発していなくても、記録（最後に着いた盤か、
+        向かっていた盤）があれば続きにする。記録が無ければ next_dest が 1 番に
+        するので、出発したかどうかは数えない。
         """
-        return self.pose is None or not self.departed
+        return self.pose is None
 
     # ── 出力 ─────────────────────────────────────────────
     def next_dest(self):

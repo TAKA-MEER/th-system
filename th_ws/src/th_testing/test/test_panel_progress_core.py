@@ -93,7 +93,7 @@ def test_row1_unknown_pose_is_first():
     assert s.next() == ('PANEL', 'p1')
 
 
-def test_row1_not_departed_is_first_even_near_a_panel():
+def test_row1_no_record_is_first_even_near_a_panel():
     s = Sim()
     s.pose((20.1, 0.0))   # 開いたとき最初から盤の近くの値（古い位置）
     assert s.next() == ('PANEL', 'p1')
@@ -347,23 +347,55 @@ def test_same_map_reopen_and_restart_keep_records():
     s.core.on_venue('LOCALIZING', 'm1')
     assert s.visited() == ['p1']
     assert s.core.heading == 'p3'
-    # 開き直したあとは出発するまで 1 番（灰色は残る）。
+    # 出発する前でも、記録があれば続き（2026-12-23）。
     s.pose(AWAY)
-    assert s.next() == ('PANEL', 'p1')
+    assert s.next() == ('PANEL', 'p3')
 
 
-def test_reopen_resets_departed():
+def test_reopen_continues_from_heading():
     s = _recorded()
     s.core.on_venue('UNLOADED', 'm1')
     s.core.on_venue('LOCALIZING', 'm1')
     s.pose(AWAY)
+    assert s.next() == ('PANEL', 'p3')
+
+
+@pytest.mark.parametrize('saved,expected', [
+    ({'last': 'p2'}, 'p3'),                    # 最後に着いた盤だけ → その次
+    ({'heading': 'p4'}, 'p4'),                 # 向かっていた盤だけ → その盤
+    ({'last': 'p2', 'heading': 'p4'}, 'p4'),
+    ({'visited': ['p2']}, 'p1'),               # 待機場所で忘れたあと（灰色だけ）
+    ({}, 'p1'),
+])
+def test_restart_before_departing_continues_from_the_record(saved, expected):
+    s = Sim(saved=dict(saved, date='2026-12-23', map_instance_id='m1',
+                       order=[p[0] for p in PANELS]))
+    s.pose(AWAY)
+    assert s.next() == ('PANEL', expected)
+
+
+def test_restart_with_record_and_unknown_pose_is_first():
+    s = Sim(saved=_recorded().core.to_dict())
+    s.core.on_pose(1.0, None)
     assert s.next() == ('PANEL', 'p1')
 
 
-def test_status_republished_while_open_keeps_departed():
+@pytest.mark.parametrize('kw', [{'date': '2026-12-24'}, {'map_id': 'm2'}])
+def test_restart_next_day_or_another_map_is_first(kw):
+    s = Sim(saved=_recorded().core.to_dict(), **kw)
+    s.pose(AWAY)
+    assert s.next() == ('PANEL', 'p1')
+
+
+def test_restart_after_arriving_home_is_first():
     s = _recorded()
-    s.core.on_venue('LOCALIZING', 'm1')   # 向きの保存などで出し直す
-    assert s.next() == ('PANEL', 'p3')
+    s.core.on_mode('HOME_NAV', 'NAV')
+    s.core.on_mode('AT_HOME', 'IDLE_H')
+    s.pose((0.0, 0.0))
+    s2 = Sim(saved=s.core.to_dict())
+    s2.pose(AWAY)
+    assert s2.next() == ('PANEL', 'p1')
+    assert s2.visited() == ['p1']
 
 
 # ── 順番の変更・削除 ────────────────────────────────────
