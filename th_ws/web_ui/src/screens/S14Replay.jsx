@@ -156,6 +156,13 @@ export default function S14Replay({ onFinish }) {
     return () => clearTimeout(t)
   }, [stateName])
 
+  // D130・§4.0: 右列の手動以外の操作（停止・再生・向き・探し直し・経路の選び直し）を
+  // 押したら W-6 を閉じる（S21Test の fire() と同じ）。速度の段・自動ブレーキ・地図では閉じない。
+  function fire(trigger, arg) {
+    jogPanel.close()
+    return sendTrigger(trigger, arg)
+  }
+
   async function handleFinish() {
     try {
       const res = await sendTrigger('ui.finish')
@@ -168,11 +175,12 @@ export default function S14Replay({ onFinish }) {
   async function handleProceed() {
     if (selectedId == null || !routes.some((r) => r.id === selectedId)) return
     setDeleteMsg(null)
-    await sendTrigger('ui.route_select', { id: selectedId })
+    await fire('ui.route_select', { id: selectedId })
   }
 
   // D130: 向きの切り替え。画面の選択は機体の値（/route/status）が変わるまで動かさない。
   async function handleDirection(toStart) {
+    jogPanel.close()
     if (toStart === routeStatus?.reverse) return
     try {
       await sendTrigger('ui.replay_direction', { reverse: toStart })
@@ -240,7 +248,7 @@ export default function S14Replay({ onFinish }) {
 
   async function handleGlobalLocalize() {
     try {
-      await sendTrigger('ui.localize_global')
+      await fire('ui.localize_global')
     } catch {
       // rosbridge の一時的な失敗。留まる（安全側）
     }
@@ -479,8 +487,8 @@ export default function S14Replay({ onFinish }) {
       stopEnabled={stopEnabled}
       runEnabled={runEnabled}
       runDenyReason={runDenyReason}
-      onStop={() => sendTrigger('ui.stop')}
-      onRun={() => sendTrigger('ui.run')}
+      onStop={() => fire('ui.stop')}
+      onRun={() => fire('ui.run')}
     />
   )
 
@@ -553,7 +561,7 @@ export default function S14Replay({ onFinish }) {
           disabled={disabledAll || (stateName !== 'PAUSE' && stateName !== 'READY') || reselecting}
           reason={(stateName !== 'PAUSE' && stateName !== 'READY') ? S14_RESELECT_REASON : null}
           reasonTestId="s14-reselect-reason"
-          onClick={() => setReselecting(true)}
+          onClick={() => { jogPanel.close(); setReselecting(true) }}
         >
           <span>{S14_RESELECT}</span>
         </ReasonButton>

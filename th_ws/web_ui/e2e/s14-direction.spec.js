@@ -173,3 +173,29 @@ test('LOCALIZE に入ると前の再生の終点の知らせが消える', async
   await setTestState(page, { mode: 'REPLAY', state: 'LOCALIZE' })
   await expect(page.getByTestId('w3-guide')).toHaveCount(0)
 })
+
+// D130・§4.0: 右列の手動以外の操作を押したら手動の窓（W-6）は閉じる。
+for (const [name, state, status, press] of [
+  ['停止する', 'RUN', ST(), (p) => p.getByTestId('stop-run-toggle-stop').click()],
+  ['再生する', 'READY', ST(), (p) => run(p).click()],
+  ['始点へ', 'PAUSE', ST(), (p) => toStart(p).click()],
+  ['選んでいる側の終点へ', 'PAUSE', ST(), (p) => toEnd(p).click()],
+  ['経路を選び直す', 'PAUSE', ST(), (p) => p.getByTestId('s14-reselect').click()],
+  ['地図全体から探す', 'LOCALIZE', ST({ localize_quality: 'failed', direction_decided: false }),
+    (p) => p.getByTestId('s14-localize-global').click()],
+]) {
+  test(`「${name}」を押すと手動の窓が閉じる`, async ({ page }) => {
+    await openS14(page, state, status)
+    await page.getByTestId('s14-manual').click()
+    await expect(page.locator('#jogWin.show')).toBeVisible()
+    await press(page)
+    await expect(page.locator('#jogWin.show')).toHaveCount(0)
+  })
+}
+
+test('再生速度の段では手動の窓を閉じない', async ({ page }) => {
+  await openS14(page, 'PAUSE', ST())
+  await page.getByTestId('s14-manual').click()
+  await page.getByTestId('s14-replay-speed').getByRole('button', { name: '低速' }).click()
+  await expect(page.locator('#jogWin.show')).toBeVisible()
+})
