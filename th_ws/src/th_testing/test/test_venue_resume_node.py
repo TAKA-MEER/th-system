@@ -21,7 +21,7 @@ rclpy・numpy が要るためホストでは走らない（Docker のみ）。
 """
 import math
 import os
-import sys
+import signal
 import tempfile
 import time
 import unittest
@@ -121,7 +121,8 @@ def generate_test_description():
         output='screen')
     registrar = launch_ros.actions.Node(
         package='th_onsite', executable='pin_registrar.py', name='pin_registrar',
-        parameters=[{'venue_dir': _VENUE_DIR}], output='screen')
+        parameters=[{'venue_dir': _VENUE_DIR}], output='screen',
+        respawn=True, respawn_delay=1.0)
     return launch.LaunchDescription([
         tf, slam, slam_control, registrar,
         launch_testing.actions.ReadyToTest(),
@@ -237,13 +238,30 @@ class TestVenueResume(unittest.TestCase):
         self._spin(1.0)
 
     def _restart_control(self):
-        """生存世代が変わる（制御系の起動し直しに当たる）。"""
+        """制御系の起動し直しに当たる。生存世代が変わり、pin_registrar も立ち上げ直す。"""
         before = self.status.instance_id
         res = self._call(self.discard_cli, Trigger.Request())
         self.assertTrue(res.success, res.message)
         self._wait(lambda: self.status.instance_id != before
                    and self.mapping is False, '破棄後の新しい生存世代')
-        self._spin(3.0)
+        self._spin(1.0)
+        self.pins = None
+        killed = 0
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit() or int(entry) == os.getpid():
+                continue
+            try:
+                with open(f'/proc/{entry}/cmdline', 'rb') as f:
+                    argv = f.read().split(b'\0')
+            except OSError:
+                continue
+            if any(a.endswith(b'/pin_registrar.py') for a in argv):
+                os.kill(int(entry), signal.SIGTERM)
+                killed += 1
+        self.assertGreater(killed, 0, 'pin_registrar が見つからない')
+        # 世代の通知を受けたあとまで待つ（起動直後の 1 通目だけを見ない）。
+        self._spin(8.0)
+        self.assertIsNotNone(self.pins, '立ち上げ直した pin_registrar の /onsite/pins が無い')
 
     def _map_pose(self):
         tf = self.tf_buffer.lookup_transform('map', 'base_link', Time())
