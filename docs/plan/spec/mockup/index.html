@@ -1204,8 +1204,15 @@ function abAlert(){
 }
 function abWindow(){
   const a=S.ab, sc='<div class="scrim"></div>'
+  // D123: 装置の切断はつながりの図（PC → 機体の通信装置 → LiDAR・走行制御MCU）で出し、先に確かめる装置を塗る
   if (a.k==='fault') return sc+`<div class="win ab"><div class="wt">${mk('ng',true)}LiDAR 切断</div>
-    <div class="wl">LiDAR の電源とケーブルを確かめる</div></div>`
+    <div class="wl">LiDAR の電源とケーブルを確かめる</div>
+    <svg viewBox="0 0 750 230" width="100%" style="background:var(--inset);border-radius:8px">
+      <path d="M70 115H335" stroke="var(--ok)" stroke-width="5"/><path d="M335 115L650 180" stroke="var(--ok)" stroke-width="5"/>
+      <path d="M335 115L650 50" stroke="var(--bd-hi)" stroke-width="3" stroke-dasharray="10 10"/>
+      ${[[70,115,110,'PC'],[335,115,250,'機体の通信装置'],[650,180,190,'走行制御MCU']].map(([x,y,w,n])=>`<rect x="${x-w/2}" y="${y-38}" width="${w}" height="76" rx="8" style="fill:var(--panel);stroke:var(--bd-hi)"/><text x="${x}" y="${y+7}" text-anchor="middle" font-size="20" font-weight="800" style="fill:var(--tx)">✓ ${n}</text>`).join('')}
+      <rect x="555" y="12" width="190" height="76" rx="8" style="fill:var(--fault)"/><text x="650" y="49" text-anchor="middle" font-size="20" font-weight="800" style="fill:#fff">× LiDAR</text><text x="650" y="74" text-anchor="middle" font-size="17" style="fill:#fff">まずここを確かめる</text>
+    </svg></div>`
   if (a.k==='estop') return sc+`<div class="win em"><div class="wt">非常停止</div>
     <div class="wl mut">画面の非常停止　12:34:56</div></div>
     <div class="relbar" data-btn data-act="release">${ic('release')}非常停止を解除する</div>`

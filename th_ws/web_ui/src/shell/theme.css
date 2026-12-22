@@ -1335,6 +1335,11 @@ table.lst td.r{text-align:right}
 .win > footer > .help-wrap > .btn,.win > footer > .help-wrap > .reason-wrap{flex:1;min-width:0}
 .win > footer > .help-wrap > .reason-wrap > .btn{width:100%}
 /* 対処の 1 行（モックアップ .win .wl）・薄い 1 行（.wl.mut）・機体のボタンの絵（.pict） */
+/* 異常の窓のつながりの図（D123）。図の字が §1.2 の大きさを保つように、図があるときだけ窓を広げる */
+.win.has-diag{width:min(840px,calc(100% - 48px))}
+.win .w1-diag{background:var(--inset);border-radius:8px;margin-top:8px;padding:8px}
+.win .w1-diag svg{display:block;width:100%;height:auto}
+.win .w1-diag ~ .wl{margin-top:10px}
 .win .wl{font-size:18px;line-height:1.5;margin:0}
 .win .wl.mut{color:var(--mut);font-size:16px}
 .win .bodyw > .wl + .wl{margin-top:12px}

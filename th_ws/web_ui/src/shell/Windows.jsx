@@ -33,7 +33,10 @@
 import { useEffect, useState } from 'react'
 import { useJogWinPlacement } from './useJogWinPlacement.js'
 import { resumeChoices } from './limits.js'
-import { faultAction, faultShortLabel } from '../i18n/faults.js'
+import { unionFaultTypes } from './stateBand.js'
+import { faultWindowPlan } from './faultWindow.js'
+import FaultDiagram from './FaultDiagram.jsx'
+import { faultShortLabel } from '../i18n/faults.js'
 import { needsArmConfirmForExit } from '../modes/armConfirm.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import {
@@ -91,6 +94,9 @@ export default function Windows({
   screenId,
 }) {
   const faultActive = !!fault?.active
+  // D123: 同時に起きている異常を全部出す。材料と判定は状態の帯と同じ（stateBand.js）。
+  // 解消の判定は /safety/fault のまま（機体は何か 1 つでも残る間は active=true を出し続ける。SG-A8）。
+  const faultTypes = unionFaultTypes(activeFaultTypes, fault)
   // Mutually exclusive: mode can't be both 'ESTOP' and something else at once.
   const w1IsEstop = mode === 'ESTOP'
   // 1b-1 SG-A12: 在席喪失の一時停止（pause_reason === 'presence_lost'）。
@@ -203,6 +209,12 @@ export default function Windows({
   // 残っていても色を変えない（黄の枠と ▲ のまま）。
   const w1Look = w1IsEstop ? 'em' : w1Resolved ? '' : w1IsPresencePause ? 'hold' : 'ab'
 
+  // 異常の中身（題・対処・つながりの図・ほかの異常の行）。端末離脱・帰還の一時停止の窓には出さない。
+  // 非常停止の窓は、ボタンが押されていない重大フォルトのときだけ出す。
+  const w1Plan = !w1Resolved && !w1IsPresencePause && !w1IsPrepPause
+    && (w1IsEstop ? w1IsFaultEstop && faultActive : true)
+    ? faultWindowPlan(faultTypes) : null
+
   return (
     <>
       <div id="overlay" className={hasModal ? 'has-modal' : ''}>
@@ -213,7 +225,7 @@ export default function Windows({
             非常停止（W-2）は題「非常停止」の下に、どこで押されたかと時刻を薄く 1 行。解除・解消したら題が
             「非常停止を解除しました」「異常が解消しました」に変わり、「確認」で閉じる（§4.1）。 */}
         {w1Active && (
-          <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''} ${w1Look}`}>
+          <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''} ${w1Look} ${w1Plan?.diagram ? 'has-diag' : ''}`}>
             <header data-testid="w1-title">
               {w1Look === 'ab' && <span className="win-mark ng" aria-hidden="true">×</span>}
               {w1Look === 'hold' && <span className="win-mark warn" aria-hidden="true">▲</span>}
@@ -222,20 +234,18 @@ export default function Windows({
                 : w1IsEstop ? WIN_ESTOP_TITLE
                 : w1IsPresencePause ? WIN_PRESENCE_TITLE
                 : w1IsPrepPause ? WIN_PREP_PAUSE_TITLE
-                : (fault?.fault_type ? faultShortLabel(fault.fault_type) : WIN_FAULT_TITLE)}
+                : (w1Plan?.title ?? (fault?.fault_type ? faultShortLabel(fault.fault_type) : WIN_FAULT_TITLE))}
             </header>
             <div className="bodyw">
               {w1IsEstop ? (
                 <>
                   <p className="wl mut" data-testid="w1-cause">{`${estopCause}　${formatClock(w1SinceSec)}`}</p>
                   {/* 重大フォルトで止まっている間は、そのフォルトの対処を 1 行 */}
-                  {w1IsFaultEstop && faultActive && fault?.fault_type && (
-                    <p className="wl" data-testid="w1-action">{faultAction(fault.fault_type)}</p>
-                  )}
+                  {w1Plan && <FaultDetail plan={w1Plan} />}
                 </>
               ) : w1IsPresencePause ? <p className="wl">{WIN_PRESENCE_BODY}</p>
                 : w1IsPrepPause ? <p className="wl">{WIN_PREP_PAUSE_BODY}</p>
-                : !w1Resolved ? <p className="wl" data-testid="w1-action">{faultAction(fault?.fault_type)}</p>
+                : !w1Resolved ? <FaultDetail plan={w1Plan} />
                 : !resolvedInfo ? <p className="wl mut">{fault?.fault_type ? faultShortLabel(fault.fault_type) : ''}</p>
                 : null}
               {resolvedInfo && (
@@ -439,6 +449,20 @@ export default function Windows({
         </div>
         <JogConsole ros={ros} disabled={!jogOpen} keyboard inZone={isInZoneScreen(screenId)} />
       </div>
+    </>
+  )
+}
+
+// 異常の窓の本文（D123）: 両方切れたときの 1 行／対処の 1 行 → つながりの図 → ほかの異常を 1 行ずつ。
+function FaultDetail({ plan }) {
+  return (
+    <>
+      {plan.sub && <p className="wl" data-testid="w1-sub">{plan.sub}</p>}
+      {plan.action && <p className="wl" data-testid="w1-action">{plan.action}</p>}
+      {plan.diagram && <FaultDiagram strong={plan.diagram.strong} down={plan.diagram.down} />}
+      {plan.lines.map((l) => (
+        <p className="wl" key={l.type} data-testid="w1-other">{`${l.name}：${l.action}`}</p>
+      ))}
     </>
   )
 }

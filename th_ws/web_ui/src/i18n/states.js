@@ -165,6 +165,10 @@ export const WIN_ESTOP_SYSTEM_HINT_RESUMABLE =
 // WP-UI-01 §11 "W-1 の一般化" -> WP-UI-02). The body text itself (cause and
 // remedy) comes from i18n/faults.js, keyed by FaultStatus.fault_type.
 export const WIN_FAULT_TITLE = '異常が発生しました'
+// D123: LiDAR と走行制御MCU が両方切れたときの異常の窓（題・その下の 1 行・図の強める装置の添え書き）
+export const WIN_LINK_DOWN_TITLE = '機体の通信装置から先が切れています'
+export const WIN_LINK_DOWN_SUB = (a, b) => `${a} と${b} が、両方切れました`
+export const WIN_DIAG_CHECK_HERE = 'まずここを確かめる'
 export const WIN_FAULT_HINT = '原因を取り除いてください。解消したら「確認」を押してください。走行は再開しません。'
 export const WIN_RESOLVED_LABEL = '解消しました'
 export const WIN_RELEASED_LABEL = '解除しました'
