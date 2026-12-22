@@ -34,8 +34,9 @@
 #s20 .drv-notes.s20-notes{left:38%;width:26%;top:10px;transform:none;align-items:flex-start;z-index:6}
 #s20 .drv-notes.s20-notes .note{white-space:normal;text-align:left}
 
-/* ピンの吹き出し（地図の道具の下） */
-#s20 .s20-balloon{position:absolute;top:76px;left:10px;z-index:5;width:300px;max-width:calc(100% - 20px)}
+/* ピンの吹き出し（地図の道具の下）。配電盤のカード（前へ・後への段がある）でも、左下の
+ * 「全体表示」と縮尺に届かないように上と内側の余白を詰める。 */
+#s20 .s20-balloon{position:absolute;top:72px;left:10px;z-index:5;width:300px;max-width:calc(100% - 20px);padding:6px 10px}
 
 /* 入口（主表示の中央のカード。モックアップの .center .card） */
 #s20 .s20-mapwrap > .s20-entry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;min-width:420px;max-width:92%;
