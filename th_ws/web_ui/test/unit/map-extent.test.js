@@ -100,6 +100,15 @@ test('ボタンの下に印が入るときは、下の余白を広げて避け�
   near(cam, { ppm: 400 / 15.2 })
 })
 
+test('横に空きがあるときは、縮めずに横へよけてボタンを避ける', () => {
+  const frame = { w: 1000, h: 400 }
+  const points = [{ x: 18, y: 11 }, { x: 22, y: 19 }, { x: 18, y: 19 }]
+  const cam = fitCamera({ mapData: OPEN, points, frame, marks: points, avoid: [{ x: 0, y: 0, w: 450, h: 80 }] })
+  // 縦 8 m + 20% = 11.2 m の倍率のまま、左の点がボタンの右端から 44 px
+  near(cam, { ppm: 400 / 11.2 })
+  near({ x: 500 + (18 - cam.x) * cam.ppm }, { x: 494 }, 0.01)
+})
+
 test('枠の中にあれば何も変えない', () => {
   const cam = { x: 20, y: 15, ppm: 20 } // 400×400 の枠に 20 m 四方
   const args = { cam, mapData: OPEN, frame: { w: 400, h: 400 } }

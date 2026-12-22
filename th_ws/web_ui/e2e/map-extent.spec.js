@@ -146,14 +146,16 @@ for (const s of ['S13', 'S14', 'S20', 'S21']) {
           expect(use).toBeGreaterThan(0.97)
         } else {
           // 試験準備は左上と左下にボタンがある。そこに角のピンが来る横長では、ボタンに
-          // 重ならない残りを使い切る（上のピンは道具の 24 px 下、下のピンはボタンの 36 px 上）
+          // 重ならない範囲で使い切る（どこかのピンが、ボタンか枠の内側の限りに接する）
           const tl = await rectOf(page.locator('.mapctl'))
           const bar = await rectOf(page.locator('[data-map-bar]'))
-          const top = screenOf(raster, { x: 5, y: 15 }).y - (tl.y + tl.h)
-          const bottom = bar.y - screenOf(raster, { x: 5, y: 5 }).y
           const k = bar.h / (await page.locator('[data-map-bar]').evaluate((el) => el.offsetHeight))
-          const tight = Math.abs(top / k - 24) < 4 && Math.abs(bottom / k - 36) < 4
-          expect(use > 0.97 || tight, `use=${use} top=${top / k} bottom=${bottom / k}`).toBe(true)
+          const corners = PINS.map((p) => screenOf(raster, p.pose.position))
+          const gaps = corners.flatMap((c) => [
+            (c.y - (tl.y + tl.h)) / k - 24, (bar.y - c.y) / k - 36,
+            (c.x - (tl.x + tl.w)) / k - 44, (c.x - (bar.x + bar.w)) / k - 44,
+          ])
+          expect(use > 0.97 || gaps.some((g) => Math.abs(g) < 4), `use=${use} gaps=${gaps.map(Math.round)}`).toBe(true)
         }
         // 枠の両脇・上下を余らせない（SVG の viewBox が枠と同じ縦横比）
         const vb = await t(page, s, 'map').getAttribute('viewBox')

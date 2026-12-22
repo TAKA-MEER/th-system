@@ -163,15 +163,12 @@ export function fitCamera({
 }) {
   const { info } = mapData
   const { rect, core } = extentRect({ mapData, points, robot, rotDeg })
-  const inset = {
-    l: MARK_INSET_PX.l / k, r: MARK_INSET_PX.r / k, t: MARK_INSET_PX.t / k, b: MARK_INSET_PX.b / k,
-  }
   const maxPpm = Math.min(frame.w, frame.h) / ZOOM_IN_MIN_SPAN_M
   const at = marks.map((p) => orientedFromWorld(info, rotDeg, p.x, p.y))
-  let cam
-  for (let pass = 0; pass < 4; pass += 1) {
-    const innerW = Math.max(frame.w * 0.2, frame.w - inset.l - inset.r)
-    const innerH = Math.max(frame.h * 0.2, frame.h - inset.t - inset.b)
+  // 余白 ins のときのカメラ（画面の向き）
+  const place = (ins) => {
+    const innerW = Math.max(frame.w * 0.2, frame.w - ins.l - ins.r)
+    const innerH = Math.max(frame.h * 0.2, frame.h - ins.t - ins.b)
     const ppm = Math.min(
       maxPpm,
       frame.w / (rect.x1 - rect.x0), frame.h / (rect.y1 - rect.y0),
@@ -181,27 +178,40 @@ export function fitCamera({
     let u = (rect.x0 + rect.x1) / 2
     let v = (rect.y0 + rect.y1) / 2
     if (core) {
-      u = clamp(u, core.x1 - (frame.w / 2 - inset.r) / ppm, core.x0 + (frame.w / 2 - inset.l) / ppm)
-      v = clamp(v, core.y1 - (frame.h / 2 - inset.b) / ppm, core.y0 + (frame.h / 2 - inset.t) / ppm)
+      u = clamp(u, core.x1 - (frame.w / 2 - ins.r) / ppm, core.x0 + (frame.w / 2 - ins.l) / ppm)
+      v = clamp(v, core.y1 - (frame.h / 2 - ins.b) / ppm, core.y0 + (frame.h / 2 - ins.t) / ppm)
     }
-    cam = { u, v, ppm }
-    // 印や名前がボタンの下に入るなら、その辺の余白を広げて取り直す
-    let moved = false
+    return { u, v, ppm }
+  }
+  const m = {
+    l: MARK_INSET_PX.l / k, r: MARK_INSET_PX.r / k, t: MARK_INSET_PX.t / k, b: MARK_INSET_PX.b / k,
+  }
+  // 印や名前がボタンの下に入るなら、余白を広げて取り直す。上下と左右のうち大きく出せる方
+  const hitOf = (cam) => {
     for (const [mu, mv] of at) {
-      const x = frame.w / 2 + (mu - u) * ppm, y = frame.h / 2 + (mv - v) * ppm
+      const x = frame.w / 2 + (mu - cam.u) * cam.ppm, y = frame.h / 2 + (mv - cam.v) * cam.ppm
       for (const a of avoid) {
-        if (x + MARK_INSET_PX.l / k <= a.x || x - MARK_INSET_PX.r / k >= a.x + a.w) continue
-        if (y + MARK_INSET_PX.b / k <= a.y || y - MARK_INSET_PX.t / k >= a.y + a.h) continue
-        if (a.y + a.h / 2 > frame.h / 2) {
-          const need = frame.h - a.y + MARK_INSET_PX.b / k
-          if (need > inset.b + 1e-6) { inset.b = need; moved = true }
-        } else {
-          const need = a.y + a.h + MARK_INSET_PX.t / k
-          if (need > inset.t + 1e-6) { inset.t = need; moved = true }
-        }
+        if (x + m.r <= a.x + 1e-6 || x - m.l >= a.x + a.w - 1e-6) continue
+        if (y + m.b <= a.y + 1e-6 || y - m.t >= a.y + a.h - 1e-6) continue
+        return a
       }
     }
-    if (!moved) break
+    return null
+  }
+  let ins = { ...m }
+  let cam = place(ins)
+  for (let pass = 0; pass < 6; pass += 1) {
+    const a = hitOf(cam)
+    if (!a) break
+    const vertical = a.y + a.h / 2 > frame.h / 2
+      ? { ...ins, b: Math.max(ins.b, frame.h - a.y + m.b) }
+      : { ...ins, t: Math.max(ins.t, a.y + a.h + m.t) }
+    const sideways = a.x + a.w / 2 > frame.w / 2
+      ? { ...ins, r: Math.max(ins.r, frame.w - a.x + m.r) }
+      : { ...ins, l: Math.max(ins.l, a.x + a.w + m.l) }
+    const fits = (i) => i.l + i.r < frame.w * 0.8 && i.t + i.b < frame.h * 0.8
+    ins = fits(sideways) && place(sideways).ppm > place(vertical).ppm ? sideways : vertical
+    cam = place(ins)
   }
   const [x, y] = worldFromOriented(info, rotDeg, cam.u, cam.v)
   return { x, y, ppm: cam.ppm }
