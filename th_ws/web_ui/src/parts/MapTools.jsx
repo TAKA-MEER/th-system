@@ -9,7 +9,7 @@
 //   - 「左へ回す」「右へ回す」＝地図の向きを 15° ずつ回す（試験準備だけ）。
 // 地図にはカーソルのヘルプを出さないので、この部品にも data-help を付けない。
 import { useState } from 'react'
-import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_UNKNOWN } from './mapColors.js'
+import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN } from './mapColors.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
 export const MAP_TOOLS_LEGEND_LABEL = '凡例'
@@ -50,7 +50,7 @@ function IconClose() {
   )
 }
 
-// 地図の見方（凡例。Spec-webui.md §6.1 の 11 項目）。
+// 地図の見方（凡例。Spec-webui.md §6.1 の 11 項目。試験（当日）は「着いた配電盤」を足す）。
 const LEGEND_ITEMS = [
   { label: '通れる床', style: { background: MAP_FREE } },
   { label: '入れない所', style: { background: MAP_COST } },
@@ -64,6 +64,7 @@ const LEGEND_ITEMS = [
   { label: '待機場所', house: true },
   { label: '配電盤', panel: true },
 ]
+const VISITED_ITEM = { label: '着いた配電盤', panel: true, fill: MAP_PIN_VISITED }
 
 function LegendSwatch({ item }) {
   const base = { width: 22, height: 14, borderRadius: 2, border: '1px solid #555', flex: '0 0 auto' }
@@ -95,11 +96,12 @@ function LegendSwatch({ item }) {
       </svg>
     )
   }
-  // 配電盤（四角に向きの三角）
+  // 配電盤（四角に向きの三角）。着いた配電盤は塗りだけ灰色（D126）
+  const fill = item.fill ?? MAP_PIN
   return (
     <svg viewBox="0 0 22 14" width="22" height="14" aria-hidden="true">
-      <rect x="1" y="1" width="12" height="12" fill={MAP_PIN} stroke={MAP_PIN_EDGE} strokeWidth="1.4" />
-      <path d="M13 3 L20 7 L13 11 Z" fill={MAP_PIN} stroke={MAP_PIN_EDGE} strokeWidth="1.4" />
+      <rect x="1" y="1" width="12" height="12" fill={fill} stroke={MAP_PIN_EDGE} strokeWidth="1.4" />
+      <path d="M13 3 L20 7 L13 11 Z" fill={fill} stroke={MAP_PIN_EDGE} strokeWidth="1.4" />
     </svg>
   )
 }
@@ -112,6 +114,7 @@ export default function MapTools({
   onRotateRight = null,
   className = '',
   style = undefined,
+  showVisited = false, // 凡例に「着いた配電盤」を足す（試験（当日）だけ）
 }) {
   const [legendOpen, setLegendOpen] = useState(false)
   const showRotate = onRotateLeft && onRotateRight
@@ -130,7 +133,7 @@ export default function MapTools({
             <IconClose />
           </button>
           <ul>
-            {LEGEND_ITEMS.map((item) => (
+            {(showVisited ? [...LEGEND_ITEMS, VISITED_ITEM] : LEGEND_ITEMS).map((item) => (
               <li key={item.label}>
                 <LegendSwatch item={item} />
                 <span>{item.label}</span>

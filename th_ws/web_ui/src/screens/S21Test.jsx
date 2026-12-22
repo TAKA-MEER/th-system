@@ -604,6 +604,7 @@ export default function S21Test({ onExit }) {
             selectedPinId={selectedPinId}
             onSelectPin={setSelectedPinId}
             visitedPinIds={panelProgress?.visited}
+            legendVisited
             ariaLabel={S20_MAP_ARIA}
             noPoseLabel={S20_MAP_NO_POSE}
             robotLabel={S20_MAP_ROBOT}
