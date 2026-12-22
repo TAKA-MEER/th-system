@@ -16,7 +16,7 @@ import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
 import { stampToMs } from './effectDispatch.js'
-import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS } from './limits.js'
+import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS, waitingChip } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
@@ -305,6 +305,22 @@ function AppShellInner({ screenName, screenId, children }) {
   const stopBanner = stopReasonLabel(stopReasonKey)
   // 経路が塞がれた（再試行中）は注意の帯にする（明るい地・濃い文字）。
   const stopBannerWarn = stopReasonKey === 'blocked'
+
+  // D122（#39）: 障害物で止まっている間だけ、動いているという札を「障害物待ち」に替える。
+  // 判断は limits.js の waitingChip（時刻は引数）。ここは時計と、保ちが切れたときの
+  // 描き直しだけ（次の受信が無くても 0.5 秒で元の札へ戻す）。
+  const waitChipRef = useRef(null)
+  const [, setWaitChipTick] = useState(0)
+  const waitChip = waitingChip({
+    state, limiterStatus, faultActive: !!fault?.active, nowMs: Date.now(), prev: waitChipRef.current,
+  })
+  waitChipRef.current = waitChip.hold
+  const waitChipUntilMs = waitChip.hold ? waitChip.hold.untilMs : null
+  useEffect(() => {
+    if (!waitChip.shown || waitChip.active || waitChipUntilMs == null) return undefined
+    const t = setTimeout(() => setWaitChipTick((x) => x + 1), Math.max(0, waitChipUntilMs - Date.now()) + 1)
+    return () => clearTimeout(t)
+  }, [waitChip.shown, waitChip.active, waitChipUntilMs])
   // C-2 (WP-CARRY-01 §4/§7): server-side reject reason for a UI estop press
   // rejected during CARRY (C-06r), surfaced to W-2 -- see Windows.jsx.
   const lastRejectReason = state?.last_reject_reason ?? ''
@@ -399,6 +415,7 @@ function AppShellInner({ screenName, screenId, children }) {
         stopBanner={!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') ? stopBanner : null}
         stopBannerWarn={stopBannerWarn}
         chipOverride={chipOverride}
+        obstacleWaiting={waitChip.shown}
       />
       {/* Screens (WP-UI-02+) read mode/state/stale themselves via
           useSystemState() -- see ros/useSystemState.js -- rather than
