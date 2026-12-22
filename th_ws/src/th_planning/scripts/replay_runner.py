@@ -68,7 +68,7 @@ from th_planning.route_record_core import (
     replay_route_should_release, route_from_dict)
 from th_planning.route_replay_core import (
     ReplayParams, advance_index, align_path_to_current, cross_track_error,
-    already_at_end, nearest_point_distance, pure_pursuit, ramp_toward, reverse_points,
+    already_at_end, follow_step, nearest_point_distance, ramp_toward, reverse_points,
     rotate_toward, scale_replay_params, select_resume_index,
 )
 from th_planning.localize_core import (
@@ -264,6 +264,7 @@ class ReplayRunner(Node):
         self._points = []
         self._start_yaw = 0.0
         self._from_index = 0
+        self._turning = False           # #83: 折り返しでその場旋回している途中
         self._need_rotate = False
         self._rotated = False
         self._arrived_sent = False
@@ -470,6 +471,7 @@ class ReplayRunner(Node):
             self._preview_dirty = True   # WS-9F: 点列が変わった → 次ティックで preview 配信
             self._start_yaw = pts[0][2] if pts else rec_start_yaw
             self._from_index = 0
+            self._turning = False
             self._target_index = -1
             # 次の再生を始めたらずれ・最大値を 0 から数え直す（S-14 の仕様）。
             self._cross_track_m = 0.0
@@ -585,6 +587,7 @@ class ReplayRunner(Node):
         self._route_has_map = False
         self._start_yaw = 0.0
         self._from_index = 0
+        self._turning = False
         self._target_index = -1
         self._need_rotate = False
         self._rotated = False
@@ -922,6 +925,7 @@ class ReplayRunner(Node):
                     f'（最も近い点まで {nearest:.2f} m）')
                 return
             self._from_index = resume
+            self._turning = False
             if self._points:
                 self._start_yaw = float(self._points[resume][2])
             self.get_logger().info(
@@ -1087,7 +1091,10 @@ class ReplayRunner(Node):
             pose, self._points, self._from_index)
         if self._cross_track_m > self._cross_track_max_m:
             self._cross_track_max_m = self._cross_track_m
-        cmd = pure_pursuit(pose, self._points, self._params, self._from_index)
+        # #83: 折り返しでは止まってその場で回る（判断は follow_step）。
+        cmd, self._turning = follow_step(
+            pose, self._points, self._params, self._from_index,
+            self._turning, self._cur_v)
         self._target_index = cmd.target_index
         if cmd.arrived:
             self._publish_ramped(0.0, 0.0)

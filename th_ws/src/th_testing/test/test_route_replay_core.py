@@ -562,3 +562,224 @@ def test_already_at_end_near_end_within_slack():
     assert already_at_end((1.9, 0.0, 0.0), _STRAIGHT, 0, _P52, _SLACK) is True
     # 途中（残り 1m）は到着判定が false なので False。
     assert already_at_end((1.0, 0.0, 0.0), _STRAIGHT, 0, _P52, _SLACK) is False
+
+
+# ── #83 始点と終点が近い経路・折り返し ───────────────────────────
+import random  # noqa: E402
+
+from route_replay_core import follow_step  # noqa: E402
+
+_DT = 0.05
+_LIN_ACCEL = 0.5     # replay_runner の linear_accel_mps2
+_ANG_ACCEL = 1.5     # angular_accel_rps2
+# replay_runner の既定（scale_replay_params の両端と既定比率）
+_REPLAY_BASE = ReplayParams(lookahead_m=0.60, cruise_speed_mps=0.45,
+                            max_yaw_rate_rps=0.9, arrive_dist_m=0.20,
+                            yaw_tol_rad=0.10)
+_SPEEDS = {'low': 0.0, 'mid': 0.6, 'high': 1.0}
+
+
+def _speed_params(name):
+    return scale_replay_params(_REPLAY_BASE, _SPEEDS[name], 0.12, 0.4, 0.40)
+
+
+def _polyline(vertices, step=0.05):
+    """頂点列を step 間隔の (x, y, yaw) にする。yaw は区間の進行方向。"""
+    pts = []
+    for (ax, ay), (bx, by) in zip(vertices, vertices[1:]):
+        yaw = math.atan2(by - ay, bx - ax)
+        n = max(1, int(round(math.hypot(bx - ax, by - ay) / step)))
+        for k in range(n):
+            pts.append((ax + (bx - ax) * k / n, ay + (by - ay) * k / n, yaw))
+    pts.append((vertices[-1][0], vertices[-1][1], pts[-1][2]))
+    return pts
+
+
+def _s_curve():
+    xs = [0.05 * i for i in range(0, 61)]   # 3 m、振幅 0.25 m のゆるい S 字
+    ys = [0.25 * math.sin(2.0 * math.pi * x / 3.0) for x in xs]
+    pts = []
+    for i in range(len(xs)):
+        j = min(i, len(xs) - 2)
+        pts.append((xs[i], ys[i], math.atan2(ys[j + 1] - ys[j], xs[j + 1] - xs[j])))
+    return pts
+
+
+# 名前: (点列, 順に通るべき点, 折り返しの数)
+_ROUTES = {
+    'out_back_0.7': (_polyline([(0, 0), (0.7, 0), (0, 0)]), [(0.7, 0)], 1),
+    'out_back_2': (_polyline([(0, 0), (2, 0), (0, 0)]), [(2, 0)], 1),
+    'loop_1m': (_polyline([(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]),
+                [(1, 0), (1, 1), (0, 1)], 0),
+    'three_round_trips': (
+        _polyline([(0, 0), (0.7, 0), (0, 0), (2, 0), (0, 0), (1.2, 0), (0, 0)]),
+        [(0.7, 0), (0, 0), (2, 0), (0, 0), (1.2, 0)], 5),
+    'straight': (_polyline([(0, 0), (3, 0)]), [(1.5, 0)], 0),
+    'right_angle': (_polyline([(0, 0), (1.5, 0), (1.5, 1.5)]), [(1.5, 0)], 0),
+    's_curve': (_s_curve(), [(0.75, 0.25), (2.25, -0.25)], 0),
+}
+
+
+def _directed(name, reverse):
+    pts, via, turns = _ROUTES[name]
+    if reverse:
+        pts, via = reverse_points(pts), list(reversed(via))
+    return pts, via, turns
+
+
+def _run_follow(pts, params, *, pause_in_turn_ticks=0, max_s=200.0):
+    """replay_runner._control_timer と同じ順（advance_index → follow_step →
+    加減速のランプ）で一輪車モデルを回す。"""
+    x, y, yaw = pts[0]
+    from_index, turning, v, w = 0, False, 0.0, 0.0
+    out = {'arrived': False, 'traj': [], 'min_v': 0.0, 'turn_max_v': 0.0,
+           'turns': 0, 'spin_starts_moving': 0, 'seconds': None}
+    paused = 0
+    pause_done = False
+    for tick in range(int(max_s / _DT)):
+        pose = (x, y, yaw)
+        if (pause_in_turn_ticks and not pause_done and turning and v == 0.0
+                and w != 0.0):
+            paused, pause_done = pause_in_turn_ticks, True
+        if paused:
+            paused -= 1
+            tv, tw = 0.0, 0.0
+        else:
+            from_index = advance_index(pose, pts, from_index, params)
+            was = turning
+            cmd, turning = follow_step(pose, pts, params, from_index, turning, v)
+            if turning and not was:
+                out['turns'] += 1
+            if cmd.arrived:
+                out['arrived'] = True
+                out['seconds'] = tick * _DT
+                break
+            tv, tw = cmd.v, cmd.w
+            if turning and abs(v) > 1e-6:
+                assert tw == 0.0, '止まる前に回り始めた'
+            if turning:
+                assert tv == 0.0, '折り返しで並進を指令した'
+        v = ramp_toward(v, tv, _LIN_ACCEL * _DT)
+        w = ramp_toward(w, tw, _ANG_ACCEL * _DT)
+        if turning and tw != 0.0:
+            out['turn_max_v'] = max(out['turn_max_v'], abs(v))
+        out['min_v'] = min(out['min_v'], v)
+        x += v * math.cos(yaw) * _DT
+        y += v * math.sin(yaw) * _DT
+        yaw = normalize_angle(yaw + w * _DT)
+        out['traj'].append((x, y, yaw))
+    # 到着後は 0 へのランプで止まるまで惰行する（runner と同じ）
+    while abs(v) > 1e-9 or abs(w) > 1e-9:
+        v = ramp_toward(v, 0.0, _LIN_ACCEL * _DT)
+        w = ramp_toward(w, 0.0, _ANG_ACCEL * _DT)
+        x += v * math.cos(yaw) * _DT
+        y += v * math.sin(yaw) * _DT
+        yaw = normalize_angle(yaw + w * _DT)
+        out['traj'].append((x, y, yaw))
+    out['end_dist'] = math.hypot(x - pts[-1][0], y - pts[-1][1])
+    out['max_dev'] = max(
+        cross_track_error(p, pts, 0, window_behind=0, window_ahead=len(pts))
+        for p in out['traj']) if out['traj'] else 0.0
+    return out
+
+
+def _visits_in_order(traj, via, radius=0.25):
+    k = 0
+    for px, py, _ in traj:
+        if k < len(via) and math.hypot(px - via[k][0], py - via[k][1]) <= radius:
+            k += 1
+    return k == len(via)
+
+
+def _time_limit(pts, params, turns):
+    length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+    return (length / params.cruise_speed_mps
+            + turns * (math.pi / params.max_yaw_rate_rps + 3.0) + 8.0)
+
+
+@pytest.mark.parametrize('speed', list(_SPEEDS))
+@pytest.mark.parametrize('reverse', [False, True], ids=['fwd', 'rev'])
+@pytest.mark.parametrize('name', list(_ROUTES))
+def test_follow_completes_route(name, reverse, speed):
+    pts, via, turns = _directed(name, reverse)
+    params = _speed_params(speed)
+    r = _run_follow(pts, params)
+    assert r['arrived'], '到着しない'
+    assert r['end_dist'] <= 0.25, r['end_dist']
+    assert _visits_in_order(r['traj'], via), '通っていない区間がある'
+    assert r['min_v'] >= 0.0, '後退した'
+    assert r['turn_max_v'] == 0.0, '回っている間に並進している'
+    assert r['turns'] == turns, r['turns']
+    assert r['seconds'] <= _time_limit(pts, params, turns), r['seconds']
+    assert r['max_dev'] <= 0.15, r['max_dev']
+
+
+@pytest.mark.parametrize('speed', list(_SPEEDS))
+@pytest.mark.parametrize('name', list(_ROUTES))
+def test_follow_with_noisy_points(name, speed):
+    """点の位置が ±1 cm ばらついても、折り返しでない所で止まって回らない。"""
+    pts, via, turns = _directed(name, False)
+    rng = random.Random(83)
+    noisy = [(x + rng.uniform(-0.01, 0.01), y + rng.uniform(-0.01, 0.01), yaw)
+             for x, y, yaw in pts]
+    params = _speed_params(speed)
+    r = _run_follow(noisy, params)
+    assert r['arrived']
+    assert r['turns'] == turns, r['turns']
+    assert _visits_in_order(r['traj'], via)
+    assert r['end_dist'] <= 0.25, r['end_dist']
+
+
+@pytest.mark.parametrize('speed', list(_SPEEDS))
+@pytest.mark.parametrize('name', ['out_back_0.7', 'three_round_trips'])
+def test_follow_resumes_after_pause_in_turn(name, speed):
+    pts, via, turns = _directed(name, False)
+    r = _run_follow(pts, _speed_params(speed), pause_in_turn_ticks=40)
+    assert r['arrived']
+    assert r['turns'] == turns
+    assert r['turn_max_v'] == 0.0
+    assert _visits_in_order(r['traj'], via)
+    assert r['max_dev'] <= 0.15, r['max_dev']
+
+
+def test_follow_turns_in_place_only_after_stopping():
+    """後ろへ折り返す点列: 走っている間は旋回せず 0 へ、止まってから回る。"""
+    pts = _polyline([(0, 0), (-1, 0)])
+    params = _speed_params('mid')
+    cmd, turning = follow_step((0.0, 0.0, 0.0), pts, params, 0, False, 0.2)
+    assert turning and cmd.v == 0.0 and cmd.w == 0.0
+    cmd, turning = follow_step((0.0, 0.0, 0.0), pts, params, 0, turning, 0.0)
+    assert turning and cmd.v == 0.0 and abs(cmd.w) > 0.0
+    # 向きが 90° を切っても、揃うまでは回り続ける（弧を描かない）
+    cmd, turning = follow_step((0.0, 0.0, 2.0), pts, params, 0, turning, 0.0)
+    assert turning and cmd.v == 0.0
+    cmd, turning = follow_step((0.0, 0.0, math.pi), pts, params, 0, turning, 0.0)
+    assert not turning and cmd.v > 0.0
+
+
+def test_start_of_close_route_is_not_arrived():
+    pts = _ROUTES['out_back_0.7'][0]
+    assert not pure_pursuit(pts[0], pts, _speed_params('mid')).arrived
+
+
+def test_replay_runner_passes_turning_and_clears_it():
+    """配線の静的検査: follow_step に self._turning を渡し、経路を手放す・
+    読み込む・途中から再開する所で印を消す（load_route の分はノード試験で
+    縛りにくいのでここで見る）。"""
+    tree = _runner_tree()
+    calls = [n for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+             and n.func.id == 'follow_step']
+    assert len(calls) == 1
+    assert ast.unparse(calls[0].args[4]) == 'self._turning'
+    assert ast.unparse(calls[0].args[5]) == 'self._cur_v'
+
+    def clears(fn_name):
+        fn = next(n for n in ast.walk(tree)
+                  if isinstance(n, ast.FunctionDef) and n.name == fn_name)
+        return sum(1 for n in ast.walk(fn) if isinstance(n, ast.Assign)
+                   and ast.unparse(n) == 'self._turning = False')
+
+    assert clears('_on_effect') == 1
+    assert clears('_release_loaded_route') == 1
+    assert clears('_poll_search') == 1

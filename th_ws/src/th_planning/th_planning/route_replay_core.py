@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 Pose2D = Tuple[float, float, float]   # (x, y, theta[rad])
 
@@ -257,6 +257,17 @@ def advance_index(
     (セグメントへの射影 t >= 1)、または次の点 idx+1 に arrive_dist_m 以内まで
     近づいたら index を 1 つ進める。進めなくなるまで繰り返す。
 
+    さらに、経路に沿って arrive_dist_m 先までに今の点より近い点があれば、
+    そこへ進める（#83）。角を内側に曲がると、点の小さなばらつきで上の 2 つが
+    どちらも成り立たず index が角に取り残され、目標点と折り返しの範囲を
+    絞ると「先の点がすべて後ろ」と見なされて途中で回り出すため。
+    1 点先だけでは、角の近くで距離がほぼ同じになり取り残される。
+
+    ただし折り返しの先端（_is_fold）は、
+    その点へ arrive_dist_m の半分まで近づくか、足を越えるまで飛び越さない。
+    点が密だと「近い」だけの前進が先端をまたいで帰りの区間へ移り、機体が
+    先端の手前で折り返してしまうため。
+
     旧実装はループが range(current_index, ...) で始まり、初回反復の
     `i > current_index` が必ず False → `else: break` で**常に current_index を
     返す no-op** だった。そのため replay_runner._from_index が 0 に固着し、
@@ -274,11 +285,57 @@ def advance_index(
         seg_sq = seg_x * seg_x + seg_y * seg_y
         near_next = (nx - rx) ** 2 + (ny - ry) ** 2 <= ad_sq
         passed = seg_sq > 1e-9 and ((rx - px) * seg_x + (ry - py) * seg_y) >= seg_sq
+        if (_is_fold(points, idx + 1) and not passed
+                and (nx - rx) ** 2 + (ny - ry) ** 2 > ad_sq / 4.0):
+            break
         if near_next or passed or seg_sq <= 1e-9:
             idx += 1
-        else:
+            continue
+        closer = _closer_point_ahead(robot, points, idx, params.arrive_dist_m)
+        if closer is None:
             break
+        idx = closer
     return idx
+
+
+def _closer_point_ahead(
+    robot: Pose2D, points: Sequence[Pose2D], idx: int, length_m: float,
+) -> Optional[int]:
+    """idx から経路に沿って length_m 以内で、idx より機体に近い最初の点。"""
+    current = _distance_sq(points, robot, idx)
+    total = 0.0
+    for j in range(idx + 1, len(points)):
+        total += math.hypot(points[j][0] - points[j - 1][0],
+                            points[j][1] - points[j - 1][1])
+        if total > length_m or _is_fold(points, j):
+            return None
+        if _distance_sq(points, robot, j) < current:
+            return j
+    return None
+
+
+# 折り返しの先端を見分ける基線の長さ。5 cm 間隔の点を隣どうしで比べると、
+# 直角の角が小さなばらつきで 90° を超えて折り返しに見える。
+_FOLD_BASE_M = 0.10
+
+
+def _is_fold(points: Sequence[Pose2D], i: int) -> bool:
+    """点 i で経路が後ろへ折り返すか（前後 _FOLD_BASE_M の向きが 120° 超違う）。"""
+    if not 0 < i < len(points) - 1:
+        return False
+    a, total = i, 0.0
+    while a > 0 and total < _FOLD_BASE_M - 1e-3:
+        total += math.hypot(points[a][0] - points[a - 1][0],
+                            points[a][1] - points[a - 1][1])
+        a -= 1
+    b, total = i, 0.0
+    while b < len(points) - 1 and total < _FOLD_BASE_M - 1e-3:
+        total += math.hypot(points[b + 1][0] - points[b][0],
+                            points[b + 1][1] - points[b][1])
+        b += 1
+    ix, iy = points[i][0] - points[a][0], points[i][1] - points[a][1]
+    ox, oy = points[b][0] - points[i][0], points[b][1] - points[i][1]
+    return ix * ox + iy * oy < -0.5 * math.hypot(ix, iy) * math.hypot(ox, oy)
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -381,6 +438,37 @@ def already_at_end(pose, points: Sequence[Pose2D], from_index: int,
     return _remaining_length(points, idx) <= params.arrive_dist_m + slack_m
 
 
+def _remaining_from_robot(
+    robot: Pose2D, points: Sequence[Pose2D], idx: int,
+) -> float:
+    """機体 → 点 idx+1 → … → 最後の点 の道のり [m]。"""
+    last = len(points) - 1
+    nxt = min(idx + 1, last)
+    return (math.hypot(points[nxt][0] - robot[0], points[nxt][1] - robot[1])
+            + _remaining_length(points, nxt))
+
+
+def _window_end(points: Sequence[Pose2D], idx: int, length_m: float) -> int:
+    """点 idx から経路に沿って length_m 先までの最後の添字。次の点は必ず含める。"""
+    last = len(points) - 1
+    end = min(idx + 1, last)
+    total = math.hypot(points[end][0] - points[idx][0],
+                       points[end][1] - points[idx][1])
+    while end < last:
+        total += math.hypot(points[end + 1][0] - points[end][0],
+                            points[end + 1][1] - points[end][1])
+        if total > length_m:
+            break
+        end += 1
+    return end
+
+
+def _ahead(robot: Pose2D, point: Pose2D) -> bool:
+    """点が機体の後ろ（前後方向の成分が負）でないか。"""
+    return ((point[0] - robot[0]) * math.cos(robot[2])
+            + (point[1] - robot[1]) * math.sin(robot[2])) >= 0.0
+
+
 def pure_pursuit(
     robot: Pose2D,
     points: Sequence[Pose2D],
@@ -389,9 +477,11 @@ def pure_pursuit(
 ) -> ReplayCommand:
     """記録点列に沿って (v, w) を返す pure-pursuit。
 
-    1. from_index 以降で、ロボット位置から lookahead_m 以上離れた最初の点を
-       目標にし、無ければ最終点を目標にする。target_index はその点の添字。
-    2. 最終点までの距離 <= arrive_dist_m なら (0, 0, last, True)。
+    1. from_index を advance_index で進め（idx）、idx から経路に沿って
+       lookahead_m の 2 倍先までの点だけを見る（#83: 離れた別の区間を選ばない）。
+       前方で lookahead_m 以上離れた最初の点。無ければ範囲内で前方の一番遠い点。
+    2. idx が最後の点、または「最後の点まで arrive_dist_m 以内」かつ
+       「機体から測った残りの道のりが arrive_dist_m の 2 倍以下」なら到着。
     3. それ以外:
          alpha = 目標点へのベアリングの base_link 相対角
          w = clamp(2 * cruise * sin(alpha) / lookahead, ±max_yaw_rate_rps)
@@ -402,24 +492,32 @@ def pure_pursuit(
 
     last_index = len(points) - 1
     rx, ry, ryaw = robot
-    cos_y, sin_y = math.cos(ryaw), math.sin(ryaw)
+    idx = advance_index(robot, points, from_index, params)
 
     # 1. ルックアヘッド目標選択。ロボット後方の点はスキップする
     #    （後方点を目標にすると alpha≈±π で U ターンし、経路始点との往復に固着する）。
-    target_index = last_index
-    for i in range(from_index, len(points)):
-        px, py, _ = points[i]
-        dx, dy = px - rx, py - ry
-        if dx * cos_y + dy * sin_y < 0.0:      # ロボット進行方向の背後
+    end = _window_end(points, idx, 2.0 * params.lookahead_m)
+    target_index = end
+    farthest = -1.0
+    for i in range(idx, end + 1):
+        if not _ahead(robot, points[i]):
             continue
-        if math.hypot(dx, dy) >= params.lookahead_m:
+        d = math.hypot(points[i][0] - rx, points[i][1] - ry)
+        if d >= params.lookahead_m:
             target_index = i
             break
+        if d > farthest:
+            farthest = d
+            target_index = i
     tx, ty, _ = points[target_index]
 
-    # 2. 到着判定（最終セグメントを過ぎた or 最終点まで arrive_dist_m 以内）
+    # 2. 到着判定。最後の点の近さだけで見ると、始点と終点が近い経路では
+    #    始点で到着になる（#83）ので、残りの道のりも短いことを求める。
     lx, ly, _ = points[last_index]
-    if from_index >= last_index or math.hypot(lx - rx, ly - ry) <= params.arrive_dist_m:
+    if idx >= last_index or (
+            math.hypot(lx - rx, ly - ry) <= params.arrive_dist_m
+            and _remaining_from_robot(robot, points, idx)
+            <= 2.0 * params.arrive_dist_m):
         return ReplayCommand(0.0, 0.0, last_index, True)
 
     # 3. pure-pursuit
@@ -432,3 +530,48 @@ def pure_pursuit(
     w = max(-params.max_yaw_rate_rps, min(params.max_yaw_rate_rps, w))
     v = params.cruise_speed_mps * max(0.2, math.cos(alpha))
     return ReplayCommand(v, w, target_index, False)
+
+
+def follow_step(
+    robot: Pose2D,
+    points: Sequence[Pose2D],
+    params: ReplayParams,
+    from_index: int,
+    turning: bool,
+    current_v: float,
+) -> Tuple[ReplayCommand, bool]:
+    """追従の 1 周期。返り値: (指令, 新しい turning)。
+
+    経路が後ろへ折り返す所（idx より先の lookahead_m 分の点がすべて機体の
+    後ろ）では、まず前進を 0 まで落とし、止まってから lookahead_m 先の点の
+    方位へその場で回る（#83。後退はしない）。turning は「回っている途中」の
+    印で、向きが 90° を切った時点で追従へ戻すと弧を描いて外れるため、
+    yaw_tol_rad 以内に揃うまで保つ。current_v はランプ後のいまの並進指令。
+    """
+    cmd = pure_pursuit(robot, points, params, from_index)
+    if cmd.arrived:
+        return cmd, False
+    idx = advance_index(robot, points, from_index, params)
+    if not turning:
+        end = _window_end(points, idx, params.lookahead_m)
+        turning = not any(
+            _ahead(robot, points[i]) for i in range(idx + 1, end + 1))
+        if not turning:
+            return cmd, False
+
+    # 回る先: idx から経路に沿って lookahead_m 先の点（毎周期いまの姿勢から）
+    last = len(points) - 1
+    aim = min(idx + 1, last)
+    total = math.hypot(points[aim][0] - points[idx][0],
+                       points[aim][1] - points[idx][1])
+    while aim < last and total < params.lookahead_m:
+        total += math.hypot(points[aim + 1][0] - points[aim][0],
+                            points[aim + 1][1] - points[aim][1])
+        aim += 1
+    bearing = math.atan2(points[aim][1] - robot[1], points[aim][0] - robot[0])
+    w, done = rotate_toward(robot[2], bearing, params)
+    if abs(current_v) > 1e-6:
+        return ReplayCommand(0.0, 0.0, aim, False), True
+    if done:
+        return cmd, False
+    return ReplayCommand(0.0, w, aim, False), True
