@@ -182,6 +182,13 @@ export const WIN_PRESENCE_BODY = '操作端末が離れたため一時停止し�
 export const WIN_PREP_PAUSE_TITLE = '一時停止しました'
 export const WIN_PREP_PAUSE_BODY = '自動帰還を一時停止しています。「確認」を押すと地図作成に戻ります。'
 export const WIN_CARRY_TITLE = '非常停止'
+// D133: 非常停止の窓の題（何が起きたか）と解除の手順。押された所（画面／機体のボタン／両方）で決まる
+export const WIN_ESTOP_PRESSED_UI = '画面の「非常停止」が押されました'
+export const WIN_ESTOP_PRESSED_HW = '機体の非常停止ボタンが押されました'
+export const WIN_ESTOP_PRESSED_BOTH = '画面と機体の非常停止が押されました'
+export const WIN_ESTOP_STEP_CHECK = '機体のまわりが安全か確かめる'
+export const WIN_ESTOP_STEP_KNOB = '機体のボタンを回して戻す'
+export const WIN_ESTOP_STEP_RELEASE = '下の「非常停止を解除する」を押す'
 export const WIN_CARRY_BODY = '非常停止ボタンが押されています。機体を動かさないでください。'
 // W-4 保存確認（教示の記録。1b-7 SG-B3）。ask_save（記録途切れ）／
 // ask_save_if_unsaved（「終了」で未保存あり）で開く。はい→ ui.save（保存）、
@@ -216,7 +223,6 @@ export const WIN_FINISH_YES = '保存して終了'
 // 2026-12-15（SM-3.1.2-153）: 「保存して終了」・保存中の「終了」で書き出しを待つ間の W-4。ボタン無し。
 export const WIN_SAVING_TITLE = '保存しています'
 export const WIN_SAVING_BODY = '経路と地図を保存しています。終わったらメインメニューに戻ります'
-export const WIN_CARRY_HINT = '機体後部の赤いボタンを右へひねって戻す'
 export const WIN_CARRY_RELEASED = '解除されました'
 // SM-3.1.1-14（2026-10-14）: 再開先は押下前のモードの §6 復帰先（走行中なら
 // 一時停止）。再開しただけでは機体は動き出さないことをボタンに明示する。
