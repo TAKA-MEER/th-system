@@ -1098,7 +1098,7 @@ function menuView(){
     ? `<div class="opbar">${lvl==='top'?'':btn('go:top','戻る',{icon:'back',cls:'exit'})}${link}</div>`
     : lvl==='top' ? `<div class="opbar"></div>` : `<div class="opbar">${btn('go:top','戻る',{icon:'back',cls:'exit'})}</div>`
   const side = `<div class="side">
-    ${S.wt.v==='new' ? '' : `<div class="sec full"><h3>接続確認</h3><div class="kv"><i></i>機体・ラズパイ・ESP32 と通信できています</div>
+    ${S.wt.v==='new' ? '' : `<div class="sec full"><h3>接続確認</h3><div class="kv"><i></i>機体・機体の通信装置・走行制御MCU と通信できています</div>
       <div style="margin-top:10px">${btn('toast:接続確認の詳細（S-00 相当）','詳細',{cls:'exit'})}</div></div>`}
     <div class="sec"><h3>バッテリー</h3><div style="font-size:22px;font-weight:800">82 %</div></div>
     <div class="sec full"><h3>運用の終了</h3><div class="kv">未保存のデータ<span class="cnt">4 件</span></div>
@@ -1618,8 +1618,8 @@ function fit(){
    タップ: 長押し 0.6 秒で出る（その指を離してもボタンは押されない）。「×」か枠の外を押すと閉じる。
    停止│走行（data-nolong）は長押しの対象にしない。非常停止にはヘルプを付けない。 */
 const HELP = {
-  motorgraph:['指令と実測','左のグラフが左の車輪、右が右の車輪。細い線＝指令・太い線＝実測（エンコーダから求めた速さ）。直近 15 秒で、真ん中の点線が 0（上が前進）。大きな数がいまの実測。'],
-  telem:['計器','大きな数＝いまの速さ（後退は −）。帯: 塗り＝実際・太い縦線＝スティックの指令・点線＝速度の上限・黄＝自動ブレーキで削った分。その下の線は直近 5 秒（太い線＝実際・細い線＝指令）。弧の矢印＝回転。左右の帯＝左右の車輪（塗り＝実際・横線＝目標・上が前進）。出力＝モーターへの PWM・エンコーダ＝車輪の回転のパルス。目標と実際が離れると黄の枠。'],
+  motorgraph:['指令と実測','左のグラフが左のクローラ、右が右のクローラ。細い線＝指令・太い線＝実測（エンコーダから求めた速さ）。直近 15 秒で、真ん中の点線が 0（上が前進）。大きな数がいまの実測。'],
+  telem:['計器','大きな数＝いまの速さ（後退は −）。帯: 塗り＝実際・太い縦線＝スティックの指令・点線＝速度の上限・黄＝自動ブレーキで削った分。その下の線は直近 5 秒（太い線＝実際・細い線＝指令）。弧の矢印＝回転。左右の帯＝左右のクローラ（塗り＝実際・横線＝目標・上が前進）。出力＝モーターへの PWM・エンコーダ＝クローラの回転のパルス。目標と実際が離れると黄の枠。'],
   toggle:['停止 ／ 走行','「停止する」は移動をその場で止めます。行き先は残り、「再開する」で続きを走ります。'],
   stick:['手動','触れている間だけ機体が動きます。倒した向きへ進み、離すと止まります。待機場所へ戻る途中に触れると一時停止します。'],
   jog:['手動','手動操作パネルを開きます。スティックに触れている間だけ動きます。移動中に触れると一時停止します。'],
@@ -1791,7 +1791,7 @@ function surroundSVG({near=false, blind='fig', moving=false, motion=null}={}){
 /* ---------- S-00 接続確認（型: 見る・変える） ---------- */
 function connectView(){
   const s=S.connect.sub
-  const N = {pc:[140,250,'PC',1], ap:[450,250,'Wi-Fi AP（ラズパイ）',1], tab:[450,70,'タブレット',1], lidar:[760,110,'LiDAR',1], esp:[760,250,'ESP32',1], cam:[760,400,'カメラ',0]}
+  const N = {pc:[140,250,'PC',1], ap:[450,250,'機体の通信装置',1], tab:[450,70,'タブレット',1], lidar:[760,110,'LiDAR',1], esp:[760,250,'走行制御MCU',1], cam:[760,400,'カメラ',0]}
   // 印は実データに結ぶ（AI っぽさの点検 F5）: 受信の間隔・応答の時間を名前の下に出す
   const DATA = {pc:'', ap:'応答 3 ms', tab:'応答 12 ms', lidar:'0.1 秒ごと', esp:'0.1 秒ごと', cam:'0.5 秒ごと'}
   const st = k => s==='restart' ? 'none' : (s==='lidar'&&k==='lidar') || (s==='camera'&&k==='cam') ? 'ng' : 'ok'
@@ -2008,7 +2008,7 @@ function checkView(){
   if (s==='repair'){
     const items=[['電源','モーターの電源スイッチが入っている'],['配線','左モーターのコネクタが奥まで挿さっている'],['極性','赤と黒の線が入れ替わっていない']]
     return listView({title:'故障診断', opbar:btn('quitRepair','戻る',{icon:'back',cls:'exit'}),
-      lhd:'だめだった点検', rows:`<div class="lrow on" data-btn><span class="nm">モーター<small>左の車輪が回らない　0 rpm</small></span>${mk('ng')}</div>`,
+      lhd:'だめだった点検', rows:`<div class="lrow on" data-btn><span class="nm">モーター<small>左のクローラが回らない　0 rpm</small></span>${mk('ng')}</div>`,
       phd:`<span class="pt">確かめること</span>`,
       body: items.map(([k,t],i)=>`<div class="chk ${c.rep[i]?'on':''}" data-act="repChk" data-id="${i}"><span class="bx">${c.rep[i]?'✓':''}</span>${t}</div>`).join(''),
       foot:`${btn('quitRepair','やめる',{help:'quit'})}<span class="grow"></span>${btn('backCheck','始業点検へ戻る',{cls:'fwd'})}` })
@@ -2052,7 +2052,7 @@ function estopPict(pushed){
 const robotMini = () => `<svg viewBox="0 0 60 60" width="60" height="60"><rect x="6" y="6" width="48" height="48" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/><path d="M20 40L30 16L40 40Z" style="fill:var(--robot,#7fb4ee)"/></svg>`
 
 /* ---------- S-40 校正（型: 手順を進める） ---------- */
-const CALIBS = [['straight','直進','11/10　誤差 0.4 %'],['rot','旋回','11/10　誤差 1.2°'],['imu','IMU','11/11'],['blind','LiDAR 死角','11/11']]
+const CALIBS = [['straight','直進校正（進む距離）','11/10　誤差 0.4 %'],['rot','旋回校正（回る角度）','11/10　誤差 1.2°'],['imu','IMU','11/11'],['blind','LiDAR 死角','11/11']]
 const calRunning = () => ['s1','s2','s3','s4','imu1','blind'].includes(S.calib.sub)
 function calibView(){
   const k=S.calib, s=k.sub
@@ -2079,7 +2079,7 @@ function calibView(){
         <div class="oneline">機体の前を 1.5 m 空け、床に始点の印を付ける</div>`,
       '1': `<div class="fig" style="flex-direction:column;align-items:stretch;padding:0 40px"><div class="mkline" style="justify-content:center">0.62 m</div><div class="prog"><i style="width:62%"></i></div></div>`,
       '2': `<div class="fig" style="flex-direction:column;gap:18px"><div style="display:flex;align-items:center;gap:14px;font-size:20px">巻尺で測った距離 <input class="inp" value="0.987" aria-label="実測"> m</div>
-        <table class="tbl" style="max-width:520px"><tr><th></th><th class="num">いま</th><th class="num">直したあと</th></tr><tr><td>車輪の半径の倍率</td><td class="num">1.012</td><td class="num">1.025</td></tr></table></div>`,
+        <table class="tbl" style="max-width:520px"><tr><th></th><th class="num">いま</th><th class="num">直したあと</th></tr><tr><td>進む距離の倍率</td><td class="num">1.012</td><td class="num">1.025</td></tr></table></div>`,
       '3': `<div class="fig" style="flex-direction:column;gap:14px"><span class="mkline">${mk('ok')}検証の誤差 0.3 %</span>${btn('toast:始業点検（S-30）へ','始業点検へ')}</div>`,
     }[String(step)]
     next = ['走らせる','走らせる','確定する','完了'][Math.max(step,0)] ; if (step===-1) next='始める'
@@ -2097,7 +2097,7 @@ function calibView(){
   const quitBtn = btn('calQuit', k.quit, {dis:!running, why:'校正の途中だけ使えます', help:'quit'})
   const opbar = btn('exitCalib','戻る',{icon:'back',cls:'exit',help:'back'}) + (k.quitAt==='top' && running ? quitBtn : '')
   return listView({title:'校正', state: running?'校正中':'', opbar, lhd:'項目', rows,
-    phd: s==='hist' ? `<span class="pt">直進　履歴</span>` : `<span class="pt">${CALIBS.find(q=>q[0]===item)[1]}</span>${steps}${btn('calHist','履歴')}`,
+    phd: s==='hist' ? `<span class="pt">直進校正（進む距離）　履歴</span>` : `<span class="pt">${CALIBS.find(q=>q[0]===item)[1]}</span>${steps}${btn('calHist','履歴')}`,
     body, foot:`${k.quitAt==='top' ? '' : quitBtn}<span class="grow"></span>${btn(nextAct,next,{cls: /走らせる/.test(next) ? 'adv' : 'fwd',dis:nextDis,why:'走っています',help:'advance'})}`})
 }
 
@@ -2119,7 +2119,7 @@ function settingsView(){
   if (s==='screen') body = `<div class="grp">${row('縦横',seg('ori',[['auto','自動'],['p','縦'],['l','横']],g.ori))}${row('文字',seg('font2',[['normal','ふつう'],['large','大'],['xl','特大']],g.font))}
       ${row('コストマップ',seg('cost',[['on','出す'],['off','出さない']],g.cost?'on':'off'))}${row('ヘルプ表示',seg('helpSet',[['on','出す'],['off','出さない']],S.help.on?'on':'off'))}</div>`
   if (s==='link') body = `<div class="grp">${row('カメラの画面',`<input class="inp" style="width:380px" value="http://192.168.5.23/" aria-label="カメラのアドレス">`)}</div>`
-  if (s==='log') body = `<ol class="fh-rows">${[['11/16 14:02','LiDAR 途絶','0.4 秒','試験　移動中','回復','一時停止'],['11/16 13:40','ESP32 切断','続いている','手動走行','回復','一時停止'],['11/16 11:12','非常停止（画面）','44 秒','試験準備','回復','一時停止'],['11/13 19:52','ESP32 切断','20 秒','教示（手動）','回復','一時停止'],['11/13 19:52','LiDAR 途絶','39 秒','教示（手動）','回復','一時停止'],['11/12 10:05','人検出の途絶','3 秒','試験　呼び寄せ','回復','一時停止']].map(r=>`<li class="fh-row"><div class="fh-l1"><span class="fh-time">${r[0]}</span><b>${r[1]}</b><span class="fh-dur">${r[2]}</span></div><div class="fh-l2"><span>${r[3]}</span><span>${r[4]}</span><span>${r[5]}</span></div></li>`).join('')}</ol>`
+  if (s==='log') body = `<ol class="fh-rows">${[['11/16 14:02','LiDAR 途絶','0.4 秒','試験　移動中','回復','一時停止'],['11/16 13:40','走行制御MCU（ESP32）切断','続いている','手動走行','回復','一時停止'],['11/16 11:12','非常停止（画面）','44 秒','試験準備','回復','一時停止'],['11/13 19:52','走行制御MCU（ESP32）切断','20 秒','教示（手動）','回復','一時停止'],['11/13 19:52','LiDAR 途絶','39 秒','教示（手動）','回復','一時停止'],['11/12 10:05','人検出の途絶','3 秒','試験　呼び寄せ','回復','一時停止']].map(r=>`<li class="fh-row"><div class="fh-l1"><span class="fh-time">${r[0]}</span><b>${r[1]}</b><span class="fh-dur">${r[2]}</span></div><div class="fh-l2"><span>${r[3]}</span><span>${r[4]}</span><span>${r[5]}</span></div></li>`).join('')}</ol>`
   if (s==='blind') body = `<div class="fig">${surroundSVG({blind:'fig'}).replace('class="map"','')}</div><div class="row" style="display:flex">${btn('toast:校正（S-40）の LiDAR 死角へ','校正で変える')}</div>`
   if (s==='dev') body = `<div class="grp">${row('開発モード',seg('devOn',[['off','切'],['on','入']],g.dev?'on':'off'))}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${[['link','疎通確認'],['lidar_fault','LiDAR 途絶'],['scan_stop','/scan 途絶で止める'],['opcheck','起動時の自動点検'],['auto_brake','自律系の自動ブレーキ']].map(([k,n])=>`<div class="chk ${g.devItems[k]?'on':''}" data-btn data-act="devItem" data-id="${k}" style="min-height:56px"><span class="bx">${g.devItems[k]?'✓':''}</span>${n}</div>`).join('')}</div>`

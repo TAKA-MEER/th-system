@@ -5,8 +5,8 @@
 export const S40_TITLE = '校正'
 
 export const S40_ITEM_LABELS = {
-  LINEAR: '直進校正（車輪半径）',
-  ROTATION: '旋回校正（車輪間距離）',
+  LINEAR: '直進校正（進む距離）',
+  ROTATION: '旋回校正（回る角度）',
   IMU: 'IMU 校正',
   BLIND: 'LiDAR 死角',
 }
@@ -88,7 +88,7 @@ export const S40_ROLLBACK_FAILED = '戻せませんでした（一覧の状態�
 
 // ── 警告・理由 ────────────────────────────────────────────
 export const S40_WARNINGS = {
-  linear_not_calibrated: '直進校正がまだ実施されていません。先に直進校正を実施してください（車輪半径と車輪間距離は互いに影響するため、直進 → 旋回の順です）。',
+  linear_not_calibrated: '直進校正がまだ実施されていません。先に直進校正を実施してください（直進校正と旋回校正は互いに影響するため、直進 → 旋回の順です）。',
   linear_older_than_rotation: '直進校正の日時が旋回校正より古いです。先に直進校正をやり直してください。',
 }
 

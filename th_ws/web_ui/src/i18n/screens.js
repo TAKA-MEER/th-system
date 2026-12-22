@@ -41,22 +41,22 @@ export const SCREEN_NAMES = {
 // 再起動中の札（Spec-webui §3.1「状態の札 確認中／再起動中　2 回目」・D21）
 export const S00_RESTART_CHIP = (n) => `再起動中　${n} 回目`
 export const S00_DIAG_PC = 'PC'
-export const S00_DIAG_AP = 'Wi-Fi AP（ラズパイ）'
+export const S00_DIAG_AP = '機体の通信装置'
 export const S00_DIAG_TABLET = 'タブレット'
 export const S00_DIAG_LIDAR = 'LiDAR'
-export const S00_DIAG_ESP32 = 'ESP32'
+export const S00_DIAG_ESP32 = '走行制御MCU'
 export const S00_DIAG_CAM = 'カメラ'
 export const S00_DIAG_WIRED = '有線（LAN ケーブル）'
-export const S00_DIAG_RPI_AP_WIRED = 'ラズパイ（Wi-Fi AP）'
+export const S00_DIAG_RPI_AP_WIRED = '機体の通信装置'
 export const S00_DIAG_REQUIRED = '必須'
 export const S00_DIAG_OPTIONAL = '任意'
 export const S00_DIAG_CHECKED_AT = (time) => `確かめた時刻 ${time}`
 export const S00_DIAG_FIX_LIDAR = 'LiDAR の電源とケーブルを確かめる'
-export const S00_DIAG_FIX_ESP32 = 'ESP32 の電源とケーブルを確かめる'
+export const S00_DIAG_FIX_ESP32 = '走行制御MCU の電源とケーブルを確かめる'
 export const S00_DIAG_FIX_PC = 'PC 側のノードの起動を確かめる'
-export const S00_DIAG_FIX_AP = 'タブレットを AP に近づけて確かめる'
+export const S00_DIAG_FIX_AP = 'タブレットを機体の通信装置に近づけて確かめる'
 // #36: 機体側が「PC からラズパイへ届く経路が無い・口が落ちている」と言うとき（pc_link.up が false）。
-export const S00_DIAG_FIX_AP_DOWN = 'PC がラズパイの Wi-Fi AP につながっていません。AP の電源・ケーブル・PC のつなぎ先を確かめる'
+export const S00_DIAG_FIX_AP_DOWN = 'PC が機体の通信装置につながっていません。機体の通信装置の電源・ケーブル・PC のつなぎ先を確かめる'
 export const S00_DIAG_AP_DOWN_DETAIL = 'PC から届かない'
 export const S00_DIAG_FIX_CAM = 'カメラの電源を確かめる（なくても運用に入れます）'
 export const S00_CHECK_TITLE = '疎通確認'
@@ -69,9 +69,9 @@ export const S00_MONITOR = '監視'
 // DetailedDesign-state.md §12.2's four pass/fail rows. key は /system/link_status の
 // items のキーと同じ（各行は項目別の状態を出す。2026-10-04）。
 export const S00_ITEMS = [
-  { key: 'esp32_feedback', label: 'ESP32（ホイールフィードバック）' },
-  { key: 'esp32_loopback', label: 'ESP32（速度指令の折り返し）' },
-  { key: 'lidar', label: 'RaspberryPi4（LiDAR）' },
+  { key: 'esp32_feedback', label: '走行制御MCU（クローラのフィードバック）' },
+  { key: 'esp32_loopback', label: '走行制御MCU（速度指令の折り返し）' },
+  { key: 'lidar', label: '機体の通信装置（LiDAR）' },
   { key: 'nodes', label: 'PC（ノード起動）' },
 ]
 
@@ -84,15 +84,15 @@ export const S00_LINK_TEXT = {
   nodesOk: '必須ノードが揃っている', nodesMissing: '不足: ', unknown: '不明',
   never: '一度も受信していない', lastRx: '最後の受信 ', points: '点数 ',
   ignored: '（開発モードで無視中）', msAgo: ' ms 前', secAgo: ' 秒前',
-  loopNoReport: 'ESP32 が折り返しを報告していない（ファームの書き込みが必要）',
-  loopNotAlive: 'ESP32 に速度指令が届いていない',
+  loopNoReport: '走行制御MCU が折り返しを報告していない（ファームの書き込みが必要）',
+  loopNotAlive: '走行制御MCU に速度指令が届いていない',
   blockedBy: '別の PC が制御中（',
 }
 
 // DetailedDesign-safety.md §8.3 / this packet's brief: Wi-Fi AP is a single
 // point of failure, shown here explicitly, and it is *not* one of the four
 // required rows above (C-01).
-export const S00_AP_LABEL = 'Wi-Fi AP'
+export const S00_AP_LABEL = '機体の通信装置'
 export const S00_AP_NOTE = '単一障害点'
 // 1b-6 SG-C4: AP とタブレットの状態。どちらもこの画面（タブレット）が rosbridge に
 // 繋がっているかで決める（AP を直接測る手段は無い。繋がっていれば AP を通れている）。
@@ -945,7 +945,7 @@ export const S50_SEC_CAMERA_TAB = 'カメラ'
 export const S50_SEC_CAMERA = 'カメラ機能の画面の場所'
 export const S50_CAMERA_NOTE =
   '試験画面（S-21）の「カメラ」ボタンが別タブで開く先です。'
-  + 'カメラの IP はラズパイの AP が配るので、現場で変わったらここで直します。'
+  + 'カメラの IP は機体の通信装置が配るので、現場で変わったらここで直します。'
   + '「保存」は走行中の値に触れません。次の起動から有効になります。'
   + 'http:// か https:// で始まるものだけ保存できます。'
 export const S50_CAMERA_URL_LABEL = 'アドレス（http:// または https:// で始めます）'
