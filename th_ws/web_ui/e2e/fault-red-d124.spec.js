@@ -8,6 +8,9 @@ const RED_DARK = 'rgb(211, 47, 47)' // --fault（暗い地）
 const WHITE = 'rgb(255, 255, 255)'
 const YELLOW = 'rgb(255, 209, 0)' // --jis-y
 const WARN = 'rgb(217, 168, 0)' // --warn
+const NEUTRAL_BD = 'rgb(185, 194, 206)' // --bd-hi
+const CTRL_HI = 'rgb(213, 219, 228)' // --ctrl-hi
+const GREEN = 'rgb(31, 122, 53)' // --ok
 
 const css = (loc, ...props) => loc.evaluate((el, ps) => {
   const s = getComputedStyle(el)
@@ -167,4 +170,29 @@ test('非常停止ボタンと非常停止の窓は変えない', async ({ page 
   await expect(win).toBeVisible()
   expect(await css(win, 'border-top-color')).toEqual({ 'border-top-color': 'rgb(183, 28, 28)' })
   await expect(win.locator('.win-mark')).toHaveCount(0)
+})
+
+test('解消したあとの窓は赤くしない（枠は中立・印なし）', async ({ page }) => {
+  await gotoWithState(page, { mode: 'FOLLOW', state: 'PAUSE' })
+  await setTestFault(page, LIDAR_LOST)
+  const win = page.locator('.win.fault.show')
+  await expect(win.locator('.win-mark')).toHaveText('×')
+  await setTestFault(page, { ...LIDAR_LOST, active: false })
+  await expect(win).toContainText('異常が解消しました')
+  // --bd-hi（直す前と同じ中立の枠）
+  expect(await css(win, 'border-top-color', 'border-left-color')).toEqual(
+    { 'border-top-color': NEUTRAL_BD, 'border-left-color': NEUTRAL_BD })
+  await expect(win.locator('.win-mark')).toHaveCount(0)
+})
+
+test('S-00: 「—」の機器の印と箱の線は赤くせず、✓ の印は緑のまま', async ({ page }) => {
+  await gotoS00Ng(page)
+  const none = page.getByTestId('s00-node-cam')
+  await expect(none).toHaveAttribute('data-m', 'none')
+  expect(await css(none.locator('circle'), 'fill')).toEqual({ fill: CTRL_HI })
+  expect(await css(none.locator('rect').first(), 'stroke')).toEqual({ stroke: NEUTRAL_BD })
+  const ok = page.getByTestId('s00-node-esp')
+  await expect(ok).toHaveAttribute('data-m', 'ok')
+  expect(await css(ok.locator('circle'), 'fill')).toEqual({ fill: GREEN })
+  expect(await css(ok.locator('rect').first(), 'stroke')).toEqual({ stroke: NEUTRAL_BD })
 })
