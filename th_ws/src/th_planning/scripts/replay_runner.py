@@ -1259,7 +1259,8 @@ class ReplayRunner(Node):
             return
 
         if self._check_off_route:
-            # 着いた後・向きを変えた後に手で経路から離していたら走り出さない。
+            # 着いた後・走り始める前に向きを変えた後、手で経路から離していたら
+            # 走り出さない（走行の途中の一時停止からは、普通の再開と同じで見ない）。
             if nearest_point_distance(self._points, pose) > self._resume_max_dist_m:
                 self._localize_quality = 'off_route'
                 self._publish_ramped(0.0, 0.0)
