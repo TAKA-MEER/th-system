@@ -212,3 +212,34 @@ test('S-50 は MAPLESS_FIELDS（rad/s の定義）を画面に描かない', () 
   assert.ok(!/MAPLESS_FIELDS\s*(\.|\[\s*\d)|\.\.\.MAPLESS_FIELDS|of MAPLESS_FIELDS/.test(src),
     'MAPLESS_FIELDS を描くなら °/s への換算が要る（D131）')
 })
+
+// Spec-webui: LiDAR の異常の名前は「LiDAR 切断」。点群や通信が「途絶える」という現象の説明は名前ではない。
+const OLD_LIDAR_NAME = /LiDAR\s*の?\s*途絶/
+
+test('LiDAR の異常の名前は「LiDAR 切断」', async () => {
+  const faults = await import('../../src/i18n/faults.js')
+  const screens = await import('../../src/i18n/screens.js')
+  assert.equal(faults.faultShortLabel('LIDAR_LOST'), 'LiDAR 切断')
+  assert.equal(screens.S50_DEV_ITEM_LIDAR_FAULT, 'LiDAR 切断のフォルト')
+})
+
+test('画面と文書に LiDAR の古い名前（途絶）が残っていない', () => {
+  const found = []
+  for (const file of sourceFiles(SRC_DIR)) {
+    const rel = relative(SRC_DIR, file).replaceAll('\\', '/')
+    for (const s of screenTexts(readFileSync(file, 'utf8'), rel)) {
+      if (OLD_LIDAR_NAME.test(s)) found.push(`${rel}: ${s}`)
+    }
+  }
+  const root = fileURLToPath(new URL('../../../../', import.meta.url))
+  for (const rel of [
+    'th_ws/web_ui/src/generated/repair_hints.json',
+    'docs/使い方.md',
+    'docs/manual/index.html',
+    'docs/plan/spec/mockup/index.html',
+  ]) {
+    const lines = readFileSync(join(root, rel), 'utf8').split('\n')
+    lines.forEach((l, i) => { if (OLD_LIDAR_NAME.test(l)) found.push(`${rel}:${i + 1}`) })
+  }
+  assert.deepEqual(found, [])
+})

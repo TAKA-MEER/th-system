@@ -547,6 +547,8 @@ export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くド�
 export const S20_MAPTAP_CANCEL = 'キャンセル'
 export const S20_MAPTAP_PREVIEW = (x, y, deg) => `x=${x.toFixed(2)}m y=${y.toFixed(2)}m 向き${deg}°`
 export const S20_MAP_RESET_VIEW = '全体表示'
+export const MAP_FOLLOW_ROBOT = '機体を追う'
+export const MAP_FOLLOW_NO_POSE = '機体の位置が分かりません'
 export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // Step 1: 立ち位置。Step 2: 向きたい方向へ一歩進んだ場所（Spec-onsite §3.1 F-08）。
 // 同じ文言だと「2 回目も同じ場所で押せばよい」と誤解される
@@ -993,7 +995,7 @@ export const S50_DEV_NOTE =
 export const S50_DEV_ITEMS_TITLE = '無視する警告（項目ごと）'
 export const S50_DEV_ITEM_LINK = '機器未接続・通信不通'
 export const S50_DEV_ITEM_LINK_DESC = '起動時の機器確認を進める（INIT/CHECK→IDLE）'
-export const S50_DEV_ITEM_LIDAR_FAULT = 'LiDAR 途絶のフォルト'
+export const S50_DEV_ITEM_LIDAR_FAULT = 'LiDAR 切断のフォルト'
 export const S50_DEV_ITEM_LIDAR_FAULT_DESC = 'LIDAR_LOST を出さない（出ていれば解除する）'
 export const S50_DEV_ITEM_SCAN_STOP = 'LiDAR 無しの手動停止'
 export const S50_DEV_ITEM_SCAN_STOP_DESC =

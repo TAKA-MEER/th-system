@@ -94,8 +94,8 @@ test('地図の道具: 「凡例」が開閉する', async ({ page }) => {
   await toggle.click()
   await expect(legend).toBeVisible()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  // 11 項目（2 列）。地図の見方が legend で示される。
-  await expect(legend.locator('li')).toHaveCount(11)
+  // 12 項目（2 列）。地図の見方が legend で示される（S-21 は「着いた配電盤」も）。
+  await expect(legend.locator('li')).toHaveCount(12)
   for (const word of ['通れる床', '入れない所', '壁', 'まだ見ていない所', '経路', '機体', '待機場所', '配電盤']) {
     await expect(legend).toContainText(word)
   }
@@ -105,6 +105,30 @@ test('地図の道具: 「凡例」が開閉する', async ({ page }) => {
   await expect(legend).toBeVisible()
   await toggle.click()
   await expect(legend).toHaveCount(0)
+})
+
+// §6.1「凡例」: 試験（当日）だけ「着いた配電盤」＝灰色のピンも示す。
+test('凡例の「着いた配電盤」は S-21 に灰色のピンで出る', async ({ page }) => {
+  await goto21(page)
+  await page.locator('[data-testid="s21-map-legend-toggle"]').click()
+  const item = page.locator('[data-testid="s21-map-legend"] li', { hasText: '着いた配電盤' })
+  await expect(item).toBeVisible()
+  const shapes = item.locator('svg > rect, svg > path')
+  await expect(shapes).toHaveCount(2)
+  for (const s of await shapes.all()) await expect(s).toHaveAttribute('fill', '#6b7380')
+  // 「配電盤」の見本は今までどおり黒いピン
+  const panel = page.locator('[data-testid="s21-map-legend"] li').filter({ hasText: /^配電盤$/ })
+  await expect(panel.locator('rect')).not.toHaveAttribute('fill', '#6b7380')
+})
+
+test('凡例の「着いた配電盤」は試験準備（S-20）には出ない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true }, {
+    pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true,
+  })
+  await page.locator('[data-testid="s20-map-legend-toggle"]').click()
+  const legend = page.locator('[data-testid="s20-map-legend"]')
+  await expect(legend.locator('li')).toHaveCount(11)
+  await expect(legend).not.toContainText('着いた配電盤')
 })
 
 // D117 (H1-8): 地図の未探索（地図の外側も）は床の白と見分けられる薄い灰。
@@ -246,7 +270,8 @@ test('H2-2: 回した地図でも右へドラッグすると地図の中身が�
   for (const clicks of [0, 3, 6]) {
     await gotoScreenWithOnsite(
       page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
-      { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+      // ピンの上で押し始めるとドラッグにならないので、この試験はピンを置かない
+      { pins: [], targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
     )
     await page.locator('#s20').waitFor()
     await unlockOnsiteMap(page)

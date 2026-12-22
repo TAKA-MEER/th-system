@@ -93,7 +93,7 @@ def test_row1_unknown_pose_is_first():
     assert s.next() == ('PANEL', 'p1')
 
 
-def test_row1_not_departed_is_first_even_near_a_panel():
+def test_row1_no_record_is_first_even_near_a_panel():
     s = Sim()
     s.pose((20.1, 0.0))   # 開いたとき最初から盤の近くの値（古い位置）
     assert s.next() == ('PANEL', 'p1')
@@ -347,23 +347,55 @@ def test_same_map_reopen_and_restart_keep_records():
     s.core.on_venue('LOCALIZING', 'm1')
     assert s.visited() == ['p1']
     assert s.core.heading == 'p3'
-    # 開き直したあとは出発するまで 1 番（灰色は残る）。
+    # 出発する前でも、記録があれば続き（2026-12-23）。
     s.pose(AWAY)
-    assert s.next() == ('PANEL', 'p1')
+    assert s.next() == ('PANEL', 'p3')
 
 
-def test_reopen_resets_departed():
+def test_reopen_continues_from_heading():
     s = _recorded()
     s.core.on_venue('UNLOADED', 'm1')
     s.core.on_venue('LOCALIZING', 'm1')
     s.pose(AWAY)
+    assert s.next() == ('PANEL', 'p3')
+
+
+@pytest.mark.parametrize('saved,expected', [
+    ({'last': 'p2'}, 'p3'),                    # 最後に着いた盤だけ → その次
+    ({'heading': 'p4'}, 'p4'),                 # 向かっていた盤だけ → その盤
+    ({'last': 'p2', 'heading': 'p4'}, 'p4'),
+    ({'visited': ['p2']}, 'p1'),               # 待機場所で忘れたあと（灰色だけ）
+    ({}, 'p1'),
+])
+def test_restart_before_departing_continues_from_the_record(saved, expected):
+    s = Sim(saved=dict(saved, date='2026-12-23', map_instance_id='m1',
+                       order=[p[0] for p in PANELS]))
+    s.pose(AWAY)
+    assert s.next() == ('PANEL', expected)
+
+
+def test_restart_with_record_and_unknown_pose_is_first():
+    s = Sim(saved=_recorded().core.to_dict())
+    s.core.on_pose(1.0, None)
     assert s.next() == ('PANEL', 'p1')
 
 
-def test_status_republished_while_open_keeps_departed():
+@pytest.mark.parametrize('kw', [{'date': '2026-12-24'}, {'map_id': 'm2'}])
+def test_restart_next_day_or_another_map_is_first(kw):
+    s = Sim(saved=_recorded().core.to_dict(), **kw)
+    s.pose(AWAY)
+    assert s.next() == ('PANEL', 'p1')
+
+
+def test_restart_after_arriving_home_is_first():
     s = _recorded()
-    s.core.on_venue('LOCALIZING', 'm1')   # 向きの保存などで出し直す
-    assert s.next() == ('PANEL', 'p3')
+    s.core.on_mode('HOME_NAV', 'NAV')
+    s.core.on_mode('AT_HOME', 'IDLE_H')
+    s.pose((0.0, 0.0))
+    s2 = Sim(saved=s.core.to_dict())
+    s2.pose(AWAY)
+    assert s2.next() == ('PANEL', 'p1')
+    assert s2.visited() == ['p1']
 
 
 # ── 順番の変更・削除 ────────────────────────────────────
@@ -494,5 +526,94 @@ def test_goal_received_before_mode_is_kept_in_front_of_panel():
     assert s.visited() == ['p1']
     s.core.on_panel_goal('p3')
     s.pose(s.panel_xy('p1'))
+    _go_and_abort_without_new_goal(s)
+    assert s.next() == ('PANEL', 'p3')
+
+
+# ── 会場地図を待機場所で開く（2026-12-23） ────────────────
+HOME_XY = (0.0, 0.0)
+
+
+def _reopened(last='p2', heading='', first_xy=HOME_XY):
+    """記録を残して制御系が起き直り、会場地図を開いた（機体は first_xy）。"""
+    s = Sim(saved={'visited': ['p1', 'p2'], 'last': last, 'heading': heading,
+                   'date': '2026-12-23', 'map_instance_id': 'm1',
+                   'order': [p[0] for p in PANELS]})
+    s.pose(first_xy, seconds=3.0)
+    return s
+
+
+def test_home_at_open_keeps_the_record():
+    s = _reopened()
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_home_at_open_keeps_the_heading():
+    s = _reopened(heading='p4')
+    assert (s.core.heading, s.next()) == ('p4', ('PANEL', 'p4'))
+
+
+def test_home_at_open_without_record_is_first():
+    s = _reopened(last='')
+    assert s.next() == ('PANEL', 'p1')
+
+
+def test_home_at_open_after_the_last_panel_is_first_not_home():
+    s = _reopened(last='p5')
+    assert s.next() == ('PANEL', 'p1')
+    s.move(AWAY)   # 離れれば、いつもどおり次の行き先は待機場所
+    assert s.next() == ('HOME', 'home')
+
+
+def test_home_at_open_after_the_last_panel_keeps_heading():
+    s = _reopened(last='p5', heading='p3')
+    assert s.next() == ('PANEL', 'p3')
+
+
+@pytest.mark.parametrize('away', [(0.5, 0.0), AWAY])
+def test_leaving_home_and_coming_back_forgets(away):
+    s = _reopened()
+    s.move(away)
+    s.pose(HOME_XY)
+    assert (s.core.last, s.core.heading) == (None, None)
+    assert s.next() == ('PANEL', 'p1')
+    assert s.visited() == ['p1', 'p2']   # 灰色は残す
+
+
+def test_moving_less_than_half_a_meter_is_not_leaving():
+    s = _reopened()
+    s.move((0.45, 0.0))
+    s.pose(HOME_XY)
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_pose_known_late_counts_as_home_at_open():
+    s = Sim(saved=_reopened().core.to_dict())
+    s.core.on_pose(0.1, None)
+    s.core.on_pose(0.2, None)
+    s.pose(HOME_XY, seconds=3.0)
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_map_opened_away_then_arriving_home_forgets():
+    s = _reopened(first_xy=AWAY)
+    assert s.next() == ('PANEL', 'p3')
+    s.pose(HOME_XY)
+    assert (s.core.last, s.next()) == (None, ('PANEL', 'p1'))
+
+
+def test_reopening_the_map_at_home_is_home_at_open_again():
+    s = _reopened(first_xy=AWAY)
+    s.core.on_venue('UNLOADED', 'm1')
+    s.core.on_venue('LOCALIZING', 'm1')
+    s.pose(HOME_XY, seconds=3.0)
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_goal_chosen_at_home_at_open_is_kept():
+    s = _reopened(last='')
+    s.core.on_panel_goal('p3')
+    s.pose(HOME_XY)
+    assert s.next() == ('PANEL', 'p3')
     _go_and_abort_without_new_goal(s)
     assert s.next() == ('PANEL', 'p3')

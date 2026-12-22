@@ -9,7 +9,6 @@ import {
   setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
   stubServices,
 } from './helpers.js'
-import { canvasToWorld, onsiteMapTransform, unrotateViewPoint } from '../src/mapGeometry.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
 function pin(id, name, kind, x, y, yawDeg = 90) {
@@ -1185,7 +1184,7 @@ test('MAPTAP: 地図タップ登録はドラッグ→確定で register_pin{meth
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1233,7 +1232,7 @@ test('#76 短いドラッグでは確定できず、長くドラッグし直す�
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1316,7 +1315,7 @@ for (const vp of [{ width: 1280, height: 720 }, { width: 800, height: 1280 }]) {
     await gotoScreenWithOnsite(
       page, 'S20', PREP,
       {
-        pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+        pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
         mappingActive: true,
       },
     )
@@ -1431,7 +1430,7 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1444,25 +1443,14 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   await page.locator('[data-testid="s20-method-tap"]').click()
   await page.locator('[data-testid="s20-reg-panel"]').click()
 
-  // OnsiteMap.jsx が実際に使う変換（zoom=1・pan=0 の初期状態）で、選んだ world 座標
-  // が SVG の viewBox 上のどこに来るかを求める（本番コードと同じ mapGeometry.js）。
+  // 選んだ world 座標が画面のどこに出ているかは、地図ラスタ（<image>）の実際の矩形から
+  // 出す（--stage-scale 込み。実装の変換は使わない）。ROUTE_MAP は x/y ∈ [-1,1]。
   const worldTap1 = { x: 0.2, y: -0.4 }
   const worldTap2 = { x: 0.7, y: -0.4 }
-  const t = onsiteMapTransform(ROUTE_MAP, 340, 250, 24, 22)
-  const [vx1, vy1] = t.toPx(worldTap1.x, worldTap1.y)
-  const [vx2, vy2] = t.toPx(worldTap2.x, worldTap2.y)
-
-  // viewBox 座標 → 実画面座標。SVG 自身のレターボックス（既定の xMidYMid meet）を
-  // 実際の boundingBox（--stage-scale 込みの最終描画矩形）から計算する
-  // （OnsiteMap.jsx の clientToViewBox の逆。実際に描画された矩形を使うことで
-  // --stage-scale の実際の適用まで検証する）。
-  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
-  const scale = Math.min(box.width / 340, box.height / 250)
-  const drawW = 340 * scale, drawH = 250 * scale
-  const offX = box.x + (box.width - drawW) / 2
-  const offY = box.y + (box.height - drawH) / 2
-  const [sx1, sy1] = [offX + vx1 * scale, offY + vy1 * scale]
-  const [sx2, sy2] = [offX + vx2 * scale, offY + vy2 * scale]
+  const raster = await page.locator('[data-testid="s20-map-raster"]').boundingBox()
+  const screen = (p) => [raster.x + ((p.x + 1) / 2) * raster.width, raster.y + ((1 - p.y) / 2) * raster.height]
+  const [sx1, sy1] = screen(worldTap1)
+  const [sx2, sy2] = screen(worldTap2)
 
   await page.mouse.move(sx1, sy1)
   await page.mouse.down()
@@ -1487,7 +1475,7 @@ test('H2-2: 地図を 90° 回してもタップ登録の位置と向きは見�
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1501,18 +1489,21 @@ test('H2-2: 地図を 90° 回してもタップ登録の位置と向きは見�
   await page.locator('[data-testid="s20-method-tap"]').click()
   await page.locator('[data-testid="s20-reg-panel"]').click()
 
-  const t = onsiteMapTransform(ROUTE_MAP, 340, 250, 24, 22)
-  const vb1 = [150, 110], vb2 = [190, 110]
-  const exp1 = canvasToWorld(...unrotateViewPoint(vb1[0], vb1[1], 170, 125, 90), ROUTE_MAP.info, t.view)
-  const exp2 = canvasToWorld(...unrotateViewPoint(vb2[0], vb2[1], 170, 125, 90), ROUTE_MAP.info, t.view)
-  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
-  const scale = Math.min(box.width / 340, box.height / 250)
-  const drawW = 340 * scale, drawH = 250 * scale
-  const offX = box.x + (box.width - drawW) / 2
-  const offY = box.y + (box.height - drawH) / 2
-  await page.mouse.move(offX + vb1[0] * scale, offY + vb1[1] * scale)
+  // 画面の 2 点の world 座標は、位置の分かっているピンの画面位置から出す。
+  // p3 (-0.5,-0.5)・p1 (-0.5,0.5)・p2 (0.5,0.5)
+  const at = async (id) => {
+    const r = await page.locator(`[data-testid="s20-map-pin-${id}"] circle`).first().boundingBox()
+    return [r.x + r.width / 2, r.y + r.height / 2]
+  }
+  const [o, up, right2] = [await at('p3'), await at('p1'), await at('p2')]
+  const screen = (x, y) => [0, 1].map((i) => o[i] + (up[i] - o[i]) * (y + 0.5) + (right2[i] - up[i]) * (x + 0.5))
+  const exp1 = [-0.3, -0.2]
+  const exp2 = [0.4, 0.1]
+  // 90° 回しているので、地図の +x は画面の下、+y は画面の右
+  expect(screen(1, 0)[1]).toBeGreaterThan(screen(0, 0)[1] + 20)
+  await page.mouse.move(...screen(...exp1))
   await page.mouse.down()
-  await page.mouse.move(offX + vb2[0] * scale, offY + vb2[1] * scale, { steps: 5 })
+  await page.mouse.move(...screen(...exp2), { steps: 5 })
   await page.mouse.up()
 
   await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()

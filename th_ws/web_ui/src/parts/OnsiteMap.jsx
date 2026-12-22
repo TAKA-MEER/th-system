@@ -25,6 +25,11 @@
 // 進むの色の <polyline> で描き、終点に行き先の輪（進むの色の輪）を描く。
 // 両方無ければ何も描かない。
 //
+// 「全体表示」（D129）: 地図データの全部ではなく、機体を使う所（ピン・機体・親が渡す
+// extentPoints・試験準備は走った所）を枠いっぱいに出す。範囲の計算は mapExtent.js。
+// 走っている間は見え方を変えず、使う所が枠の外へ出そうなときだけ広げる。
+// 指で動かしたあとは広げない。「機体を追う」は D128 の寄せ方（jogFollowView）を使う。
+//
 // 地図の端の道具（parts/MapTools.jsx）: 「入れない所」（コストマップの入切）・
 // 「凡例」・「左へ回す」「右へ回す」（試験準備だけ）。置き場所は
 // toolsClassName / toolsStyle で親から渡せる（既定は右下）。
@@ -34,6 +39,12 @@ import {
   MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
   svgViewScale, scaleBarMeters, clearRectOutside, jogFollowView,
 } from '../mapGeometry.js'
+import {
+  fitCamera, expandCamera, panCamera, zoomCamera, wholeMapPpm, cameraToView, viewToCamera,
+  ZOOM_IN_MIN_SPAN_M,
+} from '../mapExtent.js'
+import { useMapTrail } from './useMapTrail.js'
+import ReasonButton from './ReasonButton.jsx'
 import { JogPanelContext } from '../shell/jogPanel.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
@@ -44,15 +55,12 @@ import {
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
-import { S20_MAP_RESET_VIEW } from '../i18n/screens.js'
+import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE } from '../i18n/screens.js'
 
-// 論理 viewBox は 340x250（mapGeometry の変換はこの座標系が前提。変更禁止）。
-// 表示サイズは CSS（.mapWrap svg の width:100% / max-height）が決める
-// （brief-onsite-ux UX-2-c: 固定 px で描かない）。
+// viewBox の基準の大きさ。実際の viewBox は枠の縦横比に合わせて片方の辺を伸ばす
+// （両脇や上下を余らせない。D129）。1 単位の画面上の大きさは基準のときと同じ。
 const MAP_VB_W = 340
 const MAP_VB_H = 250
-const MAP_CX = MAP_VB_W / 2
-const MAP_CY = MAP_VB_H / 2
 
 // 縮尺の線の長さ（CSS px 固定。何 m かの数字の方を変える）。
 const SCALE_BAR_PX = 60
@@ -85,6 +93,8 @@ export default function OnsiteMap({
   onSelectPin,
   // D126: 着いたことのある配電盤の id（塗りを灰色にする。S-21 だけが渡す）。
   visitedPinIds = [],
+  // 凡例に「着いた配電盤」を足す（Spec-webui.md §6.1。S-21 だけ）。
+  legendVisited = false,
   ariaLabel,
   noPoseLabel,
   robotLabel,
@@ -129,6 +139,14 @@ export default function OnsiteMap({
   // 地図の左上の道具（Spec-webui §3.10。モックアップの .mapctl）: 回転を左上に置き、その後ろに画面の道具（topLeft）を並べる
   rotateTopLeft = false,
   topLeft = null,
+  // D129「全体表示」の使う所のうち、ピンと機体のほかに親が渡す点（経路など）。
+  extentPoints = null,
+  // 別の地図を開いたら変わる値（会場地図の識別子・経路の id）。変わると合わせ直し、
+  // 指で動かした状態も戻す。fitKey は経路の読み込みなど、合わせ直すだけの値。
+  mapKey = '',
+  fitKey = '',
+  // 試験準備だけ: 機体が走った所も使う所にする。値は会場地図の識別子。
+  trailId = null,
 }) {
   // 占有格子ラスタ → dataURL。useRouteMap 由来の mapData.info/data。
   const [mapUrl, setMapUrl] = useState(null)
@@ -193,24 +211,26 @@ export default function OnsiteMap({
   const rotDeg = effSteps * MAP_ROTATE_STEP_DEG
   const turnMap = (delta) => {
     const next = (effSteps + delta + 24) % 24
-    updateView((v) => v) // W-6 で追っている間に回したら、いまの見え方で止める
+    if (jogOpen) setJogView((prev) => prev ?? cam) // W-6 で追っている間に回したら、いまの見え方で止める
     setRotSteps(next)
     onRotationChange?.(next * MAP_ROTATE_STEP_DEG)
   }
   const handleRotateLeft = () => turnMap(-1)
   const handleRotateRight = () => turnMap(1)
 
-  // UX-7: 縁のピンのラベル（丸の下 26px）が SVG の外で切れないよう内側に寄せる。
-  // brief-MAPTAP-FRONTEND: 内部 zoom/pan state を第6引数に配線する
-  // （mapGeometry.js の変換は 340x250 座標系の内部で描画範囲を動かすだけ。
-  // MAP_VB_W/MAP_VB_H 定数自体は変えない）。
-  const [base, setBase] = useState({ zoom: 1, pan: { x: 0, y: 0 } })
+  // 見え方はカメラ（mapExtent.js: 枠の中央の map 座標と倍率）で持つ。
+  // manual＝指やボタンで動かしたあと／follow＝「機体を追う」。どちらも null なら
+  // 全体表示（使う所に合わせる。autoRef）。
+  const [manual, setManual] = useState(null)
+  const [follow, setFollow] = useState(null)
+  const [resetSeq, setResetSeq] = useState(0)
+  const autoRef = useRef({ key: null, cam: null })
   // W-6（手動操作パネル）を開いている間の見え方（D128）。開閉は shell/jogPanel.js。
-  // base（開く前の見え方）には書かないので、どう閉じても元に戻る。
+  // 開く前の見え方には書かないので、どう閉じても元に戻る。
   // jogView＝指やボタンで動かしたあとの見え方。null の間は機体を追う。
   const jogOpen = !!useContext(JogPanelContext)?.isOpen
   const [jogView, setJogView] = useState(null)
-  const [clearRect, setClearRect] = useState(null)
+  const [clearRect, setClearRect] = useState(null) // 枠に対する割合
   // ジェスチャー中のドラッグ表示（viewBox 座標）。release で消える。
   const [drag, setDrag] = useState(null)
   const dragShortRef = useRef(false)
@@ -233,20 +253,38 @@ export default function OnsiteMap({
   // 名前 15 px 以上。地図の表示倍率に引きずられないよう逆倍率をかける）。
   // displayK＝viewBox の 1 単位が何 CSS px か。縮尺の数字もこれで出す。
   // clientWidth/Height は枠線と祖先の transform（ステージの拡大）を含まない。
-  const [displayK, setDisplayK] = useState(1)
+  const [size, setSize] = useState(null)
+  const displayK = size ? svgViewScale(size.w, size.h, MAP_VB_W, MAP_VB_H) : 1
+  const vbW = size ? size.w / displayK : MAP_VB_W
+  const vbH = size ? size.h / displayK : MAP_VB_H
+  const cx = vbW / 2
+  const cy = vbH / 2
+  // 枠に重ねたボタン（枠に対する割合）。印や名前をこの下に入れない。
+  const [avoid, setAvoid] = useState([])
+  const wrapRef = useRef(null)
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return undefined
     const update = () => {
-      const k = svgViewScale(svg.clientWidth, svg.clientHeight, MAP_VB_W, MAP_VB_H)
-      if (k != null) setDisplayK(k)
+      const w = svg.clientWidth, h = svg.clientHeight
+      if (!(w > 0 && h > 0)) return
+      setSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }))
+      const f = svg.getBoundingClientRect()
+      const next = [...wrapRef.current.querySelectorAll('.mapctl, .mapTools, [data-map-bar]')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => [(r.left - f.left) / f.width, (r.top - f.top) / f.height, r.width / f.width, r.height / f.height]
+          .map((v) => Math.round(v * 1000) / 1000))
+      setAvoid((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
     }
     update()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
-    ro?.observe(svg)
-    return () => ro?.disconnect()
-  }, [])
-  // W-6 に隠れていない所（viewBox の座標）を、地図とパネルの実際の大きさから測る。
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(update)
+    ro.observe(svg)
+    wrapRef.current.querySelectorAll('.mapctl, .mapTools, [data-map-bar]').forEach((el) => ro.observe(el))
+    return () => ro.disconnect()
+  }, [!!mapData?.info, !!toolsStyle])
+  // W-6 に隠れていない所を、地図とパネルの実際の大きさから測る。
   // パネルの場所は別の部品（縦長は shell/useJogWinPlacement.js）が決めるので、次の描画で測る。
   useEffect(() => {
     if (!jogOpen) {
@@ -258,17 +296,16 @@ export default function OnsiteMap({
     const panel = document.getElementById('jogWin')
     if (!svg || !panel) return undefined
     let raf = 0
-    const toRect = (el) => {
-      const r = el.getBoundingClientRect()
-      const a = clientToViewBox(r.left, r.top)
-      const b = clientToViewBox(r.right, r.bottom)
-      return a && b ? { x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] } : null
-    }
     const measure = () => {
       raf = 0
-      const f = toRect(svg)
-      const p = toRect(panel)
-      setClearRect(f && p ? clearRectOutside(f, p) : null)
+      const f = svg.getBoundingClientRect()
+      const p = panel.getBoundingClientRect()
+      if (!(f.width > 0 && f.height > 0)) return
+      const r = clearRectOutside(
+        { x: f.left, y: f.top, w: f.width, h: f.height }, { x: p.left, y: p.top, w: p.width, h: p.height })
+      setClearRect(r ? {
+        x: (r.x - f.left) / f.width, y: (r.y - f.top) / f.height, w: r.w / f.width, h: r.h / f.height,
+      } : null)
     }
     const schedule = () => { if (!raf) raf = requestAnimationFrame(measure) }
     schedule()
@@ -282,30 +319,98 @@ export default function OnsiteMap({
       ro.disconnect()
       mo.disconnect()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jogOpen])
+  // 別の地図を開いたら、動かした状態を戻す（最初に識別子が分かっただけなら戻さない）。
+  const mapKeyRef = useRef(mapKey)
+  useEffect(() => {
+    const prev = mapKeyRef.current
+    mapKeyRef.current = mapKey
+    if (prev && prev !== mapKey) {
+      setManual(null)
+      setJogView(null)
+    }
+  }, [mapKey])
+  const trail = useMapTrail(trailId, robotPose)
   const panRef = useRef(null)
   // 実機確認（2026-09-15）: 同時に押されているポインタ（タッチ）を pointerId ごとに
   // 保持し、2本になったらピンチズームへ切り替える。1本の間はタップジェスチャー／パン。
   const pointersRef = useRef(new Map())
-  const pinchRef = useRef(null) // { dist, zoom }（2本目が触れた瞬間の基準値）
-  // いまの見え方。W-6 を開いている間は、動かされるまで機体を追う（位置が地図の
-  // 座標で分かるときだけ。odom だけの位置には寄せない）。
-  const follow = jogOpen && !jogView && clearRect && robotPose?.frame === 'map'
-    ? jogFollowView({
-        mapData, viewW: MAP_VB_W, viewH: MAP_VB_H, insetPx: 22, pose: robotPose,
-        clear: clearRect, baseZoom: base.zoom, rotDeg,
-      })
-    : null
-  const view = (jogOpen ? (jogView ?? follow) : null) ?? base
-  // 指・ホイール・ボタンで見え方を変える。W-6 の間は base を残して別に持つ。
-  function updateView(fn) {
-    if (jogOpen) setJogView((prev) => fn(prev ?? view))
-    else setBase(fn)
+  const pinchRef = useRef(null) // { dist, cam }（2本目が触れた瞬間の基準値）
+  // ── いまの見え方 ──
+  const plain = onsiteMapTransform(mapData, vbW, vbH)
+  const info = plain.view ? mapData.info : null
+  const frame = { w: vbW, h: vbH }
+  const robot = robotPose ? { x: robotPose.x, y: robotPose.y } : null
+  const marks = pins.map((p) => ({ x: p.pose?.position?.x ?? 0, y: p.pose?.position?.y ?? 0 }))
+  if (robot) marks.push(robot)
+  const usePoints = [
+    ...marks,
+    ...(extentPoints ?? []),
+    ...trail.hull.map(([x, y]) => ({ x, y })),
+  ]
+  const fit = () => fitCamera({
+    mapData, points: usePoints, robot, rotDeg, frame, k: displayK, marks,
+    avoid: avoid.map(([x, y, w, h]) => ({ x: x * vbW, y: y * vbH, w: w * vbW, h: h * vbH })),
+  })
+  // 合わせ直すきっかけ。走っているだけでは変わらないものだけを並べる。
+  const autoKey = [
+    resetSeq, mapKey, fitKey, trail.id, rotDeg, size?.w, size?.h, !!robot, robotPose?.frame,
+    pins.map((p) => `${p.id}:${p.pose?.position?.x}:${p.pose?.position?.y}`).join(','),
+    JSON.stringify(avoid),
+  ].join('|')
+  let auto = autoRef.current.cam
+  if (info && size) {
+    // 指で触れている間と W-6 の間は変えない（閉じたあとに必要な分だけ直す）
+    const held = jogOpen || pointersRef.current.size > 0 || manual || follow
+    if (!auto || (!held && autoRef.current.key !== autoKey)) {
+      auto = fit()
+      autoRef.current = { key: autoKey, cam: auto }
+    } else if (!held) {
+      auto = expandCamera({ cam: auto, mapData, points: usePoints, rotDeg, frame, k: displayK })
+      autoRef.current = { key: autoKey, cam: auto }
+    }
   }
-  const t = onsiteMapTransform(mapData, MAP_VB_W, MAP_VB_H, 24, 22,
-    { zoom: view.zoom, panX: view.pan.x, panY: view.pan.y })
+  if (info && !auto) auto = fit() // 枠を測る前の 1 回だけ
+  const toView = (cam) => cameraToView(info, frame, cam)
+  // 「機体を追う」と W-6 の寄せ方は同じ処理。位置が地図の座標で分かるときだけ寄せる。
+  const followCamera = (clear, base) => {
+    const v = jogFollowView({
+      mapData, viewW: vbW, viewH: vbH, pose: robotPose, clear, rotDeg,
+      baseZoom: toView(base).zoom,
+      maxZoom: (Math.min(vbW, vbH) / ZOOM_IN_MIN_SPAN_M) * info.resolution
+        / Math.min(vbW / info.width, vbH / info.height),
+    })
+    return v ? viewToCamera(info, frame, v) : null
+  }
+  const canFollow = !!(info && robotPose && robotPose.frame !== 'odom')
+  let cam = null
+  if (info) {
+    const base = manual
+      ?? (follow && canFollow ? followCamera({ x: 0, y: 0, w: vbW, h: vbH }, follow) : null)
+      ?? auto
+    const jogCam = jogOpen && !jogView && clearRect && robotPose?.frame === 'map'
+      ? followCamera({
+        x: clearRect.x * vbW, y: clearRect.y * vbH, w: clearRect.w * vbW, h: clearRect.h * vbH,
+      }, base)
+      : null
+    cam = (jogOpen ? (jogView ?? jogCam) : null) ?? base
+  }
+  // 指・ホイールで見え方を変える。W-6 の間は開く前の状態を残して別に持つ。
+  function updateView(fn) {
+    if (jogOpen) {
+      setJogView((prev) => fn(prev ?? cam))
+    } else {
+      setManual((prev) => fn(prev ?? cam))
+      setFollow(null)
+    }
+  }
+  const zoomFloor = () => Math.min(wholeMapPpm(info, rotDeg, frame), auto.ppm)
+  const view = cam ? toView(cam) : null
+  const t = view
+    ? onsiteMapTransform(mapData, vbW, vbH, 24, 0, { zoom: view.zoom, panX: view.pan.x, panY: view.pan.y })
+    : plain
   const hasMap = !!(mapUrl && t.view)
+  const following = jogOpen ? !jogView && canFollow : !!follow && canFollow
 
   // tapMode を抜けたらジェスチャー途中の表示を捨てる。
   useEffect(() => {
@@ -329,8 +434,8 @@ export default function OnsiteMap({
     if (!svg) return null
     const rect = svg.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return null
-    const scale = svgViewScale(rect.width, rect.height, MAP_VB_W, MAP_VB_H)
-    const drawW = MAP_VB_W * scale, drawH = MAP_VB_H * scale
+    const scale = svgViewScale(rect.width, rect.height, vbW, vbH)
+    const drawW = vbW * scale, drawH = vbH * scale
     const offX = rect.left + (rect.width - drawW) / 2
     const offY = rect.top + (rect.height - drawH) / 2
     return [(clientX - offX) / scale, (clientY - offY) / scale]
@@ -343,14 +448,15 @@ export default function OnsiteMap({
   // 回した表示の座標を地図の座標へ戻す（逆回転してから canvasToWorld）。
   // これで回した状態でタップしても正しい地図座標が送られる。
   function toWorld(vb) {
-    const [ux, uy] = unrotateViewPoint(vb[0], vb[1], MAP_CX, MAP_CY, rotDeg)
+    const [ux, uy] = unrotateViewPoint(vb[0], vb[1], cx, cy, rotDeg)
     return canvasToWorld(ux, uy, mapData.info, t.view)
   }
 
   function handleWheel(e) {
     if (!t.view) return
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
-    updateView((v) => ({ zoom: Math.min(8, Math.max(1, v.zoom * factor)), pan: v.pan }))
+    const floor = zoomFloor()
+    updateView((c) => zoomCamera(c, factor, frame, floor))
   }
 
   function pointerDist(a, b) {
@@ -374,7 +480,7 @@ export default function OnsiteMap({
       resetDragShort()
       panRef.current = null
       const [a, b] = [...pointersRef.current.values()]
-      pinchRef.current = { dist: pointerDist(a, b), zoom: view.zoom }
+      pinchRef.current = { dist: pointerDist(a, b), cam }
       return
     }
     if (pointersRef.current.size > 2) return
@@ -397,8 +503,8 @@ export default function OnsiteMap({
       const [a, b] = [...pointersRef.current.values()]
       if (pinchRef.current.dist > 0) {
         const factor = pointerDist(a, b) / pinchRef.current.dist
-        const zoom = Math.min(8, Math.max(1, pinchRef.current.zoom * factor))
-        updateView((v) => ({ zoom, pan: v.pan }))
+        const next = zoomCamera(pinchRef.current.cam, factor, frame, zoomFloor())
+        updateView((c) => ({ ...c, ppm: next.ppm }))
       }
       return
     }
@@ -416,10 +522,8 @@ export default function OnsiteMap({
       const dx = pos[0] - lx, dy = pos[1] - ly
       if (jogOpen && !jogView && !panRef.current.moved && Math.hypot(dx, dy) < JOG_PAN_SLOP) return
       panRef.current = { last: pos, moved: true }
-      // 回した地図の中身は rotate(rotDeg) で回っているので、画面の移動量を
-      // 逆回転してから pan に足す（指と地図が同じ向きに動く。H2-2）。
-      const [pdx, pdy] = unrotateDelta(dx, dy, rotDeg)
-      updateView((v) => ({ zoom: v.zoom, pan: { x: v.pan.x + pdx, y: v.pan.y + pdy } }))
+      // カメラは画面の向きで動かすので、回した地図でも指と同じ向きに動く（H2-2）。
+      updateView((c) => panCamera(info, rotDeg, c, dx, dy))
     }
   }
 
@@ -448,7 +552,27 @@ export default function OnsiteMap({
   }
 
   function handleResetView() {
-    updateView(() => ({ zoom: 1, pan: { x: 0, y: 0 } }))
+    if (jogOpen) {
+      setJogView(fit())
+      return
+    }
+    setManual(null)
+    setFollow(null)
+    setResetSeq((n) => n + 1)
+  }
+
+  function handleFollow() {
+    if (jogOpen) {
+      setJogView(null)
+      return
+    }
+    setManual(null)
+    if (follow) {
+      setFollow(null)
+      setResetSeq((n) => n + 1)
+    } else {
+      setFollow(cam)
+    }
   }
 
   // brief-MAP-COSTMAP: costmap の world 矩形（origin と origin+width*res /
@@ -518,10 +642,10 @@ export default function OnsiteMap({
   const routeEnd = routeEnds?.end ?? null
   const robotHalf = robotHalfPx(t)
   return (
-    <div className="mapWrapInner">
+    <div className="mapWrapInner" ref={wrapRef}>
     <svg
       ref={svgRef}
-      viewBox={`0 0 ${MAP_VB_W} ${MAP_VB_H}`}
+      viewBox={`0 0 ${vbW} ${vbH}`}
       aria-label={ariaLabel}
       data-testid={`${testId}-map`}
       // 実機確認（2026-09-15）: パン・ピンチズームは JS 側（pointer イベント）で
@@ -536,9 +660,9 @@ export default function OnsiteMap({
       onPointerCancel={handlePointerCancel}
     >
       {/* 未探索と地図の外側は床の白と見分けられる薄い灰（D117。§6.1）。 */}
-      <rect width={MAP_VB_W} height={MAP_VB_H} fill={MAP_UNKNOWN} />
+      <rect width={vbW} height={vbH} fill={MAP_UNKNOWN} />
       {/* 地図の向き（回転表示）のグループ。回すのは表示だけ。 */}
-      <g transform={rotDeg ? `rotate(${rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
+      <g transform={rotDeg ? `rotate(${rotDeg} ${cx} ${cy})` : undefined}>
       {hasMap ? (
         <image
           x={t.view.offX}
@@ -764,7 +888,7 @@ export default function OnsiteMap({
           />
         </g>
       ) : (
-        <text x={MAP_VB_W / 2} y={MAP_VB_H / 2} textAnchor="middle" fill="#9aa4b2" fontSize="11" data-testid={`${testId}-map-no-pose`}>
+        <text x={cx} y={cy} textAnchor="middle" fill="#9aa4b2" fontSize="11" data-testid={`${testId}-map-no-pose`}>
           {noPoseLabel}
         </text>
       )}
@@ -809,9 +933,9 @@ export default function OnsiteMap({
         // 全面の帯は回転の外側（画面の全体）で出す。回転の内側だと四隅が
         // 覆えず地図の回転ごと斜めに欠ける（H2-2）。
         <g data-testid={`${testId}-map-overlay`}
-          transform={rotDeg ? `rotate(${-rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
-          <rect width={MAP_VB_W} height={MAP_VB_H} fill="#000" opacity={0.6} />
-          <text x={MAP_VB_W / 2} y={MAP_VB_H / 2} textAnchor="middle" fill="#fff" fontSize="13">
+          transform={rotDeg ? `rotate(${-rotDeg} ${cx} ${cy})` : undefined}>
+          <rect width={vbW} height={vbH} fill="#000" opacity={0.6} />
+          <text x={cx} y={cy} textAnchor="middle" fill="#fff" fontSize="13">
             {overlayText}
           </text>
         </g>
@@ -836,7 +960,7 @@ export default function OnsiteMap({
         // drag の座標は画面の viewBox そのもの。回転の内側にそのまま置くと
         // 指の位置から回転して描かれるので、逆回転で画面の向きに戻す（H2-2）。
         <g data-testid={`${testId}-map-tapline`} pointerEvents="none"
-          transform={rotDeg ? `rotate(${-rotDeg} ${MAP_CX} ${MAP_CY})` : undefined}>
+          transform={rotDeg ? `rotate(${-rotDeg} ${cx} ${cy})` : undefined}>
           <line
             x1={drag.start[0]} y1={drag.start[1]}
             x2={drag.cur[0]} y2={drag.cur[1]}
@@ -879,11 +1003,12 @@ export default function OnsiteMap({
       onRotateRight={rotateEnabled && !rotateTopLeft ? handleRotateRight : null}
       className={toolsClassName}
       style={toolsStyle}
+      showVisited={legendVisited}
     />
     {t.view ? (
       // 「全体表示」と縮尺は地図の左下に重ねる（§6.1。右下は地図の道具の置き場）。
       // 行自体はポインタを通す（ピンの吹き出しのボタンを覆って押せなくしない）。
-      <div className="row" style={{ position: 'absolute', left: 8, bottom: 8, alignItems: 'center', zIndex: 6, pointerEvents: 'none' }}>
+      <div className="row" data-map-bar="" style={{ position: 'absolute', left: 8, bottom: 8, alignItems: 'center', zIndex: 6, pointerEvents: 'none' }}>
         <button
           type="button"
           className="btn sm"
@@ -893,7 +1018,21 @@ export default function OnsiteMap({
         >
           {S20_MAP_RESET_VIEW}
         </button>
-        <span className="sm mut" data-testid={`${testId}-map-scale`}>
+        <ReasonButton
+          className={`sm mapFollowBtn${following ? ' on' : ''}`}
+          wrapStyle={{ pointerEvents: 'auto' }}
+          data-testid={`${testId}-map-follow`}
+          aria-pressed={following}
+          disabled={!canFollow}
+          reason={canFollow ? null : MAP_FOLLOW_NO_POSE}
+          reasonTestId={`${testId}-map-follow-reason`}
+          onClick={handleFollow}
+        >
+          {MAP_FOLLOW_ROBOT}
+        </ReasonButton>
+        {/* 数字の桁で行の幅が変わると、避ける範囲が変わって合わせ直してしまうので幅を決めておく */}
+        <span className="sm mut" data-testid={`${testId}-map-scale`}
+          style={{ display: 'inline-block', width: `calc(${SCALE_BAR_PX + 6}px + 4.5em)` }}>
           <span
             style={{
               display: 'inline-block', width: SCALE_BAR_PX, height: 0,

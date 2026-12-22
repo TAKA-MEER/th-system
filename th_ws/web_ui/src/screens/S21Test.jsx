@@ -604,11 +604,13 @@ export default function S21Test({ onExit }) {
             selectedPinId={selectedPinId}
             onSelectPin={setSelectedPinId}
             visitedPinIds={panelProgress?.visited}
+            legendVisited
             ariaLabel={S20_MAP_ARIA}
             noPoseLabel={S20_MAP_NO_POSE}
             robotLabel={S20_MAP_ROBOT}
             rotationDeg={mapSession && mapSession.slot === 'VENUE' ? mapSession.view_rotation_deg : null}
             testId="s21"
+            mapKey={mapSession?.instance_id ?? ''}
             blocked={isNavMode && stateName === 'BLOCKED'}
           />
           <LoadingNote
