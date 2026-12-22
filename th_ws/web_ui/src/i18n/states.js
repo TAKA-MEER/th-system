@@ -96,6 +96,9 @@ export function stateChipTone(stateName) {
   return STATE_CHIP_TONE[stateName] ?? 'neutral'
 }
 
+// D122（#39）: 障害物で止まっている間の札（Spec-webui §1.0）。色は BLOCKED と同じ中立。
+export const OBSTACLE_WAIT_LABEL = '障害物待ち'
+
 export const AUTO_BRAKE_OFF_LABEL = '自動ブレーキなし'
 export const ZONE_LIMIT_LABEL = '速度制限'
 

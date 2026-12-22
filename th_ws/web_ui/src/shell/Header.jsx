@@ -4,7 +4,7 @@
 // U-1). Never folds the screen name, mode, or the estop button — only the
 // project name / zone pill / screen-name tail may shrink (§2.5, U-10).
 import { LOGO_DATA_URI } from './logo.js'
-import { stateLabel, UNKNOWN_STATE_LABEL, stateChipTone, AUTO_BRAKE_OFF_LABEL, ZONE_LIMIT_LABEL } from '../i18n/states.js'
+import { stateLabel, UNKNOWN_STATE_LABEL, stateChipTone, OBSTACLE_WAIT_LABEL, AUTO_BRAKE_OFF_LABEL, ZONE_LIMIT_LABEL } from '../i18n/states.js'
 import { faultShortLabel } from '../i18n/faults.js'
 import { headerTone } from './limits.js'
 import {
@@ -40,14 +40,20 @@ export default function Header({
   stopBanner = null,
   stopBannerWarn = false,
   chipOverride = null,
+  obstacleWaiting = false,
 }) {
   // §1: the header reports the current state, never merely the mode.  A
   // mode with no meaningful state deliberately has no pill.
   // 非常停止（ESTOP・CARRY）の間は札「非常停止中」（Spec-webui §4 W-2。機体のボタンでも同じ。D46）
   const inEstop = mode === 'ESTOP' || mode === 'CARRY'
+  // D122（#39）: 優先は 通信断 → 非常停止・手押し → 異常 → chipOverride → 障害物待ち → 状態の札。
+  // 異常の間は AppShell の判定（limits.js の waitingChip）が obstacleWaiting を false にする。
   const stateText = stale ? UNKNOWN_STATE_LABEL : inEstop ? ESTOP_ACTIVE_LABEL : chipOverride ? chipOverride
+    : obstacleWaiting ? OBSTACLE_WAIT_LABEL
     : (stateName && stateName !== 'NONE' ? stateLabel(stateName) : '')
-  const chipTone = stale ? 'warn' : (mode === 'ESTOP' || mode === 'CARRY' ? 'estop' : stateChipTone(stateName))
+  // 「障害物待ち」の色は BLOCKED（経路待ち）と同じ中立。
+  const chipTone = stale ? 'warn' : (mode === 'ESTOP' || mode === 'CARRY' ? 'estop'
+    : obstacleWaiting ? 'neutral' : stateChipTone(stateName))
   const showZone = zone === 'IN'
 
   // C-2 (DetailedDesign-wp1.md WP-CARRY-01 §4.3): in CARRY, C-06r rejects

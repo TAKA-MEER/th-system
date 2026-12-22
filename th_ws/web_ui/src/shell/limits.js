@@ -243,3 +243,37 @@ export function obstacleHoldReason({
   if (canMove && canMoveSinceMs != null && nowMs - canMoveSinceMs >= movingClearMs) return null
   return 'obstacle'
 }
+
+// ── D122（#39）: 障害物で止まっている間の札「障害物待ち」 ──
+//
+// 動いているという札（走行中・移動中・待機場所へ移動中・旋回中）を、障害物で
+// 止まっている間だけ「障害物待ち」に替えるための判断。stopReason はモードの
+// run_state と一致しない状態（PREP/RETURN・ADJUST など）では障害物を拾わない
+// ので使わない。下段の帯（#49）のように 5 秒残す・スティックを離したあとも
+// 残す、はしない。STOP になったらすぐ出し、STOP でなくなったら 0.5 秒続いて
+// から戻す（短い STOP/PASS の点滅を防ぐ）。状態やモードが変わったら保ちを
+// 捨ててすぐ新しい状態の札にする。
+export const OBSTACLE_WAIT_STATES = ['RUN', 'NAV', 'RETURN', 'ADJUST']
+export const OBSTACLE_WAIT_HOLD_MS = 500
+
+// waitingChip({ state, limiterStatus, faultActive, nowMs, prev })
+//   -> { shown, active, hold }
+// shown: 「障害物待ち」を出すか。active: いま STOP で出している最中か。
+// hold: 次の描画に prev として渡す { key, untilMs }（保ちの終わり。無ければ null）。
+// 異常の間・在席未確認（zone=NA かつ speed_limit=stop）の間は出さない（保ちも捨てる）。
+export function waitingChip({
+  state = null, limiterStatus = null, faultActive = false, nowMs = 0, prev = null,
+} = {}) {
+  if (faultActive) return { shown: false, active: false, hold: null }
+  const stateName = state?.state ?? null
+  if (!OBSTACLE_WAIT_STATES.includes(stateName)) return { shown: false, active: false, hold: null }
+  if (state.zone === 'NA' && state.speed_limit === 'stop') return { shown: false, active: false, hold: null }
+  const key = `${state.mode}:${stateName}`
+  if (limiterStatus?.action === 'STOP') {
+    return { shown: true, active: true, hold: { key, untilMs: nowMs + OBSTACLE_WAIT_HOLD_MS } }
+  }
+  if (prev && prev.key === key && nowMs < prev.untilMs) {
+    return { shown: true, active: false, hold: prev }
+  }
+  return { shown: false, active: false, hold: null }
+}
