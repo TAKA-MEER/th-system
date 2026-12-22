@@ -21,7 +21,7 @@ const SIZES = [
   { name: '縦長', width: 960, height: 1280 },
 ]
 
-const FIXED = ['s14-dir-fwd', 's14-dir-rev', 's14-proceed', 's14-delete']
+const FIXED = ['s14-proceed', 's14-delete']
 
 async function bbox(page, testId) {
   return page.getByTestId(testId).evaluate((el) => {
@@ -98,7 +98,7 @@ for (const size of SIZES) {
     const sels = await routeSelectCalls(page)
     expect(sels.length, '「この経路で進む」が ui.route_select を送っていない').toBe(1)
     expect(sels[0].argJson.id, '選んだ経路（route_r0）が送られていない').toBe('route_r0')
-    expect(sels[0].argJson.reverse).toBe(false)
+    expect(sels[0].argJson.reverse).toBeUndefined()
   })
 
   test(`S-14 入口: 最後の経路までスクロールして選べる・ドラッグは選択にならない（${size.name}）`, async ({ page }) => {

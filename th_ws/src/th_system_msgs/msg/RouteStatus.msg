@@ -43,4 +43,12 @@ bool      map_save_failed   # 記録側のみ。保存したときに地図の�
                             # 警告を添える。A-21 で追加。
 bool      at_end              # 再生側のみ。読み込んでからまだ走り始めていない再生で、
                               # 機体が走る向きの先の端にいる（#52）。記録側は常に false。
-bool      reverse             # 再生側のみ。逆再生で読み込んだか（#52）。記録側は常に false。
+bool      reverse             # 再生側のみ。いまの向き。true=始点へ（逆再生）／false=終点へ。
+                              # direction_decided が false の間は意味を持たない。記録側は常に false。
+bool      direction_decided   # 再生側のみ。向きが決まったか（D130）。経路を開いて位置を
+                              # 探している間は false。
+string    robot_end           # 再生側のみ。走り始める前に、機体が端にいると判定しているか。
+                              # 'start'／'end'／''（途中・端の近い経路・走行後・地図の画像なし）。
+string    arrived_end         # 再生側のみ。arrived のとき、着いた端 'start'／'end'（向きを切り替えても変わらない）
+string    direction_note      # 再生側のみ。''／'ambiguous'（始点側か終点側か確かめる）／
+                              # 'opposite_failed'（反対の端では位置が合わなかった）。
