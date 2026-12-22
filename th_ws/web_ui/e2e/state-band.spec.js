@@ -264,3 +264,53 @@ test('幅が足りる横長では、見失いの次の手は長い形のまま�
   await expect(item(page, 'target_lost').locator('.bi-next')).toBeVisible()
   await expect(item(page, 'target_lost').locator('.bi-alt')).toBeHidden()
 })
+
+// 中身が同じまま帯の幅が変わったとき（端末を回す・「再表示」の出入り）も測り直す（bandFit の ResizeObserver）
+const rows = (page) => page.locator('#stateBand').getAttribute('data-rows')
+const fitsAfterResize = (page, where) => expect(() => checkFit(page, where)).toPass({ timeout: 3000 })
+
+test('知らせを出したまま画面の向きを変えても、名前が全部見えて段数が向きに合う', async ({ page }) => {
+  await open(page, { screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true, auto_brake: false } })
+  await setTestActiveFaults(page, ['LIDAR_LOST'])
+  await setTestEffect(page, guide('target_lost'))
+  await expect(items(page)).toHaveCount(3)
+  const same = await keys(page)
+  await fitsAfterResize(page, '横長')
+  await expect.poll(() => rows(page)).toBe('1')
+  for (const [size, expected] of [[PORTRAIT, '2'], [LANDSCAPE, '1'], [PORTRAIT, '2']]) {
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await expect(page.locator('#stage')).toHaveAttribute('data-orientation', size === PORTRAIT ? 'portrait' : 'landscape')
+    await expect.poll(() => rows(page), `${size.name}の段数`).toBe(expected)
+    await fitsAfterResize(page, `${size.name}へ回した後`)
+    expect(await keys(page)).toEqual(same)
+  }
+})
+
+for (const size of [LANDSCAPE, PORTRAIT]) {
+  test(`「再表示」が出入りして帯の幅が変わっても名前が切れない（${size.name}）`, async ({ page }) => {
+    await open(page, { size, state: { ...MANUAL, state: 'PAUSE', pause_reason: 'fault', auto_brake: false } })
+    // 帯の中身は /safety/active_faults が持ち続ける。/safety/fault の解消と「確認」は窓と「再表示」だけを動かす
+    await setTestActiveFaults(page, ['UI_DISCONNECTED', 'DRIVE_RUNAWAY'])
+    await setTestEffect(page, guide('leash_not_connected'))
+    await setTestFault(page, { active: true, fault_type: 'DRIVE_RUNAWAY', severity: 'RECOVERABLE' })
+    await page.locator('.win.fault.show').waitFor()
+    await setTestFault(page, { active: false, fault_type: 'DRIVE_RUNAWAY', severity: 'RECOVERABLE' })
+    await expect(items(page)).toHaveCount(4)
+    const same = await keys(page)
+    const width = () => page.locator('#stateBand').evaluate((e) => e.clientWidth)
+    const wide = await width()
+    await fitsAfterResize(page, '再表示なし')
+    for (let i = 0; i < 2; i += 1) {
+      await page.getByTestId('w1-confirm').click()
+      await expect(page.locator('#faultBadge')).toBeVisible()
+      expect(await width()).toBeLessThan(wide)
+      expect(await keys(page)).toEqual(same)
+      await fitsAfterResize(page, '再表示あり')
+      await page.locator('#faultBadge').click()
+      await expect(page.locator('#faultBadge')).toHaveCount(0)
+      await expect.poll(width).toBe(wide)
+      expect(await keys(page)).toEqual(same)
+      await fitsAfterResize(page, '再表示が消えた後')
+    }
+  })
+}
