@@ -627,17 +627,26 @@ def _directed(name, reverse):
     return pts, via, turns
 
 
-def _run_follow(pts, params, *, pause_in_turn_ticks=0, max_s=200.0):
+def _run_follow(pts, params, *, pause_in_turn_ticks=0, max_s=200.0,
+                pose_noise=None, delay_ticks=0):
     """replay_runner._control_timer と同じ順（advance_index → follow_step →
-    加減速のランプ）で一輪車モデルを回す。"""
+    加減速のランプ）で一輪車モデルを回す。
+
+    pose_noise に random.Random を渡すと、判断に使う姿勢へ雑音（標準偏差
+    4 mm・4 mrad）を足す。delay_ticks は指令が機体に効くまでの遅れ。"""
     x, y, yaw = pts[0]
     from_index, turning, v, w = 0, False, 0.0, 0.0
     out = {'arrived': False, 'traj': [], 'min_v': 0.0, 'turn_max_v': 0.0,
            'turns': 0, 'spin_starts_moving': 0, 'seconds': None}
     paused = 0
     pause_done = False
+    pending = [(0.0, 0.0)] * delay_ticks
     for tick in range(int(max_s / _DT)):
         pose = (x, y, yaw)
+        if pose_noise is not None:
+            pose = (x + pose_noise.gauss(0.0, 0.004),
+                    y + pose_noise.gauss(0.0, 0.004),
+                    yaw + pose_noise.gauss(0.0, 0.004))
         if (pause_in_turn_ticks and not pause_done and turning and v == 0.0
                 and w != 0.0):
             paused, pause_done = pause_in_turn_ticks, True
@@ -664,9 +673,11 @@ def _run_follow(pts, params, *, pause_in_turn_ticks=0, max_s=200.0):
         if turning and tw != 0.0:
             out['turn_max_v'] = max(out['turn_max_v'], abs(v))
         out['min_v'] = min(out['min_v'], v)
-        x += v * math.cos(yaw) * _DT
-        y += v * math.sin(yaw) * _DT
-        yaw = normalize_angle(yaw + w * _DT)
+        pending.append((v, w))
+        av, aw = pending.pop(0)
+        x += av * math.cos(yaw) * _DT
+        y += av * math.sin(yaw) * _DT
+        yaw = normalize_angle(yaw + aw * _DT)
         out['traj'].append((x, y, yaw))
     # 到着後は 0 へのランプで止まるまで惰行する（runner と同じ）
     while abs(v) > 1e-9 or abs(w) > 1e-9:
@@ -760,6 +771,51 @@ def test_follow_turns_in_place_only_after_stopping():
 def test_start_of_close_route_is_not_arrived():
     pts = _ROUTES['out_back_0.7'][0]
     assert not pure_pursuit(pts[0], pts, _speed_params('mid')).arrived
+
+
+# 途中の短い戻り（頂点列, 経路の折り返しの数）。d は戻りの長さ [m]。
+_SHORT_RETURNS = {
+    'mid': lambda d: ([(0, 0), (1.5, 0), (1.5 - d, 0), (3, 0)], 2),
+    'then_corner': lambda d: ([(0, 0), (1.5, 0), (1.5 - d, 0), (1.5 - d, 2)], 1),
+    'at_start': lambda d: ([(0, 0), (d, 0), (-2, 0)], 1),
+    'before_end': lambda d: ([(0, 0), (2, 0), (2 - d, 0)], 1),
+}
+_RETURN_LENGTHS = [0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50]
+
+
+@pytest.mark.parametrize('speed', list(_SPEEDS))
+@pytest.mark.parametrize('reverse', [False, True], ids=['fwd', 'rev'])
+@pytest.mark.parametrize('length', _RETURN_LENGTHS)
+@pytest.mark.parametrize('shape', list(_SHORT_RETURNS))
+def test_short_return_does_not_chatter(shape, length, reverse, speed):
+    """短い戻りで turning の印がばたつかない。"""
+    vertices, folds = _SHORT_RETURNS[shape](length)
+    pts = _polyline(vertices)
+    if reverse:
+        pts = reverse_points(pts)
+    r = _run_follow(pts, _speed_params(speed), max_s=120.0)
+    assert r['arrived']
+    assert r['turns'] <= folds, r['turns']
+    assert r['turn_max_v'] == 0.0
+
+
+@pytest.mark.parametrize('speed', list(_SPEEDS))
+@pytest.mark.parametrize('reverse', [False, True], ids=['fwd', 'rev'])
+@pytest.mark.parametrize('length', _RETURN_LENGTHS)
+@pytest.mark.parametrize('shape', list(_SHORT_RETURNS))
+def test_short_return_does_not_chatter_with_noise(shape, length, reverse, speed):
+    """点のばらつき ±1 cm・姿勢の雑音・指令の遅れ 3 周期があっても同じ。"""
+    vertices, folds = _SHORT_RETURNS[shape](length)
+    pts = _polyline(vertices)
+    if reverse:
+        pts = reverse_points(pts)
+    rng = random.Random(83)
+    pts = [(x + rng.uniform(-0.01, 0.01), y + rng.uniform(-0.01, 0.01), yaw)
+           for x, y, yaw in pts]
+    r = _run_follow(pts, _speed_params(speed), max_s=120.0,
+                    pose_noise=random.Random(830), delay_ticks=3)
+    assert r['arrived']
+    assert r['turns'] <= folds, r['turns']
 
 
 def test_target_is_not_taken_from_a_far_section():

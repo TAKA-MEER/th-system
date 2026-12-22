@@ -449,12 +449,17 @@ def _remaining_from_robot(
 
 
 def _window_end(points: Sequence[Pose2D], idx: int, length_m: float) -> int:
-    """点 idx から経路に沿って length_m 先までの最後の添字。次の点は必ず含める。"""
+    """点 idx から経路に沿って length_m 先までの最後の添字。次の点は必ず含める。
+
+    途中に折り返しの先端（_is_fold）があれば、そこで打ち切る。先端の向こうの
+    点を目標や折り返しの判定に入れると、短い戻りで先端を飛ばして走ったり、
+    先端で折り返しと判定できなかったりする（#83）。
+    """
     last = len(points) - 1
     end = min(idx + 1, last)
     total = math.hypot(points[end][0] - points[idx][0],
                        points[end][1] - points[idx][1])
-    while end < last:
+    while end < last and not _is_fold(points, end):
         total += math.hypot(points[end + 1][0] - points[end][0],
                             points[end + 1][1] - points[end][1])
         if total > length_m:
@@ -478,7 +483,7 @@ def pure_pursuit(
     """記録点列に沿って (v, w) を返す pure-pursuit。
 
     1. from_index を advance_index で進め（idx）、idx から経路に沿って
-       lookahead_m の 2 倍先までの点だけを見る（#83: 離れた別の区間を選ばない）。
+       lookahead_m の 2 倍先（手前に折り返しの先端があればそこ）までの点だけを見る（#83: 離れた別の区間を選ばない）。
        前方で lookahead_m 以上離れた最初の点。無ければ範囲内で前方の一番遠い点。
     2. idx が最後の点、または「最後の点まで arrive_dist_m 以内」かつ
        「機体から測った残りの道のりが arrive_dist_m の 2 倍以下」なら到着。
@@ -543,7 +548,7 @@ def follow_step(
     """追従の 1 周期。返り値: (指令, 新しい turning)。
 
     経路が後ろへ折り返す所（idx より先の lookahead_m 分の点がすべて機体の
-    後ろ）では、まず前進を 0 まで落とし、止まってから lookahead_m 先の点の
+    後ろ）では、まず前進を 0 まで落とし、止まってからその範囲で一番遠い点の
     方位へその場で回る（#83。後退はしない）。turning は「回っている途中」の
     印で、向きが 90° を切った時点で追従へ戻すと弧を描いて外れるため、
     yaw_tol_rad 以内に揃うまで保つ。current_v はランプ後のいまの並進指令。
@@ -552,22 +557,16 @@ def follow_step(
     if cmd.arrived:
         return cmd, False
     idx = advance_index(robot, points, from_index, params)
+    window = range(idx + 1, _window_end(points, idx, params.lookahead_m) + 1)
     if not turning:
-        end = _window_end(points, idx, params.lookahead_m)
-        turning = not any(
-            _ahead(robot, points[i]) for i in range(idx + 1, end + 1))
+        turning = not any(_ahead(robot, points[i]) for i in window)
         if not turning:
             return cmd, False
 
-    # 回る先: idx から経路に沿って lookahead_m 先の点（毎周期いまの姿勢から）
-    last = len(points) - 1
-    aim = min(idx + 1, last)
-    total = math.hypot(points[aim][0] - points[idx][0],
-                       points[aim][1] - points[idx][1])
-    while aim < last and total < params.lookahead_m:
-        total += math.hypot(points[aim + 1][0] - points[aim][0],
-                            points[aim + 1][1] - points[aim][1])
-        aim += 1
+    # 回る先: 折り返しの判定に使うのと同じ範囲で、機体から一番遠い点。
+    # 範囲の外の点を向くと、回り終えても範囲の点がすべて後ろのままで、
+    # 次の周期にまた折り返しと判定して印がばたつく。
+    aim = max(window, key=lambda i: _distance_sq(points, robot, i))
     bearing = math.atan2(points[aim][1] - robot[1], points[aim][0] - robot[0])
     w, done = rotate_toward(robot[2], bearing, params)
     if abs(current_v) > 1e-6:
