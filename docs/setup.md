@@ -411,7 +411,7 @@ sudo systemctl enable --now rplidar
 #### DDS の設定と UDP の受信バッファ（AP を作った後）
 
 6-5・6-6 のユニット（LiDAR・スピーカー）は `~/fastdds_peers.xml` を読む（無線の `192.168.5.1` だけを使い、
-PC の `192.168.5.50` を初期ピアにする）。あわせて UDP の受信バッファを広げる（bringup のたびに `/scan` が
+名乗り先はマルチキャスト `239.255.0.1`（どの PC にも届く）と PC の `192.168.5.50`）。あわせて UDP の受信バッファを広げる（bringup のたびに `/scan` が
 「たまに」届かない対策。[network.md](network.md)「`/scan` がコンテナに届かない」の 6）:
 
 ```bash
