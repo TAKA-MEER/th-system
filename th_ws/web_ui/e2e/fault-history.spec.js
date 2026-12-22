@@ -150,6 +150,7 @@ test('(c)(d) ヘッダに「直近の異常」が出て、押すと一覧の窓�
   await expect(rows.nth(1)).toHaveAttribute('data-ongoing', 'false')
   await expect(rows.nth(1).getByTestId('fh-sev')).toHaveText('回復')
   await expect(rows.nth(1).getByTestId('fh-outcome')).toHaveText('一時停止')
+  await expect(rows.nth(2).getByTestId('fh-type')).toHaveText('走行制御MCU（ESP32）切断')
   await expect(rows.nth(2).getByTestId('fh-dur')).toHaveText('3 分 5 秒')
   await expect(rows.nth(2).getByTestId('fh-outcome')).toHaveText('停止なし')
   // ヘッダは窓より上: 非常停止が押せる。
@@ -175,6 +176,7 @@ test('(e) S-50 の「フォルト履歴」タブに同じ一覧が出る', async
   await page.getByTestId('s50-sec-log').click()
   const rows = page.getByTestId('s50-faults').getByTestId('fh-row')
   await expect(rows).toHaveCount(2)
+  await expect(rows.nth(1).getByTestId('fh-type')).toHaveText('走行制御MCU（ESP32）切断')
   await expect(rows.nth(1).getByTestId('fh-dur')).toHaveText('12 秒')
   // 後から開いたタブにも、最新の 1 通が届いている（TRANSIENT_LOCAL の再現）。
   await expect(rows.nth(0).getByTestId('fh-type')).toHaveText('LiDAR 途絶')

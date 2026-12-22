@@ -2,7 +2,7 @@
 // S-50 の「フォルト履歴」タブと、ヘッダの「直近の異常」から開く窓の両方が使う
 // （Spec-webui.md §1・§3.15）。新しい順に最大 50 件。継続中は「継続中」＋経過。
 import { useEffect, useState } from 'react'
-import { faultShortLabel } from '../i18n/faults.js'
+import { faultHistoryLabel } from '../i18n/faults.js'
 import { modeLabel } from '../i18n/modes.js'
 import { stateLabel, FH_EMPTY, FH_ONGOING, FH_MODE_STATE, FH_NOTE } from '../i18n/states.js'
 import {
@@ -34,7 +34,7 @@ export default function FaultHistoryList({ records }) {
           >
             <div className="fh-l1">
               <span className="fh-time" data-testid="fh-time">{formatClock(r.started_at)}</span>
-              <b className="fh-type" data-testid="fh-type">{faultShortLabel(r.fault_type)}</b>
+              <b className="fh-type" data-testid="fh-type">{faultHistoryLabel(r.fault_type)}</b>
               <span className="fh-dur" data-testid="fh-dur">
                 {r.ongoing
                   ? `${FH_ONGOING}（${formatDuration(recordDurationSec(r, now))}）`

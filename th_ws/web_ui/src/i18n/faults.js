@@ -10,16 +10,16 @@ export const FAULT_LABELS = {
   NONE: '',
   // 回復フォルト（Spec-safety.md §3.5）
   LIDAR_LOST: 'LiDARからの点群が途絶えています。LiDARの電源とケーブル接続を確認してください',
-  ESP32_DISCONNECTED: 'ESP32との通信が途絶えています。ESP32の電源とラズパイとのシリアルケーブルを確認してください',
+  ESP32_DISCONNECTED: '走行制御MCU との通信が途絶えています。走行制御MCU の電源と機体の通信装置とのシリアルケーブルを確認してください',
   PERSON_TRACKER_LOST: '対象の人検出が途絶えています。試験員がLiDARの見える範囲にいるか確認してください',
   UI_DISCONNECTED: 'タブレットとの接続が途切れています。通信状態を確認してください',
   // 重大フォルト（Spec-safety.md §3.5。非常停止に落ちる）
   LIMITER_DEAD: '自動ブレーキの機能が応答していません。PC の start.sh を Ctrl+C で止めて、もう一度起動してください',
   MUX_DEAD: '速度指令の経路が途絶えています。PC の start.sh を Ctrl+C で止めて、もう一度起動してください',
-  DRIVE_RUNAWAY: '駆動が指令と異なる動きをしました。車輪まわりを確認し、安全を確かめてください',
+  DRIVE_RUNAWAY: '駆動が指令と異なる動きをしました。クローラまわりを確認し、安全を確かめてください',
   STATE_INCONSISTENT: 'システムの状態が食い違っています。PC の start.sh を Ctrl+C で止めて、もう一度起動してください',
   LOCALIZATION_LOST: '自己位置を見失いました。メインメニューから位置を合わせ直してください',
-  ESTOP_BYPASS_ACTIVE: '非常停止の回避設定が有効になっています。ESP32のファームウェア設定を確認してください',
+  ESTOP_BYPASS_ACTIVE: '非常停止の回避設定が有効になっています。走行制御MCU のファームウェア設定を確認してください',
   CONTROLLER_CONFLICT: '別の PC の制御系が同時に動いています。もう一方の PC の制御系を止めてから、この PC の start.sh を起動し直してください',
 }
 
@@ -44,7 +44,7 @@ export function faultAction(faultType) {
 // test/unit/fault-labels.test.js が機械的に縛る（足したのに載せ忘れない）。
 export const FAULT_SHORT_LABELS = {
   LIDAR_LOST: 'LiDAR 途絶',
-  ESP32_DISCONNECTED: 'ESP32 切断',
+  ESP32_DISCONNECTED: '走行制御MCU 切断',
   PERSON_TRACKER_LOST: '人検出 途絶',
   UI_DISCONNECTED: 'タブレット切断',
   LIMITER_DEAD: '自動ブレーキ無応答',
@@ -61,6 +61,12 @@ export const FAULT_SHORT_UNKNOWN = '種別不明'
 export function faultShortLabel(faultType) {
   if (!faultType) return FAULT_SHORT_UNKNOWN
   return FAULT_SHORT_LABELS[faultType] ?? faultType
+}
+
+// 異常の履歴の一覧だけは、修理で要るので製品名（ESP32）を添える（D125）。
+export function faultHistoryLabel(faultType) {
+  if (faultType === 'ESP32_DISCONNECTED') return '走行制御MCU（ESP32）切断'
+  return faultShortLabel(faultType)
 }
 
 // FaultRecord.outcome（止まったか）／ severity（重大度）。

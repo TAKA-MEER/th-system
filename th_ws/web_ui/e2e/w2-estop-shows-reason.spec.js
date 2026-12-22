@@ -43,7 +43,7 @@ test('W-2 says ESP32 is disconnected, so the button state is unknown and cannot 
   await expect(note).toHaveCount(0)
 
   await setTestFault(page, { active: true, fault_type: 'ESP32_DISCONNECTED', severity: 'RECOVERABLE' })
-  await expect(note).toHaveText('ESP32 との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
+  await expect(note).toHaveText('走行制御MCU との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
 
   // フォルトが解消したら文言は消える。
   await setTestFault(page, { active: false, fault_type: 'ESP32_DISCONNECTED', severity: 'RECOVERABLE' })
@@ -59,7 +59,7 @@ test('LIDAR_LOST が後から来ても、active_faults に ESP32_DISCONNECTED �
 
   await setTestActiveFaults(page, ['ESP32_DISCONNECTED'])
   await setTestFault(page, { active: true, fault_type: 'LIDAR_LOST', severity: 'RECOVERABLE' })
-  await expect(note).toHaveText('ESP32 との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
+  await expect(note).toHaveText('走行制御MCU との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
 
   // ESP32 が集合から消えたら（LIDAR_LOST だけ残る）文言も消える。
   await setTestActiveFaults(page, ['LIDAR_LOST'])

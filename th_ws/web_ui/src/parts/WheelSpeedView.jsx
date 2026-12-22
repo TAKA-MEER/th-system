@@ -54,7 +54,7 @@ export default function WheelSpeedView({ measured = [], command = [], nowSec = n
         className="wheel-speed-svg"
         width="100%" height={Hs}
         role="img"
-        aria-label={side === 'L' ? '左の車輪の指令と実測' : '右の車輪の指令と実測'}
+        aria-label={side === 'L' ? '左のクローラの指令と実測' : '右のクローラの指令と実測'}
         preserveAspectRatio="none"
       >
         <rect x="1" y="1" width={Ws - 2} height={Hs - 2} style={{ fill: 'var(--inset)', stroke: 'var(--bd)' }} />

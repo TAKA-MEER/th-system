@@ -35,7 +35,7 @@ test('up=false: AP が ×・PC→AP の線が灰の点線・対処の 1 行は A
   await expect(page.getByTestId('s00-node-esp')).toHaveAttribute('data-m', 'ng')
   await expect(page.getByTestId('s00-edge-ap')).toHaveAttribute('data-dead', 'true')
   // LiDAR・ESP32 も × だが、対処は AP のものを出す
-  await expect(page.getByTestId('s00-fix')).toContainText('Wi-Fi AP につながっていません')
+  await expect(page.getByTestId('s00-fix')).toContainText('機体の通信装置につながっていません')
   await expect(page.getByTestId('s00-fix')).not.toContainText('LiDAR')
 })
 
@@ -43,7 +43,7 @@ test('up=false でも機器がそろっていれば AP だけ ×・対処は AP'
   await gotoS00(page, mk(OK_ITEMS, { medium: null, iface: null, up: false }))
   await expect(page.getByTestId('s00-node-ap')).toHaveAttribute('data-m', 'ng')
   await expect(page.getByTestId('s00-node-pc')).toHaveAttribute('data-m', 'ok')
-  await expect(page.getByTestId('s00-fix')).toContainText('Wi-Fi AP につながっていません')
+  await expect(page.getByTestId('s00-fix')).toContainText('機体の通信装置につながっていません')
 })
 
 test('up=true・null・欄なしは今までどおり AP ✓', async ({ page }) => {
@@ -59,7 +59,7 @@ test('null のときは LiDAR だけ × なら従来どおり LiDAR の対処', 
   const items = { ...OK_ITEMS, lidar: { ...OK_ITEMS.lidar, ok: false } }
   await gotoS00(page, mk(items, { medium: null, iface: null, up: null }))
   await expect(page.getByTestId('s00-node-ap')).toHaveAttribute('data-m', 'ok')
-  await expect(page.getByTestId('s00-fix')).not.toContainText('Wi-Fi AP につながっていません')
+  await expect(page.getByTestId('s00-fix')).not.toContainText('機体の通信装置につながっていません')
   await expect(page.getByTestId('s00-fix')).toBeVisible()
 })
 
