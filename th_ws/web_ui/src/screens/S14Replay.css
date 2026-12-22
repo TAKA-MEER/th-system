@@ -73,3 +73,8 @@
 #s14 .s14-atend-band{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;
   max-width:min(92%,640px);background:var(--panel);color:var(--tx);border:2px solid var(--jis-y);
   border-radius:8px;padding:8px 12px;font-weight:700;font-size:calc(var(--fs) * .95);text-align:center}
+
+/* 縦長は左の列（どこへ・停止│走行・操作）に「進む向き」を足すと高さが手動の枠（330）を超え、主表示が縮む。
+   空いている右の列の「手動」（56）の下へ置く。 */
+#stage[data-orientation="portrait"] #s14 .rcol{position:relative}
+#stage[data-orientation="portrait"] #s14 [data-pos="ops"] .s14-dir{position:absolute;top:68px;right:0;width:calc(50% - 6px)}

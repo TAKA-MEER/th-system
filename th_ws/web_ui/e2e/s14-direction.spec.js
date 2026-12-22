@@ -2,7 +2,7 @@
 // 押しても機体の値が変わるまで選択は動かさない。向かう先の端にいる間だけ再生を断る。
 import { test, expect } from '@playwright/test'
 import {
-  gotoScreenWithRouteRobot, gotoScreenWithEffect, setTestState,
+  gotoScreenWithRouteRobot, gotoScreenWithEffect, gotoScreenWithDevMode, setTestState,
 } from './helpers.js'
 
 const ROUTES = [{ id: 'r1', name: '経路1', length_m: 5, point_count: 10 }]
@@ -220,3 +220,68 @@ test('D130 案内は着いた端の名前で、次の再生が始まっても語
   await show(3)
   await expect(banner).toHaveText('経路の終点に到着しました')
 })
+
+// 右列に 1 行足したので、どの大きさでもボタンが重ならない・はみ出さない・切れないことと、
+// 主表示の高さが「進む向き」の行に食われないことを縛る。
+const DEV_AB = { dev_mode: true, ignore: { auto_brake: true }, effective: { auto_brake: true } }
+
+const measure = (page) => page.evaluate(() => {
+  const app = document.getElementById('app').getBoundingClientRect()
+  const targets = [...document.querySelectorAll(
+    '#s14 [data-pos="toggle"] button, #s14 [data-pos="ops"] button, #s14 [data-pos="jog"] button,'
+    + ' #s14 [data-testid="s14-auto-brake-card"], #s14 .s14-dir-label')]
+  const items = targets.map((e) => {
+    const b = e.getBoundingClientRect()
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+    return {
+      name: e.getAttribute('data-testid') || e.textContent.trim().slice(0, 12),
+      l: b.left, t: b.top, r: b.right, b: b.bottom,
+      outside: b.left < app.left - 0.5 || b.top < app.top - 0.5 || b.right > app.right + 0.5 || b.bottom > app.bottom + 0.5,
+      cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1,
+      covered: !(hit && (e === hit || e.contains(hit))),
+    }
+  })
+  const overlaps = []
+  items.forEach((a, i) => items.slice(i + 1).forEach((c) => {
+    if (a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5) overlaps.push(`${a.name} / ${c.name}`)
+  }))
+  // 右列の枠からこぼれて、たまたま重ならないだけ、も認めない。
+  const rcol = document.querySelector('#s14 .rcol').getBoundingClientRect()
+  const spill = [...document.querySelectorAll('#s14 .rcol button')]
+    .filter((e) => e.getBoundingClientRect().bottom > rcol.bottom + 0.5)
+    .map((e) => e.getAttribute('data-testid') || e.textContent.trim().slice(0, 12))
+  const bad = (k) => items.filter((x) => x[k]).map((x) => x.name)
+  return {
+    count: items.length, spill, overlaps, outside: bad('outside'), cut: bad('cut'), covered: bad('covered'),
+    main: document.querySelector('#s14 [data-pos="main"]').getBoundingClientRect().height,
+  }
+})
+
+// 主表示の高さ（画面上の px。[通常, 帯あり, 帯あり・特大]）。「進む向き」の行を足す前の画面と同じ値。
+// 特大は帯の中の字が大きくなる分だけ帯が高い。
+const MAIN_HEIGHT = {
+  '1280x720': [494, 380, 375], '1280x800': [494, 380, 375], '960x1280': [712, 598, 593], '800x1280': [593, 498, 494],
+}
+
+for (const [w, h] of [[1280, 720], [1280, 800], [960, 1280], [800, 1280]]) {
+  for (const font of ['normal', 'xlarge']) {
+    for (const dev of [false, true]) {
+      test(`右列が収まる ${w}x${h} 文字=${font} 開発モードの自動ブレーキ=${dev}`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: h })
+        await page.addInitScript((f) => window.localStorage.setItem('th.fontScale', f), font)
+        const state = { mode: 'REPLAY', state: 'PAUSE', zone: 'IN', auto_brake: true }
+        if (dev) await gotoScreenWithDevMode(page, 'S14', state, DEV_AB)
+        else await openS14(page, 'PAUSE', ST())
+        await page.locator('#s14').waitFor()
+        await expect(toStart(page)).toBeVisible()
+        await expect(page.getByTestId('s14-auto-brake-card')).toHaveCount(dev ? 1 : 0)
+        const got = await measure(page)
+        expect(got.count).toBeGreaterThanOrEqual(dev ? 11 : 9)
+        const { overlaps, spill, outside, cut, covered } = got
+        expect({ overlaps, spill, outside, cut, covered })
+          .toEqual({ overlaps: [], spill: [], outside: [], cut: [], covered: [] })
+        expect(Math.round(got.main)).toBe(MAIN_HEIGHT[`${w}x${h}`][dev ? (font === 'xlarge' ? 2 : 1) : 0])
+      })
+    }
+  }
+}

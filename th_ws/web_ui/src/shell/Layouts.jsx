@@ -10,12 +10,15 @@
 //   本文 = 操作バー（.opbar。高さ 68・全幅・下に線）＋ .content（padding 12 14）。
 //   操作バーは 3 つの型とも .content の外（以前は .content の中・見る型は手順の中で、型ごとに位置が違った）。
 // 寸法は theme.css の「3 つの型の骨組み」。画面ごとの CSS で骨組みの寸法を上書きしない。
-export function RunLayout({ opbar, main, where, toggle, ops, jog, id, className = '' }) {
+export function RunLayout({ opbar, main, where, toggle, ops, jog, id, className = '', under = null }) {
   return (
     <div className={`layout ${className}`.trim()} data-layout="run" id={id}>
       <div className="opbar" data-pos="opbar">{opbar}</div>
       <div className="content g-drv">
         <div className="blk mainv" data-pos="main">{main}</div>
+        {/* 主表示の下に足す帯（S-14 の開発モードの自動ブレーキ）。中身が無ければ場所を取らない。
+            右列の CSS が有無を見るので、.rcol より前に置く。 */}
+        {under != null && <div className="under">{under}</div>}
         <div className="rcol">
           <div className="rops">
             <div className="where" data-pos="where">{where}</div>

@@ -587,9 +587,7 @@ export default function S14Replay({ onFinish }) {
 
   return (
     <>
-      <RunLayout id="s14" opbar={opbar} main={mapEl} where={where} toggle={toggle} ops={ops} jog={jog} />
-      {/* A-15: 開発モードで項目 auto_brake を選んでいるときだけ出る。 */}
-      <AutoBrakeDevCard prefix="s14" />
+      <RunLayout id="s14" opbar={opbar} main={mapEl} where={where} toggle={toggle} ops={ops} jog={jog} under={<AutoBrakeDevCard prefix="s14" />} />
     </>
   )
 }
