@@ -91,7 +91,9 @@ def choose_end(results: Sequence[EndResult], end_near_m: float,
                end_margin: float) -> EndChoice:
     """両端の探索結果から、機体の位置として採る方を決める。
 
-    - 成立（high／low_margin）して経路の上にあるもののうち、s の高い方を採る。
+    - 成立（high／low_margin）したもののうち、s の高い方を機体の位置とみなす。
+      それが経路の外なら 'off_route'（合い具合の低い経路の上の候補には乗り換えない。
+      似た場所を経路の上だと思い込んで走り出さないため）。
     - もう一方が「別の場所」で s の差が end_margin 未満なら ambiguous。
       もう一方が m の不足で不成立（似た場所がある）でも同じに数える。
     - 同じ場所（end_near_m 未満）は 2 つと数えない。
@@ -101,15 +103,14 @@ def choose_end(results: Sequence[EndResult], end_near_m: float,
         return EndChoice(None, 'failed', 0.0, 0.0, False)
     by_s = sorted(results, key=lambda r: -r.s)  # 同点は先（始点側）を先に
     passing = [r for r in by_s if r.quality in PASSING and r.pose is not None]
-    usable = [r for r in passing if r.on_route]
-    if not usable:
-        if passing:
-            r = passing[0]
-            return EndChoice(None, 'off_route', r.s, r.m, False)
+    if passing and not passing[0].on_route:
+        r = passing[0]
+        return EndChoice(None, 'off_route', r.s, r.m, False)
+    if not passing:
         low = [r for r in by_s if r.quality == 'low']
         r = low[0] if low else by_s[0]
         return EndChoice(None, 'low' if low else 'failed', r.s, r.m, False)
-    best = usable[0]
+    best = passing[0]
     ambiguous = False
     for other in by_s:
         if other is best or other.pose is None or other.quality == 'low':

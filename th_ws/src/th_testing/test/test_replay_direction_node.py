@@ -348,10 +348,11 @@ class TestReplayDirectionNode(unittest.TestCase):
         assert d < tol, f'{what}: {pose[:2]} が {xy} から {d:.2f} m'
 
     def _assert_still(self, duration=1.5):
+        # 着いた直後・停止直後の減速（0.45 m/s から 0.5 m/s2 で約 1 s）は数えない。
         start = time.time()
-        self._spin(duration)
+        self._spin(duration + 1.2)
         moving = [c for c in self.cmd_log
-                  if c[0] > start + 0.3 and (abs(c[1]) > 1e-9 or abs(c[2]) > 1e-9)]
+                  if c[0] > start + 1.2 and (abs(c[1]) > 1e-9 or abs(c[2]) > 1e-9)]
         assert not moving, f'動かないはずが速度指令が出た: {moving[:3]}'
 
     def _run_to_arrival(self):

@@ -115,9 +115,14 @@ def test_neither_passes(a, b, quality):
     assert c.result is None and c.quality == quality
 
 
-def test_off_route_candidate_is_not_taken():
-    c = choose_end([res(START, 0.99, on_route=False), res(END, 0.8)], NEAR, MARGIN)
-    assert c.result.side == END
+def test_better_off_route_match_is_not_replaced_by_weaker_on_route_one():
+    # 経路の外の姿勢がよく合うのに、弱く合う経路の上の場所へ乗り換えない。
+    c = choose_end([res(START, 0.76, on_route=True), res(END, 0.93, on_route=False)],
+                   NEAR, MARGIN)
+    assert c.result is None and c.quality == "off_route" and c.s == 0.93
+    # 経路の上が上回れば採る。
+    c = choose_end([res(START, 0.93), res(END, 0.8, on_route=False)], NEAR, MARGIN)
+    assert c.result.side == START
     c = choose_end([res(START, 0.99, on_route=False)], NEAR, MARGIN)
     assert c.result is None and c.quality == "off_route"
 
