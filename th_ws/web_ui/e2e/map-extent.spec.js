@@ -296,6 +296,44 @@ for (const size of Object.keys(SIZES)) {
     expect(await settled(page, 'S21')).toEqual(wide)
   })
 
+  test(`S21 ${size}: 指を置いたままの間は広げず、離したあとの次の値で広げる`, async ({ page }) => {
+    await page.setViewportSize(SIZES[size])
+    await openScreen(page, 'S21')
+    const before = await settled(page, 'S21')
+    const f = await frameOf(page, 'S21')
+    await page.mouse.move(f.x + f.w / 2 + 40, f.y + f.h / 2 + 40)
+    await page.mouse.down()
+    const out = { x: (f.x + f.w - before.x) / pxPerM(before) + 0.5, y: 10 }
+    await moveRobot(page, 'S21', { ...POSE, ...out })
+    expect(await settled(page, 'S21')).toEqual(before)
+    await page.mouse.up()
+    expect(await settled(page, 'S21')).toEqual(before)
+    await moveRobot(page, 'S21', { ...POSE, ...out, x: out.x + 0.1 })
+    await expect.poll(async () => (await rasterOf(page, 'S21')).w).toBeLessThan(before.w)
+    const wide = await settled(page, 'S21')
+    expect(inside(f, screenOf(wide, out), 12)).toBe(true)
+  })
+
+  test(`S21 ${size}: 別の会場地図になったら、指で動かした見え方を残さない`, async ({ page }) => {
+    await page.setViewportSize(SIZES[size])
+    // 最初は識別子がまだ分からない
+    await openScreen(page, 'S21', { session: '' })
+    const before = await settled(page, 'S21')
+    const f = await frameOf(page, 'S21')
+    await page.mouse.move(f.x + f.w / 2 + 40, f.y + f.h / 2 + 40)
+    await page.mouse.down()
+    await page.mouse.move(f.x + f.w / 2 + 90, f.y + f.h / 2 + 70, { steps: 4 })
+    await page.mouse.up()
+    const dragged = await settled(page, 'S21')
+    expect(dragged).not.toEqual(before)
+    const open = (id) => page.evaluate((m) => window.__thSetTestMapSession(m), SESSION(id))
+    // 識別子が分かっただけなら、動かした見え方のまま
+    await open('m1')
+    expect(await settled(page, 'S21')).toEqual(dragged)
+    await open('m2')
+    await expect.poll(() => rasterOf(page, 'S21')).toEqual(before)
+  })
+
   test(`S21 ${size}: 地図が更新されても見えている所が動かない`, async ({ page }) => {
     await page.setViewportSize(SIZES[size])
     await openScreen(page, 'S21')
