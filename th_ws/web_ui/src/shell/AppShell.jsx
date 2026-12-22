@@ -16,6 +16,8 @@ import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
 import { useBandSave } from './useBandSave.js'
+import { useTargetMemory } from './useTargetMemory.js'
+import { TargetGhostContext } from './targetGhost.js'
 import { stateBandItems, nextBandExpiryMs } from './stateBand.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { stampToMs } from './effectDispatch.js'
@@ -168,6 +170,8 @@ function AppShellInner({ screenName, screenId, children }) {
     ros, mode, stampToMs(state?.since), estopHw, stateName,
     { unsaved: state?.unsaved, targets: personTargets })
   const bandSave = useBandSave(ros, mode, stateName)
+  // D135: 対象を見失ったことと最後に見えた位置。帯の文とレーダーの点線の丸が使う
+  const targetMemory = useTargetMemory(ros, mode)
 
   // 1b-7 (SG-B3): /system/effect の ask_save／ask_save_if_unsaved を W-4 の
   // 保存確認に出す。「はい」→ ui.save（保存）、「いいえ」→ ui.discard（破棄）。
@@ -336,7 +340,7 @@ function AppShellInner({ screenName, screenId, children }) {
     nowMs: Date.now(), stale, activeFaultTypes, fault, mode, stateName, screenId,
     estopUi, estopHw, estopFromUi: !!state?.estop_from_ui, w1Active, stopReasonKey,
     guides: bandGuides, registerLostShown: guideKey === 'register_target_lost',
-    autoBrakeOff: state?.auto_brake === false, save: bandSave,
+    autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
   })
   // 「保存しました」は次の受信を待たず、時計で消す。
   const [, setBandTick] = useState(0)
@@ -451,7 +455,9 @@ function AppShellInner({ screenName, screenId, children }) {
           <HeaderChipContext.Provider value={setChipOverride}>
           <ScreenFrozenContext.Provider value={frozen}>
             <main id="body" inert={frozen ? '' : undefined}>
-              <BodyErrorBoundary>{children}</BodyErrorBoundary>
+              <TargetGhostContext.Provider value={targetMemory.ghost}>
+                <BodyErrorBoundary>{children}</BodyErrorBoundary>
+              </TargetGhostContext.Provider>
             </main>
           </ScreenFrozenContext.Provider>
           </HeaderChipContext.Provider>

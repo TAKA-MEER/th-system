@@ -646,7 +646,6 @@ export default function S21Test({ onExit }) {
               <RadarSelect
                 candidates={personTargets.candidates}
                 selectedIndex={personTargets.selected_index}
-                isLost={personTargets.is_lost}
                 confidence={personTargets.confidence}
                 onSelect={handleSelectTarget}
               />

@@ -1077,7 +1077,6 @@ export default function S20Prep() {
                 <RadarSelect
                   candidates={personTargets.candidates}
                   selectedIndex={personTargets.selected_index}
-                  isLost={personTargets.is_lost}
                   confidence={personTargets.confidence}
                   onSelect={handleSelectTarget}
                 />
