@@ -260,7 +260,7 @@ async function checkHeader(page, where) {
   expect(estop.x + estop.width).toBeLessThanOrEqual(vp.width + 1.5)
   expect(estop.y + estop.height).toBeLessThanOrEqual(vp.height + 1.5)
 
-  for (const sel of ['#faultTx', '#recentFault']) {
+  for (const sel of ['#stateBand', '#recentFault']) {
     const loc = page.locator(sel)
     if (await loc.count() === 0) continue
     const box = await loc.boundingBox()
@@ -335,8 +335,9 @@ for (const l of LAYOUTS) {
       size: { width: l.width, height: l.height }, font: l.font,
     })
     await setTestFault(page, { active: true, fault_type: 'ESP32_DISCONNECTED', severity: 'RECOVERABLE' })
-    await expect(page.locator('#faultTx')).toContainText('走行制御MCU 切断')
-    await expect(page.locator('#faultTx')).not.toContainText('ESP32')
+    const band = page.getByTestId('state-band')
+    await expect(band).toContainText('走行制御MCU 切断')
+    await expect(band).not.toContainText('ESP32')
     await checkHeader(page, `ヘッダ（現在の異常） ${l.name}`)
 
     await setTestFault(page, { active: false, fault_type: 'NONE', severity: 'RECOVERABLE' })

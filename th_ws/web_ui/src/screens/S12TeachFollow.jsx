@@ -178,7 +178,6 @@ export default function S12TeachFollow({ onFinish }) {
                 <RadarSelect
                   candidates={candidates}
                   selectedIndex={selectedIndex}
-                  isLost={personTargets?.is_lost ?? false}
                   booting={booting}
                   onSelect={handleSelectTarget}
                   pad={30}

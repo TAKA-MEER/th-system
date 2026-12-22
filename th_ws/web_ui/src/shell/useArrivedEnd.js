@@ -1,4 +1,4 @@
-// shell/useArrivedEnd.js — 経路の端に着いた案内（W-3 route_end）がどちらの端かを持つ（D130）。
+// shell/useArrivedEnd.js — 経路の端に着いた案内（状態の帯の route_end）がどちらの端かを持つ（D130）。
 import { useEffect, useState } from 'react'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
 

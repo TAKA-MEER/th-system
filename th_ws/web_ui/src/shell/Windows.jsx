@@ -48,7 +48,6 @@ import { isInZoneScreen } from '../screens/screenZone.js'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import { routeDisplayName } from '../parts/routeDisplayName.js'
 import GuideBanner from './GuideBanner.jsx'
-import { useArrivedEnd } from './useArrivedEnd.js'
 import WindowShell from './WindowShell.jsx'
 import FaultHistoryList from '../parts/FaultHistoryList.jsx'
 import { latestResolved, recordsSince, resolvedSummary, formatClock } from '../ros/faultHistoryState.js'
@@ -91,7 +90,6 @@ export default function Windows({
   faultRecords = [], w1FaultType = '', w1SinceSec = 0, historyOpen = false, onHistoryClose,
   screenId,
 }) {
-  const arrivedEnd = useArrivedEnd(ros, guideKey)
   const faultActive = !!fault?.active
   // Mutually exclusive: mode can't be both 'ESTOP' and something else at once.
   const w1IsEstop = mode === 'ESTOP'
@@ -382,7 +380,7 @@ export default function Windows({
       {/* W-3 guide banner (1b-6, SG-B2): shell/useGuideBanner.js が立てた
           guide だけ出す。中身は GuideBanner.jsx。 */}
       <div id="winGuide" className={guideKey ? 'show' : ''}>
-        {guideKey && <GuideBanner guideKey={guideKey} guideDetail={guideDetail} arrivedEnd={arrivedEnd} onClose={onGuideClose} />}
+        {guideKey && <GuideBanner guideKey={guideKey} guideDetail={guideDetail} onClose={onGuideClose} />}
       </div>
 
       {/* W-6 manual-operation panel (DetailedDesign-webui.md §6/§6.3).

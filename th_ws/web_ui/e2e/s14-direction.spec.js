@@ -165,13 +165,16 @@ test('画面とヘルプに「順再生」「逆再生」を出さない', async
   expect(html).not.toMatch(/順再生|逆再生/)
 })
 
+// D123: 到着の知らせは状態の帯の 1 件
+const arrival = (page) => page.locator('[data-testid="band-item"][data-key="route_end"]')
+
 test('LOCALIZE に入ると前の再生の終点の知らせが消える', async ({ page }) => {
   const guide = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'route_end' }) }
   await gotoScreenWithEffect(page, 'S14', { mode: 'REPLAY', state: 'PAUSE' }, guide)
   await page.locator('#s14').waitFor()
-  await expect(page.getByTestId('w3-guide')).toContainText('経路の終点に到着しました')
+  await expect(arrival(page)).toContainText('経路の終点に到着しました')
   await setTestState(page, { mode: 'REPLAY', state: 'LOCALIZE' })
-  await expect(page.getByTestId('w3-guide')).toHaveCount(0)
+  await expect(arrival(page)).toHaveCount(0)
 })
 
 // D130・§4.0: 右列の手動以外の操作を押したら手動の窓（W-6）は閉じる。
@@ -206,7 +209,7 @@ test('D130 案内は着いた端の名前で、次の再生が始まっても語
     header: { stamp: { sec: t, nanosec: 0 } },
     name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'route_end' }),
   }), stamp)
-  const banner = page.getByTestId('w3-guide')
+  const banner = arrival(page)
   await setStatus(page, ST({ arrived: true, reverse: false, arrived_end: 'start' }))
   await show(1)
   await expect(banner).toHaveText('経路の始点に到着しました')
@@ -215,9 +218,15 @@ test('D130 案内は着いた端の名前で、次の再生が始まっても語
   await setStatus(page, ST({ arrived: true, reverse: true, arrived_end: 'end' }))
   await show(2)
   await expect(banner).toHaveText('経路の終点に到着しました')
-  await page.getByTestId('w3-guide-close').click()
-  await setStatus(page, ST({ arrived: false, arrived_end: '' }))
+  await setStatus(page, ST({ arrived: true, reverse: false, arrived_end: 'start' }))
   await show(3)
+  await expect(banner).toHaveText('経路の始点に到着しました')
+  // 帯には閉じるボタンが無い。消えたあとの次の案内に、前の端の名前を持ち越さない
+  await setTestState(page, { mode: 'REPLAY', state: 'LOCALIZE' })
+  await expect(banner).toHaveCount(0)
+  await setStatus(page, ST({ arrived: false, arrived_end: '' }))
+  await setTestState(page, { mode: 'REPLAY', state: 'PAUSE' })
+  await show(4)
   await expect(banner).toHaveText('経路の終点に到着しました')
 })
 

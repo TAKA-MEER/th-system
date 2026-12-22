@@ -5,22 +5,18 @@
 // selectedIndex を強調する。タップ（Enter/Space も可）で onSelect(index) を呼ぶ。
 // 候補 0 件なら「試験員が検出されていません」。
 //
-// is_lost（対象を見失った）の扱い（2026-09-08 実機で確定・修正）:
-// multiple_sensor_person_tracking は require_explicit_target_selection が既定 true
-// で、見失うと自動では再取得しない（安全設計）。候補（脚検出）自体は見失っている間も
-// 届き続けるので、**候補が 1 件以上あるときは isLost でも候補を隠さずタップ可能に
-// する**（RADAR_LOST_RESELECT を添えるだけ）。候補が 0 件で isLost のときだけ
-// 「見失っています」の全面メッセージにする（本当にタップする対象が無い）。
-// 以前は isLost の間は無条件で候補を隠していたため、候補が複数いて自動再選択
-// （bridge の auto_select、候補 1 件限定）が働かない状況だと、操作者が選び直す
-// 手段が無いまま復帰不能になっていた。
+// 対象を見失っても、候補（脚検出）は届き続けるので隠さずタップで選び直せるようにする
+// （2026-09-08 実機で確定。require_explicit_target_selection が既定 true で自動では再取得しない）。
+// 見失いの文はここには出さない（ヘッダ下段の状態の帯の 1 か所だけ。D135）。代わりに、最後に
+// 見えた位置に点線の丸を残す（機体が動いた分は shell/targetMemory.js が直す。直せなければ無い）。
 // 日本語は i18n/screens.js の RADAR_* 定数に置く（parts/ は c4）。onSelect を
 // 空関数にしない（e2e/s20-prep.spec.js が「レーダーのタップ → ui.select_target」
 // として実在のハンドラであることを検証する）。
 import {
-  RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_LOST,
-  RADAR_LOST_RESELECT, RADAR_SELECTED, TRACKER_BOOTING,
+  RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_SELECTED, TRACKER_BOOTING,
 } from '../i18n/screens.js'
+import { useContext } from 'react'
+import { TargetGhostContext } from '../shell/targetGhost.js'
 import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarLabelPlacements, radarToSvg, radarViewBox } from './radarGeometry.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 
@@ -34,7 +30,6 @@ const CY = RADAR_CY
 export default function RadarSelect({
   candidates = [],
   selectedIndex = -1,
-  isLost = false,
   onSelect,
   confidence,
   // 起動中（人検出は入っているが最初の候補がまだ届いていない。Spec-webui §3.5）。
@@ -45,7 +40,8 @@ export default function RadarSelect({
   pad = 0,
 }) {
   const ax = RADAR_PX_PER_M * 2 + (pad > 0 ? 10 : 0)
-  const viewBox = radarViewBox(candidates, pad)
+  const ghost = useContext(TargetGhostContext)
+  const viewBox = radarViewBox(ghost ? [...candidates, ghost] : candidates, pad)
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
   const coordList = candidates.map((c) => radarToSvg(c?.x ?? 0, c?.y ?? 0))
   const confText = typeof confidence === 'number' ? RADAR_CONFIDENCE(Math.round(confidence * 100)) : null
@@ -83,11 +79,12 @@ export default function RadarSelect({
             {RADAR_HEADING}
           </text>
         </g>
-        {isLost && candidates.length === 0 ? (
-          <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-lost">
-            {RADAR_LOST}
-          </text>
-        ) : candidates.length === 0 ? (
+        {/* 最後に見えた位置。候補より下に描き、タップを妨げない */}
+        {ghost && (() => {
+          const [gx, gy] = radarToSvg(ghost.x, ghost.y)
+          return <circle className="rv-ghost" cx={gx} cy={gy} r={13} data-testid="radar-ghost" />
+        })()}
+        {candidates.length === 0 ? (
           booting ? (
             <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
               {TRACKER_BOOTING}
@@ -99,14 +96,6 @@ export default function RadarSelect({
           )
         ) : (
           <>
-            {isLost && (
-              <text
-                x={CX} y={16} textAnchor="middle" className="rv-msg-lost"
-                data-testid="radar-lost-reselect"
-              >
-                {RADAR_LOST_RESELECT}
-              </text>
-            )}
             {candidates.map((c, i) => {
               const [sx, sy] = radarToSvg(c?.x ?? 0, c?.y ?? 0)
               const sel = i === selectedIndex

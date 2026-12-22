@@ -660,12 +660,15 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
   // （人物追跡ライブラリは見失うと自動で再取得しないため、選び直す手段を必ず残す）。
   // 候補 0 件 + isLost のときだけ「見失っています」の全面表示。
   await setTestPersonTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
+  // D135: 見失いの文はレーダーに出さず、状態の帯の 1 か所だけ
+  await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
   await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar-lost"]')).toHaveCount(0)
 
   await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-lost"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
+  await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toHaveCount(1)
 })
 
 // 2026-09-08 実機で確認: 対象を見失った後に再選択できないと復帰不能になる
@@ -675,7 +678,6 @@ test('見失った状態でも候補をタップして選び直せる', async ({
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
-  await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
   await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
 
   await page.locator('[data-testid="radar-cand-1"]').click()

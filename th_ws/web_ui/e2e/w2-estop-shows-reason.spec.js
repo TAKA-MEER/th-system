@@ -30,7 +30,7 @@ test('W-2 (機体のボタン) は題「非常停止」と戻し方の 1 行を�
   await gotoWithState(page, { mode: 'CARRY', estop_hw: true })
   await expect(page.getByTestId('w2-title')).toHaveText('非常停止')
   await expect(page.locator('.win.carry.show')).toContainText('機体後部の赤いボタンを右へひねって戻す')
-  await expect(page.locator('#faultTx')).toHaveText('機体の非常停止ボタン')
+  await expect(page.getByTestId('band-item')).toHaveText(['機体の非常停止ボタン'])
   await expect(page.locator('#modePill')).toHaveText('非常停止中')
 })
 
