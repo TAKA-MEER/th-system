@@ -55,7 +55,7 @@
 :is(#s11, #s13, #s20, #jogWin) [data-testid$="-auto-brake-ctl"] > .note { margin: 0; font-size: 15px; }
 
 /* 手動系の「停止する」だけ（S-11・S-13。モックアップの .g-drv .b.stopone）: 幅いっぱい・高さ 68・字 23。押せるときだけ黒 */
-.stopone-wrap, .stopone-wrap > .help-wrap, .stopone-wrap .reason-wrap { display: flex; width: 100%; }
+.stopone-wrap, .stopone-wrap .reason-wrap { display: flex; width: 100%; }
 .stopone-wrap .btn.stopone { width: 100%; min-height: 68px; font-size: 23px; font-weight: 800; }
 .stopone-wrap .btn.stopone:not(.dis) { background: var(--stop); border-color: var(--stop); color: #fff; }
 /* 近い障害物の距離（モックアップの .nearlab）: 太い黄の縁・字 22 */

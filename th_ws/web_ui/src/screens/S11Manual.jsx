@@ -136,20 +136,18 @@ export default function S11Manual({ onFinish }) {
         where={<div aria-hidden="true" />}
         toggle={(
           // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（RUN）間だけ押せる。
-          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          // 走行の契機はスティックだけ（Spec-webui §3.4）。止める操作なのでヘルプは付けない（§3.3.6）
           <div className="stopone-wrap" data-testid="s11-stop-run">
-            <HelpTip helpKey="toggle">
-              <ReasonButton
-                className="stopone"
-                data-testid="s11-stop-run-stop"
-                disabled={disabledAll || stateName !== 'RUN'}
-                reason={STOPONE_DENY}
-                reasonTestId="s11-stop-reason"
-                onClick={() => sendTrigger('ui.stop')}
-              >
-                <span>停止する</span>
-              </ReasonButton>
-            </HelpTip>
+            <ReasonButton
+              className="stopone"
+              data-testid="s11-stop-run-stop"
+              disabled={disabledAll || stateName !== 'RUN'}
+              reason={STOPONE_DENY}
+              reasonTestId="s11-stop-reason"
+              onClick={() => sendTrigger('ui.stop')}
+            >
+              <span>停止する</span>
+            </ReasonButton>
           </div>
         )}
         ops={<div aria-hidden="true" />}
