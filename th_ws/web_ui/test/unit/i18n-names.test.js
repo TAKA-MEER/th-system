@@ -1,18 +1,21 @@
 // D125: 画面に出る文に製品名（ESP32・ラズパイ・Wi-Fi）と「車輪」を出さない。
-// i18n/*.js の文字列リテラルを静的に集めて縛る（コメントは対象外）。
+// i18n/*.js だけでなく src の .js/.jsx 全体の文字列リテラルと JSX の地の文を
+// 構文として集めて縛る（コメント・正規表現・コード上の識別子は対象外）。
 // 許すのは下の一覧だけ。理由もここに書く。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parse } from '@babel/parser'
 
-const I18N_DIR = fileURLToPath(new URL('../../src/i18n/', import.meta.url))
+const SRC_DIR = fileURLToPath(new URL('../../src/', import.meta.url))
 const REPAIR_HINTS = fileURLToPath(new URL('../../src/generated/repair_hints.json', import.meta.url))
 const BANNED = /ESP32|ラズパイ|Raspberry|Wi-Fi|車輪|左輪|右輪/
+const IDENTIFIER = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/
 
 // 画面の文として許すもの（キーは文字列リテラルの中身そのもの）。
 const ALLOWED = new Map([
-  ['ESP32_DISCONNECTED', 'フォルト種別の識別子（比較用。画面には出さない）'],
   ['走行制御MCU（ESP32）切断', '異常の履歴の一覧だけ、修理で要るので製品名を残す（D125）'],
   ['※ 物理非常停止ボタンの状態は未受信です（ESP32 不在）。押下が分かれば起動確認は止まります',
     '開発モード（S-50 開発モード区分）の文は残す（D125）'],
@@ -20,50 +23,55 @@ const ALLOWED = new Map([
     '開発モード（S-50 開発モード区分）の文は残す（D125）'],
 ])
 
-// コメントを飛ばして '…'・"…"・`…` の中身を集める（テンプレートの ${...} は
-// 中身ごと 1 つの文字列として扱う）。
-function stringLiterals(src) {
-  const out = []
-  let i = 0
-  let quote = null
-  let cur = ''
-  while (i < src.length) {
-    const c = src[i]
-    if (quote) {
-      if (c === '\\') {
-        cur += src[i + 1] ?? ''
-        i += 2
-        continue
-      }
-      if (c === quote) {
-        out.push(cur)
-        quote = null
-        cur = ''
-        i += 1
-        continue
-      }
-      cur += c
-      i += 1
-      continue
-    }
-    if (c === '/' && src[i + 1] === '/') {
-      while (i < src.length && src[i] !== '\n') i += 1
-      continue
-    }
-    if (c === '/' && src[i + 1] === '*') {
-      i += 2
-      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1
-      i += 2
-      continue
-    }
-    if (c === "'" || c === '"' || c === '`') {
-      quote = c
-      cur = ''
-      i += 1
-      continue
-    }
-    i += 1
+const SKIP_KEYS = new Set([
+  'loc', 'start', 'end', 'extra', 'comments', 'tokens',
+  'leadingComments', 'trailingComments', 'innerComments',
+])
+
+function walkAst(v, fn) {
+  if (!v || typeof v !== 'object') return
+  if (Array.isArray(v)) {
+    for (const x of v) walkAst(x, fn)
+    return
   }
+  if (typeof v.type === 'string') fn(v)
+  for (const [k, child] of Object.entries(v)) {
+    if (SKIP_KEYS.has(k)) continue
+    if (child && typeof child === 'object') walkAst(child, fn)
+  }
+}
+
+function sourceFiles(dir) {
+  const out = []
+  for (const ent of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const p = join(dir, ent.name)
+    if (ent.isDirectory()) out.push(...sourceFiles(p))
+    else if (ent.name.endsWith('.js') || ent.name.endsWith('.jsx')) out.push(p)
+  }
+  return out
+}
+
+// 画面に出る文だけを集める。コメントは構文解析で消え、正規表現リテラル・
+// 識別子は文字列ノードにならない。JSX の地の文はアポストロフィごと読める。
+function screenTexts(src, file = 'src') {
+  let ast
+  try {
+    ast = parse(src, { sourceType: 'unambiguous', plugins: ['jsx'] })
+  } catch (e) {
+    throw new Error(`${file}: 画面の文を読めない: ${e.message}`)
+  }
+  const out = []
+  walkAst(ast, (node) => {
+    if (node.type === 'StringLiteral') {
+      if (!IDENTIFIER.test(node.value)) out.push(node.value)
+    } else if (node.type === 'JSXText') {
+      const s = node.value.trim()
+      if (s) out.push(s)
+    } else if (node.type === 'TemplateElement') {
+      const s = (node.value.cooked ?? node.value.raw).trim()
+      if (s) out.push(s)
+    }
+  })
   return out
 }
 
@@ -74,23 +82,61 @@ test('許す一覧には理由がある', () => {
   }
 })
 
-test('i18n の画面に出る文に ESP32・ラズパイ・Wi-Fi・車輪・左輪・右輪が無い（許す一覧だけ除く）', () => {
-  const files = readdirSync(I18N_DIR).filter((f) => f.endsWith('.js'))
-  assert.ok(files.length >= 8, `i18n のファイルが少なすぎる: ${files.join(', ')}`)
+test('画面の文の抽出はコメント・正規表現・識別子を飛ばし、JSX の地の文を拾う', () => {
+  const src = `
+    // ESP32 は行コメント
+    /* 車輪 はブロックコメント */
+    const re = /ESP32['"]/g
+    const id = ESP32_DISCONNECTED
+    const code = 'ESP32_DISCONNECTED'
+    const product = 'ESP32'
+    const left = '左クローラ'
+    export const View = () => (
+      <div title="右クローラ">
+        {/* ESP32 は JSX コメント */}
+        これは it's 左の車輪です
+      </div>
+    )
+  `
+  const texts = screenTexts(src)
+  assert.ok(texts.includes('左クローラ'))
+  assert.ok(texts.includes('右クローラ'))
+  assert.ok(texts.includes('ESP32'))
+  assert.ok(texts.some((s) => s.includes("it's 左の車輪です")))
+  assert.ok(!texts.includes('ESP32_DISCONNECTED'))
+  assert.ok(!texts.some((s) => s.includes('ESP32 は')))
+  assert.ok(!texts.some((s) => s.includes('車輪 は')))
+  assert.ok(!texts.some((s) => s === "/ESP32['\"]/g"))
+})
+
+test('src の画面に出る文に ESP32・ラズパイ・Wi-Fi・車輪・左輪・右輪が無い（許す一覧だけ除く）', () => {
+  const files = sourceFiles(SRC_DIR)
+  assert.ok(files.length >= 150, `src の .js/.jsx が少なすぎる: ${files.length}`)
   const seenAllowed = new Set()
-  for (const f of files) {
-    for (const s of stringLiterals(readFileSync(I18N_DIR + f, 'utf8'))) {
+  for (const file of files) {
+    const rel = relative(SRC_DIR, file).replaceAll('\\', '/')
+    for (const s of screenTexts(readFileSync(file, 'utf8'), rel)) {
       if (!BANNED.test(s)) continue
       if (ALLOWED.has(s)) {
         seenAllowed.add(s)
         continue
       }
-      assert.fail(`${f}: 画面に出る文に製品名／車輪が残っている: ${JSON.stringify(s)}`)
+      assert.fail(`${rel}: 画面に出る文に製品名／車輪が残っている: ${JSON.stringify(s)}`)
     }
   }
   for (const s of ALLOWED.keys()) {
-    assert.ok(seenAllowed.has(s), `許す一覧の「${s}」が i18n に見当たらない（もう要らない）`)
+    assert.ok(seenAllowed.has(s), `許す一覧の「${s}」が src に見当たらない（もう要らない）`)
   }
+})
+
+test('画面の文を読み飛ばしていない（既知の文が拾えている）', () => {
+  const link = screenTexts(readFileSync(join(SRC_DIR, 'ros', 'linkStatusState.js'), 'utf8'))
+  assert.ok(link.includes('走行制御MCU に速度指令が届いていない'))
+  const wheel = screenTexts(readFileSync(join(SRC_DIR, 'parts', 'WheelSpeedView.jsx'), 'utf8'))
+  assert.ok(wheel.includes('左のクローラの指令と実測'))
+  assert.ok(wheel.includes('右のクローラの指令と実測'))
+  const measure = screenTexts(readFileSync(join(SRC_DIR, 'screens', 'S60Measure.jsx'), 'utf8'))
+  assert.ok(measure.includes('測定機能の指示で動いています。走行は測定機能の画面から行います。'))
 })
 
 test('故障診断の対処の文に製品名・車輪・左輪・右輪が無い', () => {
