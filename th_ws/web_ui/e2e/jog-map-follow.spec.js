@@ -116,7 +116,9 @@ for (const s of Object.keys(SCREENS)) {
         const pxPerM = (await viewOf(page, s)).w / 10
         expect(short / pxPerM).toBeGreaterThan(3.9)
         expect(short / pxPerM).toBeLessThan(4.1)
-        expect((await viewOf(page, s)).w).toBeGreaterThan(rasterW * 1.2)
+        // ふだんの全体表示は機体を使う所に寄っている（D129）ので、寄せ幅は画面の形で変わる。
+        // 拡大していることと、上の「短い辺が 4 m」で縛る
+        expect((await viewOf(page, s)).w).toBeGreaterThan(rasterW)
 
         // 枠・右列・ヘッダは動かない。パネルは右列・ヘッダに重ならず主表示の中の右下
         expect(await fixedRects(page, s)).toEqual(rects)

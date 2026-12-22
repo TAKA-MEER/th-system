@@ -172,6 +172,11 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .mainv.withstick .mapkit{right:284px}
 .mainv.withflow .mapkit{bottom:106px}
 .mapkit .mkr{display:flex;gap:6px}
+/* 「全体表示」「機体を追う」は地図の左下（D129。全体表示は機体を使う所に合わせる。範囲の計算はモックアップでは動かさない） */
+.mapfit{position:absolute;left:10px;bottom:10px;z-index:3;display:flex;gap:6px}
+.mainv.withflow .mapfit{bottom:106px}
+.mapfit .mk2{display:flex;align-items:center;justify-content:center;min-height:56px;padding:0 12px;font:inherit;font-size:14px;font-weight:700;color:var(--tx);background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px;cursor:pointer;opacity:.94}
+.mapfit .mk2.on{background:var(--sel-bg,#e6e8ec);color:var(--sel-tx,#0f1117);border-color:var(--sel-bg,#e6e8ec);opacity:1}
 .mapkit .mk2{display:flex;align-items:center;justify-content:center;gap:6px;min-height:56px;min-width:56px;padding:0 10px;font:inherit;font-size:14px;font-weight:700;color:var(--tx);background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px;cursor:pointer;opacity:.94}
 .mapkit .mk2.on{background:var(--sel-bg,#e6e8ec);color:var(--sel-tx,#0f1117);border-color:var(--sel-bg,#e6e8ec);opacity:1}
 .mapkit .mapleg{background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;padding:4px 10px 8px;font-size:14px}
@@ -751,7 +756,7 @@ const S = {
   menu:{lvl:'top', trackerOff:false, noRoute:false},
   wt:{v:'new'}, sz:{v:'new'}, pal:{v:'new', pause:'neutral'},   // 2026-11-17 に決定（D33〜D37）。'old' で 11-16 の版
   af:{v:'pulse'}, dbg:{v:'none'}, theme:{v:'light'}, col:{v:'jis'},   // 画面の地（§6.8・案。2026-11-17 の意見）   // 自律走行中の枠（§6.5・案）／表示の不具合の試し（D39）
-  font:{v:'sys'}, shape:{v:'role'}, map:{rot:0, view:'2d', wall:'wall', col:'now', pal:'prop', cost:'ins', pts:'dark', costOn:true, leg:false}, trk:{w:'io'},
+  font:{v:'sys'}, shape:{v:'role'}, map:{rot:0, view:'2d', wall:'wall', col:'now', pal:'prop', cost:'ins', pts:'dark', costOn:true, leg:false, follow:false}, trk:{w:'io'},
   day:{sub:'home', dest:null, sel:null, robot:'home', flowStep:0,
        abortLabel:'中断'},   // 2026-11-15: 「中断」のまま（D15）。別の語は案として残す
   ab:{k:'none', cause:null, recent:null},
@@ -999,10 +1004,13 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
   }
   const pl = path ? `<polyline points="${path.map(q=>pt(P(...q))).join(' ')}" fill="none" stroke="#0f1117" stroke-opacity=".7" stroke-width="9"/><polyline points="${path.map(q=>pt(P(...q))).join(' ')}" fill="none" style="stroke:var(--route,#ffd54f)" stroke-width="5" stroke-dasharray="14 9"/>` : ''
   return `<svg class="map" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet">${clip}${floor}${cost}
-    ${pl}${walls}${pts}${items.sort((a,b)=>a[0]-b[0]).map(i=>i[1]).join('')}${labels}${bubble}</svg>${bubHTML}${kit?mapKit(costmap):''}`
+    ${pl}${walls}${pts}${items.sort((a,b)=>a[0]-b[0]).map(i=>i[1]).join('')}${labels}${bubble}</svg>${bubHTML}${kit?mapFit()+mapKit(costmap):''}`
 }
 // 地図の端の小さな道具（2026-11-26 ユーザー決定 D78・D79。すべての地図）: コストマップ（入れない所を表示）の入切と、展開式の凡例。
 // 地図は広いので、カーソルを合わせたときのヘルプ（D19）は出さない。凡例はこのボタンで開く
+function mapFit(){
+  return `<div class="mapfit"><button class="mk2" data-btn data-act="fitAll"><span>全体表示</span></button><button class="mk2 ${S.map.follow?'on':''}" data-btn data-act="followTog" aria-pressed="${!!S.map.follow}"><span>機体を追う</span></button></div>`
+}
 function mapKit(costmap=true){
   const sw = (inner) => `<svg viewBox="0 0 40 24" width="40" height="24">${inner}</svg>`
   const box = (fill, st='var(--bd-hi)') => `<rect x="3" y="3" width="34" height="18" rx="2" style="fill:${fill};stroke:${st}" stroke-width="1"/>`
@@ -1334,6 +1342,8 @@ function act(a, id){
   // 地図の端の道具（D78・D79）
   if (a==='costTog'){ S.map.costOn=!S.map.costOn; return render() }
   if (a==='legTog'){ S.map.leg=!S.map.leg; return render() }
+  if (a==='followTog'){ S.map.follow=!S.map.follow; return render() }
+  if (a==='fitAll'){ S.map.follow=false; return render() }
   // 対象を選ぶ（M2）: レーダーの候補を押す。もう一度押すと外す
   if (a==='cand'){ S.target = S.target===+id ? null : +id; return render() }
   // 異常（全画面）
