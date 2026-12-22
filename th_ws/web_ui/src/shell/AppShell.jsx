@@ -20,6 +20,7 @@ import { useArrivedEnd } from './useArrivedEnd.js'
 import { useTargetMemory } from './useTargetMemory.js'
 import { TargetGhostContext } from './targetGhost.js'
 import { stateBandItems, nextBandExpiryMs } from './stateBand.js'
+import { attachTabletSound, updateTabletSound } from './tabletSound.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { stampToMs } from './effectDispatch.js'
 import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS, waitingChip } from './limits.js'
@@ -346,6 +347,9 @@ function AppShellInner({ screenName, screenId, children }) {
     autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
     arrivedEnd,
   })
+  // D132: 帯に出たものをそのまま音と振動にする（鳴らす条件は bandSound.js）。
+  useEffect(() => attachTabletSound(), [])
+  useEffect(() => { updateTabletSound(bandItems, uiEngaged) })
   // 「保存しました」は次の受信を待たず、時計で消す。
   const [, setBandTick] = useState(0)
   const bandExpiry = nextBandExpiryMs({ nowMs: Date.now(), save: bandSave })

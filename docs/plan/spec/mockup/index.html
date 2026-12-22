@@ -2125,7 +2125,7 @@ function settingsView(){
   let body=''
   if (s==='run') body = `<div class="grp">${row('低速',stp('30 %')+'<span>30 %（手動走行で約 0.17 m/s）</span>')}${row('中速',stp('60 %')+'<span>60 %（手動走行で約 0.33 m/s）</span>')}${row('高速',stp('100 %')+'<span>100 %（手動走行で約 0.55 m/s）</span>')}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
   if (s==='loc') body = `<div class="grp">${row('探す範囲',stp('5 m'))}${row('補正の間隔',stp('1.0 秒'))}${row('受け入れる確度',stp('0.70'))}</div>`
-  if (s==='notify') body = `<div class="grp">${row('タブレットの音',seg('voice',[['on','出す'],['off','出さない']],g.voice?'on':'off'))}${row('機体のスピーカー',seg('spk',[['on','鳴らす'],['off','鳴らさない']],g.spk?'on':'off'))}
+  if (s==='notify') body = `<div class="grp">${row('タブレットの音',seg('voice',[['on','出す'],['off','出さない']],g.voice?'on':'off')+btn('toast:タブレットの音を試しに鳴らす','試しに鳴らす'))}${row('機体のスピーカー',seg('spk',[['on','鳴らす'],['off','鳴らさない']],g.spk?'on':'off'))}
       ${row('手動でも鳴らす',seg('spkManual',[['on','鳴らす'],['off','鳴らさない']],g.spkManual===false?'off':'on'))}
       ${row('音量',stp(g.vol+' %')+btn('toast:機体のスピーカーで試しに鳴らす','試しに鳴らす'))}</div>`
   if (s==='screen') body = `<div class="grp">${row('縦横',seg('ori',[['auto','自動'],['p','縦'],['l','横']],g.ori))}${row('文字',seg('font2',[['normal','ふつう'],['large','大'],['xl','特大']],g.font))}
