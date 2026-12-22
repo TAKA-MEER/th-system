@@ -93,6 +93,8 @@ export default function OnsiteMap({
   onSelectPin,
   // D126: 着いたことのある配電盤の id（塗りを灰色にする。S-21 だけが渡す）。
   visitedPinIds = [],
+  // 凡例に「着いた配電盤」を足す（Spec-webui.md §6.1。S-21 だけ）。
+  legendVisited = false,
   ariaLabel,
   noPoseLabel,
   robotLabel,
@@ -1001,6 +1003,7 @@ export default function OnsiteMap({
       onRotateRight={rotateEnabled && !rotateTopLeft ? handleRotateRight : null}
       className={toolsClassName}
       style={toolsStyle}
+      showVisited={legendVisited}
     />
     {t.view ? (
       // 「全体表示」と縮尺は地図の左下に重ねる（§6.1。右下は地図の道具の置き場）。

@@ -85,7 +85,7 @@ export default function Header({
     faultDotClass = 'ng'
     faultTone = 'em'
   } else if (fault?.active) {
-    // 短い名前（モックアップ「LiDAR 途絶」）。原因と対処は W-1 の窓が言う
+    // 短い名前（モックアップ「LiDAR 切断」）。原因と対処は W-1 の窓が言う
     faultText = faultShortLabel(fault.fault_type)
     faultDotClass = fault.severity === 'CRITICAL' ? 'ng' : 'warn'
     faultTone = 'ab'
