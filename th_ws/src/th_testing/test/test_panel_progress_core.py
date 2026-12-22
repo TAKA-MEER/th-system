@@ -528,3 +528,92 @@ def test_goal_received_before_mode_is_kept_in_front_of_panel():
     s.pose(s.panel_xy('p1'))
     _go_and_abort_without_new_goal(s)
     assert s.next() == ('PANEL', 'p3')
+
+
+# ── 会場地図を待機場所で開く（2026-12-23） ────────────────
+HOME_XY = (0.0, 0.0)
+
+
+def _reopened(last='p2', heading='', first_xy=HOME_XY):
+    """記録を残して制御系が起き直り、会場地図を開いた（機体は first_xy）。"""
+    s = Sim(saved={'visited': ['p1', 'p2'], 'last': last, 'heading': heading,
+                   'date': '2026-12-23', 'map_instance_id': 'm1',
+                   'order': [p[0] for p in PANELS]})
+    s.pose(first_xy, seconds=3.0)
+    return s
+
+
+def test_home_at_open_keeps_the_record():
+    s = _reopened()
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_home_at_open_keeps_the_heading():
+    s = _reopened(heading='p4')
+    assert (s.core.heading, s.next()) == ('p4', ('PANEL', 'p4'))
+
+
+def test_home_at_open_without_record_is_first():
+    s = _reopened(last='')
+    assert s.next() == ('PANEL', 'p1')
+
+
+def test_home_at_open_after_the_last_panel_is_first_not_home():
+    s = _reopened(last='p5')
+    assert s.next() == ('PANEL', 'p1')
+    s.move(AWAY)   # 離れれば、いつもどおり次の行き先は待機場所
+    assert s.next() == ('HOME', 'home')
+
+
+def test_home_at_open_after_the_last_panel_keeps_heading():
+    s = _reopened(last='p5', heading='p3')
+    assert s.next() == ('PANEL', 'p3')
+
+
+@pytest.mark.parametrize('away', [(0.5, 0.0), AWAY])
+def test_leaving_home_and_coming_back_forgets(away):
+    s = _reopened()
+    s.move(away)
+    s.pose(HOME_XY)
+    assert (s.core.last, s.core.heading) == (None, None)
+    assert s.next() == ('PANEL', 'p1')
+    assert s.visited() == ['p1', 'p2']   # 灰色は残す
+
+
+def test_moving_less_than_half_a_meter_is_not_leaving():
+    s = _reopened()
+    s.move((0.45, 0.0))
+    s.pose(HOME_XY)
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_pose_known_late_counts_as_home_at_open():
+    s = Sim(saved=_reopened().core.to_dict())
+    s.core.on_pose(0.1, None)
+    s.core.on_pose(0.2, None)
+    s.pose(HOME_XY, seconds=3.0)
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_map_opened_away_then_arriving_home_forgets():
+    s = _reopened(first_xy=AWAY)
+    assert s.next() == ('PANEL', 'p3')
+    s.pose(HOME_XY)
+    assert (s.core.last, s.next()) == (None, ('PANEL', 'p1'))
+
+
+def test_reopening_the_map_at_home_is_home_at_open_again():
+    s = _reopened(first_xy=AWAY)
+    s.core.on_venue('UNLOADED', 'm1')
+    s.core.on_venue('LOCALIZING', 'm1')
+    s.pose(HOME_XY, seconds=3.0)
+    assert (s.core.last, s.next()) == ('p2', ('PANEL', 'p3'))
+
+
+def test_goal_chosen_at_home_at_open_is_kept():
+    s = _reopened(last='')
+    s.core.on_panel_goal('p3')
+    s.pose(HOME_XY)
+    assert s.next() == ('PANEL', 'p3')
+    _go_and_abort_without_new_goal(s)
+    assert s.next() == ('PANEL', 'p3')

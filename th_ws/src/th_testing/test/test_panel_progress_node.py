@@ -224,13 +224,23 @@ class TestPanelProgressNode(unittest.TestCase):
         self.restart(proc_info, pin_registrar)
         self.wait_for(lambda p: list(p.visited_ids) == ['panel_2'], '再起動後も残る')
         self.assertEqual(self.saved()['visited'], ['panel_2'])
-        # 開き直してから出発していなくても、記録があれば続きの番号（2026-12-23）。
-        # 盤から離れた所で確かめる（盤の前の数え直しに頼らない）。
-        self.stand(_AWAY, 1.0)
-        self.set_state('AT_HOME', 'IDLE_H')
+        # 会場地図は待機場所で開くので、起き直ったときに待機場所で止まっていても
+        # 「着いた」と数えず、続きの番号（2026-12-23）。待機場所へは数えないモードで
+        # 戻しておく（古いプロセスに着いたと数えさせない）。
+        self.set_state('MANUAL', 'RUN')
+        self.stand((0.0, 0.0), 1.0)
         self.restart(proc_info, pin_registrar)
-        self.wait_for(lambda p: (p.next_kind, p.next_id) == ('PANEL', 'panel_3'),
-                      '再起動後は続きの番号')
+        self.set_state('AT_HOME', 'IDLE_H')
+        time.sleep(2.5)                        # 待機場所で 1 秒より長く止まっている
+        self.wait_for(lambda p: (p.next_kind, p.next_id, p.last_id)
+                      == ('PANEL', 'panel_3', 'panel_2'), '待機場所で開き直すと続き')
+        self.assertEqual(self.saved()['last'], 'panel_2')
+        # 離れて戻って止まれば、着いたと数えて 1 番から。灰色は残る。
+        self.stand(_AWAY, 1.0)
+        self.stand((0.0, 0.0), 2.5)
+        self.wait_for(lambda p: (p.next_id, p.last_id) == ('panel_1', ''),
+                      '戻ってきたら 1 番')
+        self.assertEqual(self.saved()['visited'], ['panel_2'])
 
     def test_b_another_map_clears(self, proc_info, pin_registrar):
         self.fresh(proc_info, pin_registrar)
