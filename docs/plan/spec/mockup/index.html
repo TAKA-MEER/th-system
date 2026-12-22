@@ -423,8 +423,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* B6: 異常時の画面（Spec-webui.md §4 W-1・W-2・§1.5 解除バー）。窓は地図の上に置き、右列（停止・中断）を覆わない */
 .hdr .r2 .al{display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;white-space:nowrap}
 .hdr .r2 .al svg{width:24px;height:24px;flex:none}
-.hdr .r2 .al.ab{background:var(--jis-y,#ffd100);color:#161b22}          /* 異常＝黄（JIS 10.3.2） */
-.hdr .r2 .al.em{background:#b71c1c;color:#fff}                           /* 非常停止中＝赤 */
+.hdr .r2 .al.ab{background:var(--fault,#b3261e);color:#fff}             /* 故障・切断＝赤の平塗り＋×（D124・D123） */
+.hdr .r2 .al .nx{display:block;font-size:14px;font-weight:700}            /* 次にすること（名前の下） */
+.hdr .r2 .al.em{background:var(--fault,#b3261e);color:#fff}              /* 非常停止・手押し＝赤の平塗り（× なし。D133） */
 .hdr .r2 .al.past{color:var(--mut);font-weight:600;font-size:16px}       /* 直近の異常（3 分ほどで消える。D23・D45） */
 /* 2026-11-21 ユーザー決定: 異常の窓は画面の中央に置き、ヘッダ以外を暗くする（異常の間は操作させず、ハードの異常の解消を待たせる） */
 .scrim{position:absolute;inset:0;z-index:6;background:rgba(10,14,22,.55)}
@@ -1178,7 +1179,7 @@ function dayWindow(s){
 }
 
 // ============ 異常（全画面に共通。2026-11-21〜22 ユーザー決定 D45〜D53） ============
-// ・ヘッダの下段は異常のときだけ出す（D45）。異常＝黄、非常停止中＝赤、解消した直近の異常＝灰の文字（3 分ほどで消える）
+// ・ヘッダの下段は「状態の帯」（D123。見本 ../img/state-band-*.png）。故障＝赤＋×、注意＝黄＋!、終わったこと＝白。非常停止＝赤（× なし）、直近の異常＝灰の文字（3 分ほどで消える）
 // ・窓は画面の中央に置き、ヘッダ以外を暗くする。異常の間は必ず一時停止し、中断・再開もさせず、ハードの解消を待つ（D47）
 // ・画面の非常停止も同じ窓を出して暗くする（D50）。解除の帯は白・小さめで本文の下端の中央（D52）
 // ・解消・解除の窓は知らせるだけで、走行の再開を持たない（D48）。機体の非常停止ボタン（運用では手押し）も画面では非常停止（D46）
@@ -1187,7 +1188,7 @@ const AB_KINDS = [['none','なし'],['fault','異常'],['estop','非常停止（
 const CAUSE = {fault:['LiDAR 途絶','0.1 秒'], estop:['画面の非常停止','44 秒'], carry:['機体の非常停止ボタン','3 分 12 秒']}
 function abAlert(){
   const a=S.ab
-  if (a.k==='fault') return `<div class="al ab">${ic('warn')}LiDAR 途絶</div>`
+  if (a.k==='fault') return `<div class="al ab">×<span>LiDAR 途絶<span class="nx">電源とケーブルを確かめる</span></span></div>`
   if (a.k==='estop') return `<div class="al em">画面の非常停止</div>`   // 札（非常停止中）と同じ語を並べず、どこで押されたかを言う
   if (a.k==='carry') return `<div class="al em">機体の非常停止ボタン</div>`
   const past = a.k==='resolved' ? (a.cause||'fault') : a.recent
