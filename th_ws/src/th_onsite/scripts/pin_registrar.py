@@ -12,9 +12,12 @@
 #
 # 純コア (two_point_core) に方位・距離・対象妥当性・base_link→map 合成を寄せる。
 # 登録の対象妥当性は走行時の 500ms 猶予を効かせない（Spec-onsite §3.5）。
+import datetime
 import json
 import math
 import os
+import threading
+import time
 import uuid
 
 import yaml
@@ -32,10 +35,12 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid
 from std_msgs.msg import Header
 from std_srvs.srv import Trigger
-from th_system_msgs.msg import (MapSessionStatus, Pin, PinList, PersonStatus,
-                                PinWarning, StateEffect, StateEvent)
+from th_system_msgs.msg import (MapSessionStatus, PanelArrival, PanelProgress,
+                                Pin, PinList, PersonStatus, PinWarning,
+                                StateEffect, StateEvent, SystemState)
 from th_system_msgs.srv import EditPin, RegisterPin, ResolvePin, TwoPointPress
 
+from th_onsite.panel_progress_core import PanelProgress as ProgressCore
 from th_onsite.pin_clearance_core import (
     cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_helps,
     retreat_pose, retreat_search_pose,
@@ -74,6 +79,29 @@ def _dump_pins(path, pins, map_instance_id=''):
     with open(tmp, 'w', encoding='utf-8') as f:
         yaml.safe_dump({'pins': pins, 'map_instance_id': map_instance_id}, f,
                        allow_unicode=True, default_flow_style=False)
+    os.replace(tmp, path)
+
+
+def _load_progress(path, logger):
+    """着いた配電盤の記録を読む。壊れていれば空から始める（起動は続ける）。"""
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = yaml.safe_load(f)
+        if not isinstance(data, dict):
+            raise ValueError('中身が辞書でない')
+        return data
+    except Exception as e:
+        logger.warn(f'着いた配電盤の記録が読めないので空から始めます ({path}): {e}')
+        return None
+
+
+def _dump_progress(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        yaml.safe_dump(data, f, allow_unicode=True, default_flow_style=False)
     os.replace(tmp, path)
 
 
@@ -146,6 +174,14 @@ class PinRegistrar(Node):
         # 突き合わせが安全側＝不一致として扱う）。
         self._map_instance_id = ''
 
+        # D126・D127: 着いた配電盤の記録と「次の配電盤」（panel_progress_core）。
+        self._progress_path = os.path.join(venue_dir, 'panel_progress.yaml')
+        saved = _load_progress(self._progress_path, self.get_logger())
+        self._progress = ProgressCore(saved)
+        self._progress_saved = self._progress.to_dict() if saved else None
+        self._progress_sent = None
+        self._progress_lock = threading.RLock()
+
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
 
@@ -186,6 +222,9 @@ class PinRegistrar(Node):
         # transient_local で latched し、mode が SUMMON に入った時に読めるようにする。
         self._pub_summon_goal = self.create_publisher(
             PoseStamped, '/onsite/summon_goal', pins_qos)
+        # D126・D127: 着いた盤と次の行き先。画面はこれを表示するだけ。
+        self._pub_progress = self.create_publisher(
+            PanelProgress, '/onsite/panel_progress', pins_qos)
         # WS-9AB: 壁近接警告（latched）。WebUI が 3 択ダイアログを出す。
         self._pub_pin_warning = self.create_publisher(
             PinWarning, '/onsite/pin_warning', pins_qos)
@@ -209,6 +248,17 @@ class PinRegistrar(Node):
 
         # 起動時に既存ピンを publish（再起動後も残る）
         self._publish_pins()
+
+        # D126・D127: 着いたかの判定の入力。state は途中の値を落とさないよう depth 10。
+        state_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
+                               durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+                               history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(SystemState, '/system/state', self._on_state,
+                                 state_qos, callback_group=sub_cbg)
+        self.create_subscription(PanelArrival, '/onsite/panel_goal',
+                                 self._on_panel_goal, pins_qos,
+                                 callback_group=sub_cbg)
+        self.create_timer(0.2, self._on_progress_timer, callback_group=sub_cbg)
         self.get_logger().info(
             f'pin_registrar 起動 (pins_path={self._pins_path}, '
             f'pins={len(self._pins)} 件)')
@@ -310,6 +360,54 @@ class PinRegistrar(Node):
             pl.pins.append(self._pin_to_msg(p))
         pl.map_instance_id = self._map_instance_id
         self._pub_pins.publish(pl)
+        # ピンの増減・順番はすべてここを通る。記録と次の行き先を同じ所で合わせる。
+        with self._progress_lock:
+            self._progress.on_pins([
+                (m.id, m.kind, m.pose.position.x, m.pose.position.y)
+                for m in pl.pins])
+            self._sync_progress()
+
+    # ── D126・D127: 着いた配電盤と次の行き先 ───────────────
+    def _sync_progress(self):
+        """日付を当て、変わっていれば保存して出す（_progress_lock を持って呼ぶ）。"""
+        # 時計は PC のローカル時刻（走らせたまま 0 時をまたいでも消える）。
+        self._progress.on_date(datetime.date.today().isoformat())
+        data = self._progress.to_dict()
+        if data != self._progress_saved:
+            try:
+                _dump_progress(self._progress_path, data)
+                self._progress_saved = data
+            except OSError as e:
+                self.get_logger().warn(f'着いた配電盤の記録を保存できません: {e}',
+                                       throttle_duration_sec=30.0)
+        visited, last, kind, next_id = self._progress.snapshot()
+        out = (tuple(visited), last, kind, next_id)
+        if out == self._progress_sent:
+            return
+        self._progress_sent = out
+        msg = PanelProgress()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.visited_ids = visited
+        msg.last_id = last
+        msg.next_kind = kind
+        msg.next_id = next_id
+        self._pub_progress.publish(msg)
+
+    def _on_state(self, msg: SystemState):
+        with self._progress_lock:
+            self._progress.on_mode(msg.mode, msg.state)
+            self._sync_progress()
+
+    def _on_panel_goal(self, msg: PanelArrival):
+        with self._progress_lock:
+            self._progress.on_panel_goal(msg.panel_id)
+            self._sync_progress()
+
+    def _on_progress_timer(self):
+        mp = self._map_pose()
+        with self._progress_lock:
+            self._progress.on_pose(time.monotonic(), None if mp is None else mp[:2])
+            self._sync_progress()
 
     # ── /system/effect 受信 ───────────────────────────────
     def _on_effect(self, msg: StateEffect):
@@ -368,6 +466,9 @@ class PinRegistrar(Node):
     def _on_map_session_status(self, msg: MapSessionStatus):
         if msg.slot != 'VENUE':
             return
+        with self._progress_lock:
+            self._progress.on_venue(msg.mode, msg.instance_id)
+            self._sync_progress()
         if msg.instance_id == self._map_instance_id:
             return
         self._map_instance_id = msg.instance_id

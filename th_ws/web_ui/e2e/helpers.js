@@ -217,13 +217,15 @@ export async function gotoScreenWithOnsite(
   {
     pins, targets, twoPoint, editPin, pose, declareHome, selectPin, homeDeclared, waitClear,
     routeMap, openVenueMap, mappingActive, personStatus, costmap, plannedPath, scan,
-    pinWarning, resolvePin, paramsStubs, openStage,
+    pinWarning, resolvePin, paramsStubs, openStage, panelProgress,
   },
 ) {
-  await page.addInitScript(({ s, scr, p, t, tp, ep, ps, dh, sp, hd, wc, rm, ovm, ma, pst, cm, pp, sc, pw, rsp, pstub, os }) => {
+  await page.addInitScript(({ s, scr, p, t, tp, ep, ps, dh, sp, hd, wc, rm, ovm, ma, pst, cm, pp, sc, pw, rsp, pstub, os, pg }) => {
     window.__thTestState = s
     window.__thTestScreen = scr
     if (p) window.__thTestOnsitePins = p
+    // D126・D127: /onsite/panel_progress（ros/usePanelProgress.js）。
+    if (pg) window.__thTestPanelProgress = pg
     if (t) window.__thTestPersonTargets = t
     if (tp) window.__thTestTwoPoint = tp
     if (ep) window.__thTestEditPin = ep
@@ -260,7 +262,7 @@ export async function gotoScreenWithOnsite(
     s: state, scr: screen, p: pins, t: targets, tp: twoPoint, ep: editPin, ps: pose,
     dh: declareHome, sp: selectPin, hd: homeDeclared, wc: waitClear, rm: routeMap, ovm: openVenueMap,
     ma: mappingActive, pst: personStatus, cm: costmap, pp: plannedPath, sc: scan,
-    pw: pinWarning, rsp: resolvePin, pstub: paramsStubs, os: openStage,
+    pw: pinWarning, rsp: resolvePin, pstub: paramsStubs, os: openStage, pg: panelProgress,
   })
   await page.goto('/')
 }
@@ -307,6 +309,16 @@ export async function unlockOnsiteVenueMap(page) {
 // __thSetTestPersonTargets, mirroring __thSetTestState).
 export async function setTestOnsitePins(page, v) {
   await page.evaluate((x) => window.__thSetTestOnsitePins(x), v)
+}
+
+// /onsite/panel_progress の次の 1 通（usePanelProgress の test hook）。
+export async function setTestPanelProgress(page, v) {
+  await page.evaluate((x) => window.__thSetTestPanelProgress(x), v)
+}
+
+// PanelProgress.msg の形。
+export function panelProgress(nextKind, nextId, { visited = [], last = '' } = {}) {
+  return { visited_ids: visited, last_id: last, next_kind: nextKind, next_id: nextId }
 }
 
 // /slam_control/mapping_active を送り直す（useMappingActive の test hook）。

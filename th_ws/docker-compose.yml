@@ -39,6 +39,9 @@ services:
       # DetailedDesign-names.md §9.2）。dr_spaam_weights と同じ流儀で、--rm の
       # 使い捨てコンテナでも消えないようホストに永続化する（WP-PARAM-02 FMEA③）。
       - ./data:/root/th_data
+      # 日付は PC のローカル時刻で数える（着いた配電盤の印は日付が変わると消す。
+      # 無いとコンテナは UTC で、日本では午前 9 時に消える）。
+      - /etc/localtime:/etc/localtime:ro
     # LiDAR を PC に USB 直結する場合のみ必要 (現行の実機構成では LiDAR は
     # ラズパイ側に接続し /scan をネットワーク経由で受信するため不要)。
     # 直結構成に戻す場合はコメント解除するか docker-compose.override.yml に書く。

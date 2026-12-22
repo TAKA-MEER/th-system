@@ -883,6 +883,14 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_pin_order_node
     test/test_pin_order_node.py
     TIMEOUT 180)
+  # D126・D127: 着いた配電盤の記録と次の行き先（純コア・pytest）
+  ament_add_pytest_test(test_panel_progress_core
+    test/test_panel_progress_core.py
+    TIMEOUT 60)
+  # 同じく pin_registrar の配線（再起動は respawn。launch_testing）
+  ament_add_pytest_test(test_panel_progress_node
+    test/test_panel_progress_node.py
+    TIMEOUT 240)
   # 退避待ちゲートの disabled 結合テスト（brief-tracker-default-off §3.3。
   # /person/status が is_lost=True / lost_reason="disabled" の間 clear_ok を
   # 出さない。見えている人が十分離れると発火する対照を含む）

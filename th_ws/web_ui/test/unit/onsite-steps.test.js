@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, atHomeHeading, jogAllowedForMode, nextDest, nextPanelPin, onsiteReasons,
+  GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, atHomeHeading, jogAllowedForMode, onsiteReasons,
   prepSteps, remainingToDest, runBlockedByVenue, testSteps,
 } from '../../src/screens/onsiteSteps.js'
 import { OP_BUTTON_KINDS } from '../../src/parts/opKinds.js'
@@ -408,57 +408,6 @@ test('remainingToDest: 経路があれば近い点から先の長さ、無けれ
   assert.equal(remainingToDest({ robotPose: { x: 0, y: 0 } }), null)
 })
 
-test('nextPanelPin: 近い盤の前ならその盤、盤の上に居れば次、位置不明は先頭、最後の盤は null', () => {
-  const pins = [
-    { id: 'p1', kind: 'PANEL', pose: { position: { x: 0, y: 0 } } },
-    { id: 'p2', kind: 'PANEL', pose: { position: { x: 10, y: 0 } } },
-    { id: 'p3', kind: 'PANEL', pose: { position: { x: 20, y: 0 } } },
-    { id: 'h1', kind: 'HOME', pose: { position: { x: 0, y: 5 } } },
-  ]
-  assert.equal(nextPanelPin(pins, null).id, 'p1')
-  // 待機場所から先頭の盤へ向かう途上（まだ盤に到着していない）: 次は先頭の盤
-  assert.equal(nextPanelPin(pins, { x: 1, y: 0 }).id, 'p1')
-  // p1 の上に居る: 次は p2
-  assert.equal(nextPanelPin(pins, { x: 0.1, y: 0 }).id, 'p2')
-  // p3 の上に居る: 次は無い
-  assert.equal(nextPanelPin(pins, { x: 19.9, y: 0 }), null)
-  assert.equal(nextPanelPin([], { x: 0, y: 0 }), null)
-})
-
-test('nextDest: 最後の盤の次は待機場所、待機場所からは先頭の盤（最寄りではない）', () => {
-  const P = (id, x) => ({ id, kind: 'PANEL', pose: { position: { x, y: 0 } } })
-  const H = (x) => ({ id: 'h1', kind: 'HOME', pose: { position: { x, y: 0 } } })
-  const pins = [P('p1', 0), P('p2', 10), P('p3', 20), H(30)]
-  // 位置不明 → 先頭の盤
-  assert.deepEqual(nextDest(pins, null), { kind: 'PANEL', pin: pins[0] })
-  // 盤の上 → 次の盤
-  assert.equal(nextDest(pins, { x: 0.1, y: 0 }).pin.id, 'p2')
-  // 最後の盤の上 → 待機場所
-  const last = nextDest(pins, { x: 19.9, y: 0 })
-  assert.equal(last.kind, 'HOME')
-  assert.equal(last.pin.id, 'h1')
-  // 待機場所が無い → pin null
-  assert.deepEqual(nextDest([P('p1', 0), P('p2', 10)], { x: 10, y: 0 }), { kind: 'HOME', pin: null })
-  // 待機場所の上で最寄りが 2 番以降の盤でも先頭
-  const pins2 = [P('p1', 100), P('p2', 1), H(0)]
-  assert.equal(nextDest(pins2, { x: 0, y: 0 }).kind, 'PANEL')
-  assert.equal(nextDest(pins2, { x: 0, y: 0 }).pin.id, 'p1')
-  // 待機場所と最後の盤が近接していて盤のほうが近い → 盤の上扱いで HOME
-  const pins3 = [P('p1', 100), P('p2', 0.2), H(0)]
-  const near = nextDest(pins3, { x: 0.2, y: 0 })
-  assert.equal(near.kind, 'HOME')
-  // 同距離なら盤を優先（待機場所の規則を適用しない）
-  const pins4 = [P('p1', 100), { id: 'h1', kind: 'HOME', pose: { position: { x: 0.2, y: 0 } } }, P('p2', -0.2)]
-  assert.equal(nextDest(pins4, { x: 0, y: 0 }).kind, 'HOME')
-  // 盤 1 つだけ: 手前では盤、その上では待機場所
-  const one = [P('p1', 0), H(30)]
-  assert.equal(nextDest(one, { x: 5, y: 0 }).pin.id, 'p1')
-  assert.equal(nextDest(one, { x: 0, y: 0 }).kind, 'HOME')
-  // 盤なし → null
-  assert.equal(nextDest([H(0)], { x: 0, y: 0 }), null)
-  assert.equal(nextDest([], null), null)
-})
-
 // ── #68: 行き先が無い待機（AT_HOME）の右列 ① の見出し ───────────────────
 test('#68: atHomeHeading は待機場所の上で HOME、離れていれば MIDWAY（盤が無ければ距離だけ）', () => {
   const H = { id: 'h1', kind: 'HOME', pose: { position: { x: 0, y: 0 } } }
@@ -490,41 +439,6 @@ test('#68: atHomeHeading は待機場所ピンが無い・位置が無い・fram
   assert.equal(atHomeHeading([H], null), 'UNKNOWN')
   assert.equal(atHomeHeading([H], { x: 0, y: 0, frame: 'odom' }), 'UNKNOWN')
   assert.equal(atHomeHeading([H], { x: 0, y: 0, frame: 'map' }), 'HOME')
-})
-
-// ── #66: frame が map でない位置・開いた直後は順番の先頭 ──
-test('#66: nextDest は frame が odom の位置を位置不明として先頭にする', () => {
-  const P = (id, x) => ({ id, kind: 'PANEL', pose: { position: { x, y: 0 } } })
-  const H = (x) => ({ id: 'h1', kind: 'HOME', pose: { position: { x, y: 0 } } })
-  const pins = [P('p1', 0), P('p2', 10), P('p3', 20), H(30)]
-  // odom の位置は p2 の真上でも、盤の順番によらず先頭
-  assert.equal(nextDest(pins, { x: 10, y: 0, frame: 'odom' }).pin.id, 'p1')
-  assert.equal(nextDest(pins, { x: 19.9, y: 0, frame: 'odom' }).pin.id, 'p1')
-  // odom で待機場所の真上でも先頭（HOME の決まりより frame を先に見る）
-  assert.equal(nextDest(pins, { x: 30, y: 0, frame: 'odom' }).pin.id, 'p1')
-  // frame が map なら従来どおり位置で決める
-  assert.equal(nextDest(pins, { x: 0.1, y: 0, frame: 'map' }).pin.id, 'p2')
-  assert.equal(nextDest(pins, { x: 9, y: 0, frame: 'map' }).pin.id, 'p2')
-  // frame の無い位置（従来の呼び出し・試験の種）は従来どおり
-  assert.equal(nextDest(pins, { x: 0.1, y: 0 }).pin.id, 'p2')
-  // nextPanelPin も同じ（表示の「いまいる盤」側）
-  assert.equal(nextPanelPin(pins, { x: 10, y: 0, frame: 'odom' }).id, 'p1')
-})
-
-test('#66: 会場地図を開いた直後（forceFirstPanel）は 2 番目の盤が近くても先頭、出すと従来どおり', () => {
-  const P = (id, x) => ({ id, kind: 'PANEL', pose: { position: { x, y: 0 } } })
-  const H = (x) => ({ id: 'h1', kind: 'HOME', pose: { position: { x, y: 0 } } })
-  const pins = [P('p1', 0), P('p2', 10), P('p3', 20), H(30)]
-  const nearP2 = { x: 9.9, y: 0, frame: 'map' }
-  assert.equal(nextDest(pins, nearP2, { forceFirstPanel: true }).pin.id, 'p1')
-  // 最後の盤の近くでも先頭（HOME にならない）
-  assert.equal(nextDest(pins, { x: 19.9, y: 0, frame: 'map' }, { forceFirstPanel: true }).pin.id, 'p1')
-  // 出発後は従来どおり（近くて盤の上に居れば次）
-  assert.equal(nextDest(pins, nearP2).pin.id, 'p3')
-  assert.equal(nextDest(pins, nearP2, {}).pin.id, 'p3')
-  assert.equal(nextDest(pins, nearP2, { forceFirstPanel: false }).pin.id, 'p3')
-  // 盤が無ければ従来どおり null
-  assert.equal(nextDest([H(0)], nearP2, { forceFirstPanel: true }), null)
 })
 
 // ── SM-3.1.2-119: 会場地図を持たない間は行き先と「走行」を塞ぐ ───────────────

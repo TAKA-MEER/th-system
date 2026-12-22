@@ -115,7 +115,6 @@ export default function S10Follow({ onFinish }) {
                 candidates={candidates}
                 selectedIndex={selectedIndex}
                 isLost={personTargets?.is_lost ?? false}
-                confidence={personTargets?.confidence}
                 booting={booting}
                 onSelect={handleSelectTarget}
                 pad={30}
