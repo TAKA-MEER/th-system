@@ -6,8 +6,8 @@
 import { guideText } from '../i18n/guides.js'
 import { W6_CLOSE } from '../i18n/screens.js'
 
-export default function GuideBanner({ guideKey, guideDetail, onClose }) {
-  const text = guideText(guideKey, guideDetail)
+export default function GuideBanner({ guideKey, guideDetail, arrivedEnd, onClose }) {
+  const text = guideText(guideKey, guideDetail, arrivedEnd)
   if (!text) return null
   return (
     <>

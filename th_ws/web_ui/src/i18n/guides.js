@@ -40,8 +40,12 @@ export function guideLabel(key) {
 // 壁の警告で人が「やめる」を選んだときは拒否ではないので「登録をやめました」。
 export const REGISTER_CANCELLED_REASON = 'pin_close_to_wall_cancelled'
 
-export function guideText(key, detail) {
-  const label = guideLabel(key)
+// D130: route_end は着いた端で文を替える（arrivedEnd は /route/status の arrived_end）。
+export const ROUTE_START_GUIDE = '経路の始点に到着しました'
+
+export function guideText(key, detail, arrivedEnd) {
+  const label = key === 'route_end' && arrivedEnd === 'start'
+    ? ROUTE_START_GUIDE : guideLabel(key)
   if (!label) return null
   if (key === 'register_rejected') {
     if (detail === REGISTER_CANCELLED_REASON) return REJECT_REASONS[REGISTER_CANCELLED_REASON]

@@ -199,3 +199,24 @@ test('再生速度の段では手動の窓を閉じない', async ({ page }) => 
   await page.getByTestId('s14-replay-speed').getByRole('button', { name: '低速' }).click()
   await expect(page.locator('#jogWin.show')).toBeVisible()
 })
+
+test('D130 案内は着いた端の名前で、次の再生が始まっても語を変えない', async ({ page }) => {
+  await openS14(page, 'PAUSE', ST())
+  const show = (stamp) => page.evaluate((t) => window.__thSetTestSystemEffect({
+    header: { stamp: { sec: t, nanosec: 0 } },
+    name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'route_end' }),
+  }), stamp)
+  const banner = page.getByTestId('w3-guide')
+  await setStatus(page, ST({ arrived: true, reverse: false, arrived_end: 'start' }))
+  await show(1)
+  await expect(banner).toHaveText('経路の始点に到着しました')
+  await setStatus(page, ST({ arrived: false, arrived_end: '' }))
+  await expect(banner).toHaveText('経路の始点に到着しました')
+  await setStatus(page, ST({ arrived: true, reverse: true, arrived_end: 'end' }))
+  await show(2)
+  await expect(banner).toHaveText('経路の終点に到着しました')
+  await page.getByTestId('w3-guide-close').click()
+  await setStatus(page, ST({ arrived: false, arrived_end: '' }))
+  await show(3)
+  await expect(banner).toHaveText('経路の終点に到着しました')
+})
