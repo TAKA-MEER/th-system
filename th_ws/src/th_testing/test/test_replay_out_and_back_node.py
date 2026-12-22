@@ -265,10 +265,11 @@ class TestReplayOutAndBackNode(unittest.TestCase):
         diff = go[4] - (axis + math.pi)
         err = abs(math.atan2(math.sin(diff), math.cos(diff)))
         self.assertLess(err, 0.5, f'向きが揃う前に走り出した: {err:.2f} rad')
-        # その場旋回は、並進が止まってから
+        # その場旋回は並進が止まってから（減速している間に旋回を強めない）
         for prev, cur in zip(self._trace, self._trace[1:]):
-            if cur[0] == 0.0 and abs(cur[1]) - abs(prev[1]) > 0.05:
-                self.assertEqual(prev[0], 0.0, f'止まる前に回り始めた: {prev} {cur}')
+            if 0.0 < cur[0] < prev[0]:
+                self.assertLess(abs(cur[1]) - abs(prev[1]), 0.05,
+                                f'止まる前に回り始めた: {prev} {cur}')
         side = max(abs(-(t[2] - start[0]) * math.sin(axis)
                        + (t[3] - start[1]) * math.cos(axis))
                    for t in self._trace)
