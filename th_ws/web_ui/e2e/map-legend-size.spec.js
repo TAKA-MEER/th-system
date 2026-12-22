@@ -134,24 +134,6 @@ for (const [screen, conf] of Object.entries(SCREENS)) {
         const clipped = await legend.evaluate((el) => [el, ...el.querySelectorAll('li, li > span')]
           .filter((n) => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0).length)
         expect(clipped, '凡例の語が切れている').toBe(0)
-
-        // LEGEND_DUMP
-        if (process.env.LEGEND_DUMP) {
-          const fs = await import('node:fs')
-          const all = await page.locator('.mapWrap svg, .mapWrapInner svg').evaluateAll((els) => els.map((el) => {
-            const c = getComputedStyle(el)
-            const p = el.parentElement
-            return {
-              parent: `${p.tagName}.${p.className.baseVal ?? p.className}`, vb: el.getAttribute('viewBox'),
-              w: c.width, h: c.height, bg: c.backgroundColor, border: c.borderTopWidth, bc: c.borderTopColor,
-              radius: c.borderTopLeftRadius, maxH: c.maxHeight, display: c.display,
-            }
-          }))
-          const tag = `${screen}-${size.width}x${size.height}-${font}`
-          const boxes = { frame: await frame.boundingBox(), legend: await legend.boundingBox() }
-          fs.writeFileSync(`../../.briefs/tmp/${process.env.LEGEND_DUMP}-${tag}.json`, JSON.stringify({ map: await map.boundingBox(), boxes, all }, null, 1))
-          await page.screenshot({ path: `../../.briefs/tmp/${process.env.LEGEND_DUMP}-${tag}.png` })
-        }
       })
     }
   }
