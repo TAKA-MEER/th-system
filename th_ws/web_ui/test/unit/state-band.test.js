@@ -245,3 +245,11 @@ test('到着の白は着いた端の名前で出す（D130）', () => {
   assert.equal(stateBandItems({ guides, arrivedEnd: 'end' })[0].name, '経路の終点に到着しました')
   assert.equal(stateBandItems({ guides })[0].name, '経路の終点に到着しました')
 })
+
+test('見失いの 2 種は、次にすることの短い形を持つ', () => {
+  for (const key of ['target_lost', 'summon_target_lost']) {
+    assert.equal(stateBandItems({ guides: [{ key }] })[0].nextShort, '立ってほしい位置に立つ')
+  }
+  assert.equal(stateBandItems({ targetLost: true })[0].nextShort, '立ってほしい位置に立つ')
+  assert.equal(stateBandItems({ activeFaultTypes: ['LIDAR_LOST'] })[0].nextShort, '')
+})

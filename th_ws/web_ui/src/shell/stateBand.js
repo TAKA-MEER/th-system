@@ -50,7 +50,7 @@ export function linkDownNotice(faultTypes) {
 }
 
 const item = (key, tone, name, extra = {}) => ({
-  key, tone, name, next: '', lead: false, group: null, icon: '', ...extra,
+  key, tone, name, next: '', nextShort: '', lead: false, group: null, icon: '', ...extra,
 })
 
 function faultItems(types) {
@@ -90,7 +90,7 @@ function saveItem(save, nowMs) {
   return null
 }
 
-// stateBandItems(input) -> [{ key, tone, name, next, lead, group, icon }]（並び順つき）
+// stateBandItems(input) -> [{ key, tone, name, next, nextShort, lead, group, icon }]（並び順つき）
 export function stateBandItems({
   nowMs = 0, stale = false, activeFaultTypes = [], fault = null, mode = null, stateName = null,
   screenId = null, estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
@@ -116,7 +116,9 @@ export function stateBandItems({
   // W-1 の窓と、S-21 の経路が塞がれた窓（W-5）が説明している間は重ねて出さない
   const stop = BAND_STOP_REASONS[stopReasonKey]
   if (stop && !w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED')) {
-    yellow.push(item(stopReasonKey, 'yellow', stop.name, { next: stop.next, icon: 'warn' }))
+    yellow.push(item(stopReasonKey, 'yellow', stop.name, {
+      next: stop.next, nextShort: stop.nextShort ?? '', icon: 'warn',
+    }))
   }
   const has = (key) => guides.some((g) => g.key === key)
   for (const g of guides) {
@@ -125,10 +127,11 @@ export function stateBandItems({
     // 見失いの文は 1 か所だけ: 呼び寄せ中の文があれば一般の文は出さない
     if (g.key === 'target_lost' && has('summon_target_lost')) continue
     const next = g.detail ? `${text.next}（${g.detail}）` : text.next
-    yellow.push(item(g.key, 'yellow', text.name, { next, icon: 'warn' }))
+    yellow.push(item(g.key, 'yellow', text.name, { next, nextShort: text.nextShort ?? '', icon: 'warn' }))
   }
   if (targetLost && !registerLostShown && !has('target_lost') && !has('summon_target_lost')) {
-    yellow.push(item('target_lost', 'yellow', BAND_TARGET_LOST.name, { next: BAND_TARGET_LOST.next, icon: 'warn' }))
+    const { name, next, nextShort } = BAND_TARGET_LOST
+    yellow.push(item('target_lost', 'yellow', name, { next, nextShort, icon: 'warn' }))
   }
   // 自動ブレーキなし（D74）はいつも残す
   if (autoBrakeOff) yellow.push(item('auto_brake_off', 'yellow', AUTO_BRAKE_OFF_LABEL, { icon: 'warn' }))

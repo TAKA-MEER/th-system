@@ -58,6 +58,7 @@ export default function StateBand({ items, recentText, onRecentClick }) {
             <span className="bi-text">
               <span className="bi-name">{it.name}</span>
               {it.next && <span className="bi-next">{it.next}</span>}
+              {it.nextShort && <span className="bi-alt">{it.nextShort}</span>}
             </span>
           </div>
         )

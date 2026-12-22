@@ -1,5 +1,6 @@
 // i18n/band.js — ヘッダ下段の「状態の帯」の文（Spec-webui.md §1.0.1・§3.5。D123・D135）。
 // 「何が起きたか（name）＋次にすること（next）」。故障の文は faults.js、到着の文は guides.js が正。
+// next が長いものは短い形（nextShort）も持つ。幅が足りないときは、省く前に短い形へ替える。
 
 // LiDAR と走行制御MCU が両方切れた（分かるのは両方が切れたことまでなので、装置が落ちたとは言わない）。
 export const BAND_LINK_DOWN_NAME = '機体の通信装置から先が切断'
@@ -12,22 +13,33 @@ export const BAND_STALE_NEXT = '機体の通信装置の電源を確かめる'
 // 速度が 0 に落ちている理由（limits.js の stopReason のキー）
 export const BAND_STOP_REASONS = {
   obstacle: { name: '前に障害物があります', next: 'どけるか、向きを変える' },
-  presence: { name: '画面との通信を確かめています', next: '消えないときは画面に 1 回触れる' },
+  presence: {
+    name: '画面との通信を確かめています', next: '消えないときは画面に 1 回触れる', nextShort: '画面に 1 回触れる',
+  },
   uncalibrated: { name: '死角の校正が済んでいません', next: '校正する' },
-  blocked: { name: '目的地までの経路が見つかりません', next: '行く手の障害物を確かめる（自動で再試行中）' },
+  blocked: {
+    name: '目的地までの経路が見つかりません', next: '行く手の障害物を確かめる（自動で再試行中）',
+    nextShort: '行く手の障害物を確かめる',
+  },
 }
 
-export const BAND_TARGET_LOST = { name: '対象を見失いました', next: '立ってほしい位置に立つ・候補を押して選び直す' }
+export const BAND_TARGET_LOST = {
+  name: '対象を見失いました', next: '立ってほしい位置に立つ・候補を押して選び直す', nextShort: '立ってほしい位置に立つ',
+}
 
 // 案内（transitions.yaml の guide の key）のうち帯に出すもの（黄）
 export const BAND_GUIDES = {
   target_lost: BAND_TARGET_LOST,
-  summon_target_lost: { name: '呼び寄せ中に対象を見失いました', next: BAND_TARGET_LOST.next },
+  summon_target_lost: {
+    name: '呼び寄せ中に対象を見失いました', next: BAND_TARGET_LOST.next, nextShort: BAND_TARGET_LOST.nextShort,
+  },
   line_lost: { name: '誘導線を見失いました', next: '機体を誘導線の上に戻す' },
   summon_clear_timeout: { name: '退避待ちが時間切れになりました', next: '呼び寄せをやり直す' },
   leash_not_connected: { name: 'リードデバイスが接続されていません', next: '接続を確かめる' },
   venue_save_failed: { name: '地図を保存できませんでした', next: 'もう一度保存する' },
-  teach_save_failed: { name: '教示を保存できませんでした', next: '記録は残っています。もう一度保存する' },
+  teach_save_failed: {
+    name: '教示を保存できませんでした', next: '記録は残っています。もう一度保存する', nextShort: 'もう一度保存する',
+  },
   estop_held_at_boot: { name: '起動時に非常停止ボタンが押されたままです', next: '戻してください' },
 }
 

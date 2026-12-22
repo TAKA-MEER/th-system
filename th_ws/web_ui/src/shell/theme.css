@@ -170,8 +170,10 @@ table{border-collapse:collapse;width:100%}
 #stateBand .bi-text{display:flex;flex-direction:column;gap:2px}
 #stateBand:not([data-rows="1"]) .bi-text{flex-direction:row;align-items:baseline;gap:10px}
 #stateBand .bi-name{font-size:var(--band-fs,20px);font-weight:800;line-height:1.15;white-space:nowrap}
-#stateBand .bi-next{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap}
-#stateBand .bi[data-nonext] .bi-next{display:none}
+#stateBand .bi-next,#stateBand .bi-alt{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap}
+#stateBand .bi-alt,#stateBand .bi[data-short] .bi-next{display:none}
+#stateBand .bi[data-short] .bi-alt{display:inline}
+#stateBand .bi[data-nonext] .bi-next,#stateBand .bi[data-nonext] .bi-alt{display:none}
 #stateBand[data-wrap] .bi{flex-shrink:1;min-width:0}
 #stateBand[data-wrap] .bi-text{min-width:0}
 #stateBand[data-wrap] .bi-name{white-space:normal;overflow-wrap:anywhere;min-width:0}

@@ -1,7 +1,7 @@
 // shell/bandFit.js — 状態の帯を実際の幅を測って収める（Spec-webui.md §1.0.1）。
 // 文字数では決めない。React が持たない属性だけを書き換えるので、描く前に済み、点滅しない。
 //
-// 入りきらないときは「次にすること」を白→黄→赤の後ろの順に省く。それでも足りなければ
+// 入りきらないときは「次にすること」を白→黄→赤の後ろの順に、まず短い形へ替え、次に省く。それでも足りなければ
 // 名前の字を 15 px まで縮める・段を増やす。名前は省略記号にも切り落としにもしない。
 const NAME_SIZES = [20, 18, 16, 15]
 const MAX_ROWS = 4
@@ -11,12 +11,15 @@ function fits(band, items) {
   return items.every((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)
 }
 
-function apply(band, items, rows, size, omitted) {
+function apply(band, items, rows, size, omitted, shortened = new Set()) {
   band.dataset.rows = String(rows)
   band.style.setProperty('--band-fs', `${size}px`)
   if (rows > 1) band.style.setProperty('--bi-h', `${Math.floor(band.clientHeight / rows)}px`)
   else band.style.removeProperty('--bi-h')
-  for (const el of items) el.toggleAttribute('data-nonext', omitted.has(el))
+  for (const el of items) {
+    el.toggleAttribute('data-nonext', omitted.has(el))
+    el.toggleAttribute('data-short', shortened.has(el))
+  }
 }
 
 export function fitBand(band) {
@@ -29,10 +32,19 @@ export function fitBand(band) {
   const baseRows = portrait && items.length > 1 ? 2 : 1
   const order = ['white', 'yellow', 'red'].flatMap((tone) =>
     items.filter((el) => el.dataset.tone === tone && el.querySelector('.bi-next')).reverse())
+  const shortable = order.filter((el) => el.querySelector('.bi-alt'))
+  // 長い形 → 短い形 → 省く
+  const steps = [
+    ...shortable.map((el) => ({ el, omit: false })),
+    ...order.map((el) => ({ el, omit: true })),
+  ]
   for (let rows = baseRows; rows <= MAX_ROWS; rows += 1) {
     for (const size of NAME_SIZES) {
-      for (let n = 0; n <= order.length; n += 1) {
-        apply(band, items, rows, size, new Set(order.slice(0, n)))
+      for (let n = 0; n <= steps.length; n += 1) {
+        const done = steps.slice(0, n)
+        apply(band, items, rows, size,
+          new Set(done.filter((s) => s.omit).map((s) => s.el)),
+          new Set(done.filter((s) => !s.omit).map((s) => s.el)))
         if (fits(band, items)) return
       }
     }

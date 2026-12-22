@@ -9,6 +9,7 @@ import {
   gotoScreenWithLimiter, setTestActiveFaults, setTestFault, setTestLimiter, setTestState, setTestStale,
   setTestEffect,
 } from './helpers.js'
+import { FONT_SCALES } from '../src/parts/fontScale.js'
 
 const MANUAL = { mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', auto_brake: true }
 const PASS = { alive: true, action: 'PASS', nearest_obstacle_m: 5.0, source_class: 'MANUAL', applied_limit_mps: 1.0, approach_warning: false }
@@ -22,9 +23,9 @@ const item = (page, key) => page.locator(`[data-testid="band-item"][data-key="${
 const keys = (page) => items(page).evaluateAll((els) => els.map((e) => e.dataset.key))
 const guide = (key) => ({ name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key }) })
 
-async function open(page, { size = LANDSCAPE, state = MANUAL, limiter = PASS, screen = 'S11', font = 'md' } = {}) {
+async function open(page, { size = LANDSCAPE, state = MANUAL, limiter = PASS, screen = 'S11', font = 'normal' } = {}) {
   await page.setViewportSize({ width: size.width, height: size.height })
-  await page.addInitScript((f) => localStorage.setItem('th_font_size', f), font)
+  await page.addInitScript((f) => localStorage.setItem('th.fontScale', f), font)
   await gotoScreenWithLimiter(page, screen, state, limiter)
   await page.locator('#stateBand').waitFor({ state: 'attached' })
 }
@@ -108,9 +109,12 @@ for (const size of [LANDSCAPE, PORTRAIT]) {
     await shot(page, 'normal', size)
   })
 
-  for (const font of ['sm', 'md', 'lg', 'xl']) {
+  for (const font of ['normal', 'large', 'xlarge']) {
     test(`赤 2＋黄 1＋白 1＋自動ブレーキなしで名前が全部見える（${size.name}・文字 ${font}）`, async ({ page }) => {
       await open(page, { size, font, screen: 'S14', state: { mode: 'REPLAY', state: 'PAUSE', auto_brake: false, zone: 'OUT', speed_limit: 'v_max' } })
+      // 文字の大きさが本当に切り替わっていること
+      await expect.poll(() => page.evaluate(() => document.getElementById('app').style.getPropertyValue('--fs-user')))
+        .toBe(String(FONT_SCALES[font]))
       await setTestActiveFaults(page, ['UI_DISCONNECTED', 'DRIVE_RUNAWAY'])
       await setTestEffect(page, guide('summon_clear_timeout'))
       await expect(item(page, 'summon_clear_timeout')).toBeVisible()
@@ -126,8 +130,8 @@ for (const size of [LANDSCAPE, PORTRAIT]) {
     })
   }
 
-  test(`両方切れた＋障害物以外の黄・自動ブレーキなし（${size.name}・文字 xl）`, async ({ page }) => {
-    await open(page, { size, font: 'xl', screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true, auto_brake: false } })
+  test(`両方切れた＋障害物以外の黄・自動ブレーキなし（${size.name}・文字 xlarge）`, async ({ page }) => {
+    await open(page, { size, font: 'xlarge', screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true, auto_brake: false } })
     await setTestActiveFaults(page, ['LIDAR_LOST', 'ESP32_DISCONNECTED'])
     await setTestEffect(page, guide('target_lost'))
     await expect(items(page)).toHaveCount(5)
@@ -240,4 +244,23 @@ test('名前が届かないとき（機体は記録中の名前を出さない�
   await page.addInitScript(() => { window.__thTestRouteStatus = { recorded_m: 2.0, points: 20, saved: false } })
   await open(page, { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'SAVING', auto_brake: true } })
   await expect(items(page)).toHaveText(['保存しています'])
+})
+
+// 見本（state-band-portrait.png の案 2）: 縦長は見失いの次の手を短い形にして出す
+test('縦長で LiDAR 切断と見失いのとき、見本と同じ文が出る', async ({ page }) => {
+  await open(page, { size: PORTRAIT, screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true, auto_brake: true } })
+  await setTestActiveFaults(page, ['LIDAR_LOST'])
+  await setTestEffect(page, guide('target_lost'))
+  await expect(item(page, 'target_lost')).toBeVisible()
+  const shown = () => items(page).evaluateAll((els) => els.map((e) => e.querySelector('.bi-text').innerText.replace(/\s+/g, ' ').trim()))
+  await expect.poll(shown).toEqual(['LiDAR 切断 電源とケーブルを確かめる', '対象を見失いました 立ってほしい位置に立つ'])
+  await checkFit(page, '縦長の見失い')
+})
+
+test('幅が足りる横長では、見失いの次の手は長い形のまま出る', async ({ page }) => {
+  await open(page, { screen: 'S10', state: { mode: 'FOLLOW', state: 'PAUSE', tracker_enabled: true, auto_brake: true } })
+  await setTestActiveFaults(page, ['LIDAR_LOST'])
+  await setTestEffect(page, guide('target_lost'))
+  await expect(item(page, 'target_lost').locator('.bi-next')).toBeVisible()
+  await expect(item(page, 'target_lost').locator('.bi-alt')).toBeHidden()
 })
