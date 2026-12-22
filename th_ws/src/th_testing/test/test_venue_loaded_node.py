@@ -283,6 +283,80 @@ def test_resume_same_map_switch_failure_is_failure(slam, monkeypatch, tmp_path):
     assert slam._venue_dirty is False
 
 
+def _hold_unsaved_map(slam):
+    """画面の「地図作成を開始」で作り始めた未保存の地図に、ピンを立てた状態。"""
+    req = SimpleNamespace(data=True)
+    res = slam._cb_set_mapping(req, SimpleNamespace(success=None, message=''))
+    assert res.success is True, res.message
+    slam._pins_map_instance_id = slam._instance_id
+
+
+@pytest.mark.parametrize('saved', [False, True])
+def test_resume_keeps_unsaved_map(slam, probe, monkeypatch, tmp_path, saved):
+    """一度も保存していない地図も、前の日の保存 A より後の作りかけ B も捨てない。"""
+    calls = _resume_patch(slam, monkeypatch, tmp_path)
+    if not saved:
+        base = slam._map_session_base('VENUE', 'venue')
+        for ext in ('.posegraph', '.data', '.instance_id'):
+            os.remove(base + ext)
+    _hold_unsaved_map(slam)
+    held = slam._instance_id
+    calls.clear()
+    res = _open(slam, mode='resume')
+    assert res.success is True, res.message
+    assert calls == []
+    assert slam._instance_id == held
+    assert slam._venue_dirty is True
+    assert _mode(slam, probe) == 'MAPPING'
+
+
+def _restart_slam(slam, monkeypatch):
+    ready = {'v': False}
+    monkeypatch.setattr(slam._cli_localization, 'service_is_ready', lambda: ready['v'])
+    slam._slam_ready = True
+    slam._check_slam_restart()
+    ready['v'] = True
+    slam._check_slam_restart()
+
+
+@pytest.mark.parametrize('lost', ['restart', 'discard', 'route', 'saved_elsewhere'])
+def test_resume_does_not_continue_on_blank_or_other_map(
+        slam, monkeypatch, tmp_path, lost):
+    """持っていた未保存の地図が無くなったら、そのまま続けない。"""
+    calls = _resume_patch(slam, monkeypatch, tmp_path)
+    _hold_unsaved_map(slam)
+    if lost == 'restart':
+        _restart_slam(slam, monkeypatch)
+        slam._pins_map_instance_id = slam._instance_id   # 空の地図の世代を持つピン
+    elif lost == 'discard':
+        res = slam._cb_discard_map(None, SimpleNamespace(success=None, message=''))
+        assert res.success is True, res.message
+    elif lost == 'route':
+        assert _open(slam, slot='ROUTE').success is True
+    else:
+        slam._pins_map_instance_id = 'map-a'   # ピンは保存した A のもの
+    calls.clear()
+    res = _open(slam, mode='resume')
+    if lost == 'saved_elsewhere':
+        assert res.success is True and ('kill',) in calls, res.message
+        return
+    # ピンは作りかけの地図（か空の地図）のもので、保存した A には合わない
+    assert res.success is False, lost
+    assert calls == []
+
+
+def test_resume_after_save_continues_without_dirty(slam, monkeypatch, tmp_path):
+    """保存（終了の確認の「保存」と同じ経路）のあとは、保存した地図として続ける。"""
+    calls = _resume_patch(slam, monkeypatch, tmp_path)
+    _hold_unsaved_map(slam)
+    monkeypatch.setattr(slam, '_serialize', lambda p: None)
+    assert _open(slam, mode='save').success is True
+    assert slam._venue_dirty is False
+    calls.clear()
+    assert _open(slam, mode='resume').success is True
+    assert calls == []
+
+
 def test_resume_is_rejected_while_moving(slam, monkeypatch, tmp_path):
     calls = _resume_patch(slam, monkeypatch, tmp_path)
     monkeypatch.setattr(slam, '_stop_only_reject_reason', lambda: '走行中')

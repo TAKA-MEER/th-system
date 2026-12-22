@@ -364,9 +364,18 @@ class PinRegistrar(Node):
         pin.registered_at.sec = int(p.get('registered_at', 0))
         return pin
 
-    def _save_pins(self):
-        """ピンを pins.yaml へ書く。書いた時点の地図の世代がピンの世代になる。"""
-        self._pins_instance_id = self._map_instance_id
+    def _save_pins(self, rebase_kind=None):
+        """ピンを pins.yaml へ書く。ピンの世代は「位置を決めた地図」の世代。
+
+        rebase_kind は、いまの地図の上で位置を決めたピンの種類（登録・登録し直し）か、
+        全部消したときの 'ALL'。改名・順番・1 件の削除は None で、世代は前のまま
+        （位置は前の地図のものだから）。いまの世代がまだ届かず分からないときは、
+        配電盤の位置決めでは前の世代を残し、待機場所の位置決めでは '' にする
+        （どの地図の姿勢か分からないものを、地図を開く初期姿勢に使わない）。
+        """
+        if rebase_kind == 'ALL' or (rebase_kind and (
+                self._map_instance_id or rebase_kind == 'HOME')):
+            self._pins_instance_id = self._map_instance_id
         _dump_pins(self._pins_path, self._pins, self._pins_instance_id)
 
     def _publish_pins(self):
@@ -461,7 +470,7 @@ class PinRegistrar(Node):
             self._kind, x1, y1, float(self._yaw), self._pins)
         self._pins.append(new_pin)
         pid = new_pin['id']
-        self._save_pins()
+        self._save_pins(self._kind)
         self._publish_pins()
         self.get_logger().info(
             f'place_pin: ピン登録 {pid} (kind={self._kind}, '
@@ -888,7 +897,7 @@ class PinRegistrar(Node):
                     pose['yaw'] = float(request.yaw)
                     if request.new_name:
                         p['name'] = request.new_name
-                    self._save_pins()
+                    self._save_pins(p.get('kind'))
                     self._publish_pins()
                     response.success = True
                     response.message = f'ピン {request.id} の位置を登録し直しました'
@@ -913,7 +922,7 @@ class PinRegistrar(Node):
         """
         n = len(self._pins)
         self._pins = []
-        self._save_pins()
+        self._save_pins('ALL')
         self._publish_pins()
         self._clear_pin_warning()
         response.success = True

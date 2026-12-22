@@ -163,20 +163,24 @@ def map_instance_ids_match(map_instance_id: str, pins_instance_id: str) -> bool:
 
 
 def resume_plan(saved_instance_id: str, instance_id: str, graph_replaced: bool,
+                dirty: bool, pins_on_current: bool,
                 files_exist: bool, pins_match: bool, has_home_pose: bool) -> str:
     """「続きから再開」で何をするかを決める（純関数。Spec-onsite.md §2）。
 
-    - 'continue': 前回の地図をまだ持っている（保存した地図と同じ生存世代で、
-      経路地図の読み直し等で載せ替えていない）→ 開き直さない（未保存の続きを
-      捨てない）
+    - 'continue': 前回の地図をまだ持っている → 開き直さない（未保存の続きを
+      捨てない）。経路地図の読み直し等で載せ替えていなくて、(a) 保存した地図と
+      同じ生存世代、または (b) 未保存の中身があり（dirty）ピンがいまの地図の
+      ものである（pins_on_current。一度も保存していない地図・前の保存より後に
+      作っている地図。保存した地図より優先）
     - 'reopen':   保存した会場地図を、待機場所ピンの姿勢から開いて続ける
     - 'no_map':   保存した地図が無い
     - 'no_home':  地図に合う待機場所ピンの姿勢が無い。地図作成のモードでは、
       初期姿勢を与えずに開くとオドメトリの値をそのまま自己位置にして書き足し、
       地図が壊れる（実機の slam_toolbox で確認）ので開かない
     """
-    if (saved_instance_id and saved_instance_id == instance_id
-            and not graph_replaced):
+    held_saved = bool(saved_instance_id) and saved_instance_id == instance_id
+    held_unsaved = dirty and pins_on_current
+    if not graph_replaced and (held_saved or held_unsaved):
         return 'continue'
     if not files_exist:
         return 'no_map'

@@ -1131,18 +1131,30 @@ def test_open_session_resume_is_venue_only():
     assert open_session_error('ROUTE', 'resume', 'r1') is not None
 
 
-@pytest.mark.parametrize('saved,current,replaced,files,match,home,plan', [
-    ('a', 'a', False, True, True, True, 'continue'),
-    ('a', 'a', False, False, False, False, 'continue'),   # 持っていれば何も要らない
-    ('a', 'a', True, True, True, True, 'reopen'),         # 経路の地図等で載せ替えた
-    ('a', 'b', False, True, True, True, 'reopen'),
-    ('', '', False, True, True, True, 'reopen'),          # 空同士は同じ地図とみなさない
-    ('a', 'b', False, False, True, True, 'no_map'),
-    ('a', 'b', False, True, False, True, 'no_home'),
-    ('a', 'b', False, True, True, False, 'no_home'),
+@pytest.mark.parametrize('saved,current,replaced,dirty,pins_cur,files,match,home,plan', [
+    ('a', 'a', False, False, True, True, True, True, 'continue'),
+    ('a', 'a', False, False, False, False, False, False, 'continue'),  # 持っていれば何も要らない
+    ('a', 'a', True, True, True, True, True, True, 'reopen'),     # 経路の地図等で載せ替えた
+    ('a', 'b', False, False, False, True, True, True, 'reopen'),
+    ('', '', False, False, False, True, True, True, 'reopen'),    # 空同士は同じ地図とみなさない
+    ('a', 'b', False, False, False, False, True, True, 'no_map'),
+    ('a', 'b', False, False, False, True, False, True, 'no_home'),
+    ('a', 'b', False, False, False, True, True, False, 'no_home'),
+    # 持っている未保存の地図（一度も保存していない・保存済みの A より優先）
+    ('', 'b', False, True, True, False, False, False, 'continue'),
+    ('a', 'b', False, True, True, True, False, True, 'continue'),
+    ('a', 'b', False, True, True, True, True, True, 'continue'),
+    # 当たってはいけないもの
+    ('', 'b', True, True, True, False, False, False, 'no_map'),   # 載せ替えた
+    ('a', 'b', True, True, True, True, True, True, 'reopen'),
+    ('', 'b', False, False, True, False, False, False, 'no_map'),  # 中身が無い（空の地図）
+    ('a', 'b', False, False, True, True, True, True, 'reopen'),
+    ('', 'b', False, True, False, False, False, False, 'no_map'),  # ピンは別の地図のもの
+    ('a', 'b', False, True, False, True, True, True, 'reopen'),
 ])
-def test_resume_plan(saved, current, replaced, files, match, home, plan):
-    assert resume_plan(saved, current, replaced, files, match, home) == plan
+def test_resume_plan(saved, current, replaced, dirty, pins_cur, files, match, home, plan):
+    assert resume_plan(saved, current, replaced, dirty, pins_cur,
+                       files, match, home) == plan
 
 
 def test_graph_reloaded():

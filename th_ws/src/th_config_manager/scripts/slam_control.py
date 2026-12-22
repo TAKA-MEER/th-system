@@ -958,6 +958,8 @@ class SlamControl(Node):
         saved_iid = self._read_venue_instance_id(base)
         plan = resume_plan(
             saved_iid, self._instance_id, self._graph_replaced,
+            self._venue_dirty,
+            map_instance_ids_match(self._instance_id, self._pins_map_instance_id),
             os.path.exists(base + '.posegraph') and os.path.exists(base + '.data'),
             map_instance_ids_match(saved_iid, self._pins_map_instance_id),
             self._home_pose is not None)

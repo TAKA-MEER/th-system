@@ -30,7 +30,8 @@ from rclpy.qos import (DurabilityPolicy, HistoryPolicy, QoSProfile,
                         ReliabilityPolicy)
 
 from nav_msgs.msg import OccupancyGrid
-from th_system_msgs.msg import PinList, PinWarning
+from std_srvs.srv import Trigger
+from th_system_msgs.msg import MapSessionStatus, PinList, PinWarning
 from th_system_msgs.srv import EditPin, RegisterPin, ResolvePin
 
 
@@ -69,7 +70,7 @@ def _prepare_venue_dir() -> None:
             'pose': {'x': _OLD_POSE[0], 'y': _OLD_POSE[1], 'yaw': _OLD_POSE[2]},
             'registered_at': 0,
         }],
-        'map_instance_id': '',
+        'map_instance_id': 'map-seed',
     }
     with open(os.path.join(_VENUE_DIR, 'pins.yaml'), 'w', encoding='utf-8') as f:
         yaml.safe_dump(pins, f, allow_unicode=True, default_flow_style=False)
@@ -147,6 +148,7 @@ class TestPinReregister(unittest.TestCase):
     def _on_pins(self, msg: PinList):
         with self._lock:
             self.pins = list(msg.pins)
+            self.pins_generation = msg.map_instance_id
 
     def _on_warning(self, msg: PinWarning):
         with self._lock:
@@ -385,6 +387,73 @@ class TestPinReregister(unittest.TestCase):
                            f'薄い壁を越えた退避先 x={warn.retreat_x}')
         res = self._resolve('cancel')
         self.assertTrue(res.success)
+
+    # ── ピンの世代（位置を決めた地図。続きから再開・S-21 が使う）──
+    def _set_current_map(self, instance_id):
+        if not hasattr(self, '_status_pub'):
+            self._status_pub = self.node.create_publisher(
+                MapSessionStatus, '/map_session/status', 10)
+            deadline = time.monotonic() + 8.0
+            while (self._status_pub.get_subscription_count() == 0
+                   and time.monotonic() < deadline):
+                time.sleep(0.05)
+        msg = MapSessionStatus()
+        msg.slot = 'VENUE'
+        msg.mode = 'MAPPING'
+        msg.instance_id = instance_id
+        for _ in range(5):
+            self._status_pub.publish(msg)
+            time.sleep(0.1)
+
+    def _assert_generation(self, expected, what):
+        path = os.path.join(_VENUE_DIR, 'pins.yaml')
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            with open(path, encoding='utf-8') as f:
+                saved = (yaml.safe_load(f) or {}).get('map_instance_id')
+            with self._lock:
+                published = getattr(self, 'pins_generation', None)
+            if saved == expected and published == expected:
+                return
+            time.sleep(0.05)
+        self.fail(f'{what}: 世代が {expected!r} でない（保存 {saved!r}・配信 {published!r}）')
+
+    def _ok(self, res):
+        self.assertTrue(res.success, res.message)
+        return res
+
+    def test_pin_generation_follows_position_only(self):
+        self._set_current_map('gen-A')
+        ids = []
+        for x in (-3.0, -4.0):
+            res = self._ok(self._register_map_tap((x, -3.0), (x, -2.0), kind='PANEL'))
+            ids.append(res.pin.id)
+        self._assert_generation('gen-A', '登録')
+
+        # 制御系を起動し直した直後（まっさらな地図の新しい世代）の改名・順番・削除
+        self._set_current_map('gen-B')
+        self._ok(self._call_edit(id=ids[0], new_name='改名'))
+        self._assert_generation('gen-A', '改名')
+        req = EditPin.Request(id=ids[1], move=-1)
+        self._ok(self._call_service(EditPin, '/onsite/edit_pin', req))
+        self._assert_generation('gen-A', '順番')
+        self._ok(self._call_edit(id=ids[1], is_delete=True))
+        self._assert_generation('gen-A', '1 件の削除')
+        self._ok(self._call_edit(id=ids[0], update_pose=True, x=-3.0, y=-3.5))
+        self._assert_generation('gen-B', '登録し直し')
+
+        # いまの世代が分からないとき: 配電盤は前の世代のまま、待機場所は ''
+        self._set_current_map('')
+        self._ok(self._call_edit(id=ids[0], update_pose=True, x=-3.0, y=-3.6))
+        self._ok(self._register_map_tap((-5.0, -3.0), (-5.0, -2.0), kind='PANEL'))
+        self._assert_generation('gen-B', '世代が分からない配電盤')
+        self._ok(self._register_map_tap((-6.0, -3.0), (-6.0, -2.0), kind='HOME'))
+        self._assert_generation('', '世代が分からない待機場所')
+
+        self._set_current_map('gen-C')
+        req = Trigger.Request()
+        self._ok(self._call_service(Trigger, '/onsite/reset_pins', req))
+        self._assert_generation('gen-C', '全部消す')
 
     def test_reregister_keeps_id_and_name(self):
         """再登録で id と名前は変わらず、位置・向きだけ変わる（/onsite/pins で確認）。"""
