@@ -237,13 +237,16 @@ def score_pose(fld: LikelihoodField, ranges, angle_min: float, angle_increment: 
 # ------------------------------------------------------------
 def _coarse_candidates(fld: LikelihoodField, dxy: float, dyaw_deg: float,
                        center: Optional[Tuple[float, float]],
-                       radius: Optional[float]) -> np.ndarray:
+                       radius: Optional[float], side=None) -> np.ndarray:
     step = max(1, int(round(dxy / fld.res)))
     ys, xs = np.nonzero(fld.free[::step, ::step])
     wx = fld.ox + (xs * step + 0.5) * fld.res
     wy = fld.oy + (ys * step + 0.5) * fld.res
     if center is not None:
         keep = np.hypot(wx - center[0], wy - center[1]) <= radius
+        wx, wy = wx[keep], wy[keep]
+    if side is not None:
+        keep = _on_side(wx, wy, side)
         wx, wy = wx[keep], wy[keep]
     th = np.radians(np.arange(0.0, 360.0, dyaw_deg))
     th = (th + math.pi) % (2 * math.pi) - math.pi
@@ -257,7 +260,7 @@ def _coarse_candidates(fld: LikelihoodField, dxy: float, dyaw_deg: float,
 
 def _refine_grid(c, dxy: float, xy_step: float, dth_deg: float, th_step_deg: float,
                  center: Optional[Tuple[float, float]],
-                 radius: Optional[float]) -> np.ndarray:
+                 radius: Optional[float], side=None) -> np.ndarray:
     xs = np.arange(-dxy, dxy + 1e-9, xy_step)
     ts = np.radians(np.arange(-dth_deg, dth_deg + 1e-9, th_step_deg))
     gx, gy, gt = np.meshgrid(xs, xs, ts, indexing="ij")
@@ -266,7 +269,15 @@ def _refine_grid(c, dxy: float, xy_step: float, dth_deg: float, th_step_deg: flo
         # 範囲を指定されたときは、精密化でも範囲の外へ出さない
         keep = np.hypot(g[:, 0] - center[0], g[:, 1] - center[1]) <= radius + 1e-9
         g = g[keep]
+    if side is not None:
+        g = g[_on_side(g[:, 0], g[:, 1], side)]
     return g
+
+
+def _on_side(x, y, side) -> np.ndarray:
+    """side=(こちらの点, 相手の点)。こちらの点のほうが近い（同じは含む）位置。"""
+    (tx, ty), (ox, oy) = side
+    return np.hypot(x - tx, y - ty) <= np.hypot(x - ox, y - oy) + 1e-9
 
 
 def _wrap(a: float) -> float:
@@ -308,7 +319,8 @@ def search(fld: LikelihoodField, ranges, angle_min: float, angle_increment: floa
            clock=time.monotonic,
            min_range: float = LOCALIZE_DEFAULTS["min_range_m"],
            max_range: float = LOCALIZE_DEFAULTS["max_range_m"],
-           params: Optional[dict] = None) -> SearchResult:
+           params: Optional[dict] = None,
+           side=None) -> SearchResult:
     """姿勢の粗→細探索。
 
     center・radius を省略すると地図全域（global_localize）。両方与えると、中心から
@@ -319,6 +331,8 @@ def search(fld: LikelihoodField, ranges, angle_min: float, angle_increment: floa
     timeout_s: 所要時間の上限（秒）。超えたら打ち切って timed_out=True で返す。
       粗探索の途中なら best=None。精密化の途中なら、それまでに精密化できた最良を
       best に入れるが、m は 0（確度を主張しない）にする。
+    side: ((x, y), (x2, y2))。1 つ目の点のほうが近い位置だけを候補にする
+      （D130。始点側と終点側を分けて探し、同じ姿勢を 2 回数えない）。
     clock: 時計（試験で差し替える）。
     params: LOCALIZE_DEFAULTS の一部を上書きする辞書。
     """
@@ -348,7 +362,8 @@ def search(fld: LikelihoodField, ranges, angle_min: float, angle_increment: floa
                             timed_out=timed_out, elapsed_s=dl.elapsed(), n_coarse=n)
 
     # --- A: 粗探索（間引きビーム）。チャンクごとに時間を見る ---
-    A = _coarse_candidates(fld, p["coarse_xy_m"], p["coarse_yaw_deg"], center, radius)
+    A = _coarse_candidates(fld, p["coarse_xy_m"], p["coarse_yaw_deg"], center, radius,
+                           side)
     if len(A) == 0 or not valid.any():
         return done(n=len(A))
     sA = np.empty(len(A))
@@ -361,10 +376,10 @@ def search(fld: LikelihoodField, ranges, angle_min: float, angle_increment: floa
     top = _nms(A[:, :2], sA, int(p["n_top"]), p["nms_sep_m"])
 
     def refine(c0) -> Candidate:
-        B = _refine_grid(c0, *p["refine_b"], center, radius)
+        B = _refine_grid(c0, *p["refine_b"], center, radius, side)
         sB = score_poses(fld, ranges, angle_min, angle_increment, B, p["tol_mid_m"], valid)
         b = B[int(np.argmax(sB))]
-        C = _refine_grid(b, *p["refine_c"], center, radius)
+        C = _refine_grid(b, *p["refine_c"], center, radius, side)
         sC = score_poses(fld, ranges, angle_min, angle_increment, C, p["tol_fine_m"], valid)
         j = int(np.argmax(sC))
         return Candidate(float(C[j, 0]), float(C[j, 1]), _wrap(float(C[j, 2])), float(sC[j]))

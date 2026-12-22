@@ -1103,6 +1103,14 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_replay_out_and_back_node
     test/test_replay_out_and_back_node.py
     TIMEOUT 180)
+  # D130: 教示再生の向き（純コアと、state_manager＋route_recorder＋replay_runner の
+  # 本番の経路。起動試験は rclpy・numpy 要＝ホスト除外）
+  ament_add_pytest_test(test_replay_direction_core
+    test/test_replay_direction_core.py
+    TIMEOUT 30)
+  ament_add_pytest_test(test_replay_direction_node
+    test/test_replay_direction_node.py
+    TIMEOUT 600)
   # D114: 削除の純判定（plan_route_delete。ROS2 不要）
   ament_add_pytest_test(test_route_delete
     test/test_route_delete.py

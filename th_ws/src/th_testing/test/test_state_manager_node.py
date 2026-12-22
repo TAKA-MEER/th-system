@@ -714,6 +714,26 @@ class TestStateManagerNode(unittest.TestCase):
                 'ui.route_select', {'id': 'R1', 'reverse': True}, 'test')
             assert res.accepted, res.reject_reason_key
             assert res.rule_id == 'T-REPLAY-01'
+            # D130: 画面が付けてきた向きは控えない。load_route にも渡さない。
+            assert node._replay_route == {'id': 'R1'}
+            assert {e.name: e.args for e in res.effects}['load_route'] == \
+                {'route_id': 'R1'}
+
+            from th_system_msgs.msg import RouteStatus
+
+            def status(reverse, decided=True):
+                msg = RouteStatus()
+                msg.current.id = 'R1'
+                msg.points = 3
+                msg.reverse = reverse
+                msg.direction_decided = decided
+                node._on_route_status(msg)
+
+            # 向きが決まるまでは控えない。決まった後はいまの向きを写し続ける。
+            status(True, decided=False)
+            assert node._replay_route == {'id': 'R1'}
+            status(False)
+            status(True)
             assert node._replay_route == {'id': 'R1', 'reverse': True}
 
             node._fault_active = True
@@ -724,7 +744,7 @@ class TestStateManagerNode(unittest.TestCase):
 
             node._fault_active = False
             node._fault_severity = ''
-            res = node._process('ui.resume_yes', {}, 'test')
+            res = node._process('ui.resume_yes', {'reverse': False}, 'test')
             assert res.accepted, res.reject_reason_key
             assert res.rule_id == 'C-09c-localize', f'効いた行が違う: {res.rule_id}'
             assert (node.mode, node.state) == ('REPLAY', 'LOCALIZE')
