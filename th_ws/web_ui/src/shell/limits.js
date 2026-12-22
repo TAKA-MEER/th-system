@@ -97,10 +97,10 @@ export function stateToBlueButton(mode, stateName, attributes) {
 // このバーが解除できるのは UI 非常停止（/safety/estop_ui）だけ。重大フォルトで入った
 // ESTOP は押しても何も起きない（解除は W-1 の「確認」／「元のモードに戻る」）ので出さない。
 //   - 自分が押した（uiEngaged）あいだ
-//   - ESTOP で、UI 非常停止が実際に保持されているあいだ（再読込・別の端末が押した場合）
-// CARRY は従来どおり、押した直後（uiEngaged）には出る。
+//   - ESTOP・CARRY で、UI 非常停止が実際に保持されているあいだ（再読込・別の端末が押した場合。
+//     CARRY の窓は「下の『非常停止を解除する』を押す」と案内するので、帯が無いと抜けられない。D133）
 export function showEstopRelease(uiEngaged, mode, estopUi) {
-  return !!uiEngaged || (mode === 'ESTOP' && !!estopUi)
+  return !!uiEngaged || ((mode === 'ESTOP' || mode === 'CARRY') && !!estopUi)
 }
 
 // headerTone(mode, devMode, stale) -> 'estop' | 'carry' | 'dev' | 'normal'

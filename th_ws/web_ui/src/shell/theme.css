@@ -1335,11 +1335,22 @@ table.lst td.r{text-align:right}
 .win > footer > .help-wrap > .btn,.win > footer > .help-wrap > .reason-wrap{flex:1;min-width:0}
 .win > footer > .help-wrap > .reason-wrap > .btn{width:100%}
 /* 対処の 1 行（モックアップ .win .wl）・薄い 1 行（.wl.mut）・機体のボタンの絵（.pict） */
+/* 異常の窓のつながりの図（D123）。図の字が §1.2 の大きさを保つように、図があるときだけ窓を広げる */
+.win.has-diag{width:min(840px,calc(100% - 48px))}
+.win .w1-diag{background:var(--inset);border-radius:8px;margin-top:8px;padding:8px}
+.win .w1-diag svg{display:block;width:100%;height:auto}
+.win .w1-diag ~ .wl{margin-top:10px}
 .win .wl{font-size:18px;line-height:1.5;margin:0}
 .win .wl.mut{color:var(--mut);font-size:16px}
 .win .bodyw > .wl + .wl{margin-top:12px}
 .win .pict{display:flex;align-items:center;gap:18px}
-.win .pict svg{width:96px;height:96px;flex:none;color:var(--tx)}
+.win .pict svg{width:128px;height:110px;flex:none;color:var(--tx);margin-left:auto}
+/* 非常停止の窓の手順（D133）と、題の行の右端の時刻 */
+.win .estop-steps{margin:0;padding:0;list-style:none;counter-reset:step;font-size:18px;line-height:1.5;font-weight:700}
+.win .estop-steps li{counter-increment:step;display:flex;gap:14px}
+.win .estop-steps li::before{content:counter(step);flex:none}
+.win .estop-steps li + li{margin-top:6px}
+.win > header .win-time{margin-left:auto;flex:none;font-size:16px;font-weight:400;color:var(--mut)}
 /* 解除の帯（D52・D53。モックアップ .relbar）: 本文の下端の中央に重ねる（以前は本文の下に段を足し、本文の高さが縮んだ）。
    白地・黒の太い枠・角なし。300×56・字 20/800。説明の文は読み上げ用に残し、見た目は帯だけ */
 #release{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);padding:0;z-index:70}

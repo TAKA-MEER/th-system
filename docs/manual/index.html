@@ -971,7 +971,7 @@
   <figure class="shot full" data-shot="carry" data-alt="機体のボタンを押した画面"></figure>
   <ol class="legend" data-shot="carry">
     <li data-n="1"><b>異常の表示</b>「機体の非常停止ボタン」。</li>
-    <li data-n="2"><b>窓「非常停止」</b>解除のしかた（機体後部の赤いボタンを右へひねる）。解除バーは出ない。</li>
+    <li data-n="2"><b>非常停止の窓</b>題は「機体の非常停止ボタンが押されました」と押した時刻。下に手順と「回して戻す」絵。解除バーは出ない。画面の非常停止も押されているときは、題が「画面と機体の非常停止が押されました」になり、手順の 3 つ目に画面の解除が出る（そのときは解除バーも出る）。</li>
   </ol>
   <ul class="dots">
     <li>ボタンを戻すと窓の題が「非常停止を解除しました」に変わり、「確認」で閉じます。走行は再開しないので、改めて「走行する」「再開する」を押します。位置が変わったので、その後の走行は経路を計画し直します。</li>
@@ -986,8 +986,8 @@
   <p class="lead">走行中に異常（例：LiDAR 切断）が起きると、機体は一時停止し、窓が出ます。</p>
   <figure class="shot full" data-shot="fault" data-alt="異常の窓"></figure>
   <ol class="legend" data-shot="fault">
-    <li data-n="1"><b>異常の表示</b>ヘッダの下段に異常の名前（黄）。</li>
-    <li data-n="2"><b>異常の窓</b>赤い枠と × の印。題は何が起きたか＋対処 1 行。<b>隠せません</b>。異常が続く間は出し続ける。右列の「再開する」「中断」は押せない見た目。</li>
+    <li data-n="1"><b>異常の表示</b>ヘッダの下段に異常の名前（赤の ×）。</li>
+    <li data-n="2"><b>異常の窓</b>赤い枠と × の印。題は何が起きたか＋対処 1 行。同時の異常は全部出る。LiDAR・走行制御MCU の切断はつながりの図が出て、赤く塗られた装置から確かめる（両方切れたときは「機体の通信装置から先が切れています」）。<b>隠せません</b>。異常が続く間は出し続ける。右列の「再開する」「中断」は押せない見た目。</li>
   </ol>
   <div class="cols r6040">
     <div><figure class="shot" data-shot="fault-resolved"><figcaption>原因が消えたとき</figcaption></figure><ol class="legend one" data-shot="fault-resolved">
