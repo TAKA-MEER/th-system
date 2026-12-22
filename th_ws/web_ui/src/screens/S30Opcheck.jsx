@@ -30,6 +30,7 @@ import ScanMaskView from '../parts/ScanMaskView.jsx'
 import HoldButton from '../parts/HoldButton.jsx'
 import WheelSpeedView from '../parts/WheelSpeedView.jsx'
 import ResultMark from '../parts/ResultMark.jsx'
+import EstopPict from '../parts/EstopPict.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { StepsLayout } from '../shell/Layouts.jsx'
@@ -136,44 +137,6 @@ function useStickyVerdict(status, item) {
     }
   }, [status, item])
   return verdict
-}
-
-function EstopPict({ pushed }) {
-  return (
-    <svg viewBox="0 0 200 170" aria-hidden="true">
-      {/* 戻す絵の楕円の矢印: 奥（上側）の弧はボタンの後ろに隠れるよう先に描く。
-          右へひねる＝上から見て時計回りなので、手前（下側）の弧は右から左へ動き、左寄りに左向きの矢じりを置く。 */}
-      {!pushed && (
-        <path
-          data-testid="s30-estop-release-arrow-back"
-          d="M8 100A92 18 0 0 1 192 100"
-          stroke="currentColor" strokeWidth="7" fill="none" strokeLinecap="round"
-        />
-      )}
-      <rect x="30" y={pushed ? 96 : 80} width="140" height={pushed ? 40 : 56} rx="10" fill="#b71c1c" />
-      <rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" strokeWidth="2" />
-      {pushed
-        ? <path
-            data-testid="s30-estop-push-arrow"
-            d="M100 10v60M80 50l20 22 20-22"
-            stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round"
-          />
-        : (
-          <>
-            <path
-              data-testid="s30-estop-release-arrow"
-              d="M192 100A92 18 0 0 1 29.5 111.6"
-              stroke="currentColor" strokeWidth="7" fill="none" strokeLinecap="round"
-            />
-            <polygon
-              data-testid="s30-estop-release-arrowhead"
-              points="10,107 31.8,101.2 27.3,121.6"
-              fill="currentColor"
-            />
-          </>
-        )}
-    </svg>
-  )
 }
 
 function RobotMini() {

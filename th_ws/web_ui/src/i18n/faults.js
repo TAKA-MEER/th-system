@@ -79,3 +79,30 @@ export const FAULT_SEVERITY_LABELS = {
   RECOVERABLE: '回復',
   CRITICAL: '重大',
 }
+
+// ── 状態の帯（Spec-webui.md §1.0.1・D123）の「次にすること」。短く 1 つだけ。
+// FAULT_SHORT_LABELS の全種別に在ることを test/unit/state-band.test.js が縛る。
+export const FAULT_NEXT_LABELS = {
+  LIDAR_LOST: '電源とケーブルを確かめる',
+  ESP32_DISCONNECTED: '電源とシリアルケーブルを確かめる',
+  PERSON_TRACKER_LOST: 'LiDAR の見える範囲に立つ',
+  UI_DISCONNECTED: 'タブレットの通信を確かめる',
+  LIMITER_DEAD: 'PC の start.sh を起動し直す',
+  MUX_DEAD: 'PC の start.sh を起動し直す',
+  DRIVE_RUNAWAY: 'クローラまわりを確かめる',
+  STATE_INCONSISTENT: 'PC の start.sh を起動し直す',
+  LOCALIZATION_LOST: 'メインメニューから位置を合わせ直す',
+  ESTOP_BYPASS_ACTIVE: '走行制御MCU の設定を確かめる',
+  CONTROLLER_CONFLICT: 'もう一方の PC の制御系を止める',
+}
+export const FAULT_NEXT_UNKNOWN = '機体の状態を確かめる'
+
+export function faultNextLabel(faultType) {
+  return FAULT_NEXT_LABELS[faultType] ?? FAULT_NEXT_UNKNOWN
+}
+
+// LiDAR と走行制御MCU が両方切れたとき、帯の「▸」の後ろに並べる装置の名前。
+export const FAULT_DEVICE_LABELS = {
+  LIDAR_LOST: 'LiDAR',
+  ESP32_DISCONNECTED: '走行制御MCU',
+}

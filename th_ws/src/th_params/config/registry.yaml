@@ -1845,6 +1845,24 @@
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-transit-localize-options.md §3"
   note: "A-24: 最近点との距離の差がこの値以内の点が複数あるときだけ、進行方向と機体の向きの差で途中復帰の点を選ぶ（行きと帰りが重なる経路の前後関係を解く）。0.3 は出発点で P6 の実スキャンで詰める（search_radius_m と同じ扱い）"
 
+- name: replay_end_near_m
+  unit: m
+  class: b
+  status: given
+  value: 1.0
+  consumers: [replay_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-transit.md §4.3"
+  note: "D130: 決まった自己位置が経路の端の点からこの距離以内なら「端にいる」とみなして向きを選ぶ。始点と終点がこの距離以内の経路は端の近い経路（一周・行って戻る）として向きを切り替えない。探し直しで「別の場所」とみなす距離にも使う。1.0 は人が印に置く誤差と推定の誤差を見込んだ仮の値（実機未計測）"
+
+- name: replay_end_margin
+  unit: ratio
+  class: b
+  status: given
+  value: 0.10
+  consumers: [replay_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-transit.md §4.3"
+  note: "D130: 始点側と終点側の探索の一致度 s の差がこれ未満（別の場所）なら「始点側か終点側か確かめてください」を出す。仮の値・実機未計測。合成の地図（雑音 0.02 m・遮蔽 0〜15%）で、形の違う両端は差 0.156 以上、そっくりな両端は 0.000〜0.068、奥行きが 0.4 m 違うだけの両端は 0.077〜0.165 だった"
+
 - name: factor
   unit: null
   class: b

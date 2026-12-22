@@ -3,9 +3,10 @@
 // 検証する。ROS / React 不要の純関数なので node --test で直接走る。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   GOTO_BLOCKED_MODES, NAV_MODES, VENUE_GATED_MODES, abortAvailable, atHomeHeading, jogAllowedForMode, onsiteReasons,
-  prepSteps, remainingToDest, runBlockedByVenue, testSteps,
+  prepSteps, remainingToDest, runBlockedByVenue, testSteps, ARRIVAL_XY_TOL_M, destArrived, showsRemaining,
 } from '../../src/screens/onsiteSteps.js'
 import { OP_BUTTON_KINDS } from '../../src/parts/opKinds.js'
 
@@ -495,4 +496,45 @@ test('onsiteReasons: 会場地図を開くまで（IDLE・AT_HOME）は 4 つと
   assert.equal(onsiteReasons({ mode: 'AT_PANEL', stateName: 'IDLE_P', attributes: {}, pins, mapOpened: false }).destHome, undefined)
   assert.equal(onsiteReasons({ mode: 'PANEL_NAV', stateName: 'NAV', attributes: {}, pins, mapOpened: false }).destHome, 'goto_moving')
   assert.equal(onsiteReasons({ mode: 'AT_HOME', stateName: 'IDLE_H', attributes: {}, pins, mapOpened: false, venueUnloaded: true }).destHome, 'venue_not_loaded')
+})
+
+// D134: 着いたら右列 ① の「残り」を出さない。
+const HOME_PIN = { id: 'h', kind: 'HOME', pose: { position: { x: 70, y: 190 } } }
+
+test('到着の許容差は機体側の arrival_xy_tol_m と同じ', () => {
+  const yaml = readFileSync(new URL('../../../src/th_params/config/registry.yaml', import.meta.url), 'utf8')
+  const m = yaml.match(/- name: arrival_xy_tol_m\b[\s\S]*?\n\s+value: ([0-9.]+)/)
+  assert.ok(m, 'registry.yaml に arrival_xy_tol_m が無い')
+  assert.equal(ARRIVAL_XY_TOL_M, Number(m[1]))
+})
+
+test('着いた判定: 向き合わせ中と、待機場所の許容差の中', () => {
+  const near = { x: 69.9, y: 190 }
+  const far = { x: 69.8, y: 190 }
+  assert.equal(destArrived('PANEL_NAV', 'ALIGN', [], null), true)
+  assert.equal(destArrived('SUMMON', 'ALIGN', [], null), true)
+  assert.equal(destArrived('PANEL_NAV', 'NAV', [HOME_PIN], near), false)
+  assert.equal(destArrived('HOME_NAV', 'NAV', [HOME_PIN], near), true)
+  assert.equal(destArrived('HOME_NAV', 'NAV', [HOME_PIN], far), false)
+  assert.equal(destArrived('HOME_NAV', 'PAUSE', [HOME_PIN], near), false)
+  assert.equal(destArrived('HOME_NAV', 'BLOCKED', [HOME_PIN], near), false)
+  assert.equal(destArrived('HOME_NAV', 'NAV', [], near), false)
+  assert.equal(destArrived('HOME_NAV', 'NAV', [HOME_PIN], null), false)
+  assert.equal(destArrived('HOME_NAV', 'NAV', [HOME_PIN], { ...near, frame: 'odom' }), false)
+})
+
+test('「残り」は移動中・経路待ち・一時停止中で、まだ着いていない間だけ', () => {
+  for (const mode of ['PANEL_NAV', 'SUMMON', 'HOME_NAV']) {
+    for (const state of ['NAV', 'BLOCKED', 'PAUSE']) {
+      assert.equal(showsRemaining(mode, state, false), true, `${mode}/${state}`)
+      assert.equal(showsRemaining(mode, state, true), false, `${mode}/${state} 着いた`)
+    }
+    for (const state of ['ALIGN', 'POINT', 'WAIT_CLEAR']) {
+      assert.equal(showsRemaining(mode, state, false), false, `${mode}/${state}`)
+    }
+  }
+  for (const state of ['IDLE_P', 'PAUSE', 'WORKING', 'ADJUST']) {
+    assert.equal(showsRemaining('AT_PANEL', state, false), false, `AT_PANEL/${state}`)
+  }
+  assert.equal(showsRemaining('AT_HOME', 'PAUSE', false), false)
 })

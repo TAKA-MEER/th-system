@@ -690,19 +690,21 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
   await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
 
   await setTestPersonTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
+  // D135: 見失いの文はレーダーに出さず、状態の帯の 1 か所だけ
+  await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
   await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar-lost"]')).toHaveCount(0)
 
   await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-lost"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
+  await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toHaveCount(1)
 })
 
 test('見失った状態でも候補をタップして選び直せる（SUMMON/POINT）', async ({ page }) => {
   await goto21(page, IDLE, { openVenueMap: { success: true, message: '' }, targets: { ...TARGETS, is_lost: true } })
   await unlockOnsiteVenueMap(page)
   await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
-  await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
   await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
   await page.locator('[data-testid="radar-cand-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')

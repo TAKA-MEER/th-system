@@ -216,6 +216,28 @@ export function atHomeHeading(pins = [], robotPose = null) {
   return onHomePin(home, panels, robotPose) ? 'HOME' : 'MIDWAY'
 }
 
+// 到着の許容差 [m]。機体側の registry `arrival_xy_tol_m` と同じ値（単体試験が突き合わせる）。
+export const ARRIVAL_XY_TOL_M = 0.12
+
+/**
+ * 行き先に着いているか（着いてから向きを合わせている間を含む。D134）。
+ * PANEL_NAV・SUMMON の向き合わせは状態 ALIGN。HOME_NAV には ALIGN が無く、
+ * 機体は NAV のまま向きを合わせるので、待機場所ピンが到着の許容差に入ったかで見る。
+ */
+export function destArrived(mode, stateName, pins = [], robotPose = null) {
+  if (stateName === 'ALIGN') return mode === 'PANEL_NAV' || mode === 'SUMMON'
+  if (mode !== 'HOME_NAV' || stateName !== 'NAV') return false
+  const home = pins.find((p) => p?.kind === 'HOME') ?? null
+  if (!home || !robotPose || poseFrameUnknown(robotPose)) return false
+  return distTo(home, robotPose) < ARRIVAL_XY_TOL_M
+}
+
+/** 右列 ① に「残り」を出すか。移動中・経路待ち・一時停止中で、まだ着いていない間だけ。 */
+export function showsRemaining(mode, stateName, arrived) {
+  return !arrived && GOTO_BLOCKED_MODES.includes(mode)
+    && ['NAV', 'BLOCKED', 'PAUSE'].includes(stateName)
+}
+
 function currentIndexOf(done) {
   const i = done.findIndex((d) => !d)
   return i === -1 ? done.length - 1 : i

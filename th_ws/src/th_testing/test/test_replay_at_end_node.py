@@ -3,7 +3,7 @@
 本物の state_manager＋route_recorder＋replay_runner を launch_testing で
 立ち上げる。odom 経路を順再生で読み、機体を終点位置へ移すと
 /route/status の at_end=true になり、ui.run が replay_at_end で拒否され
-（状態は READY のまま・速度指令なし）、READY から逆再生で選び直すと
+（状態は READY のまま・速度指令なし）、READY で「始点へ」に変えると
 at_end=false になって ui.run が通る。走り始めたあとの再開は拒否されない。
 
 rclpy 要＝ホスト除外（CLAUDE.md の ROS 試験一覧に載せる）。TIMEOUT 180。
@@ -176,7 +176,7 @@ class TestReplayAtEndNode(unittest.TestCase):
         res = self._trigger('ui.enter_mode', {'mode': 'REPLAY'})
         assert res.accepted, f'REPLAY に入れない: {res.reject_reason_key}'
         assert self._wait_state('REPLAY', 'ROUTE_SEL')
-        res = self._trigger('ui.route_select', {'id': _ROUTE_ID, 'reverse': False})
+        res = self._trigger('ui.route_select', {'id': _ROUTE_ID})
         assert res.accepted, f'選べない: {res.reject_reason_key}'
         assert self._wait_state('REPLAY', 'READY')
 
@@ -199,13 +199,13 @@ class TestReplayAtEndNode(unittest.TestCase):
                    if abs(c.linear.x) > 1e-9 or abs(c.angular.z) > 1e-9]
         assert not nonzero, f'拒否されたのに速度指令が出た: {nonzero[:3]}'
 
-        # READY から逆再生で選び直す（同じ経路・逆向き）。
-        res = self._trigger('ui.route_select', {'id': _ROUTE_ID, 'reverse': True})
-        assert res.accepted, f'READY から選び直せない: {res.reject_reason_key}'
+        # READY で向きを「始点へ」に変える（D130。位置は探し直さない）。
+        res = self._trigger('ui.replay_direction', {'reverse': True})
+        assert res.accepted, f'向きを変えられない: {res.reject_reason_key}'
         assert self._wait_state('REPLAY', 'READY')
         st = self._wait_status(
             lambda s: s.current.id == _ROUTE_ID and s.reverse and not s.at_end,
-            what='逆再生で at_end=false の status')
+            what='始点へで at_end=false の status')
         self.assertFalse(st.at_end)
 
         res = self._trigger('ui.run')

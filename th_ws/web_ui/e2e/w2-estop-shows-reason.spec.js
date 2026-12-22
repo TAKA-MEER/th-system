@@ -24,13 +24,13 @@
 import { test, expect } from '@playwright/test'
 import { gotoWithState, setTestState, setTestFault, setTestActiveFaults } from './helpers.js'
 
-// UIR-F1（Spec-webui §4 W-2・モックアップ abWindow の carry）: 窓は題「非常停止」と戻し方の 1 行。
+// UIR-F1（Spec-webui §4 W-2・モックアップ abWindow の carry）: 窓は題「機体の非常停止ボタンが押されました」と戻し方の手順。
 // 以前の「駆動は既に切れています」は窓から外した（画面の非常停止を押して機体が拒んだときだけ理由を出す。下の試験）。
-test('W-2 (機体のボタン) は題「非常停止」と戻し方の 1 行を出し、ヘッダは「機体の非常停止ボタン」', async ({ page }) => {
+test('W-2 (機体のボタン) は題「機体の非常停止ボタンが押されました」と戻し方の手順を出し、ヘッダは「機体の非常停止ボタン」', async ({ page }) => {
   await gotoWithState(page, { mode: 'CARRY', estop_hw: true })
-  await expect(page.getByTestId('w2-title')).toHaveText('非常停止')
-  await expect(page.locator('.win.carry.show')).toContainText('機体後部の赤いボタンを右へひねって戻す')
-  await expect(page.locator('#faultTx')).toHaveText('機体の非常停止ボタン')
+  await expect(page.getByTestId('w2-title')).toContainText('機体の非常停止ボタンが押されました')
+  await expect(page.locator('.win.carry.show')).toContainText('機体のボタンを回して戻す')
+  await expect(page.getByTestId('band-item')).toHaveText(['機体の非常停止ボタン'])
   await expect(page.locator('#modePill')).toHaveText('非常停止中')
 })
 

@@ -420,8 +420,15 @@ export const S13_REC_DIRECTION = '新規か既存かを選ぶと、すぐに記�
 export const S14_TAB_REPLAY = '再生'
 export const S14_SELECT_TITLE = '経路を選択'
 export const S14_EMPTY = '教示済みの経路がありません'
-export const S14_FWD = '順再生'
-export const S14_REV = '逆再生'
+// D130: 進む向き（「順再生」「逆再生」の語は画面に出さない）
+export const S14_DIR_TITLE = '進む向き'
+export const S14_DIR_TO_START = '始点へ'
+export const S14_DIR_TO_END = '終点へ'
+export const S14_DIR_REASON_RUN = '停止中に変更'
+export const S14_DIR_REASON_SEARCHING = '位置を探しています'
+export const S14_DIR_REASON_UNDECIDED = '位置が決まると選べます'
+export const S14_NOTE_AMBIGUOUS = '機体がいるのは始点側か終点側か、確かめてください'
+export const S14_NOTE_OPPOSITE_FAILED = '反対の端では位置が合いません'
 export const S14_PROCEED = 'この経路で進む'
 export const S14_PROCEED_NO_ROUTE = '記録した経路がありません'
 export const S14_PROCEED_NO_SELECT = '経路を選んでください'
@@ -434,7 +441,7 @@ export const S14_POSE_LOCALIZE_TIMEOUT =
   '初期姿勢を推定できません。機体を始点マークに置き直すか、教示からやり直してください'
 export const S14_POSE_READY = `推定できました。地図と位置を確認して『${TOGGLE_REPLAY}』を押してください`
 export const S14_POSE_RUN = '再生中'
-export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。終了を押してください）'
+export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。戻るなら再生する、終わるなら終了を押してください）'
 // WS-9P (2026-09-04): PAUSE は終端到達だけでなくフォルト・ジョグ介入・停止ボタンでも
 // 起きる。以前はすべて上の「終了を押してください」を出していたため、ESP32 が一瞬
 // 途切れて止まっただけの操作者に「もう終わりだ」と誤って案内していた。
@@ -481,8 +488,9 @@ export const S14_START_LABEL = '始点'
 // 経路を選び直す（§3.7。一時停止中だけ。T-REPLAY-11）。押せない間の理由も出す。
 export const S14_RESELECT = '経路を選び直す'
 export const S14_RESELECT_REASON = '再生の前か一時停止中に選び直せます'
-export const S14_AT_END_FWD = '機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）'
-export const S14_AT_END_REV = '機体は経路の始点にいます。終点へ戻すか、順再生を選んでください（「経路を選び直す」から）'
+// 向かう先の端にもういるとき（#52・D130）。END＝終点へ向かう向きで終点にいる
+export const S14_AT_END_FWD = '機体は終点にいます'
+export const S14_AT_END_REV = '機体は始点にいます'
 // 経路を選ぶまでは「再生」は押せない（§3.7 入口）。押せない理由（§3.3.3）。
 export const S14_SELECT_REASON = '経路を選んでから'
 // 「地図全体から探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
@@ -657,13 +665,6 @@ export const S20_REASON_REREG_PERSON = '人の位置での登録し直しは機�
 
 // 対象選択レーダー（parts/RadarSelect.jsx。S-20 / S-21 で共用。Spec-webui.md §9.1）。
 export const RADAR_ARIA = '対象選択レーダー'
-export const RADAR_LOST = '対象を見失っています'
-// 実機で確認（2026-09-08）: multiple_sensor_person_tracking は require_explicit_target_selection
-// が既定 true なので、対象を見失うと自動では再取得しない（安全設計。誤って別人を追わない）。
-// 一方で脚検出（候補）自体は見失っている間も届き続けるので、タップで選び直せるようにする必要が
-// ある。以前は isLost の間、候補を隠して「見失っています」だけを出していたため、候補が複数いる
-// （＝自動再選択が働かない）と操作者に選び直す手段が無いまま復帰不能になっていた。
-export const RADAR_LOST_RESELECT = '対象を見失いました。候補をタップして選び直してください'
 export const RADAR_EMPTY = '試験員が検出されていません'
 export const RADAR_SELECTED = '対象'
 // 左上の見出しが無いレーダー（S-20・S-21 の小窓）だけで、選んでいる候補に添える（D131）
@@ -972,11 +973,14 @@ export const S50_FONT_TITLE = '文字サイズ'
 export const S50_FONT_NORMAL = '標準'
 export const S50_FONT_LARGE = '大'
 export const S50_FONT_XLARGE = '特大'
-// SG-C14: 表示タブ（音声 ON/OFF のみ・縦横の固定 3 択・コストマップ表示/非表示）。
+// SG-C14: 表示タブ（タブレットの音の出す／出さない・縦横の固定 3 択・コストマップ表示/非表示）。
 // いずれもブラウザに記憶され、すぐ反映される（機体を動かさない表示だけの設定）。
-export const S50_VOICE_TITLE = '音声'
-export const S50_VOICE_ON = 'ON'
-export const S50_VOICE_OFF = 'OFF'
+export const S50_VOICE_TITLE = 'タブレットの音'
+export const S50_VOICE_ON = '出す'
+export const S50_VOICE_OFF = '出さない'
+export const S50_VOICE_TEST = '試しに鳴らす'
+export const S50_VOICE_TEST_OFF = '「出す」にすると鳴らせます'
+export const S50_VOICE_UNAVAILABLE = 'この端末では音を出せません'
 export const S50_ORIENTATION_TITLE = '縦横の固定'
 export const S50_ORIENTATION_AUTO = '自動'
 export const S50_ORIENTATION_PORTRAIT = '縦固定'

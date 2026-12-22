@@ -20,6 +20,9 @@ const DEFAULT_TARGETS = {
   lost_reason: '',
 }
 
+// TEST_MODE で購読者が複数いても全員に届ける（画面と、シェルの見失いの記憶）。
+const _testSinks = new Set()
+
 export function usePersonTargets(ros) {
   const topicRef = useRef(null)
   const [targets, setTargets] = useState(
@@ -28,8 +31,10 @@ export function usePersonTargets(ros) {
   // TEST_MODE: let e2e mutate the seeded targets after mount.
   useEffect(() => {
     if (!TEST_MODE) return undefined
-    window.__thSetTestPersonTargets = (v) => setTargets({ ...DEFAULT_TARGETS, ...(v ?? {}) })
-    return () => { delete window.__thSetTestPersonTargets }
+    const sink = (v) => setTargets({ ...DEFAULT_TARGETS, ...(v ?? {}) })
+    _testSinks.add(sink)
+    window.__thSetTestPersonTargets = (v) => { _testSinks.forEach((fn) => fn(v)) }
+    return () => { _testSinks.delete(sink) }
   }, [])
 
   // Real mode: hold a rosbridge Topic across re-renders.

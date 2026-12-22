@@ -11,6 +11,7 @@
 // 今の時点で動いてしまう画面は FIXME に理由を書いて test.fixme にする（画面ごとの段で外す）。
 import { test, expect } from '@playwright/test'
 import { GUIDES } from '../src/i18n/guides.js'
+import { isBandGuide } from '../src/shell/stateBand.js'
 
 const PIN = (id, name, kind, x, y) => ({
   id, name, kind, registered_at: '',
@@ -33,7 +34,7 @@ const ONSITE = {
   __thTestMapSession: { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x' },
 }
 // 帯（W-3 の案内。/system/effect の guide）。揺らしたら帯が本当に出たことも確かめる（出ていなければ何も揺らしていない）
-const GUIDE = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'summon_clear_timeout' }) }
+const GUIDE = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'register_rejected' }) }
 const banner = async (page) => {
   await page.evaluate((m) => window.__thSetTestSystemEffect(m), GUIDE)
   await expect(page.getByTestId('w3-guide')).toBeVisible()
@@ -301,8 +302,9 @@ for (const size of SIZES) {
 // 以前の「帯あり」は S-20・S-21・S-00・S-01・S-30・S-31・S-40・S-50 に無く、S-20/S-21 と
 // 型の無い画面で帯が本文を押し下げていたのを見逃した。
 // ---------------------------------------------------------------------------
-const HOME_ARRIVED = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'home_arrived' }) }
-const LONGEST_KEY = Object.keys(GUIDES).reduce((a, k) => (GUIDES[k].length > GUIDES[a].length ? k : a))
+// D123 で状態の帯（ヘッダ）へ移した案内は W-3 に出ない。W-3 に残るものを使う
+const SHORT = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: 'register_rejected' }) }
+const LONGEST_KEY = Object.keys(GUIDES).filter((k) => !isBandGuide(k)).reduce((a, k) => (GUIDES[k].length > GUIDES[a].length ? k : a))
 const LONG_DETAIL = '保存先 /home/robot/th_ws/data/venue/maps/第二実験棟の東側配電盤まわり_2026-12-15 が書き込み不可です'
 const LONGEST = { name: 'guide', dest: 'WebUI', args_json: JSON.stringify({ key: LONGEST_KEY, detail: LONG_DETAIL }) }
 const GUIDE_CASES = [
@@ -368,10 +370,10 @@ for (const size of SIZES) {
       const before = await snapshot(page)
       expect(Object.keys(before).length, '比較対象が空').toBeGreaterThan(5)
       expect(Object.keys(before).some((k) => k.startsWith('push:')), '押すものが 1 つも無い').toBe(true)
-      await page.evaluate((m) => window.__thSetTestSystemEffect(m), HOME_ARRIVED)
+      await page.evaluate((m) => window.__thSetTestSystemEffect(m), SHORT)
       const g = page.getByTestId('w3-guide')
       await expect(g).toBeVisible()
-      await expect(g).toHaveText(GUIDES.home_arrived)
+      await expect(g).toHaveText(GUIDES.register_rejected)
       await page.waitForTimeout(100)
       sameSet(before, await snapshot(page), '帯が出ている間')
       await page.getByTestId('w3-guide-close').click()
@@ -383,7 +385,7 @@ for (const size of SIZES) {
 
     test(`${c[0]}（${size.name}）: 案内の帯の置き場（最長の文でも）`, async ({ page }) => {
       await openCase(page, size, c)
-      for (const effect of [HOME_ARRIVED, LONGEST]) {
+      for (const effect of [SHORT, LONGEST]) {
         await page.evaluate((m) => window.__thSetTestSystemEffect(m), effect)
         await expect(page.getByTestId('w3-guide')).toBeVisible()
         await page.waitForTimeout(100)

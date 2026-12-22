@@ -15,13 +15,20 @@ import { IconRelease } from '../parts/icons.jsx'
 import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
+import { useBandSave } from './useBandSave.js'
+import { useArrivedEnd } from './useArrivedEnd.js'
+import { useTargetMemory } from './useTargetMemory.js'
+import { TargetGhostContext } from './targetGhost.js'
+import { stateBandItems, nextBandExpiryMs } from './stateBand.js'
+import { attachTabletSound, updateTabletSound } from './tabletSound.js'
+import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { stampToMs } from './effectDispatch.js'
 import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS, waitingChip } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
 import { HeaderChipContext } from './headerChip.js'
-import { ESTOP_RELEASE_NOTE, ESTOP_RELEASE_BUTTON, stopReasonLabel } from '../i18n/states.js'
+import { ESTOP_RELEASE_NOTE, ESTOP_RELEASE_BUTTON } from '../i18n/states.js'
 import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
 import { readDevMode, DEV_MODE_EVENT } from '../parts/devMode.js'
@@ -158,9 +165,17 @@ function AppShellInner({ screenName, screenId, children }) {
   const frozen = mode === 'ESTOP' || mode === 'CARRY'
   const estopHw = !!state?.estop_hw
 
-  // 1b-6 (SG-B2): /system/effect の guide を W-3 の帯に出す。since は
+  // 1b-6 (SG-B2): /system/effect の guide を W-3 の帯と状態の帯に出す。since は
   // 今のモード／状態に入った時刻 (自動クローズの比較用)。
-  const { guideKey, guideDetail, closeGuide } = useGuideBanner(ros, mode, stampToMs(state?.since), estopHw, stateName)
+  const personTargets = usePersonTargets(ros)
+  const { guideKey, guideDetail, closeGuide, bandGuides } = useGuideBanner(
+    ros, mode, stampToMs(state?.since), estopHw, stateName,
+    { unsaved: state?.unsaved, targets: personTargets })
+  const bandSave = useBandSave(ros, mode, stateName)
+  // D130: 到着の案内が出ている間は、着いた端の名前を持ち続ける
+  const arrivedEnd = useArrivedEnd(ros, bandGuides.some((g) => g.key === 'route_end') ? 'route_end' : null)
+  // D135: 対象を見失ったことと最後に見えた位置。帯の文とレーダーの点線の丸が使う
+  const targetMemory = useTargetMemory(ros, mode)
 
   // 1b-7 (SG-B3): /system/effect の ask_save／ask_save_if_unsaved を W-4 の
   // 保存確認に出す。「はい」→ ui.save（保存）、「いいえ」→ ui.discard（破棄）。
@@ -302,9 +317,6 @@ function AppShellInner({ screenName, screenId, children }) {
     const t = setTimeout(() => setObstacleTick((x) => x + 1), Math.max(0, wake - Date.now()) + 1)
     return () => clearTimeout(t)
   }, [stopReasonKey, rawStopReasonKey, canMoveNow])
-  const stopBanner = stopReasonLabel(stopReasonKey)
-  // 経路が塞がれた（再試行中）は注意の帯にする（明るい地・濃い文字）。
-  const stopBannerWarn = stopReasonKey === 'blocked'
 
   // D122（#39）: 障害物で止まっている間だけ、動いているという札を「障害物待ち」に替える。
   // 判断は limits.js の waitingChip（時刻は引数）。ここは時計と、保ちが切れたときの
@@ -326,6 +338,26 @@ function AppShellInner({ screenName, screenId, children }) {
   const lastRejectReason = state?.last_reject_reason ?? ''
 
   if (!w1Active) w1FaultTypeRef.current = ''
+
+  // D123: ヘッダ下段の状態の帯。何を出すかは stateBand.js の 1 か所。
+  const bandItems = stateBandItems({
+    nowMs: Date.now(), stale, activeFaultTypes, fault, mode, stateName, screenId,
+    estopUi, estopHw, estopFromUi: !!state?.estop_from_ui, w1Active, stopReasonKey,
+    guides: bandGuides, registerLostShown: guideKey === 'register_target_lost',
+    autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
+    arrivedEnd,
+  })
+  // D132: 帯に出たものをそのまま音と振動にする（鳴らす条件は bandSound.js）。
+  useEffect(() => attachTabletSound(), [])
+  useEffect(() => { updateTabletSound(bandItems, uiEngaged) })
+  // 「保存しました」は次の受信を待たず、時計で消す。
+  const [, setBandTick] = useState(0)
+  const bandExpiry = nextBandExpiryMs({ nowMs: Date.now(), save: bandSave })
+  useEffect(() => {
+    if (bandExpiry == null) return undefined
+    const t = setTimeout(() => setBandTick((x) => x + 1), Math.max(0, bandExpiry - Date.now()) + 1)
+    return () => clearTimeout(t)
+  }, [bandExpiry])
   // 履歴の窓は W-1／W-2 より下（それらが出ている間は開かない）。
   const historyShown = historyOpen && !(w1Active && !w1Acked) && mode !== 'CARRY'
 
@@ -398,11 +430,8 @@ function AppShellInner({ screenName, screenId, children }) {
         stateName={stateName}
         stale={stale}
         zone={zone}
-        fault={fault}
         devMode={devMode}
         estopEngaged={uiEngaged || mode === 'ESTOP'}
-        estopFromUi={!!state?.estop_from_ui}
-        estopHw={estopHw}
         onEstopClick={handleEstopClick}
         faultBadgeVisible={w1Active && w1Acked}
         onFaultBadgeClick={() => setW1Acked(false)}
@@ -411,9 +440,7 @@ function AppShellInner({ screenName, screenId, children }) {
           return rec && isWithinRecentWindow(rec, Math.floor(Date.now()/1000)) ? recentFaultText(rec) : null
         })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
-        autoBrakeOff={state?.auto_brake === false}
-        stopBanner={!w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED') ? stopBanner : null}
-        stopBannerWarn={stopBannerWarn}
+        bandItems={bandItems}
         chipOverride={chipOverride}
         obstacleWaiting={waitChip.shown}
       />
@@ -436,7 +463,9 @@ function AppShellInner({ screenName, screenId, children }) {
           <HeaderChipContext.Provider value={setChipOverride}>
           <ScreenFrozenContext.Provider value={frozen}>
             <main id="body" inert={frozen ? '' : undefined}>
-              <BodyErrorBoundary>{children}</BodyErrorBoundary>
+              <TargetGhostContext.Provider value={targetMemory.ghost}>
+                <BodyErrorBoundary>{children}</BodyErrorBoundary>
+              </TargetGhostContext.Provider>
             </main>
           </ScreenFrozenContext.Provider>
           </HeaderChipContext.Provider>

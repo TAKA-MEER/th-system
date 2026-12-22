@@ -165,7 +165,7 @@ test('(c2) 継続中のフォルトがある間は、ヘッダは現在のフォ
   await expect(page.getByTestId('recent-fault')).toBeVisible()
   await setTestFault(page, { active: true, fault_type: 'UI_DISCONNECTED', severity: 'RECOVERABLE' })
   await expect(page.getByTestId('recent-fault')).toHaveCount(0)
-  await expect(page.locator('#faultTx')).toContainText('タブレット')
+  await expect(page.locator('[data-testid="band-item"][data-key="UI_DISCONNECTED"]')).toContainText('タブレット')
 })
 
 test('(e) S-50 の「フォルト履歴」タブに同じ一覧が出る', async ({ page }) => {

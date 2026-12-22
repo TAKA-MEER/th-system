@@ -100,7 +100,7 @@ SHOTS = [
     ]),
     S("s13-saved", "st('manual','saved',{teach:true})", [(1, "#dev .hdr .mst", "l"), (2, "#dev .rcol .b::保存", "l")]),
     S("s14-select", "st('replay','select')", [
-        (1, "#dev .rtl", "tl"), (2, "#dev .rt::地図の画像なし", "r"), (3, "#dev .card.wide .mseg", "l"), (4, "#dev .b.fwd::この経路で進む", "l"),
+        (1, "#dev .rtl", "tl"), (2, "#dev .rt::地図の画像なし", "r"), (3, "#dev .b.fwd::この経路で進む", "l"),
     ]),
     S("s14-loading", "st('replay','loading')", [(1, "#dev .mainv", "tl")]),
     S("s14-search", "st('replay','search')", [
@@ -108,7 +108,7 @@ SHOTS = [
     ]),
     S("s14-ready", "st('replay','ready')", [(1, "#dev .rcol .where", "l"), (2, "#dev .rcol .tg .go-run", "l")], clip="#dev .rcol .rops", pad=8),
     S("s14-run", "st('replay','run')", [
-        (1, "#dev .mainv", "tl"), (2, "#dev .rcol .where", "l"), (3, "#dev .rcol .tg", "l"), (4, "#dev .rcol .rrow .mseg", "l"), (5, "#dev .rcol .rjog", "l"),
+        (1, "#dev .mainv", "tl"), (2, "#dev .rcol .where", "l"), (3, "#dev .rcol .tg", "l"), (4, "#dev .rcol .mseg[data-help=\"speed\"]", "l"), (5, "#dev .rcol .rjog", "l"),
     ]),
     S("s14-paused", "st('replay','paused')", [
         (1, "#dev .rcol .tg .go-run", "l"), (2, "#dev .rcol .b::経路を選び直す", "l"),

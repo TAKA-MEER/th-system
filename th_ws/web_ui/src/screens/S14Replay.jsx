@@ -1,13 +1,16 @@
 // screens/S14Replay.jsx — S-14, 教示再生 (SCREEN_NAMES.S14 in i18n/screens.js).
 // Spec-webui.md §3.7。型「走らせる」（RunLayout）。タブは無い。
 //
-// 入口は主表示の中央のカード（経路の一覧・順再生│逆再生・「この経路で進む」）。
+// 入口は主表示の中央のカード（経路の一覧・「この経路で進む」）。進む向き（始点へ│終点へ。
+// D130）は機体が位置から決め、右列 ③ で切り替える（画面は機体の /route/status を映すだけ）。
 // 主表示は OnsiteMap（地図・経路・始点・終点・機体。読み込み中は地図の上）。
-// 右列 ① 確度の印／ずれ／終点、② 停止│再生、③ 完全グローバル・再生速度・
+// 右列 ① 確度の印／ずれ／終点、② 停止│再生、③ 完全グローバル・進む向き・再生速度・
 // 経路を選び直す、④ 手動（W-6）。地図の更新の切り替えは出さない（使えない間）。
 //
 // FSM（th_state/config/transitions.yaml）:
-//   REPLAY: ROUTE_SEL --ui.route_select {id, reverse}--> LOCALIZE
+//   REPLAY: ROUTE_SEL --ui.route_select {id}--> LOCALIZE
+//           READY・PAUSE --ui.replay_direction {reverse}--> 同じ状態（READY で判定の端へ
+//           向かう向きを選ぶと反対の端で探し直すため LOCALIZE）
 //           LOCALIZE --(evt.localize_done)--> READY
 //           READY --ui.run--> RUN、RUN --ui.stop--> PAUSE、PAUSE --ui.run--> RUN
 //           RUN --(evt.arrived)--> PAUSE、PAUSE --ui.route_select--> LOCALIZE（選び直す）
@@ -44,7 +47,8 @@ import { scanToPoints } from '../parts/scanToPoints.js'
 import { baseToWorld } from '../mapGeometry.js'
 import './S14Replay.css'
 import {
-  S14_SELECT_TITLE, S14_EMPTY, S14_FWD, S14_REV, S14_PROCEED, S14_PROCEED_NO_ROUTE, S14_PROCEED_NO_SELECT,
+  S14_SELECT_TITLE, S14_EMPTY, S14_DIR_TITLE, S14_DIR_TO_START, S14_DIR_TO_END,
+  S14_DIR_REASON_RUN, S14_DIR_REASON_SEARCHING, S14_DIR_REASON_UNDECIDED, S14_PROCEED, S14_PROCEED_NO_ROUTE, S14_PROCEED_NO_SELECT,
   S14_POSE_PAUSE, S14_POSE_PAUSE_RESUMABLE,
   S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE, S14_NO_MAP_TAG, S14_NO_MAP_LINE,
   S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON,
@@ -55,7 +59,7 @@ import {
 } from '../i18n/screens.js'
 import {
   localizeQualityView, localizeQualityText, localizeQualityLabel, replayRunGate, mapLoadingVisible,
-  replayAtEndView,
+  replayAtEndView, replayDirectionNote,
 } from './s14Localize.js'
 import { noMapRoute } from './routeMapWarning.js'
 import {
@@ -87,7 +91,6 @@ export default function S14Replay({ onFinish }) {
   const disabledAll = stale || state?.mode == null
 
   const [selectedId, setSelectedId] = useState(null)
-  const [reverse, setReverse] = useState(false)
   const [localizeStuck, setLocalizeStuck] = useState(false)
   // 一時停止中だけ、選択カードをもう一度出す（「経路を選び直す」。T-REPLAY-11）。
   const [reselecting, setReselecting] = useState(false)
@@ -111,11 +114,6 @@ export default function S14Replay({ onFinish }) {
     if (stateName !== 'PAUSE' && stateName !== 'READY') setReselecting(false)
   }, [stateName])
 
-  // #52: 読み込んだ向き（status.reverse）を選定カードの初期値にする。
-  useEffect(() => {
-    if (typeof routeStatus?.reverse === 'boolean') setReverse(routeStatus.reverse)
-  }, [routeStatus?.reverse])
-
   // #80: 経路が 1 件だけなら初めから選んでおく。選んだ経路が一覧から消えたら
   // （削除で 2→1 件など）残りの 1 件を選び直し、消えた id を残さない。
   // 2 件以上で選択が無いときは自動で選ばない。
@@ -129,8 +127,12 @@ export default function S14Replay({ onFinish }) {
 
   const qualityView = localizeQualityView(routeStatus?.localize_quality)
   const qualityText = localizeQualityText(qualityView.level)
-  const showQuality = qualityView.visible
-    && (stateName === 'LOCALIZE' || stateName === 'READY')
+  // D130: 向きを変えた先で経路から離れていると機体は走らないので、その印は走行中・
+  // 一時停止中にも出す。
+  const offRouteStopped = qualityView.level === 'off_route'
+    && (stateName === 'RUN' || stateName === 'PAUSE')
+  const showQuality = offRouteStopped || (qualityView.visible
+    && (stateName === 'LOCALIZE' || stateName === 'READY'))
   const noMap = noMapRoute(routeStatus)
   const showNoMapGuide = noMap
     && (stateName === 'LOCALIZE' || stateName === 'READY')
@@ -140,6 +142,7 @@ export default function S14Replay({ onFinish }) {
     && qualityView.level !== 'off_route'
   const runGate = replayRunGate(stateName, routeStatus?.localize_quality, routeStatus)
   const atEndView = replayAtEndView(stateName, routeStatus)
+  const directionNote = replayDirectionNote(stateName, routeStatus)
   const mapLoading = mapLoadingVisible(
     stateName, routeStatus?.localize_quality, routeMap != null)
   // 地図の読み込み中（地図がまだ届いていない）。探索中（searching）とは別に、札は「読み込み中」・
@@ -153,6 +156,13 @@ export default function S14Replay({ onFinish }) {
     return () => clearTimeout(t)
   }, [stateName])
 
+  // D130・§4.0: 右列の手動以外の操作（停止・再生・向き・探し直し・経路の選び直し）を
+  // 押したら W-6 を閉じる（S21Test の fire() と同じ）。速度の段・自動ブレーキ・地図では閉じない。
+  function fire(trigger, arg) {
+    jogPanel.close()
+    return sendTrigger(trigger, arg)
+  }
+
   async function handleFinish() {
     try {
       const res = await sendTrigger('ui.finish')
@@ -165,7 +175,18 @@ export default function S14Replay({ onFinish }) {
   async function handleProceed() {
     if (selectedId == null || !routes.some((r) => r.id === selectedId)) return
     setDeleteMsg(null)
-    await sendTrigger('ui.route_select', { id: selectedId, reverse })
+    await fire('ui.route_select', { id: selectedId })
+  }
+
+  // D130: 向きの切り替え。画面の選択は機体の値（/route/status）が変わるまで動かさない。
+  async function handleDirection(toStart) {
+    jogPanel.close()
+    if (toStart === routeStatus?.reverse) return
+    try {
+      await sendTrigger('ui.replay_direction', { reverse: toStart })
+    } catch {
+      // rosbridge の一時的な失敗。留まる（安全側）
+    }
   }
 
   // D114: 選んだ経路の削除（二段階は ArmedButton。2 回目だけ機体へ送る）。
@@ -227,7 +248,7 @@ export default function S14Replay({ onFinish }) {
 
   async function handleGlobalLocalize() {
     try {
-      await sendTrigger('ui.localize_global')
+      await fire('ui.localize_global')
     } catch {
       // rosbridge の一時的な失敗。留まる（安全側）
     }
@@ -243,9 +264,14 @@ export default function S14Replay({ onFinish }) {
     })
   }
   const previewPts = Array.isArray(routePreview) ? routePreview : []
+  // preview は進む順なので、始点へ向かう間は末尾が始点。
+  const toStart = routeStatus?.reverse === true
+  const firstPt = previewPts[0]
+  const lastPt = previewPts[previewPts.length - 1]
   const routeEnds = previewPts.length > 0 ? {
-    start: { x: previewPts[0].x, y: previewPts[0].y },
-    end: { x: previewPts[previewPts.length - 1].x, y: previewPts[previewPts.length - 1].y },
+    start: { x: (toStart ? lastPt : firstPt).x, y: (toStart ? lastPt : firstPt).y },
+    end: { x: (toStart ? firstPt : lastPt).x, y: (toStart ? firstPt : lastPt).y },
+    keepEnd: toStart,
     startLabel: S14_START_LABEL,
     endLabel: S14_END,
   } : null
@@ -257,9 +283,11 @@ export default function S14Replay({ onFinish }) {
   const selectedNoMap = currentNoMap && selectedId === routeStatus?.current?.id
 
   const arrived = routeStatus?.arrived === true
-  // ヘッダの札（§3.7）: 終端まで走り切った一時停止は「終点」、地図の読み込み中は「読み込み中」。
+  // D130: 着くと向きは反対に切り替わるので、着いた端の語は機体の arrived_end で決める。
+  const arrivedLabel = routeStatus?.arrived_end === 'start' ? S14_START_LABEL : S14_END
+  // ヘッダの札（§3.7）: 端まで走り切った一時停止はその端の名前、地図の読み込み中は「読み込み中」。
   // 機体の状態の名前（PAUSE・LOCALIZE）だけでは分からないので画面が差し替える（shell/headerChip.js）
-  useHeaderChip(stateName === 'PAUSE' && arrived ? S14_END
+  useHeaderChip(stateName === 'PAUSE' && arrived ? arrivedLabel
     : (loadingOnly ? S14_LOADING_CHIP : null))
   const currentRouteSrc = routeStatus?.current
     ?? routes.find((r) => r.id === selectedId)
@@ -281,6 +309,7 @@ export default function S14Replay({ onFinish }) {
         plannedPath={previewPts}
         scanPoints={scanPoints}
         routeEnds={routeEnds}
+        routeArrows={routeStatus?.direction_decided === true}
         extentPoints={previewPts}
         mapKey={routeStatus?.current?.id ?? ''}
         fitKey={`${previewPts.length}:${previewPts[0]?.x}:${previewPts[0]?.y}`}
@@ -297,8 +326,11 @@ export default function S14Replay({ onFinish }) {
         testId="s14-map-overlay"
         variant="map-overlay"
       />
-      {atEndView.atEnd && !selecting && (
-        <div className="s14-atend-band" data-testid="s14-at-end" role="alert">{atEndView.text}</div>
+      {!selecting && (atEndView.atEnd || directionNote) && (
+        <div className="s14-atend-band" role="alert">
+          {atEndView.atEnd && <div data-testid="s14-at-end">{atEndView.text}</div>}
+          {directionNote && <div data-testid="s14-dir-note">{directionNote}</div>}
+        </div>
       )}
       {selecting && (
         <div className="card s14-select-card" data-mc="entry-card" data-testid="s14-select-card">
@@ -306,7 +338,7 @@ export default function S14Replay({ onFinish }) {
           {empty ? (
             <div className="note" data-testid="s14-empty">{S14_EMPTY}</div>
           ) : (
-            /* D120: 経路の一覧だけをスクロールする。トグル・進む・削除は下の固定の区画にある。 */
+            /* D120: 経路の一覧だけをスクロールする。進む・削除は下の固定の区画にある。 */
             <div className="rtl rtl-list" data-mc="entry-list" data-testid="s14-route-list">
               {routes.map((r) => (
                 <div
@@ -338,32 +370,6 @@ export default function S14Replay({ onFinish }) {
           {selectedNoMap && (
             <div className="note mt" data-testid="s14-select-no-map">{S14_NO_MAP_LINE}</div>
           )}
-          <div className="s14-dir-seg">
-            <HelpTip helpKey="s14-dir">
-              <button
-                type="button"
-                className={`btn${!reverse ? ' on' : ''}`}
-                data-testid="s14-dir-fwd"
-                aria-pressed={!reverse}
-                disabled={disabledAll}
-                onClick={() => setReverse(false)}
-              >
-                {S14_FWD}
-              </button>
-            </HelpTip>
-            <HelpTip helpKey="s14-dir">
-              <button
-                type="button"
-                className={`btn${reverse ? ' on' : ''}`}
-                data-testid="s14-dir-rev"
-                aria-pressed={reverse}
-                disabled={disabledAll}
-                onClick={() => setReverse(true)}
-              >
-                {S14_REV}
-              </button>
-            </HelpTip>
-          </div>
           <HelpTip helpKey="s14-proceed">
             <ReasonButton
               className="s14-proceed"
@@ -441,7 +447,7 @@ export default function S14Replay({ onFinish }) {
       {showStuckNote && (
         <span className="note" data-testid="s14-localize-stuck">{S14_POSE_LOCALIZE_TIMEOUT}</span>
       )}
-      {(stateName === 'RUN' || (stateName === 'PAUSE' && !arrived)) && (
+      {!offRouteStopped && (stateName === 'RUN' || (stateName === 'PAUSE' && !arrived)) && (
         <>
           <span>{S14_XTRACK_TITLE}</span>
           <b data-testid="s14-xtrack">
@@ -454,7 +460,7 @@ export default function S14Replay({ onFinish }) {
       {stateName === 'PAUSE' && arrived && (
         <span data-testid="s14-ended">
           <span>{currentRouteName ?? ''}</span>
-          <b>{S14_END}</b>
+          <b>{arrivedLabel}</b>
         </span>
       )}
       {stateName === 'PAUSE' && arrived && (
@@ -469,10 +475,11 @@ export default function S14Replay({ onFinish }) {
   // 終点まで走り切った一時停止は続きが無いので「再開する」ではない（モックアップの end。§3.7）
   const runLabel = stateName === 'PAUSE' && !arrived ? TOGGLE_RESUME : TOGGLE_REPLAY
   const stopEnabled = !disabledAll && stateName === 'RUN'
-  const runEnabled = !disabledAll && !selecting && !arrived && !atEndView.atEnd
+  // D130: 着いたあとも反対向きが選ばれていれば再生できる（押せないのは向かう先の端にいるときだけ）
+  const runEnabled = !disabledAll && !selecting && !atEndView.atEnd
     && (stateName === 'READY' || stateName === 'PAUSE') && runGate.enabled
-  // 終端（arrived）の理由は ① の「終点」＋終了の案内で示す。吹き出しを出すと
-  // トグルが高くなって下の列が動くので、ここでは出さない。
+  // 向かう先の端にいる理由は地図の上の帯で示す。吹き出しを出すとトグルが高くなって
+  // 下の列が動くので、ここでは出さない。
   const runDenyReason = selecting
     ? S14_SELECT_REASON
     : (stateName === 'LOCALIZE' && !runGate.enabled ? runGate.reason : null)
@@ -483,8 +490,8 @@ export default function S14Replay({ onFinish }) {
       stopEnabled={stopEnabled}
       runEnabled={runEnabled}
       runDenyReason={runDenyReason}
-      onStop={() => sendTrigger('ui.stop')}
-      onRun={() => sendTrigger('ui.run')}
+      onStop={() => fire('ui.stop')}
+      onRun={() => fire('ui.run')}
     />
   )
 
@@ -494,6 +501,29 @@ export default function S14Replay({ onFinish }) {
     ? S14_GLOBAL_REASON
     : (noMap ? S14_NO_MAP_GUIDE
       : (qualityView.level === 'searching' ? S14_QUALITY_SEARCHING : (loadingOnly ? S14_MAP_LOADING : null)))
+  // D130: 進む向き。選択は機体の値を映す（決まるまではどちらも選ばない）。
+  const dirDecided = routeStatus?.direction_decided === true
+    && typeof routeStatus?.reverse === 'boolean' && !selecting
+  const dirReason = stateName === 'RUN' ? S14_DIR_REASON_RUN
+    : (stateName === 'LOCALIZE' ? S14_DIR_REASON_SEARCHING
+      : (!dirDecided || (stateName !== 'READY' && stateName !== 'PAUSE')
+        ? S14_DIR_REASON_UNDECIDED : null))
+  const dirDisabled = disabledAll || dirReason != null
+  const directionButton = (value, label, testId) => {
+    const on = dirDecided && routeStatus.reverse === value
+    return (
+      <button
+        type="button"
+        className={`seg${on ? ' on' : ''}`}
+        data-testid={testId}
+        aria-pressed={on}
+        disabled={dirDisabled}
+        onClick={() => handleDirection(value)}
+      >
+        {label}
+      </button>
+    )
+  }
   const ops = (
     <>
       <HelpTip helpKey="s14-global">
@@ -508,6 +538,18 @@ export default function S14Replay({ onFinish }) {
           <span>{S14_GLOBAL_BUTTON}</span>
         </ReasonButton>
       </HelpTip>
+      <div className="s14-dir" role="group" aria-label={S14_DIR_TITLE} data-testid="s14-dir">
+        <div className="s14-dir-label">
+          <span>{S14_DIR_TITLE}</span>
+          {dirReason && <small data-testid="s14-dir-reason">{dirReason}</small>}
+        </div>
+        <HelpTip helpKey="s14-dir">
+          <div className="mseg">
+            {directionButton(true, S14_DIR_TO_START, 's14-dir-start')}
+            {directionButton(false, S14_DIR_TO_END, 's14-dir-end')}
+          </div>
+        </HelpTip>
+      </div>
       <HelpTip helpKey="s14-speed">
         <ReplaySpeedControl
           value={speedRatio}
@@ -517,12 +559,12 @@ export default function S14Replay({ onFinish }) {
       </HelpTip>
       <HelpTip helpKey="s14-reselect">
         <ReasonButton
-          className={`wide${atEndView.atEnd ? ' blink-slow' : ''}`}
+          className="wide"
           data-testid="s14-reselect"
           disabled={disabledAll || (stateName !== 'PAUSE' && stateName !== 'READY') || reselecting}
           reason={(stateName !== 'PAUSE' && stateName !== 'READY') ? S14_RESELECT_REASON : null}
           reasonTestId="s14-reselect-reason"
-          onClick={() => setReselecting(true)}
+          onClick={() => { jogPanel.close(); setReselecting(true) }}
         >
           <span>{S14_RESELECT}</span>
         </ReasonButton>
@@ -545,9 +587,7 @@ export default function S14Replay({ onFinish }) {
 
   return (
     <>
-      <RunLayout id="s14" opbar={opbar} main={mapEl} where={where} toggle={toggle} ops={ops} jog={jog} />
-      {/* A-15: 開発モードで項目 auto_brake を選んでいるときだけ出る。 */}
-      <AutoBrakeDevCard prefix="s14" />
+      <RunLayout id="s14" opbar={opbar} main={mapEl} where={where} toggle={toggle} ops={ops} jog={jog} under={<AutoBrakeDevCard prefix="s14" />} />
     </>
   )
 }

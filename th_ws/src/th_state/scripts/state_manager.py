@@ -88,6 +88,8 @@ _EFFECT_DESTINATIONS = {
     "finalize_route": "route_recorder",
     "discard_route": "route_recorder",
     "load_route": "replay_runner",
+    "set_replay_direction": "replay_runner",
+    "relocalize_direction": "replay_runner",
     "rotate_to_start_yaw": "replay_runner",
     "resume_path": "replay_runner",
     "widen_search": "replay_runner",
@@ -290,6 +292,8 @@ class StateManager(Node):
         self._route_ids = []          # /route/catalog から。既存経路の選択ガード用（P2）
         self._route_loaded = False    # /route/status から。空振りの再生を止めるガード用
         self._route_at_end = False    # /route/status の at_end から（#52）
+        self._route_reverse = False   # /route/status の reverse から（D130）
+        self._route_robot_end = ""    # /route/status の robot_end から（D130）
         # 1b-11 SG-B14: 読み込んだ経路に地図があるか（/route/status の has_map。
         # T-REPLAY-08 の map_update ガードへ渡す map_update_available の材料）。
         self._route_has_map = False
@@ -618,6 +622,8 @@ class StateManager(Node):
             route_ids=tuple(self._route_ids),
             route_loaded=self._route_loaded,
             route_at_end=self._route_at_end,
+            route_reverse=self._route_reverse,
+            route_robot_end=self._route_robot_end,
             pin_kinds=self._pin_kinds,
             venue_unloaded=(self._venue_mode == "UNLOADED"),
             measure_link_ok=link_ok,
@@ -673,6 +679,9 @@ class StateManager(Node):
         if event in ("ui.resume_yes", "ui.carry_resume") and self._replay_route:
             merged = dict(self._replay_route)
             merged.update(arg or {})
+            # D130: 向きは機体側のいまの値だけを使う（画面の指定は取らない）。
+            # 控えに無ければ None＝replay_runner が機体のいる側から決める。
+            merged["reverse"] = self._replay_route.get("reverse")
             arg = merged
 
         ctx = self._build_context(event, arg)
@@ -875,8 +884,9 @@ class StateManager(Node):
         # 次に REPLAY で選び直せば上書きされる。
         # モード名リテラルは書かない（N-1）。state_core.REPLAY_MODE を参照する。
         if event == "ui.route_select" and decision.accepted and self.mode == REPLAY_MODE:
-            self._replay_route = {"id": (arg or {}).get("id"),
-                                  "reverse": (arg or {}).get("reverse")}
+            # D130: 向きはここでは持たない。/route/status が決まったと言ってから
+            # 写す（_on_route_status）。
+            self._replay_route = {"id": (arg or {}).get("id")}
 
         # 1b-7 SG-B3: TEACH の経路選択のラッチ（_replay_route と同じ作法）。
         # T-TEACH-01（ui.route_select 受理）で id を持ち越す。教示系モードを
@@ -1253,6 +1263,15 @@ class StateManager(Node):
         # points を載せて publish する（未読込は points=0 / id='' / target_index=-1）。
         self._route_loaded = bool(msg.points > 0 and msg.current.id)
         self._route_at_end = bool(getattr(msg, 'at_end', False) and msg.points > 0 and msg.current.id)
+        self._route_reverse = bool(msg.reverse)
+        self._route_robot_end = msg.robot_end if self._route_loaded else ""
+        # D130: 再開（C-09c／C-11-localize）の向きは、機体側のいまの向き。
+        # 引き返した・着いて切り替わった後の古い向きで走り出さないため。
+        if msg.current.id and msg.current.id == self._replay_route.get("id"):
+            if msg.direction_decided:
+                self._replay_route["reverse"] = bool(msg.reverse)
+            else:
+                self._replay_route.pop("reverse", None)
         # 1b-6 SG-B6: 未保存の教示記録（WebUI の isUnsavedRecording と同じ判定。
         # 再生側は current.id が入るので記録とみなさない。保存済みは除く）。
         self._route_unsaved = bool(

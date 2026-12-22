@@ -217,6 +217,10 @@ _STATIC_GUARD_OVERRIDES = {
     "route_exists": {"route_ids": ("R1",), "arg": {"id": "R1"}},
     "route_loaded": {"route_loaded": True},
     "route_at_end": {"route_at_end": True},
+    "replay_direction_valid": {"route_loaded": True, "arg": {"reverse": True}},
+    "replay_direction_correction": {"route_loaded": True, "arg": {"reverse": True},
+                                    "route_reverse": False,
+                                    "route_robot_end": "start"},
     "venue_unloaded": {"venue_unloaded": True},
     "venue_unloaded_nav_goto": {"venue_unloaded": True, "arg": {"kind": "PANEL"}},
     "home_pin_exists": {"pin_kinds": ("HOME",)},
@@ -485,3 +489,56 @@ def test_row_transition_fires(row, state_core_bundle):
         f"reject_reason_key={decision.reject_reason_key!r})")
     assert "$" not in decision.to_mode
     assert "$" not in decision.to_state
+
+
+# ============================================================
+# D130: 向き（始点へ／終点へ）の切り替え（SM-3.1.2-162・-163）
+# ============================================================
+def _direction_ctx(**kw):
+    base = _base_ctx_kwargs()
+    base.update({"route_loaded": True, "arg": {"reverse": True}})
+    base.update(kw)
+    return state_core.Context(**base)
+
+
+@pytest.mark.parametrize("state,kw,rule,to_state", [
+    # 端にいると判定していて、そちらへ向かう向き＝判定の取り違え → 探し直す
+    ("READY", {"route_robot_end": "start"}, "T-REPLAY-16", "LOCALIZE"),
+    ("READY", {"route_robot_end": "end", "route_reverse": True,
+               "arg": {"reverse": False}}, "T-REPLAY-16", "LOCALIZE"),
+    # それ以外は位置を探し直さない
+    ("READY", {"route_robot_end": "end"}, "T-REPLAY-15", "READY"),
+    ("READY", {"route_robot_end": ""}, "T-REPLAY-15", "READY"),
+    ("READY", {"route_robot_end": "start", "route_reverse": True}, "T-REPLAY-15", "READY"),
+    ("PAUSE", {"route_robot_end": "start"}, "T-REPLAY-15", "PAUSE"),
+])
+def test_replay_direction_rows(state_core_bundle, state, kw, rule, to_state):
+    core = state_core_bundle[0]
+    d = core.step("REPLAY", state, "ui.replay_direction", _direction_ctx(**kw))
+    assert d.accepted and d.rule_id == rule and d.to_state == to_state
+    effect = {"T-REPLAY-15": "set_replay_direction",
+              "T-REPLAY-16": "relocalize_direction"}[rule]
+    assert [(e.name, e.args) for e in d.effects] == [
+        (effect, {"reverse": _direction_ctx(**kw).arg["reverse"]})]
+
+
+@pytest.mark.parametrize("state,kw", [
+    ("RUN", {}), ("LOCALIZE", {}), ("ROUTE_SEL", {}),
+    ("READY", {"route_loaded": False}),
+    ("READY", {"arg": {}}),
+    ("PAUSE", {"arg": {"reverse": "false"}}),
+])
+def test_replay_direction_rejected(state_core_bundle, state, kw):
+    core = state_core_bundle[0]
+    d = core.step("REPLAY", state, "ui.replay_direction", _direction_ctx(**kw))
+    assert not d.accepted and d.to_state == state and not d.effects
+
+
+@pytest.mark.parametrize("state", ["ROUTE_SEL", "READY", "PAUSE"])
+def test_route_select_does_not_pass_direction(state_core_bundle, state):
+    """古い画面が reverse を付けてきても load_route には渡さない（D130）。"""
+    core = state_core_bundle[0]
+    d = core.step("REPLAY", state, "ui.route_select", _direction_ctx(
+        route_ids=("R1",), arg={"id": "R1", "reverse": True}))
+    assert d.accepted
+    assert [(e.name, e.args) for e in d.effects] == [("load_route", {"route_id": "R1"})]
