@@ -41,6 +41,7 @@ import {
   SLOWDOWN_DISTANCE_M, ROBOT_HALF_M,
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
+import RouteArrows from './RouteArrows.jsx'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
 import { S20_MAP_RESET_VIEW } from '../i18n/screens.js'
@@ -87,6 +88,8 @@ export default function OnsiteMap({
   overlayText,
   costmapData = null,
   plannedPath = [],
+  // D130: plannedPath の順を「進む向き」として矢印を出す（S-14）。
+  routeArrows = false,
   testId,
   // brief-MAPTAP-FRONTEND: 地図タップ登録（方式C）。Spec-onsite.md §3.7。
   // tapMode の間だけ地図背景への press→drag→release をタップ登録ジェスチャー
@@ -511,6 +514,14 @@ export default function OnsiteMap({
         />
       ) : null}
 
+      {routeArrows && plannedPath.length > 1 ? (
+        <RouteArrows
+          points={plannedPath.map((p) => t.toPx(p.x, p.y))}
+          displayK={displayK}
+          testId={testId}
+        />
+      ) : null}
+
       {destPoint ? (
         // 行き先の輪（進むの色の輪）。経路の終点に描く。
         <circle
@@ -549,7 +560,8 @@ export default function OnsiteMap({
               {routeEnds.startLabel}
             </text>
           ) : null}
-          {routeEnd && !destPoint ? (
+          {/* D130: 始点へ向かう間は行き先の輪が始点に出るので、終点の輪も残す */}
+          {routeEnd && (routeEnds.keepEnd || !destPoint) ? (
             <circle
               cx={t.toPx(routeEnd.x, routeEnd.y)[0]}
               cy={t.toPx(routeEnd.x, routeEnd.y)[1]}

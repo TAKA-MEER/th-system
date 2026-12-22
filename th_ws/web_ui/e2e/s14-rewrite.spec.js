@@ -80,13 +80,12 @@ test('S-14 は「経路を選び直す」で一時停止中だけ選択カード
   await expect(page.getByTestId('stop-run-toggle-run')).toBeDisabled()
 
   await page.getByTestId('s14-select-route_r2').click()
-  await page.getByTestId('s14-dir-rev').click()
   await page.getByTestId('s14-proceed').click()
 
   const sel = (await triggerCalls(page)).find((c) => c.trigger === 'ui.route_select')
   expect(sel, '選び直して進んでも ui.route_select を送っていない').toBeTruthy()
   expect(sel.argJson.id).toBe('route_r2')
-  expect(sel.argJson.reverse).toBe(true)
+  expect(sel.argJson.reverse).toBeUndefined()
 })
 
 test('S-14 は再生中は「経路を選び直す」が押せない', async ({ page }) => {
@@ -98,12 +97,12 @@ test('S-14 は再生中は「経路を選び直す」が押せない', async ({ 
 
 test('S-14 は終端で経路名と「終点」が出て、再開の案内ではない', async ({ page }) => {
   await openS14(page, 'PAUSE', {
-    arrived: true, target_index: 1, current: { id: 'route_r1', name: '経路A' },
+    arrived: true, at_end: true, target_index: 1, current: { id: 'route_r1', name: '経路A' },
   })
   await expect(page.getByTestId('s14-ended')).toContainText('経路A')
   await expect(page.getByTestId('s14-ended')).toContainText('終点')
   await expect(page.getByTestId('s14-pause-guide')).toContainText('記録の終端に達しました')
-  // 終端ではトグルの「再生する」は出ない（再開の案内は出さない）。
+  // 着いた端へ向かう向きのまま（at_end）では「再生する」を押せない（D130）。
   await expect(page.getByTestId('stop-run-toggle-run')).toBeDisabled()
 })
 
