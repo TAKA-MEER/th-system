@@ -310,6 +310,9 @@ export default function S14Replay({ onFinish }) {
         scanPoints={scanPoints}
         routeEnds={routeEnds}
         routeArrows={routeStatus?.direction_decided === true}
+        extentPoints={previewPts}
+        mapKey={routeStatus?.current?.id ?? ''}
+        fitKey={`${previewPts.length}:${previewPts[0]?.x}:${previewPts[0]?.y}`}
         ariaLabel={S20_MAP_ARIA}
         noPoseLabel={S20_MAP_NO_POSE}
         robotLabel={S20_MAP_ROBOT}

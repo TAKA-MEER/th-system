@@ -149,6 +149,8 @@ export default function S13TeachManual({ onFinish }) {
               pins={[]}
               robotPose={odomPose}
               plannedPath={routePreview ?? []}
+              extentPoints={routePreview}
+              mapKey={st?.current?.id ?? ''}
               testId="s13-map"
             />
             {/* 近い障害物（モックアップの .nearlab）・保存の結果・拒否の理由: 主表示の上端の中央 */}

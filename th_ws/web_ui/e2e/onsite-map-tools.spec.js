@@ -246,7 +246,8 @@ test('H2-2: 回した地図でも右へドラッグすると地図の中身が�
   for (const clicks of [0, 3, 6]) {
     await gotoScreenWithOnsite(
       page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
-      { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
+      // ピンの上で押し始めるとドラッグにならないので、この試験はピンを置かない
+      { pins: [], targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP, mappingActive: true },
     )
     await page.locator('#s20').waitFor()
     await unlockOnsiteMap(page)

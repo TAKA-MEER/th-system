@@ -1035,6 +1035,8 @@ export default function S20Prep() {
               noPoseLabel={S20_MAP_NO_POSE}
               robotLabel={S20_MAP_ROBOT}
               testId="s20"
+              mapKey={mapSession?.instance_id ?? ''}
+              trailId={mapSession?.slot === 'VENUE' ? mapSession.instance_id : ''}
               tapMode={tapMode}
               onTapConfirm={handleMapTapConfirm}
               tapMinSpacingM={TAP_MIN_SPACING_M}

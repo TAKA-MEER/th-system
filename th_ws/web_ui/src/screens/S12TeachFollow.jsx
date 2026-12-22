@@ -131,6 +131,8 @@ export default function S12TeachFollow({ onFinish }) {
           pins={[]}
           robotPose={odomPose}
           plannedPath={routePreview ?? []}
+          extentPoints={routePreview}
+          mapKey={routeStatus?.current?.id ?? ''}
           testId="s12-map"
           toolsStyle={mapLarge ? undefined : { display: 'none' }}
         />
