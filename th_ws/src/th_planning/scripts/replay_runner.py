@@ -664,6 +664,7 @@ class ReplayRunner(Node):
         self._direction_note = ''      # '' / 'ambiguous' / 'opposite_failed'
         self._leg_running = False      # 走り始めてから端に着くまで
         self._after_arrival = False    # 着いた直後（PAUSE を見たら反対向きにする）
+        self._arrived_end = ''         # 着いた端 'start'／'end'（画面の「終点」の語に使う）
         self._check_off_route = False  # 出発し直す前に経路からの離れを見る
         self._correction = None        # 反対の端で探し直し中の控え
 
@@ -1296,6 +1297,7 @@ class ReplayRunner(Node):
                 self._emit_event('evt.arrived')
                 self._arrived_sent = True
                 self._after_arrival = True
+                self._arrived_end = START if self._reverse else END
             return
         self._publish_ramped(cmd.v, cmd.w)
         self._was_moving = True
@@ -1356,6 +1358,7 @@ class ReplayRunner(Node):
         # WS-9P: 一時停止の理由を UI に伝える。PAUSE は終端到達だけでなくフォルト・
         # ジョグ介入・停止ボタンでも起きるので、状態名だけでは区別できない。
         msg.arrived = bool(self._arrived_sent)
+        msg.arrived_end = self._arrived_end if self._arrived_sent else ''
         # S-14「経路からのずれ」表示用。PAUSE 中も最大値は残ったまま出る。
         msg.cross_track_m = float(self._cross_track_m)
         msg.cross_track_max_m = float(self._cross_track_max_m)

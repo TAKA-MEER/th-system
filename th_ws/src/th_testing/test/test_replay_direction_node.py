@@ -372,11 +372,13 @@ class TestReplayDirectionNode(unittest.TestCase):
         st = self._wait_status(lambda s: s.arrived and not s.reverse,
                                '着いたら「終点へ」')
         assert not st.at_end and st.robot_end == ''
+        assert st.arrived_end == 'start', st
         self._assert_still(2.0)
 
         # 着いた端へ向かう向きを選び直すと再生は断る。
         self._ok('ui.replay_direction', {'reverse': True})
-        self._wait_status(lambda s: s.reverse and s.at_end, '始点にいます')
+        st = self._wait_status(lambda s: s.reverse and s.at_end, '始点にいます')
+        assert st.arrived_end == 'start', st
         res = self._trigger('ui.run')
         assert not res.accepted and res.reject_reason_key == 'replay_at_end'
         self._assert_still(1.0)

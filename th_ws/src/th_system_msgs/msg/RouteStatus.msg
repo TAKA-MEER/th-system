@@ -49,5 +49,6 @@ bool      direction_decided   # 再生側のみ。向きが決まったか（D13
                               # 探している間は false。
 string    robot_end           # 再生側のみ。走り始める前に、機体が端にいると判定しているか。
                               # 'start'／'end'／''（途中・端の近い経路・走行後・地図の画像なし）。
+string    arrived_end         # 再生側のみ。arrived のとき、着いた端 'start'／'end'（向きを切り替えても変わらない）
 string    direction_note      # 再生側のみ。''／'ambiguous'（始点側か終点側か確かめる）／
                               # 'opposite_failed'（反対の端では位置が合わなかった）。
