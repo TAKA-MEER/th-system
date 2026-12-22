@@ -32,6 +32,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   canvasToWorld, onsiteMapTransform, yawToSvgDeg, quatToYaw,
   MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
+  svgViewScale, scaleBarMeters,
 } from '../mapGeometry.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
@@ -51,6 +52,9 @@ const MAP_VB_W = 340
 const MAP_VB_H = 250
 const MAP_CX = MAP_VB_W / 2
 const MAP_CY = MAP_VB_H / 2
+
+// 縮尺の線の長さ（CSS px 固定。何 m かの数字の方を変える）。
+const SCALE_BAR_PX = 60
 
 // ピンの当たり判定は 60 論理 px 以上（Spec-webui.md §1.2・§6.1）。
 const PIN_HIT_R = 30
@@ -214,13 +218,15 @@ export default function OnsiteMap({
   const svgRef = useRef(null)
   // ピンと名前の大きさは画面上の大きさで固定する（§6.1: 当たり判定 60 論理 px・
   // 名前 15 px 以上。地図の表示倍率に引きずられないよう逆倍率をかける）。
+  // displayK＝viewBox の 1 単位が何 CSS px か。縮尺の数字もこれで出す。
+  // clientWidth/Height は枠線と祖先の transform（ステージの拡大）を含まない。
   const [displayK, setDisplayK] = useState(1)
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return undefined
     const update = () => {
-      const w = svg.clientWidth
-      if (w > 0) setDisplayK(w / MAP_VB_W)
+      const k = svgViewScale(svg.clientWidth, svg.clientHeight, MAP_VB_W, MAP_VB_H)
+      if (k != null) setDisplayK(k)
     }
     update()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
@@ -258,7 +264,7 @@ export default function OnsiteMap({
     if (!svg) return null
     const rect = svg.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return null
-    const scale = Math.min(rect.width / MAP_VB_W, rect.height / MAP_VB_H)
+    const scale = svgViewScale(rect.width, rect.height, MAP_VB_W, MAP_VB_H)
     const drawW = MAP_VB_W * scale, drawH = MAP_VB_H * scale
     const offX = rect.left + (rect.width - drawW) / 2
     const offY = rect.top + (rect.height - drawH) / 2
@@ -434,9 +440,10 @@ export default function OnsiteMap({
   // 外にツールバー（全体表示ボタン＋縮尺表示＋地図の端の道具）を置く。呼び出し元は
   // .mapWrap div でラップしているのでレイアウトは崩れない。
   //
-  // 縮尺表示: t.view.mPerPx（m/px）から 60px のバーが何 m かを出す（ズームしても
-  // 正直な値になるようバー幅は固定・ラベル側を変える）。
-  const scaleBarM = t.view ? 60 * t.view.mPerPx : null
+  // 縮尺表示: 画面上の線（SCALE_BAR_PX）が何 m かを出す（ズームしても正直な値に
+  // なるようバー幅は固定・ラベル側を変える）。t.view.mPerPx は viewBox の 1 単位
+  // あたりの m なので、SVG の表示倍率 displayK で CSS px に直す。
+  const scaleBarM = t.view ? scaleBarMeters(SCALE_BAR_PX, t.view.mPerPx, displayK) : null
   const scaleLabel = scaleBarM == null ? null
     : scaleBarM >= 1 ? `${scaleBarM.toFixed(1)}m` : `${(scaleBarM * 100).toFixed(0)}cm`
   const showDestRing = plannedPath.length > 0
@@ -822,7 +829,7 @@ export default function OnsiteMap({
         <span className="sm mut" data-testid={`${testId}-map-scale`}>
           <span
             style={{
-              display: 'inline-block', width: 60, height: 0,
+              display: 'inline-block', width: SCALE_BAR_PX, height: 0,
               borderTop: '2px solid #9aa4b2', verticalAlign: 'middle', marginRight: 6,
             }}
           />

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {
   canvasToWorld, computeMapView, onsiteMapTransform, worldToCanvas, yawToSvgDeg,
   MAP_ROTATE_STEP_DEG, rotateViewPoint, unrotateViewPoint, unrotateDelta, panelOrderOf,
+  svgViewScale, scaleBarMeters,
 } from '../../src/mapGeometry.js'
 
 test('yawToSvgDeg: 0 は 0', () => {
@@ -182,4 +183,22 @@ test('onsiteMapTransform: userView 省略時は従来どおり（zoom=1, pan=0�
   const ref = computeMapView(info, 340 - 44, 250 - 44, { panX: 22, panY: 22 })
   assert.equal(t.view.scale, ref.scale)
   assert.deepEqual(t.toPx(0, 0), [ref.offX, ref.offY + ref.drawH])
+})
+
+test('svgViewScale: 窮屈な方（横長の箱は高さ・縦長の箱は幅）で決まる', () => {
+  assert.equal(svgViewScale(1020, 500, 340, 250), 2) // 幅なら 3 倍だが高さで 2 倍
+  assert.equal(svgViewScale(510, 1000, 340, 250), 1.5) // 高さなら 4 倍だが幅で 1.5 倍
+  assert.equal(svgViewScale(170, 125, 340, 250), 0.5)
+})
+
+test('svgViewScale: 大きさが取れない間は null', () => {
+  assert.equal(svgViewScale(0, 500, 340, 250), null)
+  assert.equal(svgViewScale(500, 0, 340, 250), null)
+  assert.equal(svgViewScale(undefined, undefined, 340, 250), null)
+})
+
+test('scaleBarMeters: 表示倍率で割った viewBox の長さを m にする', () => {
+  // 1 単位 2 cm の地図が 2 倍で表示 → 画面 60px は 30 単位＝0.6 m
+  assert.equal(scaleBarMeters(60, 0.02, 2), 0.6)
+  assert.equal(scaleBarMeters(60, 0.02, 0.5), 2.4)
 })
