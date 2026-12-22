@@ -15,7 +15,7 @@
 // is recorded on window.__thOnsiteServiceCalls ({ service, request }) and
 // answered from a stub read at call time (window.__thTestTwoPoint /
 // window.__thTestEditPin / __thTestDeclareHome / __thTestSelectPin /
-// __thTestOpenVenueMap / __thTestSaveVenueMap / __thTestRegisterPinHere). Without a stub it resolves as
+// __thTestOpenVenueMap / __thTestResumeVenueMap / __thTestSaveVenueMap / __thTestRegisterPinHere). Without a stub it resolves as
 // a denial, so a spec that doesn't stub a service behaves like a rejection.
 // Recording every call is what lets e2e prove a button is actually wired
 // (opencode-bigpickle-evaluation's known hole: an inert button passing green).
@@ -80,6 +80,13 @@ export function useOnsiteService() {
       SERVICES.MAP_SESSION_OPEN, SRV_TYPES.MAP_SESSION_OPEN,
       { slot: 'VENUE', mode: 'reload', session_id: 'venue', has_initial_pose: false },
       '__thTestOpenVenueMap'),
+    // S-20「続きから再開」（slot:VENUE mode:resume）。前回の会場地図を開いて地図
+    // 作成を続けるまでを機体が 1 回で行う（Spec-onsite §2）。待機場所の姿勢は
+    // 機体がピンから取る。
+    resumeVenueMap: () => callService(
+      SERVICES.MAP_SESSION_OPEN, SRV_TYPES.MAP_SESSION_OPEN,
+      { slot: 'VENUE', mode: 'resume', session_id: 'venue', has_initial_pose: false },
+      '__thTestResumeVenueMap'),
     // 1b-6 SG-B6: 運用の終了（S-01 の W-4）から試験場内地図を保存する
     // （slot:VENUE mode:save。停止中だけ通る＝IDLE で可）。
     saveVenueMap: () => callService(

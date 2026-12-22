@@ -55,8 +55,9 @@ def open_session_error(slot: str, mode: str, session_id: str) -> "str | None":
     """/map_session/open の引数検証（純関数）。
 
     - slot は "ROUTE"（経路地図）と "VENUE"（試験場内地図）のみ受け付ける
-    - mode は "save" / "reload" / "reset"（reset は ROUTE のみ。教示の開始時に
-      地図をまっさらに戻す）
+    - mode は "save" / "reload" / "reset" / "resume"（reset は ROUTE のみ。教示の
+      開始時に地図をまっさらに戻す。resume は VENUE のみ。試験準備の「続きから
+      再開」で前回の会場地図を開いて地図作成を続ける）
     - session_id が空は拒否
     - session_id に `/` `\\` `..` が含まれる（未正規化）は拒否
 
@@ -64,8 +65,10 @@ def open_session_error(slot: str, mode: str, session_id: str) -> "str | None":
     """
     if slot not in ('ROUTE', 'VENUE'):
         return f'slot は ROUTE / VENUE のみ対応 (given {slot!r})'
-    if mode not in ('save', 'reload', 'reset'):
-        return f'mode は save/reload/reset のみ対応 (given {mode!r})'
+    if mode not in ('save', 'reload', 'reset', 'resume'):
+        return f'mode は save/reload/reset/resume のみ対応 (given {mode!r})'
+    if mode == 'resume' and slot != 'VENUE':
+        return f'mode=resume は slot=VENUE のみ対応 (given {slot!r})'
     if mode == 'reset' and slot != 'ROUTE':
         return f'mode=reset は slot=ROUTE のみ対応 (given {slot!r})'
     if not session_id:
@@ -157,6 +160,44 @@ def map_instance_ids_match(map_instance_id: str, pins_instance_id: str) -> bool:
     if not map_instance_id or not pins_instance_id:
         return False
     return map_instance_id == pins_instance_id
+
+
+def resume_plan(saved_instance_id: str, instance_id: str, graph_replaced: bool,
+                dirty: bool, pins_on_current: bool,
+                files_exist: bool, pins_match: bool, has_home_pose: bool) -> str:
+    """「続きから再開」で何をするかを決める（純関数。Spec-onsite.md §2）。
+
+    - 'continue': 前回の地図をまだ持っている → 開き直さない（未保存の続きを
+      捨てない）。経路地図の読み直し等で載せ替えていなくて、(a) 保存した地図と
+      同じ生存世代、または (b) 未保存の中身があり（dirty）ピンがいまの地図の
+      ものである（pins_on_current。一度も保存していない地図・前の保存より後に
+      作っている地図。保存した地図より優先）
+    - 'reopen':   保存した会場地図を、待機場所ピンの姿勢から開いて続ける
+    - 'no_map':   保存した地図が無い
+    - 'no_home':  地図に合う待機場所ピンの姿勢が無い。地図作成のモードでは、
+      初期姿勢を与えずに開くとオドメトリの値をそのまま自己位置にして書き足し、
+      地図が壊れる（実機の slam_toolbox で確認）ので開かない
+    """
+    held_saved = bool(saved_instance_id) and saved_instance_id == instance_id
+    held_unsaved = dirty and pins_on_current
+    if not graph_replaced and (held_saved or held_unsaved):
+        return 'continue'
+    if not files_exist:
+        return 'no_map'
+    if not (pins_match and has_home_pose):
+        return 'no_home'
+    return 'reopen'
+
+
+def graph_reloaded(saved_bytes: int, reserialized_bytes: int) -> bool:
+    """開いた直後に書き出し直した大きさから、地図が本当に読めたかを見る（純関数）。
+
+    slam_toolbox の deserialize_map は、壊れたファイルを読めなくても応答を返し、
+    まっさらなグラフで動き続ける（応答に成否の欄が無い）。渡すのは .data
+    （スキャンの集まり）の大きさ。読めていれば書き出し直しは元と同じか、足した
+    スキャンのぶん大きく、読めていなければ起動後の数枚ぶんしかない。
+    """
+    return reserialized_bytes >= saved_bytes * 0.9
 
 
 def estimator_restarting(reload_in_progress: bool,

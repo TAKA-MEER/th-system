@@ -581,6 +581,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_venue_loaded_node
     test/test_venue_loaded_node.py
     TIMEOUT 120)
+  # 「続きから再開」: 本物の slam_toolbox・slam_control・pin_registrar で、開いてから
+  # 地図作成した範囲が保存に残ることを縛る（launch_testing。ROS2・numpy 要）
+  ament_add_pytest_test(test_venue_resume_node
+    test/test_venue_resume_node.py
+    TIMEOUT 600)
   # Spec-onsite §4.0.2: 本物の map_freezer を起動し /map_live・/system/state・
   # freeze_anchor を流して購読者の見る /map を確かめる（launch_testing。ROS2 要）
   ament_add_pytest_test(test_map_freezer_node

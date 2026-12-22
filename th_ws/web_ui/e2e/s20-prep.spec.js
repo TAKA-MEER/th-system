@@ -881,7 +881,8 @@ test('H1-2: 入口を出した状態で mapping_active を揺らしてもカー�
 test('F-6: mappingActive===false なら toggle_mapping を呼んでから表示を解禁', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: PINS, targets: TARGETS, mappingActive: false },
+    // pins が無い＝「地図作成を開始」。pins があるときは「続きから再開」で resume を呼ぶ。
+    { pins: [], targets: TARGETS, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-map-gate-start"]').click()
@@ -1838,3 +1839,95 @@ test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全
   await expect(note).toBeVisible()
   await checkNoOverlap('縦・窓あり')
 })
+
+// ── 「続きから再開」は前回の会場地図を開いてから続ける（Spec-onsite §2）──
+async function resumeCalls(page) {
+  return (await onsiteServiceCalls(page)).filter((c) => c.service === '/map_session/open')
+}
+
+test('続きから再開: /map_session/open の resume を 1 回呼び、set_mapping は呼ばない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: false })
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-map-gate-hint"]')).toContainText('待機場所に置いてから')
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+  const calls = await resumeCalls(page)
+  expect(calls.map((c) => c.request)).toEqual([
+    { slot: 'VENUE', mode: 'resume', session_id: 'venue', has_initial_pose: false },
+  ])
+  expect(await stdSetBoolCalls(page), '古い set_mapping を呼んでいる').toEqual([])
+})
+
+test('続きから再開: 開けなければ地図を出さず、理由と「もう一度」を出す。新しい試験日は使える', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: PINS, targets: TARGETS, mappingActive: false,
+    resumeVenueMap: { success: false, message: '前回の会場地図が保存されていないため、続きから始められません' },
+  })
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map-gate-err"]')).toContainText('保存されていない')
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-reset-venue"] button')).toBeEnabled()
+  await page.locator('[data-testid="s20-map-gate-retry"]').click()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  expect((await resumeCalls(page)).map((c) => c.request.mode)).toEqual(['resume', 'resume'])
+  expect(await stdSetBoolCalls(page)).toEqual([])
+})
+
+test('続きから再開: 開いている間は「地図を読み込んでいます」を出し、終わるまで地図を出さない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: false })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    let resolve
+    const p = new Promise((r) => { resolve = r })
+    window.__resume = resolve
+    window.__thTestResumeVenueMap = () => p
+  })
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map-gate-busy"]')).toContainText('地図を読み込んでいます')
+  await expect(page.locator('[data-testid="s20-map-gate-start"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await page.evaluate(() => window.__resume({ success: true, message: '' }))
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+})
+
+test('地図作成を開始（前回が無い）は今までどおり set_mapping で、resume は呼ばない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: [], targets: TARGETS, mappingActive: false })
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-map-gate-hint"]')).toHaveCount(0)
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+  expect(await stdSetBoolCalls(page)).toEqual([{ service: '/slam_control/set_mapping', data: true }])
+  expect(await resumeCalls(page)).toEqual([])
+})
+
+for (const [label, vp] of [['横長', { width: 1280, height: 720 }], ['縦長', { width: 960, height: 1280 }]]) {
+  test(`続きから再開の入口は${label}・特大でもカードがはみ出さず文字が欠けない`, async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('th.fontScale', 'xlarge'))
+    await page.setViewportSize(vp)
+    await gotoScreenWithOnsite(page, 'S20', PREP, {
+      pins: PINS, targets: TARGETS, mappingActive: false,
+      resumeVenueMap: { success: false, message: '前回の会場地図に合う待機場所ピンが無いため、続きから始められません' },
+    })
+    await page.locator('#s20').waitFor()
+    await page.locator('[data-testid="s20-map-gate-start"]').click()
+    await expect(page.locator('[data-testid="s20-map-gate-err"]')).toBeVisible()
+    const clipped = await page.evaluate(() => {
+      const card = document.querySelector('#s20 .s20-entry')
+      const area = card.parentElement.getBoundingClientRect()
+      const c = card.getBoundingClientRect()
+      const bad = []
+      if (c.top < area.top - 1 || c.bottom > area.bottom + 1
+        || c.left < area.left - 1 || c.right > area.right + 1) bad.push('card')
+      for (const el of card.querySelectorAll('.note, button')) {
+        const r = el.getBoundingClientRect()
+        if (el.scrollWidth > el.clientWidth + 1 || r.bottom > c.bottom + 1 || r.right > c.right + 1) {
+          bad.push(el.textContent)
+        }
+      }
+      return bad
+    })
+    expect(clipped).toEqual([])
+    await page.screenshot({ path: `../../.briefs/tmp/resume-entry-${vp.width}x${vp.height}-xlarge.png` })
+  })
+}

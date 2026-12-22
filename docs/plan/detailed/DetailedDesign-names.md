@@ -338,7 +338,7 @@ def derive_limits(screens, now_ms, p):
 | `/route/delete` | `DeleteRoute`: `string id` → `bool success` / `string message` | `th_route` |
 | `/route/export` | `TransferRoute`: `string id` / `string path` → `bool success` / `string message` | `th_route` |
 | `/route/import` | `TransferRoute` | `th_route` |
-| `/map_session/open` | `OpenMapSession`: `string slot` / `string session_id` / `string mode` → `bool success` / `string message` | `th_route` |
+| `/map_session/open` | `OpenMapSession`: `string slot` / `string session_id` / `string mode`（`save`／`reload`／`reset`／`resume`。`resume` は `VENUE` のみ＝試験準備の「続きから再開」） → `bool success` / `string message` | `th_route` |
 | `/map_session/save` | `std_srvs/Trigger` | `th_route` |
 | `/map_session/discard` | `std_srvs/Trigger` | `th_route` |
 | `/onsite/two_point` | `TwoPointPress`: `string purpose`（`HOME`/`PANEL`/`SUMMON`） / `uint8 index`（1 or 2） → `bool accepted` / `string reject_reason_key` / `float32 yaw` | `th_onsite` |

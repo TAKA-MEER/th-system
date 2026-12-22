@@ -82,6 +82,14 @@ def _dump_pins(path, pins, map_instance_id=''):
     os.replace(tmp, path)
 
 
+def _load_pins_instance_id(path) -> str:
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return str((yaml.safe_load(f) or {}).get('map_instance_id') or '')
+    except Exception:
+        return ''
+
+
 def _load_progress(path, logger):
     """着いた配電盤の記録を読む。壊れていれば空から始める（起動は続ける）。"""
     if not os.path.exists(path):
@@ -173,6 +181,10 @@ class PinRegistrar(Node):
         # （その間に保存されたピンは「不明」扱いになり、後で slam_control 側の
         # 突き合わせが安全側＝不一致として扱う）。
         self._map_instance_id = ''
+        # ピンを保存した時点の地図の生存世代（pins.yaml の値）。/onsite/pins に
+        # 載せるのはこちら。いまの地図の値を載せると、制御系を起動し直したとき
+        # 保存した地図と必ず食い違い、待機場所の姿勢が使われなくなる。
+        self._pins_instance_id = _load_pins_instance_id(self._pins_path)
 
         # D126・D127: 着いた配電盤の記録と「次の配電盤」（panel_progress_core）。
         self._progress_path = os.path.join(venue_dir, 'panel_progress.yaml')
@@ -352,13 +364,27 @@ class PinRegistrar(Node):
         pin.registered_at.sec = int(p.get('registered_at', 0))
         return pin
 
+    def _save_pins(self, rebase_kind=None):
+        """ピンを pins.yaml へ書く。ピンの世代は「位置を決めた地図」の世代。
+
+        rebase_kind は、いまの地図の上で位置を決めたピンの種類（登録・登録し直し）か、
+        全部消したときの 'ALL'。改名・順番・1 件の削除は None で、世代は前のまま
+        （位置は前の地図のものだから）。いまの世代がまだ届かず分からないときは、
+        配電盤の位置決めでは前の世代を残し、待機場所の位置決めでは '' にする
+        （どの地図の姿勢か分からないものを、地図を開く初期姿勢に使わない）。
+        """
+        if rebase_kind == 'ALL' or (rebase_kind and (
+                self._map_instance_id or rebase_kind == 'HOME')):
+            self._pins_instance_id = self._map_instance_id
+        _dump_pins(self._pins_path, self._pins, self._pins_instance_id)
+
     def _publish_pins(self):
         pl = PinList()
         pl.header = Header()
         pl.header.stamp = self.get_clock().now().to_msg()
         for p in self._pins:
             pl.pins.append(self._pin_to_msg(p))
-        pl.map_instance_id = self._map_instance_id
+        pl.map_instance_id = self._pins_instance_id
         self._pub_pins.publish(pl)
         # ピンの増減・順番はすべてここを通る。記録と次の行き先を同じ所で合わせる。
         with self._progress_lock:
@@ -444,7 +470,7 @@ class PinRegistrar(Node):
             self._kind, x1, y1, float(self._yaw), self._pins)
         self._pins.append(new_pin)
         pid = new_pin['id']
-        _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+        self._save_pins(self._kind)
         self._publish_pins()
         self.get_logger().info(
             f'place_pin: ピン登録 {pid} (kind={self._kind}, '
@@ -471,11 +497,7 @@ class PinRegistrar(Node):
             self._sync_progress()
         if msg.instance_id == self._map_instance_id:
             return
-        self._map_instance_id = msg.instance_id
-        # 起動直後は値が届く前に一度 '' で publish 済みなので、判明ししだい
-        # /onsite/pins を出し直す（pins.yaml 自体は次にピンが変わるまで
-        # 書き換えない。既存ピンは元々どの世代のものか変わらないため）。
-        self._publish_pins()
+        self._map_instance_id = msg.instance_id   # 次にピンを保存するときの世代
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
     def _min_clearance_for(self, kind):
@@ -852,7 +874,7 @@ class PinRegistrar(Node):
                 response.message = err
                 return response
             self._pins = new_pins
-            _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+            self._save_pins()
             self._publish_pins()
             response.success = True
             response.message = f'配電盤 {request.id} の順番を変えました'
@@ -861,7 +883,7 @@ class PinRegistrar(Node):
             if p.get('id') == request.id:
                 if request.is_delete:
                     self._pins.remove(p)
-                    _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+                    self._save_pins()
                     self._publish_pins()
                     response.success = True
                     response.message = f'ピン {request.id} を削除しました'
@@ -875,14 +897,14 @@ class PinRegistrar(Node):
                     pose['yaw'] = float(request.yaw)
                     if request.new_name:
                         p['name'] = request.new_name
-                    _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+                    self._save_pins(p.get('kind'))
                     self._publish_pins()
                     response.success = True
                     response.message = f'ピン {request.id} の位置を登録し直しました'
                     return response
                 # 改名
                 p['name'] = request.new_name
-                _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+                self._save_pins()
                 self._publish_pins()
                 response.success = True
                 response.message = f'ピン {request.id} を改名しました'
@@ -900,7 +922,7 @@ class PinRegistrar(Node):
         """
         n = len(self._pins)
         self._pins = []
-        _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+        self._save_pins('ALL')
         self._publish_pins()
         self._clear_pin_warning()
         response.success = True

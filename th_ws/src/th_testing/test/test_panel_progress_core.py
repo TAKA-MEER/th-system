@@ -617,3 +617,13 @@ def test_goal_chosen_at_home_at_open_is_kept():
     assert s.next() == ('PANEL', 'p3')
     _go_and_abort_without_new_goal(s)
     assert s.next() == ('PANEL', 'p3')
+
+
+def test_resume_venue_map_keeps_the_record():
+    """「続きから再開」（起動し直し → 同じ会場地図で地図作成 → 開く）で記録は消えない。"""
+    s = Sim()
+    s.drive('p2')
+    s.core.on_venue('UNLOADED', 'blank-after-restart')
+    s.core.on_venue('MAPPING', 'm1')
+    s.core.on_venue('LOCALIZING', 'm1')
+    assert s.visited() == ['p2']
