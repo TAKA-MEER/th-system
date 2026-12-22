@@ -58,7 +58,7 @@ import LoadingNote from '../parts/LoadingNote.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import attributes from '../generated/attributes.json'
 import {
-  NAV_MODES, atHomeHeading, measureOpenableFor, onsiteReasons, abortAvailable,
+  NAV_MODES, atHomeHeading, destArrived, showsRemaining, measureOpenableFor, onsiteReasons, abortAvailable,
   pinNearestToPoint, remainingToDest, runBlockedByVenue,
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
@@ -477,9 +477,17 @@ export default function S21Test({ onExit }) {
   const pathDestPin = destPin
     ?? (plannedPath?.length ? pinNearestToPoint(pins, plannedPath[plannedPath.length - 1]) : null)
   const remain = remainingToDest({ plannedPath, robotPose: routePose, destPin })
+  const arrived = destArrived(mode, stateName, pins, routePose)
   let whereText
   // #77: 一時停止中も移動中と同じ行き先を出す（MOVING_STATES 自体は停止の判定用に変えない）。
-  if (isNavMode && (MOVING_STATES.includes(stateName)
+  if (arrived && mode === 'PANEL_NAV') {
+    // 着いてから向きを合わせている間は「配電盤の前」（D134）。
+    whereText = pathDestPin ? S21_WHERE_AT_PANEL(pathDestPin.name || pathDestPin.id) : ''
+  } else if (arrived && mode === 'SUMMON') {
+    whereText = S21_SUMMON_POS
+  } else if (arrived && mode === 'HOME_NAV') {
+    whereText = S21_DEST_HOME
+  } else if (isNavMode && (MOVING_STATES.includes(stateName)
     || (stateName === 'PAUSE' && ['SUMMON', 'PANEL_NAV', 'HOME_NAV'].includes(mode)))) {
     if (pathDestPin) {
       whereText = S21_WHERE_TO(pathDestPin.name || pathDestPin.id)
@@ -505,7 +513,8 @@ export default function S21Test({ onExit }) {
     whereText = S21_SELECT_HINT
   }
   if (venueUnloadedNow) whereText = ''   // 会場地図が無い間は「どこへ」も無い（モックアップの unloaded）
-  const whereRemain = (isNavMode && remain != null) ? S21_WHERE_REMAIN(remain) : null
+  const whereRemain = (showsRemaining(mode, stateName, arrived) && remain != null)
+    ? S21_WHERE_REMAIN(remain) : null
 
   // 呼び寄せ：対象を選ばなければ記録しない（対象が見えないまま実行させない）。
   const targetSelected = (personTargets.selected_index ?? -1) >= 0
