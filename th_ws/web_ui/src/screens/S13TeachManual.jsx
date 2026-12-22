@@ -183,20 +183,18 @@ export default function S13TeachManual({ onFinish }) {
         )}
         toggle={(
           // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（REC）間だけ押せる。
-          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          // 走行の契機はスティックだけ（Spec-webui §3.4）。止める操作なのでヘルプは付けない（§3.3.6）
           <div className="stopone-wrap" data-testid="s13-stop-run">
-            <HelpTip helpKey="toggle">
-              <ReasonButton
-                className="stopone"
-                data-testid="s13-stop-run-stop"
-                disabled={disabledAll || stateName !== 'REC'}
-                reason={STOPONE_DENY}
-                reasonTestId="s13-stop-reason"
-                onClick={() => sendTrigger('ui.stop')}
-              >
-                <span>停止する</span>
-              </ReasonButton>
-            </HelpTip>
+            <ReasonButton
+              className="stopone"
+              data-testid="s13-stop-run-stop"
+              disabled={disabledAll || stateName !== 'REC'}
+              reason={STOPONE_DENY}
+              reasonTestId="s13-stop-reason"
+              onClick={() => sendTrigger('ui.stop')}
+            >
+              <span>停止する</span>
+            </ReasonButton>
           </div>
         )}
         ops={(
