@@ -16,6 +16,7 @@ import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
 import { useBandSave } from './useBandSave.js'
+import { useArrivedEnd } from './useArrivedEnd.js'
 import { useTargetMemory } from './useTargetMemory.js'
 import { TargetGhostContext } from './targetGhost.js'
 import { stateBandItems, nextBandExpiryMs } from './stateBand.js'
@@ -170,6 +171,8 @@ function AppShellInner({ screenName, screenId, children }) {
     ros, mode, stampToMs(state?.since), estopHw, stateName,
     { unsaved: state?.unsaved, targets: personTargets })
   const bandSave = useBandSave(ros, mode, stateName)
+  // D130: 到着の案内が出ている間は、着いた端の名前を持ち続ける
+  const arrivedEnd = useArrivedEnd(ros, bandGuides.some((g) => g.key === 'route_end') ? 'route_end' : null)
   // D135: 対象を見失ったことと最後に見えた位置。帯の文とレーダーの点線の丸が使う
   const targetMemory = useTargetMemory(ros, mode)
 
@@ -341,6 +344,7 @@ function AppShellInner({ screenName, screenId, children }) {
     estopUi, estopHw, estopFromUi: !!state?.estop_from_ui, w1Active, stopReasonKey,
     guides: bandGuides, registerLostShown: guideKey === 'register_target_lost',
     autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
+    arrivedEnd,
   })
   // 「保存しました」は次の受信を待たず、時計で消す。
   const [, setBandTick] = useState(0)

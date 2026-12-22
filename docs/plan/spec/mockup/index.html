@@ -172,6 +172,11 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .mainv.withstick .mapkit{right:284px}
 .mainv.withflow .mapkit{bottom:106px}
 .mapkit .mkr{display:flex;gap:6px}
+/* 「全体表示」「機体を追う」は地図の左下（D129。全体表示は機体を使う所に合わせる。範囲の計算はモックアップでは動かさない） */
+.mapfit{position:absolute;left:10px;bottom:10px;z-index:3;display:flex;gap:6px}
+.mainv.withflow .mapfit{bottom:106px}
+.mapfit .mk2{display:flex;align-items:center;justify-content:center;min-height:56px;padding:0 12px;font:inherit;font-size:14px;font-weight:700;color:var(--tx);background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px;cursor:pointer;opacity:.94}
+.mapfit .mk2.on{background:var(--sel-bg,#e6e8ec);color:var(--sel-tx,#0f1117);border-color:var(--sel-bg,#e6e8ec);opacity:1}
 .mapkit .mk2{display:flex;align-items:center;justify-content:center;gap:6px;min-height:56px;min-width:56px;padding:0 10px;font:inherit;font-size:14px;font-weight:700;color:var(--tx);background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px;cursor:pointer;opacity:.94}
 .mapkit .mk2.on{background:var(--sel-bg,#e6e8ec);color:var(--sel-tx,#0f1117);border-color:var(--sel-bg,#e6e8ec);opacity:1}
 .mapkit .mapleg{background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;padding:4px 10px 8px;font-size:14px}
@@ -752,7 +757,7 @@ const S = {
   menu:{lvl:'top', trackerOff:false, noRoute:false},
   wt:{v:'new'}, sz:{v:'new'}, pal:{v:'new', pause:'neutral'},   // 2026-11-17 に決定（D33〜D37）。'old' で 11-16 の版
   af:{v:'pulse'}, dbg:{v:'none'}, theme:{v:'light'}, col:{v:'jis'},   // 画面の地（§6.8・案。2026-11-17 の意見）   // 自律走行中の枠（§6.5・案）／表示の不具合の試し（D39）
-  font:{v:'sys'}, shape:{v:'role'}, map:{rot:0, view:'2d', wall:'wall', col:'now', pal:'prop', cost:'ins', pts:'dark', costOn:true, leg:false}, trk:{w:'io'},
+  font:{v:'sys'}, shape:{v:'role'}, map:{rot:0, view:'2d', wall:'wall', col:'now', pal:'prop', cost:'ins', pts:'dark', costOn:true, leg:false, follow:false}, trk:{w:'io'},
   day:{sub:'home', dest:null, sel:null, robot:'home', flowStep:0,
        abortLabel:'中断'},   // 2026-11-15: 「中断」のまま（D15）。別の語は案として残す
   ab:{k:'none', cause:null, recent:null},
@@ -1000,10 +1005,13 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
   }
   const pl = path ? `<polyline points="${path.map(q=>pt(P(...q))).join(' ')}" fill="none" stroke="#0f1117" stroke-opacity=".7" stroke-width="9"/><polyline points="${path.map(q=>pt(P(...q))).join(' ')}" fill="none" style="stroke:var(--route,#ffd54f)" stroke-width="5" stroke-dasharray="14 9"/>` : ''
   return `<svg class="map" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet">${clip}${floor}${cost}
-    ${pl}${walls}${pts}${items.sort((a,b)=>a[0]-b[0]).map(i=>i[1]).join('')}${labels}${bubble}</svg>${bubHTML}${kit?mapKit(costmap):''}`
+    ${pl}${walls}${pts}${items.sort((a,b)=>a[0]-b[0]).map(i=>i[1]).join('')}${labels}${bubble}</svg>${bubHTML}${kit?mapFit()+mapKit(costmap):''}`
 }
 // 地図の端の小さな道具（2026-11-26 ユーザー決定 D78・D79。すべての地図）: コストマップ（入れない所を表示）の入切と、展開式の凡例。
 // 地図は広いので、カーソルを合わせたときのヘルプ（D19）は出さない。凡例はこのボタンで開く
+function mapFit(){
+  return `<div class="mapfit"><button class="mk2" data-btn data-act="fitAll"><span>全体表示</span></button><button class="mk2 ${S.map.follow?'on':''}" data-btn data-act="followTog" aria-pressed="${!!S.map.follow}"><span>機体を追う</span></button></div>`
+}
 function mapKit(costmap=true){
   const sw = (inner) => `<svg viewBox="0 0 40 24" width="40" height="24">${inner}</svg>`
   const box = (fill, st='var(--bd-hi)') => `<rect x="3" y="3" width="34" height="18" rx="2" style="fill:${fill};stroke:${st}" stroke-width="1"/>`
@@ -1335,6 +1343,8 @@ function act(a, id){
   // 地図の端の道具（D78・D79）
   if (a==='costTog'){ S.map.costOn=!S.map.costOn; return render() }
   if (a==='legTog'){ S.map.leg=!S.map.leg; return render() }
+  if (a==='followTog'){ S.map.follow=!S.map.follow; return render() }
+  if (a==='fitAll'){ S.map.follow=false; return render() }
   // 対象を選ぶ（M2）: レーダーの候補を押す。もう一度押すと外す
   if (a==='cand'){ S.target = S.target===+id ? null : +id; return render() }
   // 異常（全画面）
@@ -1947,21 +1957,21 @@ function replayView(){
   if (s==='select') main += `<div class="center"><div class="card wide" data-mc="entry-card"><div class="rtl" data-mc="entry-list">${routes.map(q=>`<div class="rt ${q.id===r.route?'on':''}" data-act="route" data-id="${q.id}"><span>${q.name}</span>${q.noimg?'<span class="tagx">地図の画像なし</span>':''}<small>${q.len}</small></div>`).join('')}</div>
       <div class="entry-fixed" data-mc="entry-fixed">
       ${route.noimg?`<div class="oneline" style="text-align:left">始点の印に置いて再生する（途中からの再開はできない）</div>`:''}
-      <div class="mseg" style="margin:0">${[['fwd','順再生'],['rev','逆再生']].map(([k,n])=>`<div class="${r.dir===k?'on':''}" data-act="dir" data-id="${k}">${n}</div>`).join('')}</div>
       ${btn('proceed','この経路で進む',{cls:'fwd'})}
       ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div></div>`
   if (s==='loading') main += `<div class="maplab">地図を読み込んでいます 0 秒</div>`
-  if (s==='end') main += `<div class="maplab">機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）</div>`
   const Q = {search:['warn','探しています'], notfound:['ng','見つかりません'], far:['ng','経路から離れています'], ready:['ok','位置が決まりました']}
   const where = Q[s] ? `<span class="mkline">${mk(Q[s][0])}${Q[s][1]}</span>`
     : (s==='run'||s==='paused') ? `<span>ずれ</span><b>いま 0.08 m　最大 0.21 m</b>`
     : s==='end' ? `<span>${route.name}</span><b>終点</b>` : s==='loading' ? `<span>${route.name}</span>` : ''
-  const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「地図全体から探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す', end:'機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）'}[s] || ''
+  const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「地図全体から探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す'}[s] || ''
   let stop='cur', run='dis'
-  if (s==='ready'||s==='paused') run='en'; if (s==='run'){ stop='en'; run='cur' }
+  if (s==='ready'||s==='paused'||s==='end') run='en'; if (s==='run'){ stop='en'; run='cur' }
   const toggle = tog(stop, run, {runLabel: s==='paused'?'再開':'再生', note:why, big:true, help:'toggle'})
   const searching = s==='search'||s==='notfound'||s==='far'
   const ops = `<div class="row">${btn('global','地図全体から探す',{dis:!searching,why:'位置を探している間に使えます',help:'global'})}</div>
+    <div class="oneline" style="text-align:left">進む向き</div>
+    <div class="mseg" style="margin:0" data-btn data-help="direction">${[['rev','始点へ'],['fwd','終点へ']].map(([k,n])=>`<div class="${(s==='select'||searching)?'':(((s==='end')?'rev':r.dir)===k?'on':'')}" data-act="dir" data-id="${k}">${n}</div>`).join('')}</div>
     <div class="mseg" style="margin:0" data-btn data-help="speed">${[['low','低速'],['mid','中速'],['high','高速']].map(([k,n])=>`<div class="${r.speed===k?'on':''}" data-act="speed" data-id="${k}">${n}</div>`).join('')}</div>
     <div class="row">${btn('reselect','経路を選び直す',{dis:!(s==='paused'||s==='ready'||s==='end'),why:'再生の前か一時停止中に選び直せます',help:'reselect'})}</div>`
   const st = {select:'', loading:'読み込み中', search:'位置合わせ中', notfound:'位置合わせ中', far:'位置合わせ中', ready:'', run:'再生中', paused:'一時停止中', end:'終点'}[s]
@@ -2309,7 +2319,7 @@ Object.assign(NOTES, {
     look:['死角は 4 本の柱だけを図に細い灰の扇形で描く。「後方は死角があります」の文は出さない（D69）','「記録中」は中立の札＋丸の印（D70）','スティックを右列の残り全部に広げた大きさ'],
     opts:[{q:'画面', k:['manual','teach'], v:[[false,'S-11 手動走行'],[true,'S-13 教示（手動）']], why:''},{q:'計器の位置（S-11）', k:['manual','tpos'], v:[['left','左（横長は決定 D82。縦長も左に並べる案）'],['right','右（11-26 の最初の版。縦長は下）']], why:'横長は計器を左・まわりの図を右に決めた（D82）。縦長は図の左右の余白が大きかったので、横長と同じく左右に並べ、車輪のゲージを縦に伸ばして計器の高さを埋める案'},
       ]},
-  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋順│逆（R-91）＋「この経路で進む」。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。終わりにいる間は地図の上に「機体は経路の終点にいます…」の帯が出て再生できず、「経路を選び直す」（選べる状態では点滅）で選び直す（#52）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）','W-6 は縦長も主表示の右下。開いている間は地図を機体へ寄せて追い、閉じたら戻す（D128。地図の動きは実装のみ）'],
+  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋「この経路で進む」。進む向きは右列の「始点へ│終点へ」（機体のいる側から選んである。D130）。経路に向きの矢印。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。着くと向きが反対になり「再生」で戻れる。向かう先の端にいる間だけ「機体は終点（始点）にいます」の帯が出て再生できない（#52・D130）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）','W-6 は縦長も主表示の右下。開いている間は地図を機体へ寄せて追い、閉じたら戻す（D128。地図の動きは実装のみ）'],
     look:['「経路を選ぶ」→「この経路で進む」→ 読み込み → 位置を探す → 決まる、の流れで、次に押すものが目で追えるか','「経路を選び直す」は再生の前・一時停止中・終わりにいる間も押せる（SM-3.1.2-103、SM-3.1.2-161。G3 の B7）'],
     opts:[{q:'開発モードの auto_brake', k:['replay','devab'], v:[[false,'選んでいない'],[true,'選んでいる']], why:'選んでいるときだけ左上に自動ブレーキの切り替え（Spec-webui.md §3.5）。A-18 の「ほかの表示を押しのける」を左上に置いて解く'}]},
   check:{changed:['<b>型: 手順を進める</b>。左＝4 項目と結果の印（✓・×・—。形で区別し、赤は ×＝だめだけ。P1・D124）、右＝手順の図','下端: 左「やめる」（確かめている間だけ）／右「確かめる」（位置は固定）','だめのときの「校正へ」「故障診断へ」は結果の表の下（右下のボタンの語を変えない。R2 (a)）','結果は測った値と基準を並べ、外れた値だけ黄の地（P5）','S-31 故障診断も同じ型: 確かめることを並べて押すと ✓（画面の中だけの控え）'],
@@ -2331,7 +2341,8 @@ Object.assign(HELP, {
   save:['保存','記録した経路を確定します。保存のあとは記録を続けません。'],
   global:['地図全体から探す','地図の全体から機体の位置を探し直します。'],
   speed:['再生速度','再生の速さを変えます。走っている間も変えられます。'],
-  reselect:['経路を選び直す','再生する経路と向きを選び直します。'],
+  reselect:['経路を選び直す','再生する経路を選び直します。'],
+  direction:['始点へ│終点へ','進む向きを変えます。止まっている間に変えられ、押しても機体は動きません。'],
   quit:['やめる','いまの手順をやめて一覧へ戻ります。結果は記録しません。'],
   advance:['進む','手順を次へ進めます。'],
   hold:['モーター','押している間だけ、その向きへ低速で動きます。離すと止まります。'],

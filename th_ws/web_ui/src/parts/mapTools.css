@@ -9,6 +9,8 @@
    SVG の viewBox の外にレターボックスが出ても、枠の中に白や画面の地が出ない。 */
 .mapWrap,.mapWrapInner,.mapWrapInner > svg{background:var(--map-unk)}
 
+.mapFollowBtn[aria-pressed="true"]{background:var(--sel-bg);border-color:var(--sel-bg);color:var(--sel-tx)}
+
 .mapTools{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:6}
 .mapToolBtn{min-height:44px;min-width:44px;display:grid;place-items:center;border-radius:8px;
   border:1px solid var(--bd-hi);background:var(--panel);color:var(--tx);

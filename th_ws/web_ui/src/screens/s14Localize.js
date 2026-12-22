@@ -28,6 +28,8 @@ import {
   S14_QUALITY_SEARCHING,
   S14_AT_END_FWD,
   S14_AT_END_REV,
+  S14_NOTE_AMBIGUOUS,
+  S14_NOTE_OPPOSITE_FAILED,
 } from '../i18n/screens.js'
 
 // quality → { visible, level }。level は 'high' / 'low' / 'failed' /
@@ -91,6 +93,14 @@ export function replayAtEndView(stateName, status) {
   const atEnd = status?.at_end === true && (stateName === 'READY' || stateName === 'PAUSE')
   const text = !atEnd ? null : (status?.reverse ? S14_AT_END_REV : S14_AT_END_FWD)
   return { atEnd, text }
+}
+
+// D130: 向きの判定についての注意（黄）。位置が決まって止まっている間だけ出す。
+export function replayDirectionNote(stateName, status) {
+  if (stateName !== 'READY' && stateName !== 'PAUSE') return null
+  if (status?.direction_note === 'ambiguous') return S14_NOTE_AMBIGUOUS
+  if (status?.direction_note === 'opposite_failed') return S14_NOTE_OPPOSITE_FAILED
+  return null
 }
 
 export function replayRunGate(stateName, quality, status) {

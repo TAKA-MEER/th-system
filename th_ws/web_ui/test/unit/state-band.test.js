@@ -238,3 +238,10 @@ test('白の案内は時刻で消える', () => {
   assert.equal(run(g, { nowMs: 5000, mode: 'AT_HOME' }), null)
   assert.equal(run(g, { nowMs: 0, mode: 'AT_HOME', commonClose: () => true }), null)
 })
+
+test('到着の白は着いた端の名前で出す（D130）', () => {
+  const guides = [{ key: 'route_end', shownAtMs: 0 }]
+  assert.equal(stateBandItems({ guides, arrivedEnd: 'start' })[0].name, '経路の始点に到着しました')
+  assert.equal(stateBandItems({ guides, arrivedEnd: 'end' })[0].name, '経路の終点に到着しました')
+  assert.equal(stateBandItems({ guides })[0].name, '経路の終点に到着しました')
+})

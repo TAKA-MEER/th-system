@@ -1244,9 +1244,15 @@ table.lst td.r{text-align:right}
 .layout > .content{flex:1 1 auto;min-height:0;min-width:0;padding:12px 14px}
 
 /* ---- 走らせる型: 主表示＋右列（400）。右列 ①どこへ（40）②停止│走行 ③その画面の操作 ④手動 ---- */
-.content.g-drv{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr)}
+.content.g-drv{display:grid;column-gap:12px;row-gap:0;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr)}
 .g-drv > .mainv{position:relative;min-width:0;min-height:0;background:var(--inset);border:1px solid var(--bd);border-radius:8px;overflow:hidden}
 .g-drv > .rcol{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+/* 主表示の下の帯。横長は主表示の列だけに置き、右列は下まで使う（帯の分だけ右列を縮めると「手動」が入らない）。
+   余白は、帯を骨組みの外に置いていたとき（主表示の下 12・画面の下 10）と同じ位置になる値。 */
+.g-drv > .under{grid-column:1;grid-row:2;min-width:0}
+.g-drv > .under:empty{display:none}
+.g-drv > .under > .card{margin:12px 0 -2px}
+.g-drv > .under:not(:empty) ~ .rcol{grid-row:1 / span 2}
 .g-drv .rops{display:flex;flex-direction:column;gap:10px;flex:none;min-width:0}
 .g-drv .rops > [data-pos]{min-width:0}
 .g-drv .where{display:flex;align-items:baseline;gap:12px;height:40px;flex:none;padding:0 2px;white-space:nowrap;overflow:hidden}
@@ -1257,7 +1263,10 @@ table.lst td.r{text-align:right}
 .g-drv .rrow .row > *{flex:1}
 .g-drv .rjog{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 .g-drv .rjog h3,.g-drv .rrow h3{font-size:15px;color:var(--mut);font-weight:700;letter-spacing:.05em}
-#stage[data-orientation="portrait"] .content.g-drv{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+#stage[data-orientation="portrait"] .content.g-drv{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;row-gap:12px}
+#stage[data-orientation="portrait"] .g-drv > .under{grid-row:3}
+#stage[data-orientation="portrait"] .g-drv > .under > .card{margin-top:0}
+#stage[data-orientation="portrait"] .g-drv > .under:not(:empty) ~ .rcol{grid-row:2}
 #stage[data-orientation="portrait"] .g-drv > .rcol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 #stage[data-orientation="portrait"] .g-drv .rjog{height:330px;flex:none}
 

@@ -420,8 +420,15 @@ export const S13_REC_DIRECTION = '新規か既存かを選ぶと、すぐに記�
 export const S14_TAB_REPLAY = '再生'
 export const S14_SELECT_TITLE = '経路を選択'
 export const S14_EMPTY = '教示済みの経路がありません'
-export const S14_FWD = '順再生'
-export const S14_REV = '逆再生'
+// D130: 進む向き（「順再生」「逆再生」の語は画面に出さない）
+export const S14_DIR_TITLE = '進む向き'
+export const S14_DIR_TO_START = '始点へ'
+export const S14_DIR_TO_END = '終点へ'
+export const S14_DIR_REASON_RUN = '停止中に変更'
+export const S14_DIR_REASON_SEARCHING = '位置を探しています'
+export const S14_DIR_REASON_UNDECIDED = '位置が決まると選べます'
+export const S14_NOTE_AMBIGUOUS = '機体がいるのは始点側か終点側か、確かめてください'
+export const S14_NOTE_OPPOSITE_FAILED = '反対の端では位置が合いません'
 export const S14_PROCEED = 'この経路で進む'
 export const S14_PROCEED_NO_ROUTE = '記録した経路がありません'
 export const S14_PROCEED_NO_SELECT = '経路を選んでください'
@@ -434,7 +441,7 @@ export const S14_POSE_LOCALIZE_TIMEOUT =
   '初期姿勢を推定できません。機体を始点マークに置き直すか、教示からやり直してください'
 export const S14_POSE_READY = `推定できました。地図と位置を確認して『${TOGGLE_REPLAY}』を押してください`
 export const S14_POSE_RUN = '再生中'
-export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。終了を押してください）'
+export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。戻るなら再生する、終わるなら終了を押してください）'
 // WS-9P (2026-09-04): PAUSE は終端到達だけでなくフォルト・ジョグ介入・停止ボタンでも
 // 起きる。以前はすべて上の「終了を押してください」を出していたため、ESP32 が一瞬
 // 途切れて止まっただけの操作者に「もう終わりだ」と誤って案内していた。
@@ -481,8 +488,9 @@ export const S14_START_LABEL = '始点'
 // 経路を選び直す（§3.7。一時停止中だけ。T-REPLAY-11）。押せない間の理由も出す。
 export const S14_RESELECT = '経路を選び直す'
 export const S14_RESELECT_REASON = '再生の前か一時停止中に選び直せます'
-export const S14_AT_END_FWD = '機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）'
-export const S14_AT_END_REV = '機体は経路の始点にいます。終点へ戻すか、順再生を選んでください（「経路を選び直す」から）'
+// 向かう先の端にもういるとき（#52・D130）。END＝終点へ向かう向きで終点にいる
+export const S14_AT_END_FWD = '機体は終点にいます'
+export const S14_AT_END_REV = '機体は始点にいます'
 // 経路を選ぶまでは「再生」は押せない（§3.7 入口）。押せない理由（§3.3.3）。
 export const S14_SELECT_REASON = '経路を選んでから'
 // 「地図全体から探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
@@ -547,6 +555,8 @@ export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くド�
 export const S20_MAPTAP_CANCEL = 'キャンセル'
 export const S20_MAPTAP_PREVIEW = (x, y, deg) => `x=${x.toFixed(2)}m y=${y.toFixed(2)}m 向き${deg}°`
 export const S20_MAP_RESET_VIEW = '全体表示'
+export const MAP_FOLLOW_ROBOT = '機体を追う'
+export const MAP_FOLLOW_NO_POSE = '機体の位置が分かりません'
 export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // Step 1: 立ち位置。Step 2: 向きたい方向へ一歩進んだ場所（Spec-onsite §3.1 F-08）。
 // 同じ文言だと「2 回目も同じ場所で押せばよい」と誤解される

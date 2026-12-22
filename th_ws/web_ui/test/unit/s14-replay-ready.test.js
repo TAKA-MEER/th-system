@@ -2,13 +2,16 @@
 // screens/s14Localize.js の純関数を試す（Spec-webui.md §3.7）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { replayRunGate, mapLoadingVisible, replayAtEndView } from '../../src/screens/s14Localize.js'
+import { replayRunGate, mapLoadingVisible, replayAtEndView, replayDirectionNote } from '../../src/screens/s14Localize.js'
+import { routeArrowPlacements } from '../../src/parts/routeArrowPlacements.js'
 import {
   S14_QUALITY_FAILED,
   S14_QUALITY_OFF_ROUTE,
   S14_QUALITY_SEARCHING,
   S14_AT_END_FWD,
   S14_AT_END_REV,
+  S14_NOTE_AMBIGUOUS,
+  S14_NOTE_OPPOSITE_FAILED,
 } from '../../src/i18n/screens.js'
 
 test('LOCALIZE は確度にかかわらず「再生」を押せず、理由を返す', () => {
@@ -62,7 +65,7 @@ test('地図の読み込み中は LOCALIZE の間だけ出す', () => {
   assert.equal(mapLoadingVisible('RUN', 'searching', false), false)
 })
 
-test('#52 at_end の READY/PAUSE は押せず、逆再生の文は始点・終点を入れ替える', () => {
+test('#52 at_end の READY/PAUSE は押せず、向きで始点・終点の文が入れ替わる', () => {
   const fwd = { at_end: true, reverse: false }
   const rev = { at_end: true, reverse: true }
   assert.deepEqual(replayRunGate('READY', 'high', fwd), { enabled: false, reason: S14_AT_END_FWD })
@@ -73,4 +76,38 @@ test('#52 at_end の READY/PAUSE は押せず、逆再生の文は始点・終�
   assert.equal(replayRunGate('READY', 'high', {}).enabled, true)
   assert.equal(replayRunGate('READY', 'high', { at_end: false }).enabled, true)
   assert.equal(replayAtEndView('RUN', fwd).atEnd, false)
+})
+
+test('D130 画面に出す文に「順再生」「逆再生」を使わない', async () => {
+  for (const name of ['screens', 'help', 'reasons', 'states']) {
+    const mod = await import(`../../src/i18n/${name}.js`)
+    const texts = []
+    const walk = (v) => {
+      if (typeof v === 'string') texts.push(v)
+      else if (typeof v === 'function') {
+        try { walk(v('x', 1)) } catch { /* 引数の形が違う関数は対象外 */ }
+      } else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+    }
+    Object.values(mod).forEach(walk)
+    assert.ok(texts.length > 0, name)
+    assert.deepEqual(texts.filter((t) => /順再生|逆再生/.test(t)), [], name)
+  }
+})
+
+test('D130 向きの注意は止まっている間だけ', () => {
+  const st = { direction_note: 'ambiguous' }
+  assert.equal(replayDirectionNote('READY', st), S14_NOTE_AMBIGUOUS)
+  assert.equal(replayDirectionNote('PAUSE', { direction_note: 'opposite_failed' }), S14_NOTE_OPPOSITE_FAILED)
+  assert.equal(replayDirectionNote('RUN', st), null)
+  assert.equal(replayDirectionNote('LOCALIZE', st), null)
+  assert.equal(replayDirectionNote('READY', {}), null)
+})
+
+test('D130 矢印の位置は経路に沿い、短い経路でも 1 つ出る', () => {
+  const marks = routeArrowPlacements([[0, 0], [100, 0], [100, 100]], 50, 5)
+  assert.deepEqual(marks.map((m) => [Math.round(m.x), Math.round(m.y), Math.round(m.deg)]),
+    [[25, 0, 0], [75, 0, 0], [100, 25, 90], [100, 75, 90]])
+  assert.equal(routeArrowPlacements([[0, 0], [10, 0]], 50, 5).length, 1)
+  assert.deepEqual(routeArrowPlacements([[0, 0]], 50, 5), [])
+  assert.deepEqual(routeArrowPlacements([[1, 1], [1, 1]], 50, 5), [])
 })

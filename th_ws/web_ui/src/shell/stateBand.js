@@ -95,7 +95,7 @@ export function stateBandItems({
   nowMs = 0, stale = false, activeFaultTypes = [], fault = null, mode = null, stateName = null,
   screenId = null, estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
   stopReasonKey = null, guides = [], targetLost = false, registerLostShown = false,
-  autoBrakeOff = false, save = null,
+  autoBrakeOff = false, save = null, arrivedEnd = '',
 } = {}) {
   // 通信が切れている間は、機体の知らせは古いので何も出さない
   if (stale) return [item('stale', 'red', BAND_STALE_NAME, { next: BAND_STALE_NEXT, icon: 'ng' })]
@@ -137,7 +137,8 @@ export function stateBandItems({
   for (const g of guides) {
     if (!BAND_WHITE_GUIDES.includes(g.key)) continue
     if (nowMs - g.shownAtMs >= BAND_DONE_MS) continue
-    const text = guideText(g.key, g.detail)
+    // D130: 到着は着いた端の名前で出す（arrivedEnd は /route/status の arrived_end）
+    const text = guideText(g.key, g.detail, arrivedEnd)
     if (text) white.push(item(g.key, 'white', text, { icon: 'done' }))
   }
   const saved = saveItem(save, nowMs)
