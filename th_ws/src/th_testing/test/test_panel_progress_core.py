@@ -449,3 +449,50 @@ def test_abort_beside_a_panel_passed_on_the_way_does_not_count(travel):
     s.pose(near)
     assert s.core.snapshot()[0] == [PANELS[1][0]]
 
+
+
+def test_at_panel_without_panel_nav_does_not_count():
+    """中断して残った行き先は、PANEL_NAV を通らない AT_PANEL では着いた扱いにしない。"""
+    s = departed()
+    s.abort_toward('p1')
+    s.core.on_mode('AT_PANEL', 'IDLE_P')
+    assert s.visited() == []
+
+
+def test_panel_closer_than_home_is_not_on_home():
+    """待機場所と盤が 0.5 m 未満で並び、機体が盤に近ければ待機場所の上とみなさない。"""
+    s = Sim(pins=PANELS + [('home', 'HOME', 10.4, 0.0)])
+    s.pose(AWAY)
+    s.pose((10.1, 0.0))
+    assert s.visited() == ['p1']
+    assert s.next() == ('PANEL', 'p2')
+
+
+def _go_and_abort_without_new_goal(s):
+    """行き先は受信済みのまま、出発して途中で中断する。"""
+    s.core.on_mode('PANEL_NAV', 'NAV')
+    s.move(AWAY)
+    s.core.on_mode('AT_HOME', 'IDLE_H')
+    s.core.on_panel_goal('')
+    s.pose(AWAY)
+
+
+def test_goal_received_before_mode_is_kept_on_home():
+    """待機場所で、行き先がモードより先に届いても忘れない。"""
+    s = departed()
+    s.pose((0.0, 0.0))
+    s.core.on_panel_goal('p3')
+    s.pose((0.0, 0.0))
+    _go_and_abort_without_new_goal(s)
+    assert s.next() == ('PANEL', 'p3')
+
+
+def test_goal_received_before_mode_is_kept_in_front_of_panel():
+    """着いた盤の前で、行き先がモードより先に届いても忘れない。"""
+    s = departed()
+    s.pose(s.panel_xy('p1'))
+    assert s.visited() == ['p1']
+    s.core.on_panel_goal('p3')
+    s.pose(s.panel_xy('p1'))
+    _go_and_abort_without_new_goal(s)
+    assert s.next() == ('PANEL', 'p3')
