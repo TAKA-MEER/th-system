@@ -643,14 +643,15 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .portrait .content.g-conn{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
 
 /* 手動の窓（W-6）: 上＝自動ブレーキ、下＝手動の一式の縦並び（A-18: スティックが窓の外へはみ出さない）。
-   右列（停止│走行・中断）を覆わないよう、主表示の右下に浮かせる（縦長は主表示の上） */
+   右列（停止│走行・中断）を覆わないよう、主表示の右下に浮かせる。縦長も同じ大きさで主表示の右下（D128。窓は主表示の中に置く）。
+   開いている間の地図の寄せ方（パネルに隠れていない所の中央に機体。まわり約 2 m を拡大して追い、閉じたら戻す）はモックアップでは動かさない */
 .w6{position:absolute;z-index:5;right:440px;bottom:26px;width:420px;height:470px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;box-shadow:0 6px 20px #0004}
 .w6 .w6h{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
 .w6 .w6h b{flex:1}
 .w6 .w6b{display:flex;align-items:center;gap:10px}
 .w6 .w6b .cap{font-size:16px;color:var(--mut);font-weight:700}
 .w6 .jogc{flex:1;min-height:0}
-.portrait .w6{left:26px;right:26px;top:94px;bottom:auto;width:auto;height:430px}
+.portrait .w6{right:14px;bottom:14px}
 .tg.sm.brk{width:200px}
 .b.lockb{min-width:200px;gap:10px}
 /* 地図の地（未探索と同じ色。2026-11-23 案）: 地図の外側も同じ色にして境目を出さない */
@@ -920,7 +921,7 @@ function wallBoxes(partial){
        + `<path d="${sl[0]}" fill="${col.sideL}"/><path d="${sr[0]}" fill="${col.sideR}"/><path d="${tp[0]}" fill="${col.top}"/>` }
   return wallCache[key]=`<g pointer-events="none">${out}</g>`
 }
-function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, scan=true, bubBody=null, order=false, orderList=null, costmap=true, block=null, kit=true}){
+function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, scan=true, bubBody=null, order=false, orderList=null, costmap=true, block=null, kit=true, visited=[]}){
   const OL = orderList || S.order
   const {P, sc, d3, mtx, hpx} = mapProj()
   const pt = q => q.map(v=>v.toFixed(1)).join(',')
@@ -979,7 +980,7 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
     items.push([gy+2, `<g data-act="pin" data-id="${p.id}" style="cursor:pointer">
       ${d3?`<ellipse cx="${gx}" cy="${gy}" rx="9" ry="6" fill="#000" opacity=".45"/><path d="M${gx} ${gy}V${y}" stroke="#0f1117" stroke-width="6"/><path d="M${gx} ${gy}V${y}" stroke="#e6e8ec" stroke-width="3"/>`:''}
       <circle cx="${x}" cy="${y}" r="${Z.hit}" fill="transparent"/>
-      ${pinShape(p.kind, x, y, d3 ? 0 : (p.yaw??0)+S.map.rot, {r:Z.r, fill: p.kind==='home' ? (isSel?'var(--pin-homesel,#8fd694)':'var(--pin-home,#4caf50)') : (isSel?'var(--pin-sel,#7fb4ee)':'var(--pin-panel,#3f8ae0)')})}
+      ${pinShape(p.kind, x, y, d3 ? 0 : (p.yaw??0)+S.map.rot, {r:Z.r, fill: p.kind==='home' ? (isSel?'var(--pin-homesel,#8fd694)':'var(--pin-home,#4caf50)') : (isSel?'var(--pin-sel,#7fb4ee)':visited.includes(p.id)?'#6b7380':'var(--pin-panel,#3f8ae0)')})}
       ${dest===p.id?`<circle cx="${x}" cy="${y}" r="${Z.r+16}" fill="none" style="stroke:var(--dest,#ffd54f)" stroke-width="5"/>`:''}
       ${isSel?`<circle cx="${x}" cy="${y}" r="${Z.r+10}" fill="none" stroke="#fff" stroke-width="3"/>`:''}
       ${order && p.kind==='panel' && OL.includes(p.id) ? `<text x="${x}" y="${y+8}" text-anchor="middle" font-size="23" font-weight="800" style="fill:var(--pin-tx,#0f1117)" pointer-events="none">${OL.indexOf(p.id)+1}</text>` : ''}
@@ -1136,7 +1137,7 @@ function dayView(){
   } else if (s==='unloaded_loading'){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
   } else {
-    mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null})
+    mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null, visited: s==='panel'||s==='working' ? [S.order[0]] : []})
     if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
     // 退避待ち（§3.11）: 呼び寄せの手順と同じ地図の下の帯に、距離と案内を出す（D108 で窓から帯へ）
     if (s==='waitclear') mainInner += `<div class="flow reg" data-pos="band"><span class="stp">退いてください</span><span class="msg">あと 0.8 m　空いたら自動で走り出します</span>${btn('waitStop','中止')}</div>`
@@ -1586,7 +1587,7 @@ function render(){
   catch(err){ view = `<div class="broken">表示の不具合: ${err.message}</div>` }
   dev.insertAdjacentHTML('afterbegin', view)
   if (S.scr==='menu') dev.querySelector('.body')?.insertAdjacentHTML('beforeend', menuWin())
-  if (S.scr==='day') dev.querySelector('.body')?.insertAdjacentHTML('beforeend', w6HTML()+modalHTML())
+  if (S.scr==='day') dev.querySelector('.body')?.insertAdjacentHTML('beforeend', modalHTML())
   applyAb(dev)
   if (brakeOffNow()) dev.querySelector('.hdr .r2')?.insertAdjacentHTML('beforeend', `<div class="al brkoff">${ic('warn')}自動ブレーキなし</div>`)
   // 自律走行中の枠（options §6.5・案）。機体が自分で走っている間だけ出す。手動・一時停止では出さない
@@ -1625,7 +1626,7 @@ const HELP = {
   jog:['手動','手動操作パネルを開きます。スティックに触れている間だけ動きます。移動中に触れると一時停止します。'],
   abort:['中断','移動をやめて、行き先を選び直します。待機場所へは戻りません。'],
   home:['待機場所','待機場所へ移動します。押すとそのまま出発します。'],
-  next:['次の配電盤','登録した順で次の配電盤へ移動します。押すとそのまま出発します。'],
+  next:['次の配電盤','番号の順で次の配電盤へ移動します。飛ばした盤には戻りません。押すとそのまま出発します。'],
   summon:['呼び寄せ','選んでいる人のいる位置へ機体を呼びます。位置と向きを記録すると出発します。'],
   measure:['測定機能へ','測定機能の画面を開きます。測定中は機体が動きません。'],
   delroute:['削除','選んだ経路（記録と地図の画像）をまとめて消します。1 回目で「もう一度押すと削除」に変わり、2 回目で機体へ送ります。'],
@@ -1734,9 +1735,9 @@ function modalHTML(){
 // 走らせる型（§0）: 主表示＋右列（① どこへ・あとどれだけ ② 停止│走行 ③ その画面の操作 ④ 手動）
 function drvView({title, zone=false, state='', stCls, opbar, main, where='', toggle, ops='', jog, win=''}){
   return header(title, zone, state, '', stCls) + `<div class="body"><div class="opbar">${opbar}</div>
-    <div class="content g-drv"><div class="mainv">${main}</div>
+    <div class="content g-drv"><div class="mainv">${main}${S.ori==='P'?w6HTML():''}</div>
       <div class="rcol"><div class="rops"><div class="where" data-pos="where">${where||'<span>&nbsp;</span>'}</div><div data-pos="toggle">${toggle}</div><div class="rrow" data-pos="ops">${ops}</div></div>
-      <div class="rjog" data-pos="jog">${jog}</div></div></div>${win}${w6HTML()}${modalHTML()}</div>`
+      <div class="rjog" data-pos="jog">${jog}</div></div></div>${win}${S.ori==='P'?'':w6HTML()}${modalHTML()}</div>`
 }
 // 手順を進める型・見る型（§0）: 左＝一覧、右＝中身、下端＝ 左 やめる ｜ 右 進む／保存
 function listView({title, state='', opbar, lhd='', rows, cls='', phd='', body, foot}){
@@ -1890,7 +1891,7 @@ function telemHTML(s){
   const spark = `<svg viewBox="0 0 ${W} 52" width="100%" height="52"><rect x="6" y="3" width="${W-12}" height="46" style="fill:none;stroke:var(--bd)"/>
     <path d="M6 ${SY(LIM)}H${W-6}" style="stroke:var(--mut)" stroke-dasharray="5 4"/>${line(ser('c'),1.5,.55)}${line(ser('a'),3.5)}</svg>`
   // 回転: 弧の矢印の形で向きを、数値で速さを
-  const rot = `<div class="rot"><svg viewBox="0 0 40 40" width="34" height="34"><path d="M30 12A13 13 0 1 0 33 24" fill="none" style="stroke:var(--mut)" stroke-width="3.5"/><path d="M24 6L32 12L24 17Z" style="fill:var(--mut)"/></svg><b>${f2(t.w)}</b><small>rad/s</small></div>`
+  const rot = `<div class="rot"><svg viewBox="0 0 40 40" width="34" height="34"><path d="M30 12A13 13 0 1 0 33 24" fill="none" style="stroke:var(--mut)" stroke-width="3.5"/><path d="M24 6L32 12L24 17Z" style="fill:var(--mut)"/></svg><b>${(t.w<0?'−':'')+Math.abs(t.w*180/Math.PI).toFixed(0)}</b><small>°/s</small></div>`
   // 左右の車輪: 縦の帯（上が前進。塗り＝実際・横線＝目標）。値は帯の下。語は間の列に 1 つずつ
   const [L,R]=[t.L,t.R], H=(S.ori==='P' && S.manual.tpos==='left')?340:140, Y=v=>H/2-v/.6*(H/2-6)
   const gauge = ([tg,ac]) => { const off=Math.abs(tg-ac)>.05
@@ -2111,7 +2112,7 @@ function settingsView(){
   // いつ効くか（P6）は区分ごとに 1 つ。効き方の違う設定を同じ区分に混ぜない（G3 の B5）
   const when = {run:'次の起動から', loc:'次に地図を読み直したときから', notify:'すぐ', screen:'すぐ', link:'次の起動から', dev:'すぐ'}[s]
   let body=''
-  if (s==='run') body = `<div class="grp">${row('低速',stp('30 %'))}${row('中速',stp('60 %'))}${row('高速',stp('100 %'))}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
+  if (s==='run') body = `<div class="grp">${row('低速',stp('30 %')+'<span>30 %（手動走行で約 0.17 m/s）</span>')}${row('中速',stp('60 %')+'<span>60 %（手動走行で約 0.33 m/s）</span>')}${row('高速',stp('100 %')+'<span>100 %（手動走行で約 0.55 m/s）</span>')}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
   if (s==='loc') body = `<div class="grp">${row('探す範囲',stp('5 m'))}${row('補正の間隔',stp('1.0 秒'))}${row('受け入れる確度',stp('0.70'))}</div>`
   if (s==='notify') body = `<div class="grp">${row('タブレットの音',seg('voice',[['on','出す'],['off','出さない']],g.voice?'on':'off'))}${row('機体のスピーカー',seg('spk',[['on','鳴らす'],['off','鳴らさない']],g.spk?'on':'off'))}
       ${row('手動でも鳴らす',seg('spkManual',[['on','鳴らす'],['off','鳴らさない']],g.spkManual===false?'off':'on'))}
@@ -2307,7 +2308,7 @@ Object.assign(NOTES, {
     look:['死角は 4 本の柱だけを図に細い灰の扇形で描く。「後方は死角があります」の文は出さない（D69）','「記録中」は中立の札＋丸の印（D70）','スティックを右列の残り全部に広げた大きさ'],
     opts:[{q:'画面', k:['manual','teach'], v:[[false,'S-11 手動走行'],[true,'S-13 教示（手動）']], why:''},{q:'計器の位置（S-11）', k:['manual','tpos'], v:[['left','左（横長は決定 D82。縦長も左に並べる案）'],['right','右（11-26 の最初の版。縦長は下）']], why:'横長は計器を左・まわりの図を右に決めた（D82）。縦長は図の左右の余白が大きかったので、横長と同じく左右に並べ、車輪のゲージを縦に伸ばして計器の高さを埋める案'},
       ]},
-  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋「この経路で進む」。進む向きは右列の「始点へ│終点へ」（機体のいる側から選んである。D130）。経路に向きの矢印。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。着くと向きが反対になり「再生」で戻れる。向かう先の端にいる間だけ「機体は終点（始点）にいます」の帯が出て再生できない（#52・D130）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）'],
+  replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋「この経路で進む」。進む向きは右列の「始点へ│終点へ」（機体のいる側から選んである。D130）。経路に向きの矢印。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。着くと向きが反対になり「再生」で戻れる。向かう先の端にいる間だけ「機体は終点（始点）にいます」の帯が出て再生できない（#52・D130）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）','W-6 は縦長も主表示の右下。開いている間は地図を機体へ寄せて追い、閉じたら戻す（D128。地図の動きは実装のみ）'],
     look:['「経路を選ぶ」→「この経路で進む」→ 読み込み → 位置を探す → 決まる、の流れで、次に押すものが目で追えるか','「経路を選び直す」は再生の前・一時停止中・終わりにいる間も押せる（SM-3.1.2-103、SM-3.1.2-161。G3 の B7）'],
     opts:[{q:'開発モードの auto_brake', k:['replay','devab'], v:[[false,'選んでいない'],[true,'選んでいる']], why:'選んでいるときだけ左上に自動ブレーキの切り替え（Spec-webui.md §3.5）。A-18 の「ほかの表示を押しのける」を左上に置いて解く'}]},
   check:{changed:['<b>型: 手順を進める</b>。左＝4 項目と結果の印（✓・×・—。形で区別し、赤は ×＝だめだけ。P1・D124）、右＝手順の図','下端: 左「やめる」（確かめている間だけ）／右「確かめる」（位置は固定）','だめのときの「校正へ」「故障診断へ」は結果の表の下（右下のボタンの語を変えない。R2 (a)）','結果は測った値と基準を並べ、外れた値だけ黄の地（P5）','S-31 故障診断も同じ型: 確かめることを並べて押すと ✓（画面の中だけの控え）'],

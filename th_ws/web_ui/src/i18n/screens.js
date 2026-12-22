@@ -336,7 +336,7 @@ export const S11_REAR_NOTE = '後方は LiDAR の死角。後退速度を制限�
 export const S11_MANUAL_TITLE = '手動操作'
 // S-11 計器（Spec-webui.md §3.5 D81・D82）。語は間の列に 1 つずつだけ。
 export const S11_GAUGE_SPEED_UNIT = 'm/s'
-export const S11_GAUGE_ROT_UNIT = 'rad/s'
+export const S11_GAUGE_ROT_UNIT = '°/s'
 export const S11_GAUGE_ACTUAL = '速度'
 export const S11_GAUGE_TARGET = '目標'
 export const S11_GAUGE_OUTPUT = '出力'
@@ -670,7 +670,8 @@ export const RADAR_LOST = '対象を見失っています'
 export const RADAR_LOST_RESELECT = '対象を見失いました。候補をタップして選び直してください'
 export const RADAR_EMPTY = '試験員が検出されていません'
 export const RADAR_SELECTED = '対象'
-export const RADAR_CONFIDENCE = (c) => `確信度 ${c}`
+// 左上の見出しが無いレーダー（S-20・S-21 の小窓）だけで、選んでいる候補に添える（D131）
+export const RADAR_CONFIDENCE = (c) => `信頼度 ${c}%`
 // brief-onsite-fix F-2: レーダー機体マークの「前」ラベル。
 export const RADAR_HEADING = '前'
 
@@ -731,6 +732,8 @@ export const S21_DEST_HOME = '待機場所'
 // #68: 行き先が無い待機（AT_HOME）で機体が待機場所ピンの上にいないときの見出し
 export const S21_WHERE_MIDWAY = '途中で止まっています'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
+// 次の行き先は機体が決める（D127）。届くまでは押せない見た目にして理由を出す。
+export const S21_NEXT_UNKNOWN = '次の行き先がまだ届いていません'
 // 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
 export const S21_DEST_NEXT_DEST = '次の行き先'
 export const S21_DEST_LAST_HOME = '最後の盤なので 待機場所 へ'
@@ -920,6 +923,8 @@ export const S50_PRESET_NOTE =
 export const S50_PRESET_SAVE = '保存'
 export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
 export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
+// 速度の段の割合の下に添える（D131）。速さが求められないときは % だけ
+export const S50_PRESET_PERCENT = (pct, mps) => (mps == null ? `${pct} %` : `${pct} %（手動走行で約 ${mps} m/s）`)
 export const S50_PRESET_NEXT_PREFIX = '次の起動から'
 // 一般タブ: 機体のスピーカー（Spec-safety §11。周囲への報知。実行中に変えられる）
 export const S50_SEC_SPEAKER_TAB = 'スピーカー'

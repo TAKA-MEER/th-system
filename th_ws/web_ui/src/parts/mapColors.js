@@ -26,6 +26,8 @@ export const MAP_GO = '#4caf50' // 進むの色＝緑（機体・経路・行き
 export const MAP_WARN = '#ffd100' // 注意の黄（塞がれた所の円）
 export const MAP_PIN = '#1a1a1a' // ピン・人の中立の塗り（黒）
 export const MAP_PIN_EDGE = '#ffffff' // ピン・人の縁（白）
+// 着いたことのある配電盤の塗り（D126・案A）。白い番号との明度比は 4.5:1 以上。
+export const MAP_PIN_VISITED = '#6b7380'
 
   // 機体の大きさ（Spec-webui.md §6.1: 実寸 0.55 m 角・内接半径 0.275 m）
 export const ROBOT_SIZE_M = 0.55

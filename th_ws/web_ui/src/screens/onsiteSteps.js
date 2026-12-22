@@ -172,17 +172,6 @@ export function remainingToDest({ plannedPath = [], robotPose = null, destPin = 
   return null
 }
 
-/**
- * 「次の配電盤」のピン。機体が次に向かう配電盤（順番昇順）。
- * 機体位置が分からないときは順番先頭。最後の盤まで来た後は無し（null）。
- * 機体が最も近い盤の前（到着半径未満でない）なら、その盤自体が次。
- * 盤の上に居る（到着半径未満）なら、その次が次。
- * pins は登録順を順番とする（panelOrderOf と同じ扱い。mapGeometry.js 側の
- * 順番付けをここで再実装しないよう、呼び出し側で順序済みの配列を渡す）。
- * @param {Array} pins 配電盤ピン（順番昇順）
- * @param {{x: number, y: number}|null} robotPose
- * @returns {Object|null}
- */
 const ARRIVED_M = 0.5
 
 // 位置の frame が map でないときは「会場地図の上の位置が分からない」として扱う（#66）。
@@ -192,22 +181,6 @@ function poseFrameUnknown(robotPose) {
   return !!robotPose && 'frame' in robotPose && robotPose.frame !== 'map'
 }
 
-export function nextPanelPin(pins = [], robotPose = null) {
-  const panels = pins.filter((p) => p?.kind === 'PANEL')
-  if (panels.length === 0) return null
-  if (!robotPose || poseFrameUnknown(robotPose)) return panels[0]
-  let nearest = 0
-  let bestD = Infinity
-  panels.forEach((p, i) => {
-    const pos = p.pose?.position
-    if (!pos) return
-    const d = Math.hypot(pos.x - robotPose.x, pos.y - robotPose.y)
-    if (d < bestD) { bestD = d; nearest = i }
-  })
-  if (bestD >= ARRIVED_M) return panels[nearest]
-  return panels[nearest + 1] ?? null
-}
-
 function distTo(pin, robotPose) {
   const pos = pin?.pose?.position
   if (!pos) return Infinity
@@ -215,8 +188,8 @@ function distTo(pin, robotPose) {
 }
 
 // 機体が待機場所ピンの上にいるか（#68）。「上」は到着半径（ARRIVED_M）未満で、
-// かつ待機場所がどの配電盤よりも近い（盤が無ければ距離だけ）。nextDest と
-// atHomeHeading が同じ判定を共有する（ずれないように）。
+// かつ待機場所がどの配電盤よりも近い（盤が無ければ距離だけ）。機体側の「次の配電盤」の
+// 判定（th_onsite/panel_progress_core.py）と同じ範囲。
 function onHomePin(home, panels, robotPose) {
   if (!home) return false
   const dHome = distTo(home, robotPose)
@@ -228,7 +201,7 @@ function onHomePin(home, panels, robotPose) {
 /**
  * 行き先が無い待機（モード `AT_HOME`。状態は `IDLE_H`・`PAUSE`・`WORKING` の
  * どれでも）で、右列 ① の見出しを機体の位置から選ぶ（#68。Spec-webui.md §3.11）。
- * 待機場所の上の判定は nextDest と同じ onHomePin を使う。
+ * 待機場所の上の判定は onHomePin。
  * - HOME: 機体が待機場所ピンの上（到着半径未満で、どの配電盤より近い）。
  * - MIDWAY: 待機場所から離れている。
  * - UNKNOWN: 位置が無い・frame が map でない・待機場所ピンが無い。
@@ -241,32 +214,6 @@ export function atHomeHeading(pins = [], robotPose = null) {
   if (!home || !robotPose || poseFrameUnknown(robotPose)) return 'UNKNOWN'
   const panels = pins.filter((p) => p?.kind === 'PANEL')
   return onHomePin(home, panels, robotPose) ? 'HOME' : 'MIDWAY'
-}
-
-/**
- * 「次の配電盤」ボタンの行き先（Spec-webui §3.11「次の配電盤」の行。2026-12-15）。
- * - 位置不明 → 先頭の盤。
- * - 待機場所の上（到着半径未満）で、待機場所がどの盤よりも近い → 先頭の盤
- *   （最寄りの盤ではない。2 周目も 1 番から回る。同距離なら盤を優先）。
- * - それ以外は nextPanelPin の決め方。最後の盤の上なら待機場所（HOME ピンが無ければ pin: null）。
- * @param {Array} pins 配電盤ピン（順番昇順）を含むピン一覧
- * @param {{x: number, y: number}|null} robotPose
- * @param {{forceFirstPanel?: boolean}} [options] 会場地図を開いてから一度も出発して
- *   いない間は true にして順番の先頭にする（#66。表示と行き先で同じ値を渡すこと）。
- * @returns {{kind: 'PANEL', pin: Object}|{kind: 'HOME', pin: Object|null}|null}
- *   配電盤が 1 つも無いとき null。
- */
-export function nextDest(pins = [], robotPose = null, { forceFirstPanel = false } = {}) {
-  const panels = pins.filter((p) => p?.kind === 'PANEL')
-  if (panels.length === 0) return null
-  if (forceFirstPanel || !robotPose || poseFrameUnknown(robotPose)) return { kind: 'PANEL', pin: panels[0] }
-  const home = pins.find((p) => p?.kind === 'HOME') ?? null
-  if (home && onHomePin(home, panels, robotPose)) {
-    return { kind: 'PANEL', pin: panels[0] }
-  }
-  const next = nextPanelPin(pins, robotPose)
-  if (next) return { kind: 'PANEL', pin: next }
-  return { kind: 'HOME', pin: home }
 }
 
 function currentIndexOf(done) {

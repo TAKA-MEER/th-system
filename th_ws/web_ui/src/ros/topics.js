@@ -54,6 +54,9 @@ export const TOPICS = {
   ROUTE_PREVIEW: '/route/preview',
   // WP-UI-06: S-20 試験準備。試験場内地図のピン一覧（PinList、transient_local）。
   ONSITE_PINS: '/onsite/pins',
+  // D126・D127: 着いた配電盤と次の行き先（PanelProgress、transient_local。pin_registrar）。
+  // 「次の配電盤」は機体が決め、画面は表示して送るだけ。
+  PANEL_PROGRESS: '/onsite/panel_progress',
   // WP-UI-06: 対象選択の候補（PersonTargets。candidates は base_link 相対）。
   PERSON_TARGETS: '/person/targets',
   // WP-UI-07: S-21 試験。呼び寄せの退避待ち状態（WaitClearStatus、5Hz・
@@ -150,6 +153,7 @@ export const MSG_TYPES = {
   ACTIVE_FAULTS: 'th_system_msgs/ActiveFaults',
   FAULT_HISTORY: 'th_system_msgs/FaultHistory',
   MAP_SESSION_STATUS: 'th_system_msgs/MapSessionStatus',
+  PANEL_PROGRESS: 'th_system_msgs/PanelProgress',
   // WP-UI-03: geometry_msgs/Twist (roslib shorthand "geometry_msgs/Twist")
   // and std_msgs/String are both built into roslib, no custom message.
   TWIST: 'geometry_msgs/Twist',
