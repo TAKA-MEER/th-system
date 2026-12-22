@@ -160,6 +160,21 @@ export function unrotateDelta(dx, dy, deg) {
   return [dx * Math.cos(rad) - dy * Math.sin(rad), dx * Math.sin(rad) + dy * Math.cos(rad)]
 }
 
+// ── SVG の表示倍率と縮尺 ───────────────────────────────────────────
+// SVG の viewBox を既定の xMidYMid meet で (cssW x cssH) の箱に収めたときの
+// 倍率（viewBox の 1 単位が何 CSS px か）。幅と高さのうち窮屈な方で決まる。
+// 大きさがまだ取れない（非表示など）間は null。
+export function svgViewScale(cssW, cssH, vbW, vbH) {
+  if (!(cssW > 0 && cssH > 0)) return null
+  return Math.min(cssW / vbW, cssH / vbH)
+}
+
+// 画面上で長さ barCssPx の線が表す実距離 [m]。mPerVbUnit は viewBox の 1 単位あたりの
+// m（computeMapView() の mPerPx）、cssPerVbUnit は svgViewScale()。
+export function scaleBarMeters(barCssPx, mPerVbUnit, cssPerVbUnit) {
+  return (barCssPx / cssPerVbUnit) * mPerVbUnit
+}
+
 // 配電盤ピンの順番（1 から）。PinList の並び（配列の順）で数える。
 // 順番を決める並べ替えの機体側は別（ブリーフ R）。ここでは並びの順に振るだけ。
 // 配電盤でなければ null。
