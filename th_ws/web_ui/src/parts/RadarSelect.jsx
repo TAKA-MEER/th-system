@@ -133,8 +133,9 @@ export default function RadarSelect({
                   {sel && labelPlace.selected && (
                     <text x={labelPlace.selected.x - sx} y={labelPlace.selected.y - sy} textAnchor={labelPlace.selected.anchor} className="rv-sel" data-testid="radar-selected-label">{RADAR_SELECTED}</text>
                   )}
-                  {/* 確信度は選択中の候補にだけ添える。confidence は追跡中の対象 1 つを
-                      表すスカラなので、未選択の先頭候補に出すと「確信度 0%」が
+                  {/* 信頼度は選択中の候補にだけ添える（左上の見出しに出す画面は confidence を
+                      渡さない。D131）。confidence は追跡中の対象 1 つを
+                      表すスカラなので、未選択の先頭候補に出すと「信頼度 0%」が
                       対象未選択なだけで出て誤解を招く（2026-09-10 実機フィードバック）。 */}
                   {sel && confText && labelPlace.confidence && (
                     <text x={labelPlace.confidence.x - sx} y={labelPlace.confidence.y - sy} textAnchor={labelPlace.confidence.anchor} className="rv-cnf" data-testid="radar-confidence">

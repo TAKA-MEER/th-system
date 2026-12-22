@@ -40,11 +40,13 @@ import { readDevMode, setDevMode } from '../parts/devMode.js'
 import { clampTunableParam } from '../ros/s50TunableLimits.js'
 import PARAM_LIMITS from '../generated/param_limits.json'
 import { presetOrderError } from '../ros/presetOrder.js'
+import { manualSpeedMps, PRESET_SPEED_PARAMS } from '../parts/presetSpeed.js'
 import {
   S50_BACK, S50_GUARD,
   S50_SAVE_YAML, S50_SAVING, S50_SAVED, S50_SAVE_FAILED, S50_LOAD_FAILED,
   S50_SEC_SLAM, S50_SEC_PRESET, S50_PRESET_SAVE,
   S50_PRESET_REASON_LABEL, S50_PRESET_REASON_NEED, S50_PRESET_NEXT_PREFIX,
+  S50_PRESET_PERCENT,
   S50_SEC_SPEAKER, S50_SPEAKER_ON, S50_SPEAKER_OFF, S50_SPEAKER_VOLUME, S50_SPEAKER_TEST,
   S50_SPEAKER_MANUAL_CHIME,
   S50_SPEAKER_TEST_SENT, S50_SPEAKER_SEND_FAILED, S50_SPEAKER_NO_REPLY,
@@ -155,9 +157,12 @@ const SLAM_FIELDS = [
   { name: 'link_match_minimum_response_fine',   label: 'マッチ受理の下限',       unit: '',      min: 0.05, max: 0.6,  step: 0.01 },
 ]
 
-function NumberField({ label, unit, value, min, max, step, disabled, onCommit }) {
+// note: 入力中の値（数にならない・範囲外は null）から欄の下に添える文を作る。
+function NumberField({ label, unit, value, min, max, step, disabled, onCommit, note, noteTestId }) {
   const [local, setLocal] = useState(value ?? '')
   useEffect(() => { setLocal(value ?? '') }, [value])
+  const typed = local === '' ? NaN : Number(local)
+  const noteText = note ? note(typed >= min && typed <= max ? typed : null) : ''
   return (
     <label className="s50-field">
       <span className="s50-field-label">
@@ -179,6 +184,7 @@ function NumberField({ label, unit, value, min, max, step, disabled, onCommit })
           if (Number.isFinite(clamped) && clamped !== value) onCommit(clamped)
         }}
       />
+      {note && <span className="s50-field-note" data-testid={noteTestId}>{noteText}</span>}
     </label>
   )
 }
@@ -231,6 +237,8 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   const [presetPending, setPresetPending] = useState({})
   const [presetDraft, setPresetDraft] = useState({})
   const [presetReason, setPresetReason] = useState('')
+  // D131: 割合の下に添える実際の速さの元（手動走行の上限の効き値）
+  const [speedLimits, setSpeedLimits] = useState({})
   // ── SG-C14: 自動ブレーキ既定（preset と同じ /params 経路）──
   const [brakeEff, setBrakeEff] = useState({})
   const [brakePending, setBrakePending] = useState({})
@@ -267,6 +275,9 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     }).catch(() => {
       setStatus((s) => ({ ...s, preset: S50_LOAD_FAILED }))
     })
+    getParams(PRESET_SPEED_PARAMS).then((payload) => {
+      setSpeedLimits(payload?.effective ?? {})
+    }).catch(() => setSpeedLimits({}))
     getParams(BRAKE_NAMES).then((payload) => {
       setBrakeEff(payload?.effective ?? {})
       setBrakePending(payload?.pending ?? {})
@@ -314,6 +325,11 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     setPresetDraft((prev) => ({ ...prev, [name]: value }))
   }
   const presetDiffs = pendingDiff(PRESET_NAMES, presetEff, presetPending)
+  const presetNote = (ratio) => {
+    if (ratio == null) return ''
+    const mps = manualSpeedMps(ratio, speedLimits)
+    return S50_PRESET_PERCENT(Math.round(ratio * 100), mps == null ? null : mps.toFixed(2))
+  }
 
   // 判定は純関数 saveChanges（paramsPending.js）。比べる相手は effective ではなく
   // 「次に効く値」（pending があれば pending）。effective へ戻す保存も送る。
@@ -493,7 +509,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     body = (
       <div className="grp">
         <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_SEC_PRESET}</h3>
+          <h3 style={{ marginBottom: 4 }}>{S50_SEC_PRESET}</h3>
           {status.preset && <p className="note" data-testid="s50-status-preset">{status.preset}</p>}
           {presetOrderReason && (
             <p className="note" data-testid="s50-preset-order">{presetOrderReason}</p>
@@ -513,12 +529,14 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
                 value={presetDraft[f.name]}
                 disabled={!editable || loading || !(f.name in presetDraft)}
                 onCommit={applyPreset(f.name)}
+                note={presetNote}
+                noteTestId={`s50-preset-note-${f.name}`}
               />
             ))}
           </div>
         </div>
         <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_SEC_BRAKE}</h3>
+          <h3 style={{ marginBottom: 4 }}>{S50_SEC_BRAKE}</h3>
           {status.brake && <p className="note" data-testid="s50-status-brake">{status.brake}</p>}
           <div className="s50-grid">
             {BRAKE_FIELDS.map((f) => (

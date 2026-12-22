@@ -14,6 +14,7 @@ import {
 } from '../i18n/screens.js'
 import { latestSpeed, history5, limitOf, slowCutOf, gapOf } from './surroundGeom.js'
 import SignedSpeed from './SignedSpeed.jsx'
+import { radToDeg } from './angleUnit.js'
 
 const W = 360 // 帯と線の幅（viewBox）
 const MIN_SCALE = 0.6 // 帯の右端（m/s）。モックアップは 0〜0.6
@@ -138,7 +139,8 @@ export default function SpeedGauge({
               <path d="M30 12A13 13 0 1 0 33 24" fill="none" stroke="var(--mut)" strokeWidth="3.5" />
               <path d="M24 6L32 12L24 17Z" fill="var(--mut)" />
             </svg>
-            <b><SignedSpeed value={wz} /></b>
+            {/* 回転は °/s の整数（小数は静止時にちらつく。D131） */}
+            <b><SignedSpeed value={radToDeg(wz)} digits={0} /></b>
             <small>{S11_GAUGE_ROT_UNIT}</small>
           </div>
         </div>

@@ -34,7 +34,7 @@ test('計器は大きな速さと回転、出力・エンコーダは「—」',
     limiter: { action: 'PASS', applied_limit_mps: 0.55, in_linear: 0.5, out_linear: 0.5 },
   })
   await expect(page.getByTestId('gauge-speed')).toHaveText('0.50')
-  await expect(page.getByTestId('gauge-rot')).toContainText('0.25')
+  await expect(page.getByTestId('gauge-rot')).toContainText('14') // 0.25 rad/s ≒ 14 °/s（D131）
   await expect(page.getByTestId('gauge-left-output-value')).toContainText('—')
   await expect(page.getByTestId('gauge-left-encoder-value')).toContainText('—')
   await expect(page.getByTestId('gauge-right-output-value')).toContainText('—')
