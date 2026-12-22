@@ -762,6 +762,20 @@ def test_start_of_close_route_is_not_arrived():
     assert not pure_pursuit(pts[0], pts, _speed_params('mid')).arrived
 
 
+def test_target_is_not_taken_from_a_far_section():
+    """3 回往復の先端の手前では、範囲の外（次の往復）の点を目標にしない。"""
+    pts = _ROUTES['three_round_trips'][0]
+    params = _speed_params('mid')
+    cmd = pure_pursuit((0.55, 0.0, 0.0), pts, params, from_index=10)
+    assert cmd.target_index == 14, cmd.target_index   # 最初の往復の先端 (0.7, 0)
+
+
+def test_advance_index_does_not_skip_the_turnback_tip():
+    """先端の 0.15 m 手前で、帰りの区間へ移らない（手前で折り返さない）。"""
+    pts = _ROUTES['out_back_0.7'][0]
+    assert advance_index((0.55, 0.0, 0.0), pts, 0, ReplayParams()) < 14
+
+
 def test_replay_runner_passes_turning_and_clears_it():
     """配線の静的検査: follow_step に self._turning を渡し、経路を手放す・
     読み込む・途中から再開する所で印を消す（load_route の分はノード試験で
