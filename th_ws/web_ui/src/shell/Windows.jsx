@@ -197,6 +197,10 @@ export default function Windows({
     : null
   const resolvedInfo = resolvedRec ? resolvedSummary(w1Records, resolvedRec) : null
 
+  // D124: 異常の窓だけ枠と印を赤（×）にする。端末離脱の一時停止の窓は、フォルトが
+  // 残っていても色を変えない（黄の枠と ▲ のまま）。
+  const w1Look = w1IsEstop ? 'em' : w1Resolved ? '' : w1IsPresencePause ? 'hold' : 'ab'
+
   return (
     <>
       <div id="overlay" className={hasModal ? 'has-modal' : ''}>
@@ -207,9 +211,10 @@ export default function Windows({
             非常停止（W-2）は題「非常停止」の下に、どこで押されたかと時刻を薄く 1 行。解除・解消したら題が
             「非常停止を解除しました」「異常が解消しました」に変わり、「確認」で閉じる（§4.1）。 */}
         {w1Active && (
-          <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''} ${w1IsEstop ? 'em' : (w1Resolved ? '' : 'ab')}`}>
+          <div className={`win fault ${w1Open ? 'show' : ''} ${w1Resolved ? 'resolved' : ''} ${w1Look}`}>
             <header data-testid="w1-title">
-              {!w1IsEstop && !w1Resolved && <span className="win-mark warn" aria-hidden="true">▲</span>}
+              {w1Look === 'ab' && <span className="win-mark ng" aria-hidden="true">×</span>}
+              {w1Look === 'hold' && <span className="win-mark warn" aria-hidden="true">▲</span>}
               {w1Resolved && w1IsEstop ? WIN_ESTOP_RESOLVED_TITLE
                 : w1Resolved && !w1IsPresencePause && !w1IsPrepPause && !w1IsEstop ? WIN_FAULT_RESOLVED_TITLE
                 : w1IsEstop ? WIN_ESTOP_TITLE
