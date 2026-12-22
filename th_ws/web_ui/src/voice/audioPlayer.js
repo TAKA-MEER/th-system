@@ -105,7 +105,8 @@ function scheduleBeep(c, spec, startAt) {
     const dur = ms / 1000
 
     osc.type = wave
-    osc.frequency.value = freq
+    // freq に配列を渡すと 1 音ごとに順に使う（上がる音）。数値ならこれまでどおり
+    osc.frequency.value = Array.isArray(freq) ? freq[i % freq.length] : freq
     // 矩形波をそのまま切るとプチッと鳴るので短いフェードを付ける
     env.gain.setValueAtTime(0, t)
     env.gain.linearRampToValueAtTime(gain, t + 0.008)
@@ -122,6 +123,24 @@ function scheduleBeep(c, spec, startAt) {
   }
   const totalMs = repeats * ms + Math.max(0, repeats - 1) * gapMs
   return { nodes, totalMs }
+}
+
+/**
+ * ビープだけを今すぐ鳴らす（タブレットの音。shell/tabletSound.js）。読み上げのキューは通らない。
+ * 音を出せないとき（未解除・非対応）は何も予約せず null を返す。止まっている AudioContext に
+ * 予約すると、動き出したときにまとめて鳴るため。
+ */
+export function playTone(spec) {
+  const c = ensureContext()
+  if (!c || c.state !== 'running') return null
+  const { nodes } = scheduleBeep(c, spec, c.currentTime + 0.01)
+  return {
+    cancel() {
+      for (const n of nodes) {
+        try { n.stop() } catch { /* 既に停止済み */ }
+      }
+    },
+  }
 }
 
 /**

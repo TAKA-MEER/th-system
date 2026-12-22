@@ -31,6 +31,8 @@ import {
 } from '../ros/devModeState.js'
 import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
+import { canPlayTabletSound, tabletSoundSettingChanged, testTabletSound } from '../shell/tabletSound.js'
+import ReasonButton from '../parts/ReasonButton.jsx'
 import {
   readStageOrientation, writeStageOrientation,
   ORIENTATION_AUTO, ORIENTATION_LANDSCAPE, ORIENTATION_PORTRAIT,
@@ -57,7 +59,7 @@ import {
   S50_SEC_CAMERA, S50_CAMERA_URL_LABEL, S50_CAMERA_BAD_URL,
   S50_BLIND_GOTO_CALIB,
   S50_FONT_TITLE, S50_FONT_NORMAL, S50_FONT_LARGE, S50_FONT_XLARGE,
-  S50_VOICE_TITLE, S50_VOICE_ON, S50_VOICE_OFF,
+  S50_VOICE_TITLE, S50_VOICE_ON, S50_VOICE_OFF, S50_VOICE_TEST, S50_VOICE_TEST_OFF, S50_VOICE_UNAVAILABLE,
   S50_ORIENTATION_TITLE, S50_ORIENTATION_AUTO, S50_ORIENTATION_PORTRAIT,
   S50_ORIENTATION_LANDSCAPE,
   S50_HELP_TITLE, S50_HELP_SHOW, S50_HELP_HIDE,
@@ -412,7 +414,9 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   const chooseVoice = (on) => {
     setVoiceOn(on)
     applyVoiceMaster(on)
+    tabletSoundSettingChanged()
   }
+  const soundAvailable = canPlayTabletSound()
   const [orientation, setOrientation] = useState(() => readStageOrientation())
   const chooseOrientation = (value) => {
     setOrientation(writeStageOrientation(value))
@@ -592,7 +596,8 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
       <div className="grp">
         <div>
           <h3 style={{ marginBottom: 8 }}>{S50_VOICE_TITLE}</h3>
-          <div className="btnrow n2">
+          {!soundAvailable && <p className="note" data-testid="s50-voice-unavailable">{S50_VOICE_UNAVAILABLE}</p>}
+          <div className="btnrow n3">
             {[
               [true, S50_VOICE_ON, 's50-voice-on'],
               [false, S50_VOICE_OFF, 's50-voice-off'],
@@ -607,6 +612,15 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
                 {label}
               </button>
             ))}
+            <ReasonButton
+              disabled={!voiceOn || !soundAvailable}
+              reason={!soundAvailable ? S50_VOICE_UNAVAILABLE : !voiceOn ? S50_VOICE_TEST_OFF : null}
+              reasonTestId="s50-voice-test-reason"
+              onClick={testTabletSound}
+              data-testid="s50-voice-test"
+            >
+              {S50_VOICE_TEST}
+            </ReasonButton>
           </div>
         </div>
         <div>

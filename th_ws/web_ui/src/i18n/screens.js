@@ -971,11 +971,14 @@ export const S50_FONT_TITLE = '文字サイズ'
 export const S50_FONT_NORMAL = '標準'
 export const S50_FONT_LARGE = '大'
 export const S50_FONT_XLARGE = '特大'
-// SG-C14: 表示タブ（音声 ON/OFF のみ・縦横の固定 3 択・コストマップ表示/非表示）。
+// SG-C14: 表示タブ（タブレットの音の出す／出さない・縦横の固定 3 択・コストマップ表示/非表示）。
 // いずれもブラウザに記憶され、すぐ反映される（機体を動かさない表示だけの設定）。
-export const S50_VOICE_TITLE = '音声'
-export const S50_VOICE_ON = 'ON'
-export const S50_VOICE_OFF = 'OFF'
+export const S50_VOICE_TITLE = 'タブレットの音'
+export const S50_VOICE_ON = '出す'
+export const S50_VOICE_OFF = '出さない'
+export const S50_VOICE_TEST = '試しに鳴らす'
+export const S50_VOICE_TEST_OFF = '「出す」にすると鳴らせます'
+export const S50_VOICE_UNAVAILABLE = 'この端末では音を出せません'
 export const S50_ORIENTATION_TITLE = '縦横の固定'
 export const S50_ORIENTATION_AUTO = '自動'
 export const S50_ORIENTATION_PORTRAIT = '縦固定'

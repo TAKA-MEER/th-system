@@ -1,5 +1,5 @@
-// parts/voiceMaster.js — S-50 の音声 ON/OFF（マスタ）。
-// Spec-webui.md §3.15: 音声は ON/OFF のみ（音量などは今は持たない）。
+// parts/voiceMaster.js — S-50「タブレットの音」の出す／出さない（読み上げのマスタも兼ねる）。
+// Spec-webui.md §3.15: 出す／出さないのみ（音量などは今は持たない）。
 //
 // fontScale.js と同じ流儀: localStorage が正本（ブラウザに記憶される）、
 // voiceQueue.setMasterEnabled が実行時の真実。AppShell が起動時に復元し、
@@ -24,6 +24,11 @@ export function readVoiceMaster() {
   } catch {
     return true
   }
+}
+
+// いま効いている値（保存できない端末でも、この画面の間は切り替えが効く）
+export function isVoiceMasterOn() {
+  return voiceQueue.isMasterEnabled()
 }
 
 export function applyVoiceMaster(on) {
