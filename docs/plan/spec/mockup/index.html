@@ -1890,7 +1890,7 @@ function telemHTML(s){
   const spark = `<svg viewBox="0 0 ${W} 52" width="100%" height="52"><rect x="6" y="3" width="${W-12}" height="46" style="fill:none;stroke:var(--bd)"/>
     <path d="M6 ${SY(LIM)}H${W-6}" style="stroke:var(--mut)" stroke-dasharray="5 4"/>${line(ser('c'),1.5,.55)}${line(ser('a'),3.5)}</svg>`
   // 回転: 弧の矢印の形で向きを、数値で速さを
-  const rot = `<div class="rot"><svg viewBox="0 0 40 40" width="34" height="34"><path d="M30 12A13 13 0 1 0 33 24" fill="none" style="stroke:var(--mut)" stroke-width="3.5"/><path d="M24 6L32 12L24 17Z" style="fill:var(--mut)"/></svg><b>${f2(t.w)}</b><small>rad/s</small></div>`
+  const rot = `<div class="rot"><svg viewBox="0 0 40 40" width="34" height="34"><path d="M30 12A13 13 0 1 0 33 24" fill="none" style="stroke:var(--mut)" stroke-width="3.5"/><path d="M24 6L32 12L24 17Z" style="fill:var(--mut)"/></svg><b>${(t.w<0?'−':'')+Math.abs(t.w*180/Math.PI).toFixed(0)}</b><small>°/s</small></div>`
   // 左右の車輪: 縦の帯（上が前進。塗り＝実際・横線＝目標）。値は帯の下。語は間の列に 1 つずつ
   const [L,R]=[t.L,t.R], H=(S.ori==='P' && S.manual.tpos==='left')?340:140, Y=v=>H/2-v/.6*(H/2-6)
   const gauge = ([tg,ac]) => { const off=Math.abs(tg-ac)>.05
@@ -2111,7 +2111,7 @@ function settingsView(){
   // いつ効くか（P6）は区分ごとに 1 つ。効き方の違う設定を同じ区分に混ぜない（G3 の B5）
   const when = {run:'次の起動から', loc:'次に地図を読み直したときから', notify:'すぐ', screen:'すぐ', link:'次の起動から', dev:'すぐ'}[s]
   let body=''
-  if (s==='run') body = `<div class="grp">${row('低速',stp('30 %'))}${row('中速',stp('60 %'))}${row('高速',stp('100 %'))}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
+  if (s==='run') body = `<div class="grp">${row('低速',stp('30 %')+'<span>30 %（手動走行で約 0.17 m/s）</span>')}${row('中速',stp('60 %')+'<span>60 %（手動走行で約 0.33 m/s）</span>')}${row('高速',stp('100 %')+'<span>100 %（手動走行で約 0.55 m/s）</span>')}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
   if (s==='loc') body = `<div class="grp">${row('探す範囲',stp('5 m'))}${row('補正の間隔',stp('1.0 秒'))}${row('受け入れる確度',stp('0.70'))}</div>`
   if (s==='notify') body = `<div class="grp">${row('タブレットの音',seg('voice',[['on','出す'],['off','出さない']],g.voice?'on':'off'))}${row('機体のスピーカー',seg('spk',[['on','鳴らす'],['off','鳴らさない']],g.spk?'on':'off'))}
       ${row('手動でも鳴らす',seg('spkManual',[['on','鳴らす'],['off','鳴らさない']],g.spkManual===false?'off':'on'))}

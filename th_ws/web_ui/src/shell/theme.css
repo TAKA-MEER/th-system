@@ -447,6 +447,8 @@ table.lst td.r{text-align:right}
 .s50-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 12px}
 .s50-field{display:flex;flex-direction:column;gap:3px;font-size:calc(var(--fs) * .82)}
 .s50-field-label{color:var(--mut);line-height:1.3}
+/* 速度の段の下の 1 行。横長・特大でも区画がスクロールしないように詰める（D131） */
+.s50-field-note{color:var(--mut);line-height:1.15;min-height:1.15em;margin-top:-1px}
 .s50-field input{
   background:var(--inset);border:1px solid var(--bd-hi);border-radius:6px;color:var(--tx);
   padding:8px 9px;font:inherit;font-variant-numeric:tabular-nums;width:100%;

@@ -176,3 +176,39 @@ test('フォルトの短い名前は製品名なし、履歴の一覧だけ ESP3
   assert.equal(m.faultHistoryLabel('LIDAR_LOST'), m.faultShortLabel('LIDAR_LOST'))
   assert.equal(m.faultHistoryLabel(''), m.faultShortLabel(''))
 })
+
+// D131: 画面の文に rad/s（rad/s²）と「確信度」を出さない。許すのはファイルごとに
+// 下の一覧の文字列を、書いた数だけ（増えたら落ちる）。audience/（観客向け）は対象外。
+const D131_BANNED = /rad\/s|確信度/
+const D131_ALLOWED = [
+  ['i18n/screens.js', 'rad/s', 4, '始業点検の判定の根拠（S30_BASIS_*）は変えない'],
+  ['i18n/screens.js', ' rad/s', 1, '始業点検の判定の根拠（S30_BASIS_*）は変えない'],
+  ['i18n/checks.js', 'ジャイロの値が単位不一致の疑いがあります（rad/s ではない可能性）', 1,
+    '始業点検の判定の根拠（wz_implausible）は変えない'],
+  ['screens/S50Settings.jsx', 'rad/s', 1, 'MAPLESS_FIELDS は画面に描かない定義（下の試験で縛る）'],
+  ['screens/S50Settings.jsx', 'rad/s²', 1, 'MAPLESS_FIELDS は画面に描かない定義（下の試験で縛る）'],
+]
+
+test('src の画面に出る文に rad/s・確信度が無い（許す一覧だけ除く）', () => {
+  const found = new Map()
+  for (const file of sourceFiles(SRC_DIR)) {
+    const rel = relative(SRC_DIR, file).replaceAll('\\', '/')
+    if (rel.startsWith('audience/')) continue
+    for (const s of screenTexts(readFileSync(file, 'utf8'), rel)) {
+      if (!D131_BANNED.test(s)) continue
+      const key = `${rel}\t${s}`
+      found.set(key, (found.get(key) ?? 0) + 1)
+    }
+  }
+  const expected = new Map(D131_ALLOWED.map(([file, s, n, reason]) => {
+    assert.ok(reason.length > 0)
+    return [`${file}\t${s}`, n]
+  }))
+  assert.deepEqual(Object.fromEntries(found), Object.fromEntries(expected))
+})
+
+test('S-50 は MAPLESS_FIELDS（rad/s の定義）を画面に描かない', () => {
+  const src = readFileSync(join(SRC_DIR, 'screens', 'S50Settings.jsx'), 'utf8')
+  assert.ok(!/MAPLESS_FIELDS\s*(\.|\[\s*\d)|\.\.\.MAPLESS_FIELDS|of MAPLESS_FIELDS/.test(src),
+    'MAPLESS_FIELDS を描くなら °/s への換算が要る（D131）')
+})

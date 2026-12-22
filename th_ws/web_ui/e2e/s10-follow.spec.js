@@ -33,7 +33,9 @@ test('S-10: レーダーのタップが ui.select_target を送る', async ({ pa
   expect(sel.argJson, '候補 1 の index で送られていない').toEqual({ index: 1 })
 })
 
-// #42: 選択中ラベル（対象・確信度）が「前」・機体・他の候補と重ならず、枠の中に収まる。
+// D131: S-10 の信頼度は左上の見出しだけ（人の印のそばは「対象」）。信頼度の札の重なりは
+// d131-units.spec.js（S-21 の小窓）で見る。
+// #42: 選択中ラベル（対象）が「前」・機体・他の候補と重ならず、枠の中に収まる。
 test('レーダーのラベルが正面近・遠・左右端・隣接候補でも重ならない', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   const cases = [
@@ -54,21 +56,19 @@ test('レーダーのラベルが正面近・遠・左右端・隣接候補で�
         bounds: bb(svg),
         heading: bb(document.querySelector('[data-testid="radar-heading-text"]')),
         robot: bb(document.querySelector('[data-testid="radar-heading"]')),
-        conf: bb(document.querySelector('[data-testid="radar-confidence"]')),
         sel: bb(document.querySelector('[data-testid="radar-selected-label"]')),
         others: [...document.querySelectorAll('[data-testid^="radar-cand-"]')].slice(1).map(bb),
       }
     })
     const hit = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
     const label = JSON.stringify(candidates)
-    for (const [name, box] of [['確信度', boxes.conf], ['対象', boxes.sel]]) {
+    for (const [name, box] of [['対象', boxes.sel]]) {
       expect(hit(box, boxes.heading), `${name} が「前」と重なる: ${label}`).toBe(false)
       expect(hit(box, boxes.robot), `${name} が機体マークと重なる: ${label}`).toBe(false)
       for (const o of boxes.others) expect(hit(box, o), `${name} が他の候補と重なる: ${label}`).toBe(false)
       expect(box.x1 >= boxes.bounds.x1 && box.x2 <= boxes.bounds.x2 && box.y1 >= boxes.bounds.y1 && box.y2 <= boxes.bounds.y2,
         `${name} が枠外: ${label}`).toBe(true)
     }
-    expect(hit(boxes.conf, boxes.sel), `確信度と対象が重なる: ${label}`).toBe(false)
   }
 })
 
