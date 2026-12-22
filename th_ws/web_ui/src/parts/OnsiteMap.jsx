@@ -28,12 +28,13 @@
 // 地図の端の道具（parts/MapTools.jsx）: 「入れない所」（コストマップの入切）・
 // 「凡例」・「左へ回す」「右へ回す」（試験準備だけ）。置き場所は
 // toolsClassName / toolsStyle で親から渡せる（既定は右下）。
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import {
   canvasToWorld, onsiteMapTransform, yawToSvgDeg, quatToYaw,
   MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
-  svgViewScale, scaleBarMeters,
+  svgViewScale, scaleBarMeters, clearRectOutside, jogFollowView,
 } from '../mapGeometry.js'
+import { JogPanelContext } from '../shell/jogPanel.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
 import {
@@ -58,6 +59,10 @@ const SCALE_BAR_PX = 60
 
 // ピンの当たり判定は 60 論理 px 以上（Spec-webui.md §1.2・§6.1）。
 const PIN_HIT_R = 30
+
+// 手動操作パネル（W-6）で追っている間、この距離（viewBox の単位）より短い指の
+// 揺れは「地図を動かした」と数えない（地図を押しただけで追うのをやめない）。
+const JOG_PAN_SLOP = 4
 
 // SG-C7 (1b-11): ドラッグ中の読み値。yaw だけでなく x, y (m) も出す
 // （Spec-onsite.md §3.7）。保存される yaw はバックエンドが計算し直すので目安。
@@ -186,6 +191,7 @@ export default function OnsiteMap({
   const rotDeg = effSteps * MAP_ROTATE_STEP_DEG
   const turnMap = (delta) => {
     const next = (effSteps + delta + 24) % 24
+    updateView((v) => v) // W-6 で追っている間に回したら、いまの見え方で止める
     setRotSteps(next)
     onRotationChange?.(next * MAP_ROTATE_STEP_DEG)
   }
@@ -196,8 +202,13 @@ export default function OnsiteMap({
   // brief-MAPTAP-FRONTEND: 内部 zoom/pan state を第6引数に配線する
   // （mapGeometry.js の変換は 340x250 座標系の内部で描画範囲を動かすだけ。
   // MAP_VB_W/MAP_VB_H 定数自体は変えない）。
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [base, setBase] = useState({ zoom: 1, pan: { x: 0, y: 0 } })
+  // W-6（手動操作パネル）を開いている間の見え方（D128）。開閉は shell/jogPanel.js。
+  // base（開く前の見え方）には書かないので、どう閉じても元に戻る。
+  // jogView＝指やボタンで動かしたあとの見え方。null の間は機体を追う。
+  const jogOpen = !!useContext(JogPanelContext)?.isOpen
+  const [jogView, setJogView] = useState(null)
+  const [clearRect, setClearRect] = useState(null)
   // ジェスチャー中のドラッグ表示（viewBox 座標）。release で消える。
   const [drag, setDrag] = useState(null)
   const dragShortRef = useRef(false)
@@ -233,13 +244,65 @@ export default function OnsiteMap({
     ro?.observe(svg)
     return () => ro?.disconnect()
   }, [])
+  // W-6 に隠れていない所（viewBox の座標）を、地図とパネルの実際の大きさから測る。
+  // パネルの場所は別の部品（縦長は shell/useJogWinPlacement.js）が決めるので、次の描画で測る。
+  useEffect(() => {
+    if (!jogOpen) {
+      setJogView(null)
+      setClearRect(null)
+      return undefined
+    }
+    const svg = svgRef.current
+    const panel = document.getElementById('jogWin')
+    if (!svg || !panel) return undefined
+    let raf = 0
+    const toRect = (el) => {
+      const r = el.getBoundingClientRect()
+      const a = clientToViewBox(r.left, r.top)
+      const b = clientToViewBox(r.right, r.bottom)
+      return a && b ? { x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] } : null
+    }
+    const measure = () => {
+      raf = 0
+      const f = toRect(svg)
+      const p = toRect(panel)
+      setClearRect(f && p ? clearRectOutside(f, p) : null)
+    }
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(measure) }
+    schedule()
+    const ro = new ResizeObserver(schedule)
+    ro.observe(svg)
+    ro.observe(panel)
+    const mo = new MutationObserver(schedule)
+    mo.observe(panel, { attributes: true, attributeFilter: ['style'] })
+    return () => {
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      mo.disconnect()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jogOpen])
   const panRef = useRef(null)
   // 実機確認（2026-09-15）: 同時に押されているポインタ（タッチ）を pointerId ごとに
   // 保持し、2本になったらピンチズームへ切り替える。1本の間はタップジェスチャー／パン。
   const pointersRef = useRef(new Map())
   const pinchRef = useRef(null) // { dist, zoom }（2本目が触れた瞬間の基準値）
+  // いまの見え方。W-6 を開いている間は、動かされるまで機体を追う（位置が地図の
+  // 座標で分かるときだけ。odom だけの位置には寄せない）。
+  const follow = jogOpen && !jogView && clearRect && robotPose?.frame === 'map'
+    ? jogFollowView({
+        mapData, viewW: MAP_VB_W, viewH: MAP_VB_H, insetPx: 22, pose: robotPose,
+        clear: clearRect, baseZoom: base.zoom, rotDeg,
+      })
+    : null
+  const view = (jogOpen ? (jogView ?? follow) : null) ?? base
+  // 指・ホイール・ボタンで見え方を変える。W-6 の間は base を残して別に持つ。
+  function updateView(fn) {
+    if (jogOpen) setJogView((prev) => fn(prev ?? view))
+    else setBase(fn)
+  }
   const t = onsiteMapTransform(mapData, MAP_VB_W, MAP_VB_H, 24, 22,
-    { zoom, panX: pan.x, panY: pan.y })
+    { zoom: view.zoom, panX: view.pan.x, panY: view.pan.y })
   const hasMap = !!(mapUrl && t.view)
 
   // tapMode を抜けたらジェスチャー途中の表示を捨てる。
@@ -285,7 +348,7 @@ export default function OnsiteMap({
   function handleWheel(e) {
     if (!t.view) return
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
-    setZoom((z) => Math.min(8, Math.max(1, z * factor)))
+    updateView((v) => ({ zoom: Math.min(8, Math.max(1, v.zoom * factor)), pan: v.pan }))
   }
 
   function pointerDist(a, b) {
@@ -309,7 +372,7 @@ export default function OnsiteMap({
       resetDragShort()
       panRef.current = null
       const [a, b] = [...pointersRef.current.values()]
-      pinchRef.current = { dist: pointerDist(a, b), zoom }
+      pinchRef.current = { dist: pointerDist(a, b), zoom: view.zoom }
       return
     }
     if (pointersRef.current.size > 2) return
@@ -319,7 +382,7 @@ export default function OnsiteMap({
       setDrag({ start: pos, cur: pos })
       reportDragShort(0)
     } else {
-      panRef.current = { last: pos }
+      panRef.current = { last: pos, moved: false }
     }
   }
 
@@ -332,7 +395,8 @@ export default function OnsiteMap({
       const [a, b] = [...pointersRef.current.values()]
       if (pinchRef.current.dist > 0) {
         const factor = pointerDist(a, b) / pinchRef.current.dist
-        setZoom(Math.min(8, Math.max(1, pinchRef.current.zoom * factor)))
+        const zoom = Math.min(8, Math.max(1, pinchRef.current.zoom * factor))
+        updateView((v) => ({ zoom, pan: v.pan }))
       }
       return
     }
@@ -348,11 +412,12 @@ export default function OnsiteMap({
     } else if (panRef.current) {
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
-      panRef.current = { last: pos }
+      if (jogOpen && !jogView && !panRef.current.moved && Math.hypot(dx, dy) < JOG_PAN_SLOP) return
+      panRef.current = { last: pos, moved: true }
       // 回した地図の中身は rotate(rotDeg) で回っているので、画面の移動量を
       // 逆回転してから pan に足す（指と地図が同じ向きに動く。H2-2）。
       const [pdx, pdy] = unrotateDelta(dx, dy, rotDeg)
-      setPan((p) => ({ x: p.x + pdx, y: p.y + pdy }))
+      updateView((v) => ({ zoom: v.zoom, pan: { x: v.pan.x + pdx, y: v.pan.y + pdy } }))
     }
   }
 
@@ -381,8 +446,7 @@ export default function OnsiteMap({
   }
 
   function handleResetView() {
-    setZoom(1)
-    setPan({ x: 0, y: 0 })
+    updateView(() => ({ zoom: 1, pan: { x: 0, y: 0 } }))
   }
 
   // brief-MAP-COSTMAP: costmap の world 矩形（origin と origin+width*res /
