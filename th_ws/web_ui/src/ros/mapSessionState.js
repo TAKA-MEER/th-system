@@ -47,13 +47,3 @@ export function resolveMapOpened(status, venueOk) {
   if (fromRobot !== null) return fromRobot
   return venueOk === true
 }
-
-// 「いま地図が開いている」ではなく、新たに開いた遷移だけを判定する。
-// 最後に機体から分かった状態を保持するため、間に null が挟まっても
-// 開→切断→開は新規オープンにせず、未開→切断→開は新規オープンと数える。
-export function venueMapJustOpened(previousStatus, status, previousVenueOk = false, venueOk = false) {
-  const statusOpened = venueMapOpenedFromStatus(previousStatus) === false
-    && venueMapOpenedFromStatus(status) === true
-  const localOpenSucceeded = previousVenueOk !== true && venueOk === true
-  return statusOpened || localOpenSucceeded
-}

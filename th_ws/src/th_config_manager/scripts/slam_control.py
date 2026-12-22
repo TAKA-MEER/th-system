@@ -892,6 +892,14 @@ class SlamControl(Node):
                 result = self._handle_map_reload(response, base, request)
                 if result.success:
                     self._venue_dirty = False   # 1b-6 SG-B6: 保存済みを読み直した
+                    # 読み込んだ地図の instance_id は _venue_loaded を立てる前に
+                    # 入れる（開いている値は、その地図の id で出す。D126）。
+                    if map_iid:
+                        self._instance_id = map_iid
+                    else:
+                        # id の付く前に保存した地図: いまの id を地図に付けておく。
+                        # 付けないと開くたびに別の地図に見える（着いた印が消える）。
+                        self._write_venue_instance_id(base, self._instance_id)
                     self._venue_loaded = True
                     # D118: 読み直した会場地図に保存済みの向きを読み直す
                     # （別の PC で回した向きもここで反映される）。
@@ -899,8 +907,6 @@ class SlamControl(Node):
                     # 最後に開いた地図は会場地図。前に開いた経路地図へ書き足し保存を
                     # 向けない（向けると会場地図のグラフで経路地図のファイルを上書きする）
                     self._open_route_base = ''
-                    if map_iid:
-                        self._instance_id = map_iid
                     self._publish_venue_status()
                     if not pins_match and self._home_pose is not None:
                         result.message += (

@@ -31,7 +31,9 @@ import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
 import { useOnsiteService } from '../ros/useOnsiteService.js'
 import { useMapSessionStatus } from '../ros/useMapSessionStatus.js'
-import { resolveMapOpened, venueMapJustOpened } from '../ros/mapSessionState.js'
+import { resolveMapOpened } from '../ros/mapSessionState.js'
+import { usePanelProgress } from '../ros/usePanelProgress.js'
+import { destFromProgress } from '../ros/panelProgressState.js'
 import { useWaitClearStatus } from '../ros/useWaitClearStatus.js'
 import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
 import { useOnsiteCostmap } from '../ros/useCostmap.js'
@@ -56,7 +58,7 @@ import LoadingNote from '../parts/LoadingNote.jsx'
 import { scanToPoints } from '../parts/scanToPoints.js'
 import attributes from '../generated/attributes.json'
 import {
-  NAV_MODES, atHomeHeading, measureOpenableFor, nextDest, nextPanelPin, onsiteReasons, abortAvailable,
+  NAV_MODES, atHomeHeading, measureOpenableFor, onsiteReasons, abortAvailable,
   pinNearestToPoint, remainingToDest, runBlockedByVenue,
 } from './onsiteSteps.js'
 import { baseToWorld } from '../mapGeometry.js'
@@ -72,7 +74,7 @@ import {
   S21_SELECT_HINT,
   S21_RETRY, S21_OPEN_VENUE_FAIL,
   S21_OPEN_VENUE_MAP, S21_OPEN_VENUE_HINT, S21_OPEN_VENUE_HOW, S21_OPEN_VENUE_DENY,
-  S21_DEST_HOME, S21_DEST_NEXT_DEST, S21_DEST_LAST_HOME, S21_DEST_NEXT_PANEL, S21_DEST_SUMMON_HERE,
+  S21_DEST_HOME, S21_DEST_NEXT_DEST, S21_DEST_LAST_HOME, S21_DEST_NEXT_PANEL, S21_NEXT_UNKNOWN, S21_DEST_SUMMON_HERE,
   S21_PIN_GO, S21_MEASURE, S21_UNSTOP,
   S21_UNSTOP_TITLE, S21_UNSTOP_BODY, S21_UNSTOP_YES, S21_UNSTOP_NO,
   S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
@@ -132,6 +134,8 @@ export default function S21Test({ onExit }) {
     }
   }
   const pins = useOnsitePins(ros)
+  // D126・D127: 着いた配電盤と次の行き先は機体が決める（表示して送るだけ）。
+  const panelProgress = usePanelProgress(ros)
   const personTargets = usePersonTargets(ros)
   const personStatus = usePersonStatus(ros)
   const scan = useScan(ros)
@@ -257,9 +261,9 @@ export default function S21Test({ onExit }) {
     }
   }
 
-  // 「次の配電盤」→ 順番が次に来る盤へそのまま出発。
-  async function handleNextPanel() {
-    const dest = nextDest(pins, routePose, { forceFirstPanel: nextForceFirstPanel })
+  // 「次の配電盤」→ 機体が決めた行き先へそのまま出発。名前を出したのと同じ値（dest）を
+  // 送る（押してから機体の値が変わっても、表示していた方へ行く）。
+  async function handleNextPanel(dest) {
     if (!dest) return
     setGoErr(null)
     if (destMoveReason) {
@@ -439,30 +443,6 @@ export default function S21Test({ onExit }) {
   const venueUnloaded = mapSession?.slot === 'VENUE' && mapSession?.mode === 'UNLOADED'
   // 「会場地図を開く」が出ている間（試験準備の地図のまま・経路の地図を含む）は行き先を選ばせない。
   const mapOpened = resolveMapOpened(mapSession, venueMsg?.ok)
-  // #66: 会場地図を開いてから一度も出発していない間は「次の配電盤」を順番の先頭にする。
-  // 「出発した」は移動のモード（PANEL_NAV等）に入ったのを見て判断する（ボタンを押した
-  // だけでは数えない）。盤の前（AT_PANEL）に居ることも出発した証拠として扱う。
-  // 地図を開き直すたびに覚えを戻す。読み込み直して覚えが無くなったときは、移動中・
-  // 盤の前に居る場合を除き従来の位置での決め方に戻ってよい（この画面の開き直しでも
-  // mapOpened の立ち上がりで戻る）。表示（nextD）と行き先（handleNextPanel）は同じ
-  // nextForceFirstPanel を渡す。
-  // 覚えはこの画面を開いている間に地図が開いたのを見たときだけ作る。最初から開いて
-  // いた場合（読み込み直し等）は作らない＝従来の位置での決め方に戻る（ブリーフ許容）。
-  const [firstPanelSinceOpen, setFirstPanelSinceOpen] = useState(false)
-  const previousMapStatusRef = useRef(mapSession)
-  const previousVenueOkRef = useRef(venueMsg?.ok === true)
-  useEffect(() => {
-    const previousStatus = previousMapStatusRef.current
-    const previousVenueOk = previousVenueOkRef.current
-    if (mapSession != null) previousMapStatusRef.current = mapSession
-    previousVenueOkRef.current = venueMsg?.ok === true
-    const travelled = NAV_MODES.includes(mode) || mode === 'AT_PANEL'
-    if (mapOpened && travelled) setFirstPanelSinceOpen(false)
-    else if (venueMapJustOpened(previousStatus, mapSession, previousVenueOk, venueMsg?.ok === true)) {
-      setFirstPanelSinceOpen(true)
-    }
-  }, [mapSession, mapOpened, mode, venueMsg?.ok])
-  const nextForceFirstPanel = mapOpened && firstPanelSinceOpen
   const reasons = onsiteReasons({
     mode, stateName, attributes, pins, working, venueUnloaded, mapOpened,
   })
@@ -511,7 +491,8 @@ export default function S21Test({ onExit }) {
       whereText = ''
     }
   } else if (mode === 'AT_PANEL') {
-    const cur = destPin ?? nextPanelPin(pins, routePose) ?? pins.find((p) => p?.kind === 'PANEL')
+    // 最後に着いた盤（機体の記録）。押した直後は行き先のピン。
+    const cur = destPin ?? pins.find((p) => p.id === panelProgress?.lastId) ?? null
     whereText = cur ? S21_WHERE_AT_PANEL(cur.name || cur.id) : S21_SELECT_HINT
   } else if (mode === 'SUMMON') {
     whereText = S21_SUMMON_POS
@@ -622,6 +603,7 @@ export default function S21Test({ onExit }) {
             scanPoints={scanPoints}
             selectedPinId={selectedPinId}
             onSelectPin={setSelectedPinId}
+            visitedPinIds={panelProgress?.visited}
             ariaLabel={S20_MAP_ARIA}
             noPoseLabel={S20_MAP_NO_POSE}
             robotLabel={S20_MAP_ROBOT}
@@ -790,12 +772,15 @@ export default function S21Test({ onExit }) {
     return null
   }
 
-  const nextD = nextDest(pins, routePose, { forceFirstPanel: nextForceFirstPanel })
+  const nextD = destFromProgress(panelProgress, pins)
   const nextIsHome = nextD?.kind === 'HOME' && !destNextPanelReason
   const nextHomeMissing = nextIsHome && !nextD.pin
   const nextPin = nextD?.pin ?? null
   // 移動中・測定中・会場地図なし（destNextPanelReason）が優先。HOME で待機場所ピン無しは no_home_pin
-  const nextReason = destNextPanelReason ?? (nextHomeMissing ? (ONSITE_BADGE_TEXT.no_home_pin ?? BADGE_NO_HOME_PIN) : null)
+  // 機体の値が届くまでは行き先を当て推量しない。
+  const nextReason = destNextPanelReason
+    ?? (!panelProgress ? S21_NEXT_UNKNOWN
+      : (nextHomeMissing ? (ONSITE_BADGE_TEXT.no_home_pin ?? BADGE_NO_HOME_PIN) : null))
   // 行き先の名前は押せる（押せばそのまま出発する）ときだけ出す。押せない間も 2 行ぶんの高さは保つ（D14・R2）
   const nextPanelOk = !!nextPin && !disabledAll && !nextReason
   // ②の下: 「手動」（W-6）と「中断」を並べる（§3.11・D99）
@@ -840,7 +825,7 @@ export default function S21Test({ onExit }) {
           disabled={disabledAll || !!nextReason || !nextPin}
           reason={nextReason}
           reasonTestId="reason-s21-dest-next-panel"
-          onClick={handleNextPanel}
+          onClick={() => handleNextPanel(nextD)}
         >
           <span>
             {nextIsHome ? S21_DEST_NEXT_DEST : S21_DEST_NEXT_PANEL}

@@ -13,6 +13,7 @@ import { test, expect } from '@playwright/test'
 import {
   gotoScreenWithOnsite, onsiteServiceCalls, setTestState,
   setTestPersonTargets, setTestWaitClear, unlockOnsiteVenueMap,
+  panelProgress, setTestPanelProgress,
 } from './helpers.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
@@ -367,96 +368,68 @@ test('会場地図なし: PANEL_NAV/PAUSE の再開するは押せない（読�
   expect((await triggers(page)).filter((c) => c.trigger === 'ui.run')).toHaveLength(1)
 })
 
-test('次の配電盤: 順番が次に来る盤へそのまま出発する（行き先の名前入り）', async ({ page }) => {
-  // 機体が p1（盤 A-1）の上に居る（到着）ので次は p2（盤 A-2）。
+// 次の行き先は機体（/onsite/panel_progress）が決める。画面は届いた値を表示して送る
+// だけ（D127。決め方そのものは th_testing/test/test_panel_progress_core.py）。
+const ATP = { mode: 'AT_PANEL', state: 'IDLE_P' }
+const nameOf = (page) => page.locator('[data-testid="s21-next-panel-name"]')
+const nextBtn = (page) => page.locator('[data-testid="s21-dest-next-panel"]')
+const SELECT_OK = { success: true, message: '' }
+const selects = async (page) => (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
+
+test('次の配電盤: 機体が決めた盤の名前を出し、押すとその id へ出発する', async ({ page }) => {
   await venueOpened(page)
-  await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0 }, selectPin: { success: true, message: '' } })
-  await expect(page.locator('[data-testid="s21-next-panel-name"]')).toContainText('盤 A-2')
-  await page.locator('[data-testid="s21-dest-next-panel"]').click()
-  const calls = await onsiteServiceCalls(page)
-  expect(calls[0].service).toBe('/onsite/select_pin')
-  expect(calls[0].request).toMatchObject({ panel_id: 'p2' })
+  // 機体の位置は p1 の上だが、機体が「次は p1」と言えば p1（画面は自分で計算しない）。
+  await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0 }, selectPin: SELECT_OK, panelProgress: panelProgress('PANEL', 'p1') })
+  await expect(nameOf(page)).toHaveText('盤 A-1 へ')
+  await nextBtn(page).click()
+  const calls = await selects(page)
+  expect(calls).toHaveLength(1)
+  expect(calls[0].request).toMatchObject({ panel_id: 'p1' })
   const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
   expect(gotos).toHaveLength(1)
   expect(gotos[0].argJson).toMatchObject({ kind: 'PANEL' })
 })
 
-// #66: 会場地図を開いた直後は、古い位置が 2 番目の盤の近くでも順番の先頭。
-// 名前の表示と select_pin の行き先が同じ決め方になることまで見る。
-test('#66: 次の配電盤: 会場地図を開いた直後は 2 番目の盤の近くの位置でも先頭の盤（名前と行き先が同じ）', async ({ page }) => {
-  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' }, openVenueMap: { success: true, message: '' }, selectPin: { success: true, message: '' } })
-  await unlockOnsiteVenueMap(page)
-  await expect(nameOf(page)).toContainText('盤 A-1')
-  await nextBtn(page).click()
-  const sel = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
-  expect(sel).toHaveLength(1)
-  expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
-})
-
-test('#66: 未受信のあと機体状態が届いてもオープンとは数えず、従来どおり位置で決める', async ({ page }) => {
-  await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0, frame: 'map' } })
-  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
-  await expect(page.locator('[data-testid="s21-map"]')).toBeVisible()
-  await expect(nameOf(page)).toContainText('盤 A-2')
-})
-
-test('#66: 未開状態から開いたら位置に関わらず先頭の盤', async ({ page }) => {
-  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'UNLOADED' } })
-  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' } })
-  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
-  await expect(page.locator('[data-testid="s21-map"]')).toBeVisible()
-  await expect(nameOf(page)).toContainText('盤 A-1')
-})
-
-test('#66: 開いたあと切断して再接続しても先頭に戻らない', async ({ page }) => {
-  await page.addInitScript(() => { window.__thTestMapSession = { slot: 'VENUE', mode: 'UNLOADED' } })
-  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'map' } })
-  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
-  await expect(nameOf(page)).toContainText('盤 A-1')
-  await page.evaluate(() => window.__thSetTestMapSession(null))
-  await page.evaluate(() => window.__thSetTestMapSession({ slot: 'VENUE', mode: 'LOCALIZING' }))
-  await expect(nameOf(page)).toContainText('盤 A-1')
-})
-
-test('#66: 出発したあとは従来どおり位置で決める', async ({ page }) => {
-  await goto21(page, IDLE, { pose: { x: 170, y: 88, yaw: 0, frame: 'map' }, openVenueMap: { success: true, message: '' }, selectPin: { success: true, message: '' } })
-  await unlockOnsiteVenueMap(page)
-  await expect(nameOf(page)).toContainText('盤 A-1')
-  // 移動のモードに入ったのを見て「出発した」とする（ボタンを押しただけでは数えない）。
-  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
-  await setTestState(page, { mode: 'AT_HOME', state: 'IDLE_H' })
-  await expect(nameOf(page)).toContainText('盤 A-2')
-})
-
-test('#66: 次の配電盤: frame が odom の位置は分からないものとして先頭の盤', async ({ page }) => {
+test('次の配電盤: 押す直前に機体の値が変わっても、表示していた名前と送る id が一致する', async ({ page }) => {
   await venueOpened(page)
-  await goto21(page, IDLE, { pose: { x: 176, y: 88, yaw: 0, frame: 'odom' }, selectPin: { success: true, message: '' } })
-  await expect(nameOf(page)).toContainText('盤 A-1')
+  await goto21(page, IDLE, { selectPin: SELECT_OK, panelProgress: panelProgress('PANEL', 'p1') })
+  await expect(nameOf(page)).toHaveText('盤 A-1 へ')
+  await setTestPanelProgress(page, panelProgress('PANEL', 'p2'))
+  await expect(nameOf(page)).toHaveText('盤 A-2 へ')
   await nextBtn(page).click()
-  const sel = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
-  expect(sel).toHaveLength(1)
-  expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
+  expect((await selects(page)).map((c) => c.request.panel_id)).toEqual(['p2'])
+  // 押したあと（select_pin の応答の前後）に値が変わっても送る先は変わらない
+  await setTestPanelProgress(page, panelProgress('PANEL', 'p1'))
+  expect((await selects(page)).map((c) => c.request.panel_id)).toEqual(['p2'])
 })
 
-// 最後の配電盤の次は待機場所（Spec-webui §3.11「次の配電盤」。2026-12-15）。
-const ATP = { mode: 'AT_PANEL', state: 'IDLE_P' }
-const atLast = { pose: { x: 176, y: 88, yaw: 0 }, selectPin: { success: true, message: '' } }
-const nameOf = (page) => page.locator('[data-testid="s21-next-panel-name"]')
-const nextBtn = (page) => page.locator('[data-testid="s21-dest-next-panel"]')
+test('次の配電盤: 機体の値が届くまでは押せず、理由を出す（当て推量しない）', async ({ page }) => {
+  await venueOpened(page)
+  await goto21(page, IDLE, { pose: { x: 86, y: 88, yaw: 0 }, selectPin: SELECT_OK })
+  await expectUnpressable(nextBtn(page))
+  await expect(nameOf(page)).toHaveText('\u00a0')
+  await nextBtn(page).click({ force: true })
+  await expect(page.locator('[data-testid="reason-s21-dest-next-panel"]')).toContainText('次の行き先がまだ機体から届いていません')
+  expect(await selects(page)).toHaveLength(0)
+  await setTestPanelProgress(page, panelProgress('PANEL', 'p2'))
+  await expect(nameOf(page)).toHaveText('盤 A-2 へ')
+  await nextBtn(page).click()
+  expect((await selects(page)).map((c) => c.request.panel_id)).toEqual(['p2'])
+})
 
-test('次の配電盤: 最後の盤の上では「次の行き先」「待機場所 へ」になり、押すと待機場所へ（select_pin なし）', async ({ page }) => {
-  await goto21(page, ATP, atLast)
+test('次の配電盤: HOME は「次の行き先」「待機場所 へ」になり、押すと待機場所へ（select_pin なし）', async ({ page }) => {
+  await goto21(page, ATP, { panelProgress: panelProgress('HOME', 'p3', { last: 'p2' }) })
   await expect(nextBtn(page)).toContainText('次の行き先')
   await expect(nameOf(page)).toHaveText('最後の盤なので 待機場所 へ')
   await nextBtn(page).click()
   const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
   expect(gotos).toHaveLength(1)
   expect(gotos[0].argJson).toMatchObject({ kind: 'HOME' })
-  expect((await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')).toHaveLength(0)
+  expect(await selects(page)).toHaveLength(0)
 })
 
-test('次の配電盤: 最後の盤の上で待機場所ピンが無ければ押せず、理由が出る', async ({ page }) => {
-  await goto21(page, ATP, { ...atLast, pins: PINS.filter((p) => p.kind !== 'HOME') })
+test('次の配電盤: 待機場所ピンが無ければ押せず、理由が出る', async ({ page }) => {
+  await goto21(page, ATP, { pins: PINS.filter((p) => p.kind !== 'HOME'), panelProgress: panelProgress('HOME', '') })
   await expect(nextBtn(page)).toContainText('次の行き先')
   await expectUnpressable(nextBtn(page))
   await nextBtn(page).click({ force: true })
@@ -464,25 +437,8 @@ test('次の配電盤: 最後の盤の上で待機場所ピンが無ければ押
   expect((await triggers(page)).filter((c) => c.trigger === 'ui.goto')).toHaveLength(0)
 })
 
-test('次の配電盤: 待機場所の上では最寄りが 2 番の盤でも先頭の盤へ', async ({ page }) => {
-  const pins = [
-    pin('p1', '盤 A-1', 'PANEL', 300, 88),
-    pin('p2', '盤 A-2', 'PANEL', 70, 195),
-    pin('p3', '待機場所', 'HOME', 70, 190, 274),
-  ]
-  await venueOpened(page)
-  await goto21(page, { mode: 'AT_HOME', state: 'IDLE_H' },
-    { pins, pose: { x: 70, y: 190, yaw: 0 }, selectPin: { success: true, message: '' } })
-  await expect(nameOf(page)).toContainText('盤 A-1')
-  await expect(nextBtn(page)).toContainText('次の配電盤')
-  await nextBtn(page).click()
-  const sel = (await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/select_pin')
-  expect(sel).toHaveLength(1)
-  expect(sel[0].request).toMatchObject({ panel_id: 'p1' })
-})
-
-test('次の配電盤: 最後の盤の上でも測定中（WORKING）は押せず、測定中の理由と「次の配電盤」', async ({ page }) => {
-  await goto21(page, { mode: 'AT_PANEL', state: 'WORKING' }, atLast)
+test('次の配電盤: 測定中（WORKING）は押せず、測定中の理由と「次の配電盤」', async ({ page }) => {
+  await goto21(page, { mode: 'AT_PANEL', state: 'WORKING' }, { panelProgress: panelProgress('HOME', 'p3') })
   await expect(nextBtn(page)).toContainText('次の配電盤')
   await expect(nextBtn(page)).not.toContainText('次の行き先')
   await expectUnpressable(nextBtn(page))
@@ -490,6 +446,50 @@ test('次の配電盤: 最後の盤の上でも測定中（WORKING）は押せ�
   await expect(page.locator('[data-testid="reason-s21-dest-next-panel"]')).toContainText('作業中は行き先を選べません')
   await expect(nameOf(page)).toHaveText('\u00a0')
   expect((await triggers(page)).filter((c) => c.trigger === 'ui.goto')).toHaveLength(0)
+})
+
+test('盤の前の見出しは最後に着いた盤（位置ではなく機体の記録）', async ({ page }) => {
+  await goto21(page, ATP, { pose: { x: 86, y: 88, yaw: 0 }, panelProgress: panelProgress('HOME', 'p3', { last: 'p2' }) })
+  await expect(page.locator('[data-testid="s21-where"]')).toContainText('盤 A-2')
+})
+
+// ── D126: 着いた配電盤は塗りを灰色にする（S-21 だけ） ──
+// ROUTE_MAP（2 m 角）の中に収まる位置のピン。
+const GRAY_PINS = [
+  pin('p1', '盤 A-1', 'PANEL', -0.5, 0.4),
+  pin('p2', '盤 A-2', 'PANEL', 0.5, 0.4),
+  pin('p3', '待機場所', 'HOME', 0, -0.5),
+]
+const shape = (page, id, prefix = 's21') => page.locator(`[data-testid="${prefix}-map-pin-shape-${id}"]`)
+
+test('着いた配電盤は灰色。番号は白。選ぶと反転が勝つ。まだの盤は黒', async ({ page }) => {
+  await venueOpened(page)
+  await goto21(page, IDLE, { pins: GRAY_PINS, routeMap: ROUTE_MAP, panelProgress: panelProgress('PANEL', 'p2', { visited: ['p1'], last: 'p1' }) })
+  await expect(shape(page, 'p1')).toHaveAttribute('fill', '#6b7380')
+  await expect(shape(page, 'p2')).toHaveAttribute('fill', '#1a1a1a')
+  await expect(page.locator('[data-testid="s21-map-pin-order-p1"]')).toHaveAttribute('fill', '#ffffff')
+  await page.locator('[data-testid="s21-map-pin-p1"]').click()
+  await expect(shape(page, 'p1')).toHaveAttribute('fill', '#ffffff')
+  await expect(shape(page, 'p1')).toHaveAttribute('stroke', '#1a1a1a')
+  await expect(page.locator('[data-testid="s21-map-pin-order-p1"]')).toHaveAttribute('fill', '#1a1a1a')
+})
+
+test('読み込み直しても灰色と次の行き先は機体の値のまま', async ({ page }) => {
+  await venueOpened(page)
+  await goto21(page, IDLE, { pins: GRAY_PINS, routeMap: ROUTE_MAP, panelProgress: panelProgress('PANEL', 'p2', { visited: ['p1'], last: 'p1' }) })
+  await expect(shape(page, 'p1')).toHaveAttribute('fill', '#6b7380')
+  await page.reload()
+  await page.locator('#s21').waitFor()
+  await expect(shape(page, 'p1')).toHaveAttribute('fill', '#6b7380')
+  await expect(nameOf(page)).toHaveText('盤 A-2 へ')
+})
+
+test('試験準備（S-20）には灰色を出さない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', { mode: 'PREP', state: 'MAPPING' }, {
+    pins: GRAY_PINS, routeMap: ROUTE_MAP, mappingActive: true,
+    panelProgress: panelProgress('PANEL', 'p2', { visited: ['p1'], last: 'p1' }),
+  })
+  await expect(shape(page, 'p1', 's20')).toHaveAttribute('fill', '#1a1a1a')
 })
 
 test('次の行き先: 待機場所→ui.goto{HOME}、呼び寄せ→ui.goto{SUMMON}', async ({ page }) => {
