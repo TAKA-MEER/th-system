@@ -1256,6 +1256,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_ring_allows_direction_shared
     test/test_ring_allows_direction_shared.py
     TIMEOUT 120)
+  # #29: ラズパイの DDS の名乗り先（マルチキャストと固定の PC）。ROS2 不要
+  ament_add_pytest_test(test_rpi_fastdds_peers
+    test/test_rpi_fastdds_peers.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_rpi_rplidar_run
     test/test_rpi_rplidar_run.py
     TIMEOUT 120)

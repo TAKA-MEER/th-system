@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- 正本: ラズパイの ~/fastdds_peers.xml（rplidar.service・rpi_speaker.service が FASTRTPS_DEFAULT_PROFILES_FILE で読む）。変えたら scp でラズパイへ送り、両サービスを再起動する。docs/network.md -->
-<!-- ラズパイ AP 構成 (2026-08-20)。PC は 192.168.5.50。
+<!-- ラズパイ AP 構成 (2026-08-20)。どの PC からでも制御する（Spec-safety §6.4）。
+     initialPeersList を書くと既定の名乗り先（マルチキャスト 239.255.0.1）が置き換わるので、両方を書く。
+     239.255.0.1 が無いと、ラズパイは 192.168.5.50 以外の PC へ自分から名乗らない。
      有線 (10.42.0.2) は SSH の退路として残すが、DDS は無線だけを使う。
      whiteList を入れないと eth0 経由に流れて測定にならない。 -->
 <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
@@ -15,6 +17,7 @@
     <userTransports><transport_id>wlan_only</transport_id></userTransports>
     <useBuiltinTransports>false</useBuiltinTransports>
     <builtin><initialPeersList>
+      <locator><udpv4><address>239.255.0.1</address></udpv4></locator>
       <locator><udpv4><address>192.168.5.50</address></udpv4></locator>
     </initialPeersList></builtin>
   </rtps></participant>
