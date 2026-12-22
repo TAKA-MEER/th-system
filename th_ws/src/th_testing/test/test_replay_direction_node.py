@@ -393,6 +393,52 @@ class TestReplayDirectionNode(unittest.TestCase):
         self._assert_near(self.true, _END, 0.4, '終点へ戻る')
         self._wait_status(lambda s: s.arrived and s.reverse, '着いたら「始点へ」')
 
+    def _carry_to(self, x, y):
+        """手で運んだ: 機体の真の位置と推定位置を一緒に動かす（向きはそのまま）。"""
+        for pose in (self.true, self.est):
+            pose[0], pose[1] = x, y
+
+    def test_15_carried_off_route_after_arrival_does_not_start(self):
+        self._ready('dir-a', _END, math.pi)
+        self._run_to_arrival()
+        self._wait_status(lambda s: s.arrived and not s.reverse, '着いて「終点へ」')
+        self._spin(1.5)
+
+        # 経路から約 2.2 m（resume_max_dist_m の 2.0 m より遠く）へ運んで「再生」。
+        self._carry_to(0.6, 4.4)
+        self._spin(0.5)
+        self._ok('ui.run')
+        self._wait_state('REPLAY', 'RUN')
+        self.cmd_log.clear()
+        self._wait_status(lambda s: s.localize_quality == 'off_route', 'off_route')
+        self._spin(2.0)
+        assert self.cmd_log, '指令が 1 つも届いていない（観測できていない）'
+        moving = [c for c in self.cmd_log if abs(c[1]) > 1e-9 or abs(c[2]) > 1e-9]
+        assert not moving, f'経路から離れたまま走り出した: {moving[:3]}'
+        assert self.status.localize_quality == 'off_route', self.status
+
+        # 経路の近くへ戻すと、確度が戻り、終点へ走り出す。
+        self._carry_to(1.7, 2.6)
+        self._wait_status(lambda s: s.localize_quality == 'high', '確度が戻る')
+        self._spin_until(lambda: self.true[0] > 3.0, 30.0, '終点へ走り出す')
+
+    def test_25_resume_midway_is_not_stopped_by_the_off_route_check(self):
+        self._ready('dir-a', _START)
+        self._ok('ui.run')
+        self._spin_until(lambda: self.true[0] > 3.5, 30.0, '途中まで走る')
+        self._ok('ui.stop')
+        self._wait_state('REPLAY', 'PAUSE')
+        self._spin(1.5)
+        # 向きを変えていない途中の再開は、離れていても止めない（今までの動き）。
+        self._carry_to(self.true[0], 4.8)
+        self._spin(0.5)
+        self.cmd_log.clear()
+        self._ok('ui.run')
+        self._spin_until(
+            lambda: any(abs(c[1]) > 1e-9 or abs(c[2]) > 1e-9 for c in self.cmd_log),
+            10.0, '再開して指令が出る')
+        assert self.status.localize_quality != 'off_route', self.status
+
     def test_20_turn_back_midway_and_keep_it_through_estop(self):
         st = self._ready('dir-a', _START)
         assert not st.reverse and st.robot_end == 'start', st
