@@ -43,7 +43,7 @@ export function faultAction(faultType) {
 // 短い名前。FaultStatus.msg とフォルトの種別すべてに在ることを
 // test/unit/fault-labels.test.js が機械的に縛る（足したのに載せ忘れない）。
 export const FAULT_SHORT_LABELS = {
-  LIDAR_LOST: 'LiDAR 途絶',
+  LIDAR_LOST: 'LiDAR 切断',
   ESP32_DISCONNECTED: '走行制御MCU 切断',
   PERSON_TRACKER_LOST: '人検出 途絶',
   UI_DISCONNECTED: 'タブレット切断',
