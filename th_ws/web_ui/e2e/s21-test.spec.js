@@ -409,7 +409,7 @@ test('次の配電盤: 機体の値が届くまでは押せず、理由を出す
   await expectUnpressable(nextBtn(page))
   await expect(nameOf(page)).toHaveText('\u00a0')
   await nextBtn(page).click({ force: true })
-  await expect(page.locator('[data-testid="reason-s21-dest-next-panel"]')).toContainText('次の行き先がまだ機体から届いていません')
+  await expect(page.locator('[data-testid="reason-s21-dest-next-panel"]')).toContainText('次の行き先がまだ届いていません')
   expect(await selects(page)).toHaveLength(0)
   await setTestPanelProgress(page, panelProgress('PANEL', 'p2'))
   await expect(nameOf(page)).toHaveText('盤 A-2 へ')

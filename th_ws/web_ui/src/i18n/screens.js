@@ -724,7 +724,7 @@ export const S21_DEST_HOME = '待機場所'
 export const S21_WHERE_MIDWAY = '途中で止まっています'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
 // 次の行き先は機体が決める（D127）。届くまでは押せない見た目にして理由を出す。
-export const S21_NEXT_UNKNOWN = '次の行き先がまだ機体から届いていません'
+export const S21_NEXT_UNKNOWN = '次の行き先がまだ届いていません'
 // 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
 export const S21_DEST_NEXT_DEST = '次の行き先'
 export const S21_DEST_LAST_HOME = '最後の盤なので 待機場所 へ'

@@ -177,8 +177,9 @@ class TestPanelProgressNode(unittest.TestCase):
         while proc_info[registrar].pid == pid:
             if time.monotonic() > end:
                 self.fail('pin_registrar が起き直さない')
-            time.sleep(0.1)
-        time.sleep(1.0)
+            time.sleep(0.05)
+        # 新しいプロセスが出す前に、古いプロセスの値を捨てる（新しい値は変化した
+        # ときしか出ないので、後から捨てると起動直後の 1 通を失う）。
         with self.lock:
             type(self).progress = None
 
