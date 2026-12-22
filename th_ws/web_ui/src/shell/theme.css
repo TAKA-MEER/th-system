@@ -23,6 +23,8 @@
   --stop:#161b22; --stop-tx:#ffffff;
   --warn:#d9a800; --warn-tx:#5c4700; --jis-y:#ffd100;
   --ng:#d9a800; --ng-tx:#5c4700;
+  /* 故障・切断（D124）: 結果の「×」と異常の窓。非常停止（--estop）とは別に持つ。 */
+  --fault:#b3261e; --fault-on:#ffffff; --fault-tx:#b3261e;
   --estop:#b71c1c; --estop-hi:#e53935; --estop-bg:#ffd100;
   --carry:#111111; --carry-tx:#ffffff;
   --sel-bg:#5b6675; --sel-tx:#ffffff;
@@ -43,6 +45,7 @@
   --stop:#0b0d10; --stop-tx:#ffffff;
   --warn:#e6b800; --warn-tx:#ffd84d; --jis-y:#ffd100;
   --ng:#e6b800; --ng-tx:#ffd84d;
+  --fault:#d32f2f; --fault-on:#ffffff; --fault-tx:#ff9b98;
   --estop:#c62828; --estop-hi:#e53935; --estop-bg:#ffd100;
   --sel-bg:#e6e8ec; --sel-tx:#0f1117;
   --map-unk:#3a3f4a; --pt:#0b0d12;
@@ -269,7 +272,7 @@ table{border-collapse:collapse;width:100%}
 .spd-num .spd-sign{display:inline-block;width:1em;text-align:center}
 .spd-num .spd-digits{display:inline-block;font-variant-numeric:tabular-nums}
 .b{font-weight:700}
-.tone-ok{color:var(--ok-tx)}.tone-ng{color:var(--ng-tx)}.tone-warn{color:var(--warn-tx)}
+.tone-ok{color:var(--ok-tx)}.tone-ng{color:var(--fault-tx)}.tone-warn{color:var(--warn-tx)}
 .mt{margin-top:8px}.mb{margin-bottom:8px}
 
 .btn{
@@ -506,12 +509,13 @@ table.lst td.r{text-align:right}
 .win > footer{padding:11px 14px;display:flex;gap:8px;justify-content:flex-end;
   border-top:1px solid var(--bd);flex-wrap:wrap}
 /* 窓の題は白い地に濃い文字（明るい地に合わせる）。状態の色は題の前の印で出す
-   （異常は注意の黄の印、解消は緑の✓、非常停止は赤に黄の地の印。§3.3.1・D42）。 */
+   （異常は赤の地に×の印、解消は緑の✓、非常停止は赤に黄の地の印。§3.3.1・D42・D124）。 */
 .win.fault > header,.win.resolved > header,.win.carry > header,.win.blocked > header{background:var(--panel);color:var(--tx)}
 .win-mark{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:800;flex:none}
 .win-mark.warn{background:var(--jis-y);color:#1a1a1a}
 .win-mark.ok{background:var(--ok);color:#fff}
 .win-mark.estop{background:var(--jis-y);color:#c62828}
+.win-mark.ng{background:var(--fault);color:var(--fault-on);border-radius:4px;font-size:18px}
 .win.confirm > header.s21-win-head{background:var(--panel);color:var(--tx)}
 .win.confirm > header{background:#1f2634}
 
@@ -1060,7 +1064,7 @@ table.lst td.r{text-align:right}
 .rm.sm{width:24px;height:24px;font-size:14px}
 .rm-ok{background:var(--ok);color:#fff}
 .rm-warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
-.rm-ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.rm-ng{background:var(--fault);color:var(--fault-on);border-radius:4px}
 .rm-unknown{border:2px solid var(--bd-hi);color:var(--dim)}
 @container app (max-width:759px){
   .content.g-list{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
@@ -1186,11 +1190,11 @@ table.lst td.r{text-align:right}
 /* 理由（no_data など）は同じ行の右に小さく。行の高さを変えない */
 #s00 .ac .rs{font-size:15px;color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis}
 #s00 .push-bottom{margin-top:auto}
-/* 結果の印（モックアップ .mk。P1: 形で分ける。赤は使わない） */
+/* 結果の印（モックアップ .mk。P1: 形で分ける。赤は ×＝故障・切断だけ。D124） */
 .mk{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;font-size:20px;font-weight:900;line-height:1}
 .mk.ok{background:var(--ok);color:#fff}
 .mk.warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
-.mk.ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.mk.ng{background:var(--fault);color:var(--fault-on);border-radius:4px}
 .mk.none{border:2px solid var(--bd-hi);color:var(--dim)}
 .mk.sm{width:24px;height:24px;font-size:14px}
 /* 見た目に出さず読み上げにだけ残す語 */
@@ -1294,13 +1298,14 @@ table.lst td.r{text-align:right}
 .stoprun .sr-sep{flex:none;width:2px;background:var(--bd-hi)}
 
 /* ---- 窓（モックアップ .win・.scrim）: 本文の中央（ヘッダの下の中央）。幕はヘッダを暗くしない（ヘッダが上の層）。
-   幅 min(620, 本文−48)・枠 2・角 8・余白 16 18。異常＝黄の枠 3／非常停止＝赤の枠 3。
+   幅 min(620, 本文−48)・枠 2・角 8・余白 16 18。異常＝赤の枠 3（D124）／非常停止＝赤の枠 3／端末離脱の一時停止でフォルトが残るとき＝黄の枠 3。
    題 26/800・本文 18・ボタンは高さ 64・字 20 を横に等分 ---- */
 #overlay{padding-top:134px}
 #overlay .backdrop{top:134px;background:rgba(10,14,22,.55)}
 .win{font-size:16px;width:min(620px,calc(100% - 48px));max-height:calc(100% - 48px);border:2px solid var(--bd-hi);border-radius:8px;
   padding:16px 18px;gap:12px;box-shadow:0 6px 18px #0003;background:var(--panel)}
-.win.ab{border:3px solid var(--jis-y,#ffd100)}
+.win.ab{border:3px solid var(--fault)}
+.win.hold{border:3px solid var(--jis-y,#ffd100)}
 .win.em{border:3px solid #b71c1c}
 .win > header{padding:0;border:none;background:transparent;color:var(--tx);display:flex;align-items:center;gap:12px;font-size:26px;font-weight:800}
 .win.confirm > header{background:transparent}

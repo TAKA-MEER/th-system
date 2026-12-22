@@ -21,6 +21,7 @@
   --warn:#ffb74d; --warn-tx:#ffcc80;
   --ng:#ef5350; --ng-tx:#ff9b98;
   --estop:#c62828; --estop-hi:#e53935;
+  --fault:#d32f2f; --fault-on:#fff;
   --g-field:#26a69a; --g-drive:#3f8ae0; --g-maint:#a1887f;
   --r:8px;
 }
@@ -327,7 +328,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* §6.8 画面の地: 明るい（案）。1 色 1 意味（D37）はそのまま、地と文字の明暗だけを入れ替える */
 .theme-light,.theme-light.pal-new{--map-unk:#dde2e8;--pt:#1f2733;--bg:#f4f6f9;--panel:#ffffff;--inset:#eef1f5;--ctrl:#e6eaf0;--ctrl-hi:#d5dbe4;--ctrl-on:#2f6bc6;
   --bd:#d7dde5;--bd-hi:#b9c2ce;--tx:#161b22;--mut:#4f5866;--dim:#8d95a1;--brand-lt:#2a5fa8;
-  --ok-tx:#1f7a2e;--warn:#e08a00;--warn-tx:#8a5300;--ng-tx:#b3261e;--act-lt:#2f6bc6;
+  --ok-tx:#1f7a2e;--warn:#e08a00;--warn-tx:#8a5300;--ng-tx:#b3261e;--fault:#b3261e;--act-lt:#2f6bc6;
   --sel-bg:#1f2733;--sel-tx:#ffffff;--pin-panel:#5b6675;--pin-home:#5b6675;--pin-sel:#1f2733;--pin-homesel:#1f2733;--pin-tx:#ffffff;
   --dest:#2f6bc6;--route:#2f6bc6;--robot:#2f6bc6;--robot-fp:rgba(47,107,198,.18);--lab:#161b22;--lab-bd:#ffffff;color:var(--tx)}
 /* ヘッダは青の帯（2026-11-19 ユーザー決定: 青は我々を象徴する色で UI のメインカラー。意味を持たせない）。
@@ -428,7 +429,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* 2026-11-21 ユーザー決定: 異常の窓は画面の中央に置き、ヘッダ以外を暗くする（異常の間は操作させず、ハードの異常の解消を待たせる） */
 .scrim{position:absolute;inset:0;z-index:6;background:rgba(10,14,22,.55)}
 .win{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 48px));z-index:7;background:var(--panel);border:2px solid var(--bd-hi);padding:16px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 6px 18px #0003}
-.win.ab{border-color:var(--jis-y,#ffd100);border-width:3px}
+.win.ab{border-color:var(--fault);border-width:3px}
 .win.em{border-color:#b71c1c;border-width:3px}
 .win .pict svg[data-act]{cursor:pointer}
 .win .wt{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:800}
@@ -534,11 +535,11 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .b.fwd{border:3px solid var(--tx) !important;font-weight:800}
 .tg3{display:flex}
 
-/* 結果の印（P1）: 形で区別する。赤は使わない */
+/* 結果の印（P1）: 形で区別する。赤は ×＝故障・切断だけ（D124） */
 .mk{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;font-size:20px;font-weight:900;line-height:1}
 .mk.ok{background:var(--ok);color:#fff}
 .mk.warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
-.mk.ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.mk.ng{background:var(--fault);color:var(--fault-on);border-radius:4px}
 .mk.none{border:2px solid var(--bd-hi);color:var(--dim)}
 .mk.sm{width:24px;height:24px;font-size:14px}
 
@@ -1193,7 +1194,7 @@ function abAlert(){
 }
 function abWindow(){
   const a=S.ab, sc='<div class="scrim"></div>'
-  if (a.k==='fault') return sc+`<div class="win ab"><div class="wt">${ic('lidar')}LiDAR 途絶</div>
+  if (a.k==='fault') return sc+`<div class="win ab"><div class="wt">${mk('ng',true)}LiDAR 途絶</div>
     <div class="wl">LiDAR の電源とケーブルを確かめる</div></div>`
   if (a.k==='estop') return sc+`<div class="win em"><div class="wt">非常停止</div>
     <div class="wl mut">画面の非常停止　12:34:56</div></div>
@@ -1797,10 +1798,10 @@ function connectView(){
   const edge=(a,b)=>{ const [x1,y1]=N[a], [x2,y2]=N[b], dead = st(b)!=='ok'
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${dead?'var(--bd-hi)':'var(--ok)'}" stroke-width="${dead?3:5}" ${dead?'stroke-dasharray="10 10"':''}/>` }
   const node=k=>{ const [x,y,nm,req]=N[k], m=st(k), w=k==='ap'?270:req?200:170, h=req?76:62
-    const sym = {ok:'✓',ng:'×',none:'—'}[m], fill={ok:'var(--ok)',ng:'var(--jis-y,#ffd100)',none:'var(--ctrl-hi)'}[m]
-    return `<g><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="8" style="fill:var(--panel);stroke:${m==='ng'?'var(--warn)':'var(--bd-hi)'}" stroke-width="${m==='ng'?4:2}"/>
+    const sym = {ok:'✓',ng:'×',none:'—'}[m], fill={ok:'var(--ok)',ng:'var(--fault)',none:'var(--ctrl-hi)'}[m]
+    return `<g><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="8" style="fill:var(--panel);stroke:${m==='ng'?'var(--fault)':'var(--bd-hi)'}" stroke-width="${m==='ng'?4:2}"/>
       <${m==='ng'?'rect':'circle'} ${m==='ng'?`x="${x-w/2+10}" y="${y-15}" width="30" height="30" rx="5"`:`cx="${x-w/2+26}" cy="${y}" r="${req?16:12}"`} style="fill:${fill}"/>
-      <text x="${x-w/2+26-(m==='ng'?1:0)}" y="${y+7}" text-anchor="middle" font-size="${req?20:16}" font-weight="900" style="fill:${m==='ok'?'#fff':'#161b22'}">${sym}</text>
+      <text x="${x-w/2+26-(m==='ng'?1:0)}" y="${y+7}" text-anchor="middle" font-size="${req?20:16}" font-weight="900" style="fill:${m==='ok'?'#fff':m==='ng'?'var(--fault-on)':'#161b22'}">${sym}</text>
       <text x="${x-w/2+50}" y="${y+(DATA[k]?-1:7)}" font-size="${req?20:17}" font-weight="${req?800:600}" style="fill:var(--tx)">${nm}</text>
       ${DATA[k]?`<text x="${x-w/2+50}" y="${y+21}" font-size="15" style="fill:var(--mut)">${m==='ng'?'途絶 12 秒':m==='none'?'—':DATA[k]}</text>`:''}</g>` }
   const svg = `<svg viewBox="0 0 920 470" preserveAspectRatio="xMidYMid meet">${edge('pc','ap')}${edge('ap','tab')}${edge('ap','lidar')}${edge('ap','esp')}${edge('ap','cam')}
@@ -2309,7 +2310,7 @@ Object.assign(NOTES, {
   replay:{changed:['入口は主表示の中央のカード（P7）: 経路の一覧＋順│逆（R-91）＋「この経路で進む」。地図の画像の無い経路には印と 1 行（A-21）','読み込み中は地図の上に回る印と段の文（「準備しています」→「地図を読み込んでいます」）と経過秒（A-22、#81）。終わりにいる間は地図の上に「機体は経路の終点にいます…」の帯が出て再生できず、「経路を選び直す」（選べる状態では点滅）で選び直す（#52）','右列 ① は確度の印（探しています／見つかりません／経路から離れています／決まった）→ 再生中は経路からのずれ','位置が決まるまで「再生する」は薄く、押すと理由（A-23 ②）。決まったら<b>ゆっくり明滅</b>（A-22・D43）','地図の更新 ON／OFF は使えない間は出さない（M11 と同じ）。タブを無くした','手動は W-6（窓の中は 上＝自動ブレーキ・下＝手動の一式。A-18）'],
     look:['「経路を選ぶ」→「この経路で進む」→ 読み込み → 位置を探す → 決まる、の流れで、次に押すものが目で追えるか','「経路を選び直す」は再生の前・一時停止中・終わりにいる間も押せる（SM-3.1.2-103、SM-3.1.2-161。G3 の B7）'],
     opts:[{q:'開発モードの auto_brake', k:['replay','devab'], v:[[false,'選んでいない'],[true,'選んでいる']], why:'選んでいるときだけ左上に自動ブレーキの切り替え（Spec-webui.md §3.5）。A-18 の「ほかの表示を押しのける」を左上に置いて解く'}]},
-  check:{changed:['<b>型: 手順を進める</b>。左＝4 項目と結果の印（✓・×・—。形で区別し赤は使わない。P1）、右＝手順の図','下端: 左「やめる」（確かめている間だけ）／右「確かめる」（位置は固定）','だめのときの「校正へ」「故障診断へ」は結果の表の下（右下のボタンの語を変えない。R2 (a)）','結果は測った値と基準を並べ、外れた値だけ黄の地（P5）','S-31 故障診断も同じ型: 確かめることを並べて押すと ✓（画面の中だけの控え）'],
+  check:{changed:['<b>型: 手順を進める</b>。左＝4 項目と結果の印（✓・×・—。形で区別し、赤は ×＝だめだけ。P1・D124）、右＝手順の図','下端: 左「やめる」（確かめている間だけ）／右「確かめる」（位置は固定）','だめのときの「校正へ」「故障診断へ」は結果の表の下（右下のボタンの語を変えない。R2 (a)）','結果は測った値と基準を並べ、外れた値だけ黄の地（P5）','S-31 故障診断も同じ型: 確かめることを並べて押すと ✓（画面の中だけの控え）'],
     look:['非常停止の項目で、機体の非常停止ボタンの絵を押す →「押す」に ✓ → もう一つの絵で「戻す」。この項目の間は非常停止の窓を出さない（D71。D50 の例外）','モーターの矢印は押している間だけ動く（ヘルプの長押しの対象外。P4）'],
     opts:[]},
   calib:{changed:['<b>校正の途中でも一覧の別の項目・「履歴」・「戻る」を押せる</b>。押すと補正値を確定せずにやめて移る（始業点検と同じ。2026-11-26。spec SM-3.1.2-145／-146）','<b>タブ 5 枚を無くした</b>。左＝4 項目（前回の日付と誤差）、右＝手順。履歴は項目の右上の「履歴」','進みは<b>段の印</b>（P2）。「Step 3/4」の文字を消す','右下の進むボタンの語を項目と段で決める（直進＝走らせる／IMU＝始める（A-9）／確認＝確定する／検証＝完了）','IMU は外して傾ける図（A-9）','完了のあと「始業点検へ」'],

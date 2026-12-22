@@ -149,12 +149,12 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
     const w = k === 'ap' ? 270 : n.req ? 230 : 170
     const h = n.req ? 76 : 62
     const sym = { ok: '✓', ng: '×', none: '—' }[m]
-    const fill = { ok: 'var(--ok)', ng: 'var(--jis-y,#ffd100)', none: 'var(--ctrl-hi)' }[m]
+    const fill = { ok: 'var(--ok)', ng: 'var(--fault)', none: 'var(--ctrl-hi)' }[m]
     return (
       <g key={k} data-testid={`s00-node-${k}`} data-m={m} data-tone={nodes[k].tone}>
         <rect
           x={n.x - w / 2} y={n.y - h / 2} width={w} height={h} rx="8"
-          style={{ fill: 'var(--panel)', stroke: m === 'ng' ? 'var(--warn)' : 'var(--bd-hi)' }}
+          style={{ fill: 'var(--panel)', stroke: m === 'ng' ? 'var(--fault)' : 'var(--bd-hi)' }}
           strokeWidth={m === 'ng' ? 4 : 2}
         />
         {m === 'ng' ? (
@@ -165,7 +165,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
         <text
           x={n.x - w / 2 + 26 - (m === 'ng' ? 1 : 0)} y={n.y + 7} textAnchor="middle"
           fontSize={n.req ? 20 : 16} fontWeight="900"
-          style={{ fill: m === 'ok' ? '#fff' : '#161b22' }}
+          style={{ fill: m === 'ok' ? '#fff' : m === 'ng' ? 'var(--fault-on)' : '#161b22' }}
         >
           {sym}
         </text>
