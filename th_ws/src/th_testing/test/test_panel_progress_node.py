@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 import os
 import signal
+import tempfile
 import threading
 import time
 import unittest
@@ -36,7 +37,6 @@ from th_system_msgs.srv import EditPin
 
 _TH_TESTING_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 _WS_ROOT = os.path.abspath(os.path.join(_TH_TESTING_ROOT, '..', '..'))
-_WORKTREE_ROOT = os.path.abspath(os.path.join(_WS_ROOT, '..'))
 
 
 def _find_generated_dir() -> str:
@@ -48,7 +48,7 @@ def _find_generated_dir() -> str:
 
 
 _GENERATED = _find_generated_dir()
-_VENUE_DIR = os.path.join(_WORKTREE_ROOT, '.briefs', 'tmp', 'progress_venue')
+_VENUE_DIR = tempfile.mkdtemp(prefix='progress_venue_')
 _PINS = os.path.join(_VENUE_DIR, 'pins.yaml')
 _PROGRESS = os.path.join(_VENUE_DIR, 'panel_progress.yaml')
 _AWAY = (50.0, 50.0)

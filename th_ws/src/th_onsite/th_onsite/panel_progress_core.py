@@ -22,6 +22,7 @@ STILL_M = 0.05         # じっとしているとみなす位置の揺れ
 # 移動中・途中の一時停止（PANEL_NAV / SUMMON / HOME_NAV）と、試験の外は数えない。
 COUNT_MODES = ('AT_HOME', 'AT_PANEL')
 TRAVEL_MODES = ('PANEL_NAV', 'SUMMON', 'HOME_NAV')
+PASSING_MODES = ('PANEL_NAV', 'HOME_NAV')
 TRAVEL_STATES = ('NAV', 'ALIGN', 'BLOCKED')
 
 NEXT_PANEL = 'PANEL'
@@ -153,6 +154,10 @@ class PanelProgress:
         for pid in self._panels:
             if self._dist(pid) >= ARRIVED_M:
                 self._outside.add(pid)
+            elif self.mode in PASSING_MODES:
+                # 盤や待機場所へ向かう途中で横を通った盤は「来た」に数えない
+                # （そこで中断しても同じ。いったん離れて来直せば数える）。
+                self._outside.discard(pid)
 
         on_home = self._is_on_home()
         if not on_home:

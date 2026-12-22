@@ -429,3 +429,23 @@ def test_broken_saved_values_start_empty():
     assert core.to_dict()['visited'] == []
     assert core.last is None
     assert PanelProgress([1, 2]).to_dict()['visited'] == []
+
+
+@pytest.mark.parametrize('travel', ['PANEL_NAV', 'HOME_NAV'])
+def test_abort_beside_a_panel_passed_on_the_way_does_not_count(travel):
+    """途中で通りかかった盤の横で中断しても、その盤に着いたことにしない。"""
+    s = departed()
+    s.core.on_mode(travel, 'NAV')
+    s.core.on_panel_goal('p3' if travel == 'PANEL_NAV' else '')
+    near = (PANELS[1][2] + 0.1, PANELS[1][3])
+    s.pose(near)
+    s.core.on_mode(travel, 'PAUSE')
+    s.pose(near)
+    s.core.on_mode('AT_HOME', 'IDLE_H')
+    s.pose(near)
+    assert s.core.snapshot()[0] == []
+    # いったん離れて、手で来て止まれば数える。
+    s.pose(AWAY)
+    s.pose(near)
+    assert s.core.snapshot()[0] == [PANELS[1][0]]
+
