@@ -281,3 +281,11 @@ def test_open_map_session_srv_fields():
 if __name__ == '__main__':
     import sys
     sys.exit(pytest.main([__file__, '-v']))
+
+
+def test_route_status_remaining_is_the_last_field():
+    """D139: remaining_m は RouteStatus の末尾に足す（既存の順序は変えない）。"""
+    msg_mod = importlib.import_module('th_system_msgs.msg')
+    names = list(msg_mod.RouteStatus.get_fields_and_field_types())
+    assert names[-2:] == ['direction_note', 'remaining_m'], names
+    assert msg_mod.RouteStatus.get_fields_and_field_types()['remaining_m'] == 'float'

@@ -56,6 +56,7 @@ import {
   S14_DELETE, S14_DELETE_ARMED, S14_DELETE_FAILED,
   S14_MAP_LOADING, S14_LOADING_CHIP, S14_QUALITY_SEARCHING, S14_POSE_LOCALIZE_TIMEOUT,
   S14_XTRACK_TITLE, S14_XTRACK_EMPTY, S14_XTRACK_VALUE,
+  S21_WHERE_REMAIN,
 } from '../i18n/screens.js'
 import {
   localizeQualityView, localizeQualityText, localizeQualityLabel, replayRunGate, mapLoadingVisible,
@@ -278,11 +279,23 @@ export default function S14Replay({ onFinish }) {
 
   // 地図の画像が無い経路の印は、読み込んだ経路（/route/status の has_map）だけで分かる。
   // 一覧のほかの経路は機体が送っていないので作らない（値を出さない）。
+  // D139: 右列 ① は向かう端と残り。残りは機体が経路に沿って数えた値だけを出す
+  // （負・未受信・古い機体では数字を作らない）。ずれは地図の左上に出し続ける。
+  const driving = stateName === 'RUN' || stateName === 'PAUSE'
+  const arrived = routeStatus?.arrived === true
+  const headingLabel = routeStatus?.direction_decided === true
+    && typeof routeStatus?.reverse === 'boolean'
+    ? (routeStatus.reverse ? S14_DIR_TO_START : S14_DIR_TO_END) : null
+  const remainM = routeStatus?.remaining_m
+  const showRemain = typeof remainM === 'number' && Number.isFinite(remainM) && remainM >= 0
+  const xtrackText = routeStatus?.cross_track_m != null && routeStatus?.cross_track_max_m != null
+    ? S14_XTRACK_VALUE(routeStatus.cross_track_m, routeStatus.cross_track_max_m)
+    : S14_XTRACK_EMPTY
+
   const currentNoMap = routeStatus?.has_map === false
     && routeStatus?.current?.id != null
   const selectedNoMap = currentNoMap && selectedId === routeStatus?.current?.id
 
-  const arrived = routeStatus?.arrived === true
   // D130: 着くと向きは反対に切り替わるので、着いた端の語は機体の arrived_end で決める。
   const arrivedLabel = routeStatus?.arrived_end === 'start' ? S14_START_LABEL : S14_END
   // ヘッダの札（§3.7）: 端まで走り切った一時停止はその端の名前、地図の読み込み中は「読み込み中」。
@@ -326,10 +339,20 @@ export default function S14Replay({ onFinish }) {
         testId="s14-map-overlay"
         variant="map-overlay"
       />
-      {!selecting && (atEndView.atEnd || directionNote) && (
-        <div className="s14-atend-band" role="alert">
-          {atEndView.atEnd && <div data-testid="s14-at-end">{atEndView.text}</div>}
-          {directionNote && <div data-testid="s14-dir-note">{directionNote}</div>}
+      {!selecting && (driving || atEndView.atEnd || directionNote) && (
+        /* 左上のずれと中央の帯は同じ縦の並びに置く（重ならない）。 */
+        <div className="s14-map-top">
+          {driving && (
+            <div className="s14-xtrack" data-testid="s14-xtrack">
+              {`${S14_XTRACK_TITLE} ${xtrackText}`}
+            </div>
+          )}
+          {(atEndView.atEnd || directionNote) && (
+            <div className="s14-atend-band" role="alert">
+              {atEndView.atEnd && <div data-testid="s14-at-end">{atEndView.text}</div>}
+              {directionNote && <div data-testid="s14-dir-note">{directionNote}</div>}
+            </div>
+          )}
         </div>
       )}
       {selecting && (
@@ -447,14 +470,11 @@ export default function S14Replay({ onFinish }) {
       {showStuckNote && (
         <span className="note" data-testid="s14-localize-stuck">{S14_POSE_LOCALIZE_TIMEOUT}</span>
       )}
-      {!offRouteStopped && (stateName === 'RUN' || (stateName === 'PAUSE' && !arrived)) && (
+      {!offRouteStopped && headingLabel
+        && (stateName === 'RUN' || (stateName === 'PAUSE' && !arrived)) && (
         <>
-          <span>{S14_XTRACK_TITLE}</span>
-          <b data-testid="s14-xtrack">
-            {routeStatus?.cross_track_m != null && routeStatus?.cross_track_max_m != null
-              ? S14_XTRACK_VALUE(routeStatus.cross_track_m, routeStatus.cross_track_max_m)
-              : S14_XTRACK_EMPTY}
-          </b>
+          <span data-testid="s14-heading">{headingLabel}</span>
+          {showRemain && <b data-testid="s14-remain">{S21_WHERE_REMAIN(remainM)}</b>}
         </>
       )}
       {stateName === 'PAUSE' && arrived && (

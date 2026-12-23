@@ -74,8 +74,9 @@ from th_planning.route_record_core import (
     replay_route_should_release, route_from_dict)
 from th_planning.route_replay_core import (
     ReplayParams, advance_index, align_path_to_current, cross_track_error,
-    already_at_end, follow_step, nearest_point_distance, ramp_toward, reverse_points,
-    rotate_toward, scale_replay_params, select_resume_index,
+    already_at_end, cumulative_lengths, follow_step, nearest_point_distance,
+    ramp_toward, remaining_distance, reverse_points, rotate_toward,
+    scale_replay_params, select_resume_index,
 )
 from th_planning.localize_core import (
     LOCALIZE_DEFAULTS, judge_localize, load_pgm_map, search as localize_search,
@@ -289,6 +290,9 @@ class ReplayRunner(Node):
         self._last_preview_ms = 0.0          # WS-9F: 直前に preview を publish した時刻
         self._was_moving = False
         self._target_index = -1
+        # D139: 残り距離用の累積長。点列が差し替わったときだけ作り直す。
+        self._cum_points = None
+        self._cum = []
         # S-14「経路からのずれ」表示用（Spec-webui.md §3.7 / Spec-transit.md §4.4）。
         # いまのずれ [m] とこの再生での最大値 [m]。PAUSE では保ち（何もしない）、
         # 次の再生（load_route）で 0 に戻す。
@@ -1335,6 +1339,27 @@ class ReplayRunner(Node):
             return ''
         return end_side(self._fwd_points, self._get_pose(), self._end_near_m)
 
+    def _remaining_m(self) -> float:
+        """向かう端まで経路に沿った残り [m]（D139）。分からない間は -1。
+
+        位置は走行が使っている添字（_from_index）の近くから決める。
+        """
+        if (self._route is None or not self._direction_decided
+                or self._correction is not None
+                or self._localize_quality in ('searching', 'failed', 'off_route')):
+            return -1.0
+        if self._arrived_sent:
+            return 0.0
+        pose = self._get_pose()
+        if pose is None:
+            return -1.0
+        if self._cum_points is not self._points:
+            self._cum_points = self._points
+            self._cum = cumulative_lengths(self._points)
+        left = remaining_distance(
+            pose, self._points, self._cum, self._from_index)
+        return -1.0 if left is None else left
+
     def _emit_localize_done(self, arg='{}'):
         # READY に入る前に at_end を載せた status を 1 回出す（#52）。
         self._status_timer()
@@ -1375,6 +1400,7 @@ class ReplayRunner(Node):
                                      and self._route is not None)
         msg.robot_end = self._robot_end()
         msg.direction_note = self._direction_note
+        msg.remaining_m = float(self._remaining_m())
         if self._route is not None:
             info = RouteInfo()
             info.id = self._route.id

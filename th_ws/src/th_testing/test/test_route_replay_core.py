@@ -8,6 +8,7 @@ pytest で実行: python3 -m pytest test/test_route_replay_core.py -v
 """
 
 import math
+import random
 import sys
 import os
 import pytest
@@ -22,6 +23,7 @@ sys.path.insert(0, os.path.join(
 import ast
 
 from route_replay_core import (
+    cumulative_lengths, remaining_distance, follow_step,
     ReplayParams, ReplayCommand,
     reverse_points, rotate_toward, pure_pursuit, advance_index, normalize_angle,
     align_path_to_current, ramp_toward, scale_replay_params,
@@ -853,3 +855,180 @@ def test_replay_runner_passes_turning_and_clears_it():
     assert clears('_on_effect') == 1
     assert clears('_release_loaded_route') == 1
     assert clears('_poll_search') == 1
+
+
+# ──────────────────────────────────────────────────────────────────
+# 向かう端までの残り（D139）
+# ──────────────────────────────────────────────────────────────────
+def _line(x0, y0, x1, y1, step=0.05):
+    n = max(1, int(round(math.hypot(x1 - x0, y1 - y0) / step)))
+    yaw = math.atan2(y1 - y0, x1 - x0)
+    return [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, yaw)
+            for i in range(n + 1)]
+
+
+def _left(robot, points, idx):
+    return remaining_distance(robot, points, cumulative_lengths(points), idx)
+
+
+def _idx_near(points, x, y, after=0):
+    return min(range(after, len(points)),
+               key=lambda i: (points[i][0] - x) ** 2 + (points[i][1] - y) ** 2)
+
+
+def _walk(points, path, params=ReplayParams()):
+    """path（機体の姿勢の列）を通りながら添字を進め、残りの列を返す。"""
+    cum = cumulative_lengths(points)
+    idx, out = 0, []
+    for pose in path:
+        idx = advance_index(pose, points, idx, params)
+        out.append(remaining_distance(pose, points, cum, idx))
+    return out
+
+
+def _assert_non_increasing(values):
+    for i, (a, b) in enumerate(zip(values, values[1:])):
+        assert b <= a + 1e-6, f'{i}: 残りが増えた {a} -> {b}'
+
+
+def test_cumulative_lengths_adds_along_the_route():
+    pts = [(0, 0, 0), (3, 4, 0), (3, 4, 0), (3, 5, 0)]
+    assert cumulative_lengths(pts) == [0.0, 5.0, 5.0, 6.0]
+    assert cumulative_lengths([]) == []
+
+
+def test_remaining_on_a_straight_line_includes_the_way_to_the_robot():
+    pts = _line(0, 0, 10, 0)
+    assert _left((0.0, 0.0, 0.0), pts, 0) == pytest.approx(10.0)
+    # 点の間にいても、射影した位置から数える（目標点の先の長さではない）
+    assert _left((2.02, 0.1, 0.0), pts, _idx_near(pts, 2.0, 0)) == pytest.approx(7.98)
+    # 添字が先へ進んでいても（次の点の手前）、機体の位置まで含める
+    assert _left((2.0, 0.0, 0.0), pts, _idx_near(pts, 2.15, 0)) == pytest.approx(8.0)
+    assert _left((10.0, 0.0, 0.0), pts, len(pts) - 1) == pytest.approx(0.0)
+    assert _left((10.3, 0.0, 0.0), pts, len(pts) - 1) == 0.0
+
+
+def test_remaining_out_and_back_does_not_take_the_way_back_for_the_way_out():
+    pts = _line(0, 0, 3, 0) + _line(3, 0, 0, 0)[1:]
+    half = len(_line(0, 0, 3, 0))
+    out_i = _idx_near(pts, 1.0, 0)
+    back_i = _idx_near(pts, 1.0, 0, after=half)
+    assert _left((1.0, 0.02, 0.0), pts, out_i) == pytest.approx(5.0)
+    assert _left((1.0, 0.02, math.pi), pts, back_i) == pytest.approx(1.0)
+
+
+def test_remaining_out_and_back_never_increases_through_the_tip():
+    pts = _line(0, 0, 0.7, 0) + _line(0.7, 0, 0, 0)[1:]
+    path = [(0.01 * i, 0.01, 0.0) for i in range(71)]
+    path += [(0.7, 0.01, math.pi * k / 10) for k in range(11)]      # その場旋回
+    path += [(0.7 - 0.01 * i, 0.01, math.pi) for i in range(71)]
+    values = _walk(pts, path)
+    _assert_non_increasing(values)
+    assert values[0] == pytest.approx(1.4)
+    assert values[70] == pytest.approx(0.7, abs=0.02)
+    assert values[-1] == pytest.approx(0.0, abs=0.02)
+
+
+def test_remaining_short_of_the_tip_still_counts_the_way_to_the_tip():
+    # 添字が先端まで進んでも、機体が手前にいる間は帰りの区間へ乗せない
+    pts = _line(0, 0, 0.7, 0) + _line(0.7, 0, 0, 0)[1:]
+    tip = len(_line(0, 0, 0.7, 0)) - 1
+    assert _left((0.62, 0.0, 0.0), pts, tip) == pytest.approx(0.78)
+
+
+def test_remaining_on_a_self_crossing_route_stays_on_the_current_leg():
+    # (0,0)→(4,0)→(4,2)→(2,2)→(2,-2): (2,0) を 2 度通る
+    pts = (_line(0, 0, 4, 0) + _line(4, 0, 4, 2)[1:]
+           + _line(4, 2, 2, 2)[1:] + _line(2, 2, 2, -2)[1:])
+    first = _idx_near(pts, 2, 0)
+    second = _idx_near(pts, 2, 0, after=first + 10)
+    assert _left((2.0, 0.0, 0.0), pts, first) == pytest.approx(10.0)
+    assert _left((2.0, 0.0, -math.pi / 2), pts, second) == pytest.approx(2.0)
+
+
+def test_remaining_does_not_jump_when_the_robot_is_moved_off_the_route():
+    # 行き (y=0) と帰り (y=1) が並ぶ経路。行きの途中で手で帰り側へ動かす
+    pts = _line(0, 0, 4, 0) + _line(4, 0, 4, 1)[1:] + _line(4, 1, 0, 1)[1:]
+    idx = _idx_near(pts, 1.0, 0)
+    assert _left((1.0, 0.95, 0.0), pts, idx) == pytest.approx(8.0)
+    # 経路に沿って大きく先へ運んでも、添字の近くから離れない
+    assert _left((3.5, 0.0, 0.0), pts, idx) == pytest.approx(8.0 - 0.5, abs=0.06)
+
+
+def test_remaining_reversed_route_counts_toward_the_recorded_start():
+    pts = _line(0, 0, 3, 0) + _line(3, 0, 3, 2)[1:]
+    rev = reverse_points(pts)
+    pose = (1.0, 0.0, math.pi)
+    assert _left(pose, rev, _idx_near(rev, 1.0, 0)) == pytest.approx(1.0)
+    assert _left(pose, pts, _idx_near(pts, 1.0, 0)) == pytest.approx(4.0)
+
+
+def test_remaining_from_midway_and_decreases_until_the_end():
+    pts = _line(0, 0, 2, 0) + _line(2, 0, 2, 2)[1:]
+    params = ReplayParams()
+    cum = cumulative_lengths(pts)
+    start = (1.0, 0.0, 0.0)
+    idx = select_resume_index(pts, start)
+    assert remaining_distance(start, pts, cum, idx) == pytest.approx(3.0)
+    robot, values = start, []
+    for _ in range(2000):
+        idx = advance_index(robot, pts, idx, params)
+        cmd = pure_pursuit(robot, pts, params, idx)
+        values.append(remaining_distance(robot, pts, cum, idx))
+        if cmd.arrived:
+            break
+        x, y, yaw = robot
+        robot = (x + cmd.v * math.cos(yaw) * 0.05, y + cmd.v * math.sin(yaw) * 0.05,
+                 yaw + cmd.w * 0.05)
+    assert cmd.arrived
+    _assert_non_increasing(values)
+    assert values[-1] <= params.arrive_dist_m + 0.01
+
+
+def test_remaining_degenerate_inputs():
+    assert remaining_distance((0, 0, 0), [], [], 0) is None
+    assert _left((5, 5, 0), [(0, 0, 0)], 0) == 0.0
+    same = [(0, 0, 0)] * 3 + [(1, 0, 0)] * 3
+    assert _left((0.4, 0, 0), same, 2) == pytest.approx(0.6)
+    nan = float('nan')
+    assert _left((nan, 0.0, 0.0), _line(0, 0, 1, 0), 3) is None
+    assert _left((0.0, 0.0, 0.0), _line(0, 0, 1, 0), 99) is not None
+
+
+
+@pytest.mark.parametrize('speed, yaw_rate, lookahead',
+                         [(0.12, 0.4, 0.40), (0.33, 0.7, 0.52), (0.45, 0.9, 0.60)])
+@pytest.mark.parametrize('noise', [0.0, 0.01])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_remaining_while_following_an_out_and_back_route(
+        speed, yaw_rate, lookahead, noise, reverse):
+    """実際の追従（先端で止まって回る）で、残りが増えない（点のばらつきあり）。"""
+    rng = random.Random(1)
+    pts = _line(0, 0, 0.7, 0) + _line(0.7, 0, 0, 0)[1:]
+    pts = [(x + rng.uniform(-noise, noise), y + rng.uniform(-noise, noise), w)
+           for x, y, w in pts]
+    if reverse:
+        pts = reverse_points(pts)
+    params = ReplayParams(lookahead_m=lookahead, cruise_speed_mps=speed,
+                          max_yaw_rate_rps=yaw_rate)
+    cum = cumulative_lengths(pts)
+    robot, idx, turning, v, w = pts[0], 0, False, 0.0, 0.0
+    values = []
+    for _ in range(3000):
+        idx = advance_index(robot, pts, idx, params)
+        cmd, turning = follow_step(robot, pts, params, idx, turning, v)
+        values.append(remaining_distance(robot, pts, cum, idx))
+        if cmd.arrived:
+            break
+        v = ramp_toward(v, cmd.v, 0.025)
+        w = ramp_toward(w, cmd.w, 0.075)
+        x, y, yaw = robot
+        robot = (x + v * math.cos(yaw) * 0.05, y + v * math.sin(yaw) * 0.05,
+                 yaw + w * 0.05)
+    assert cmd.arrived
+    lowest = values[0]
+    for value in values:
+        assert value <= lowest + 0.05, f'残りが増えた {lowest} -> {value}'
+        lowest = min(lowest, value)
+    assert values[0] == pytest.approx(cum[-1], abs=0.02)
+    assert values[-1] <= params.arrive_dist_m + 0.05

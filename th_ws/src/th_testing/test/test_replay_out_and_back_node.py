@@ -65,7 +65,7 @@ def generate_test_description():
     replay_runner = launch_ros.actions.Node(
         package='th_planning', executable='replay_runner.py',
         name='replay_runner',
-        parameters=[{'routes_dir': _ROUTES_DIR}],
+        parameters=[{'routes_dir': _ROUTES_DIR, 'status_period_ms': 100}],
         output='screen')
     return launch.LaunchDescription([
         state_manager, route_recorder, replay_runner,
@@ -225,8 +225,12 @@ class TestReplayOutAndBackNode(unittest.TestCase):
         st = self._wait_status(lambda s: s.current.id == _ROUTE_ID,
                                what='経路の status')
         self.assertFalse(st.at_end, '始点で at_end が立った')
+        # D139: 走る前の残りは行きと帰りを合わせた全長
+        self._wait_status(lambda s: abs(s.remaining_m - 1.4) < 0.05,
+                          what='全長の残り')
 
         self._trace.clear()
+        self._statuses.clear()
         res = self._trigger('ui.run')
         assert res.accepted, f'始点から走れない: {res.reject_reason_key}'
         assert self._wait_state('REPLAY', 'RUN')
@@ -247,9 +251,23 @@ class TestReplayOutAndBackNode(unittest.TestCase):
         assert res.accepted, f'再開が拒否された: {res.reject_reason_key}'
         assert self._wait_state('REPLAY', 'RUN')
 
-        self._statuses.clear()
         self._spin_until(lambda: any(s.arrived for s in self._statuses), 40.0,
                          'arrived')
+        # D139: 行きから帰りまで、残りは増えない（先端で帰りの区間と取り違えない）
+        values = []
+        for s in self._statuses:
+            values.append(s.remaining_m)
+            if s.arrived:
+                break
+        self.assertGreater(len(values), 20, '残りの標本が少ない')
+        self.assertGreaterEqual(min(values), 0.0, f'残りが分からない: {values}')
+        lowest = values[0]
+        for value in values:
+            self.assertLessEqual(value, lowest + 0.05, f'残りが増えた: {values}')
+            lowest = min(lowest, value)
+        self.assertAlmostEqual(values[0], 1.4, delta=0.05)
+        self.assertTrue(any(0.3 < v < 0.6 for v in values), f'帰りが無い: {values}')
+        self.assertEqual(values[-1], 0.0)
         self.assertLessEqual(math.dist(self._pose[:2], start), 0.25,
                              f'始点へ戻っていない: {self._pose}')
 
