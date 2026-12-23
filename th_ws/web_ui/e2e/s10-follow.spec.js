@@ -30,7 +30,7 @@ test('S-10: レーダーのタップが ui.select_target を送る', async ({ pa
   await page.locator('[data-testid="radar-cand-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
   expect(sel, 'レーダーのタップが ui.select_target を送っていない').toBeTruthy()
-  expect(sel.argJson, '候補 1 の index で送られていない').toEqual({ index: 1 })
+  expect(sel.argJson, '候補 1 の番号と位置で送られていない').toEqual({ index: 1, x: -0.8, y: 0.6 })
 })
 
 // D131: S-10 の信頼度は左上の見出しだけ（人の印のそばは「対象」）。信頼度の札の重なりは

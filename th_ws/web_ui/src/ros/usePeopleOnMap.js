@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { addPose, stepPlace, SCAN_PLACE_INIT } from '../parts/scanPose.js'
 import {
-  PERSON_STALE_MS, placeCandidates, resolveTap, verifySelection, usablePose,
+  PERSON_STALE_MS, placeCandidates, resolveTap, sampleSelection, usablePose,
 } from '../parts/personPlace.js'
 import { baseToWorld } from '../mapGeometry.js'
 
@@ -32,7 +32,7 @@ function usePlaced(msg, pose, place) {
 }
 
 // targets は usePersonTargets()、pose は useRoutePose()。
-// 返り値 { people, reason, resolve, verify }。people が null のとき reason は
+// 返り値 { people, reason, resolve, sample }。people が null のとき reason は
 // 'no_data' / 'no_pose' / 'pose_unmatched'。
 export function usePeopleOnMap(targets, pose) {
   const { placed, reason, bufRef, atRef } = usePlaced(targets, pose, placeCandidates)
@@ -46,10 +46,10 @@ export function usePeopleOnMap(targets, pose) {
     buf: bufRef.current,
     pose: latestRef.current.pose,
   }), [atRef, bufRef])
-  const verify = useCallback((sent) => verifySelection({
-    sent, latest: latestRef.current.targets, buf: bufRef.current, pose: latestRef.current.pose,
+  const sample = useCallback(() => sampleSelection({
+    latest: latestRef.current.targets, buf: bufRef.current, pose: latestRef.current.pose,
   }), [bufRef])
-  return { people: placed, reason, resolve, verify }
+  return { people: placed, reason, resolve, sample }
 }
 
 const placeStatus = (status, pose) => {

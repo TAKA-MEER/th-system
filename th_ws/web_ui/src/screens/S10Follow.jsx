@@ -17,6 +17,7 @@ import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { useTrackerBooting } from '../ros/useTrackerBooting.js'
+import { useRadarSelect } from '../ros/useRadarSelect.js'
 import { useFollowPath } from '../ros/useFollowPath.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import FollowRadar from '../parts/FollowRadar.jsx'
@@ -51,6 +52,11 @@ export default function S10Follow({ onFinish }) {
   const selected = candidates[selectedIndex] ?? null
   const hasTarget = selected != null
 
+  const radarSelect = useRadarSelect({
+    targets: personTargets, sendTrigger,
+    selectable: state?.mode === 'FOLLOW' && stateName === 'SELECT',
+  })
+
   // 対象までの距離（機体からの直線距離。候補は base_link 相対）。
   // 機体から届かない値は作らず、未選択なら「対象を選んでいません」。
   const dist = hasTarget
@@ -64,10 +70,6 @@ export default function S10Follow({ onFinish }) {
     } catch {
       // rosbridge の一時的な失敗。留まる（安全側）
     }
-  }
-
-  function handleSelectTarget(index) {
-    sendTrigger('ui.select_target', { index })
   }
 
   const stopEnabled = !disabledAll && stateName === 'RUN'
@@ -111,7 +113,9 @@ export default function S10Follow({ onFinish }) {
             {/* モックアップの .radar.big.full: 主表示の中に 12 px 空けた白い区画。左上に見出し */}
             <div className="radar-full">
               <span className="cap" data-testid="s10-radar-cap">
-                {hasTarget
+                {radarSelect.alert
+                  ? <b className="warn" role="alert" data-testid="s10-select-failed">{radarSelect.alert}</b>
+                  : hasTarget
                   ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
                   : <b className="warn">{S10_NO_TARGET}</b>}
               </span>
@@ -121,7 +125,7 @@ export default function S10Follow({ onFinish }) {
                 candidates={candidates}
                 selectedIndex={selectedIndex}
                 booting={booting}
-                onSelect={handleSelectTarget}
+                onSelect={radarSelect.select}
                 pad={30}
                 storageKey="s10"
                 pathPoints={followPath}

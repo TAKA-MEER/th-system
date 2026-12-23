@@ -5,22 +5,18 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { usePeopleOnMap, useTargetOnMap } from './usePeopleOnMap.js'
 import { useTwoPointPin } from './useTwoPointPin.js'
 import { useTrackerBooting } from './useTrackerBooting.js'
+import { useSelectionWatch } from './useSelectionWatch.js'
 import { ghostOnMap } from '../parts/personPlace.js'
 import { TargetGhostContext } from '../shell/targetGhost.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import {
-  MAP_FOLLOW_NO_POSE, PERSON_BLOCKED, PERSON_KEEP, PERSON_NO_DATA, PERSON_OTHER, PERSON_PICK, PERSON_RESTART,
+  MAP_FOLLOW_NO_POSE, PERSON_BLOCKED, PERSON_FAILED, PERSON_KEEP, PERSON_NO_DATA, PERSON_OTHER, PERSON_PICK, PERSON_RESTART,
   PERSON_RETAP, PERSON_SENDING, PERSON_UNMATCHED, RADAR_EMPTY, S10_RADAR_CAP, S21_NO_TARGET, TRACKER_BOOTING,
   TRACKER_OFF, TRACKER_OFF_HOW,
 } from '../i18n/screens.js'
 
 // 2 点指示の返事がこの時間来なければ、①から押し直せるようにする
 export const TWO_POINT_REPLY_MS = 5000
-// 選んだあと、機体が選んだ人を見張る長さ
-const VERIFY_MS = 1000
-const VERIFY_STEP_MS = 100
-// 選び直しのとき、前の人が選ばれたままの知らせがまだ届きうる長さ
-const VERIFY_SETTLE_MS = 500
 // 壁の警告が片付いてから、機体が登録の状態を抜けるのを待つ長さ
 const WARN_LEAVE_MS = 1000
 
@@ -34,11 +30,14 @@ const NO_POSE_TEXT = { no_pose: MAP_FOLLOW_NO_POSE, pose_unmatched: PERSON_UNMAT
 
 // registering: 2 点指示の間。keepTarget: 2 点指示の途中は機体が対象の変更を受けない（S-20）。
 // warnActive: 壁の警告が出ている間（S-20）。twoPoint は useOnsiteService()。
+// picking: 地図の人を押せる間（渡さなければ registering と同じ）。
 export function usePersonPlacing({
-  registering, keepTarget = false, purpose, targets, status, pose, mapId, params,
+  registering, picking = registering, keepTarget = false, purpose, targets, status, pose, mapId, params,
   trackerEnabled, warnActive = false, twoPoint, sendTrigger,
 }) {
-  const { people, reason, resolve, verify } = usePeopleOnMap(targets, pose)
+  const { people, reason, resolve, sample } = usePeopleOnMap(targets, pose)
+  const watch = useSelectionWatch(sample, picking)
+  const { dismiss } = watch
   const target = useTargetOnMap(status, pose)
   const ghost = ghostOnMap(useContext(TargetGhostContext), pose)
   const booting = useTrackerBooting(trackerEnabled, targets)
@@ -53,9 +52,12 @@ export function usePersonPlacing({
   // 登録・呼び寄せに入る・抜けるたびに、前の回の文と印を残さない
   useEffect(() => {
     setNote(null)
+    dismiss()
     setDone(null)
     reset()
-  }, [registering, reset])
+  }, [registering, reset, dismiss])
+  // 人を選ぶ状態を抜けたら、前の文を残さない
+  useEffect(() => { if (!picking) setNote(null) }, [picking])
 
   // 壁の警告が片付いたら仮のピンを消す。ふつうは機体が登録の状態を抜ける。抜けなければ①から
   const warnPrev = useRef(warnActive)
@@ -69,25 +71,9 @@ export function usePersonPlacing({
   }, [warnActive, registering, reset])
 
   // ── 選ぶ ──
-  const watch = useRef(null)
-  const stopWatch = useCallback(() => { clearInterval(watch.current); watch.current = null }, [])
-  useEffect(() => stopWatch, [stopWatch])
-
-  // 番号を送ってから機体が選ぶまでに候補の並びが変わると、別の人が選ばれうる。選ばれた人を見て知らせる
-  function watchSelection(sent, reselect) {
-    stopWatch()
-    const from = performance.now()
-    watch.current = setInterval(() => {
-      const ms = performance.now() - from
-      const got = verify(sent)
-      if (got === 'ok') setNote((n) => (n === PERSON_OTHER ? null : n))
-      else if (got === 'other' && (!reselect || ms >= VERIFY_SETTLE_MS)) setNote(PERSON_OTHER)
-      if (ms >= VERIFY_MS) stopWatch()
-    }, VERIFY_STEP_MS)
-  }
-
   async function select(person) {
     if (pin.phase !== 'first' && (keepTarget || pin.phase !== 'second')) return
+    const mine = watch.stop()
     if (registering && keepTarget) {
       setNote(person.selected ? null : PERSON_KEEP)
       return
@@ -98,10 +84,12 @@ export function usePersonPlacing({
       return
     }
     setNote(null)
-    const reselect = (targets.selected_index ?? -1) >= 0
+    // 選べなかったのか、別の人になったのかを見分けるために、それまでの対象を覚える
+    const before = sample()
+    const prev = before?.points[before.selected] ?? null
     let res = null
     try {
-      res = await sendTrigger('ui.select_target', { index: sent.index })
+      res = await sendTrigger('ui.select_target', { index: sent.index, x: sent.base.x, y: sent.base.y })
     } catch { /* 送れなかった。下で断られたときと同じに扱う */ }
     if (!res?.accepted) {
       setNote(reasonLabel(res?.reject_reason_key) ?? UNKNOWN_REASON_LABEL)
@@ -109,13 +97,14 @@ export function usePersonPlacing({
     }
     // ①のあとに別の人へ替えたら、①の場所は前の人のもの
     if (!person.selected) reset()
-    watchSelection(sent, reselect)
+    watch.start(mine, sent, prev)
   }
 
   // ── ①・② ──
   const second = pin.phase === 'second' || pin.phase === 'sending2' || pin.phase === 'warn'
   async function press() {
     setNote(null)
+    dismiss()
     const at = pin
     const res = await pressTwoPoint(purpose)
     if (at.phase === 'second' && res?.accepted && res.reject_reason_key !== 'pin_close_to_wall'
@@ -152,7 +141,9 @@ export function usePersonPlacing({
     blocked,
     done,
     // 帯の文: 注意（alert）が無ければ、手順の文の代わりに出すもの（problem）、対象（targetText）
-    alert: note ?? (pin.phase === 'first' && registering ? restart || null : null),
+    alert: note
+      ?? (watch.verdict === 'failed' ? PERSON_FAILED : watch.verdict === 'other' ? PERSON_OTHER : null)
+      ?? (pin.phase === 'first' && registering ? restart || null : null),
     problem: problem ?? (selected ? null : PERSON_PICK),
     targetText,
     aim: registering && shown.p1 && !warnEnded

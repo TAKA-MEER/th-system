@@ -3,7 +3,8 @@
 // window.__world を書き換えると、次の知らせから変わる:
 //   robot {x,y,yaw}（地図の座標）、people [{id,x,y}]（並び＝候補の番号）、selected（選ばれている人の id）、
 //   confidence、silent（知らせを止める）、disabled（人検出が切）、noPose（機体の位置を止める）
-// 機体の代わりに、ui.select_target は「届いた時点の並び」で人を決め、/onsite/two_point は対象の今の位置を返す。
+// 機体の代わりに、ui.select_target は「届いた時点にその位置にいる人」を決め（x・y が無ければ番号）、
+// /onsite/two_point は対象の今の位置を返す。ignoreSelect は選ばない、forcePick は別の人を選ぶ。
 import { gotoScreenWithOnsite } from './helpers.js'
 import { MAP, PINS } from './helpPlaceCases.js'
 
@@ -52,11 +53,16 @@ function startWorld(init) {
   setInterval(() => { w.beforeSend?.(); w.send() }, 100)
   const state = (patch) => setTimeout(() => window.__thSetTestState({ ...patch, tracker_enabled: true }), 30)
   window.__thTestTrigger = {
-    'ui.select_target': (_t, { index }) => {
-      w.beforeSelect?.() // 番号を送ってから機体が解くまでに起きること
-      const p = w.people[index]
+    'ui.select_target': (_t, { index, x, y }) => {
+      w.beforeSelect?.() // 送ってから機体が解くまでに起きること
+      let p = w.people[index]
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        const near = w.people.filter((q) => Math.hypot(rel(q).x - x, rel(q).y - y) <= 0.35)
+        p = near.length === 1 ? near[0] : undefined
+      }
       w.picked.push(p?.id ?? null)
-      if (p && !w.ignoreSelect) w.selected = p.id
+      if (w.forcePick) w.selected = w.forcePick
+      else if (p && !w.ignoreSelect) w.selected = p.id
       return { accepted: true, reject_reason_key: null }
     },
     'ui.register': () => { state({ mode: 'PREP', state: 'REGISTER' }); return { accepted: true } },

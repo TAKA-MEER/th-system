@@ -3,7 +3,7 @@
 // 試験準備・試験（当日）は、レーダーではなく地図の上に人を出す（MapPeople.jsx。D155）。
 //
 // base_link 相対の候補座標（m、前方 +x / 左 +y）を機体中心の SVG に描き、
-// selectedIndex を強調する。タップ（Enter/Space も可）で onSelect(index) を呼ぶ。
+// selectedIndex を強調する。タップ（Enter/Space も可）で onSelect(index, 候補) を呼ぶ。
 // 候補 0 件なら「試験員が検出されていません」。
 //
 // 表示範囲（2026-12-18 決定）: 外の輪の半径（1〜10 m・既定 3 m）を人がピンチと
@@ -252,11 +252,11 @@ export default function RadarSelect({
                 'aria-label': `${RADAR_SELECTED} ${i + 1}`,
                 'data-testid': `radar-cand-${i}`,
                 ...(outside ? { 'data-outside': 'true' } : {}),
-                onClick: () => onSelect?.(i),
+                onClick: () => onSelect?.(i, candidates[i]),
                 onKeyDown: (e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    onSelect?.(i)
+                    onSelect?.(i, candidates[i])
                   }
                 },
               }

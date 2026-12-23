@@ -121,7 +121,7 @@ async function expectCandidatesClickable(page) {
     const calls = (await page.evaluate(() => window.__thTriggerCalls ?? []))
       .filter((c) => c.trigger === 'ui.select_target')
     expect(calls.length, `候補 ${i} を押しても ui.select_target が送られていない`).toBeGreaterThan(0)
-    expect(calls[calls.length - 1].argJson, `候補 ${i} を押したのに index が違う`).toEqual({ index: i })
+    expect(calls[calls.length - 1].argJson, `候補 ${i} を押したのに index が違う`).toEqual({ index: i, x: CANDIDATES[i].x, y: CANDIDATES[i].y })
   }
 }
 

@@ -76,7 +76,8 @@ test('縁の印を押すと ui.select_target が出る／選択中は反転', as
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
   const sel = calls.find((c) => c.trigger === 'ui.select_target')
   expect(sel, '縁の印のタップが ui.select_target を送っていない').toBeTruthy()
-  expect(sel.argJson).toEqual({ index: 1 })
+  expect(sel.argJson).toMatchObject({ index: 1 })
+  expect(Object.keys(sel.argJson)).toEqual(['index', 'x', 'y'])
 
   // 選択中にすると三角が反転（濃い地）になる
   await page.evaluate(() => window.__thSetTestPersonTargets({
