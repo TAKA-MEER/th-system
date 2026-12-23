@@ -501,8 +501,9 @@ table.lst td.r{text-align:right}
 }
 .radar{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
   background:var(--inset);border:1px solid var(--bd);border-radius:var(--r)}
-.rv-ring{fill:none;stroke:var(--bd);stroke-width:1}
-.rv-axis{stroke:var(--bd);stroke-width:1}
+/* 輪・十字・点は薄く、人と経路を目立たせる（D149） */
+.rv-ring{fill:none;stroke:#aab2be;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.rv-axis{stroke:#d5dae1;stroke-width:1.5;vector-effect:non-scaling-stroke}
 .rv-msg{fill:var(--mut);font-size:11px;pointer-events:none}
 /* 見失った対象の最後に見えた位置（D135） */
 .rv-ghost{fill:none;stroke:var(--tx);stroke-width:2;stroke-dasharray:4 3;pointer-events:none}
@@ -517,15 +518,21 @@ table.lst td.r{text-align:right}
    スライダはその内側下端の帯に収める（右列・他の帯は動かさない）。SVG は残りの高さいっぱい。 */
 .radar-card{display:flex;flex-direction:column}
 .radar-card svg.radar{flex:1 1 0;min-height:0;height:auto;touch-action:none}
-.rv-range{display:flex;align-items:center;gap:8px;padding:4px 10px 6px;font-size:12px;color:var(--mut);flex:none}
+.rv-range{display:flex;align-items:center;gap:8px;padding:2px 12px;font-size:16px;color:var(--tx);flex:none}
 .rv-range label{flex:none;font-weight:700}
-.rv-range input[type=range]{flex:1 1 auto;min-width:60px;accent-color:var(--ok)}
+.rv-range input[type=range]{flex:1 1 0;min-width:0;height:44px;margin:0;appearance:none;-webkit-appearance:none;cursor:pointer;touch-action:none;
+  background:linear-gradient(#b9c1cc,#b9c1cc) center/100% 8px no-repeat}
+.rv-range input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:34px;height:34px;border-radius:50%;
+  background:var(--ok);border:3px solid #fff;box-shadow:0 0 0 1.5px #161b22}
+.rv-range input[type=range]::-moz-range-thumb{box-sizing:border-box;width:34px;height:34px;border-radius:50%;background:var(--ok);border:3px solid #fff;box-shadow:0 0 0 1.5px #161b22}
 .rv-range-value{flex:none;min-width:3.2em;font-weight:700;color:var(--tx)}
-.rv-ring-label{fill:var(--mut);font-size:9px;pointer-events:none}
+.rv-ring-label{fill:var(--mut);font-weight:700;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 /* 「前」と、候補が無いときの文の縁取り。経路の線や点が文字の下を通っても読みにくくしない
    （塗りの下にパネルの色の太い縁を敷く。候補より上のレイヤに描くことと対）。 */
 .rv-heading-text,.rv-msg{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
-.rv-scan circle{fill:#5a6270;pointer-events:none}
+.rv-scan circle{fill:#8a94a3;pointer-events:none}
+.rv-near-rim circle{fill:#1a1a1a}
+.rv-near circle{fill:#ffd100}
 .rv-scan{pointer-events:none}
 .rv-path{fill:none;stroke:var(--ok);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
 .rv-path-dot{fill:var(--ok);pointer-events:none}

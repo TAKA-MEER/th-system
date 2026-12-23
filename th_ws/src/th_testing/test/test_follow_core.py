@@ -14,9 +14,12 @@ import math
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_planning'))
 
-from th_planning.follow_core import FollowCore, FollowParams, count_obstacle_points  # noqa: E402
+from th_planning.follow_core import (FollowCore, FollowParams,  # noqa: E402
+                                     count_obstacle_points, hold_reason)
 
 DT = 0.05
 EMPTY_SCAN = ([0.0], [math.inf])
@@ -435,3 +438,116 @@ class TestInvalidInputs:
         out = core.update('RUN', robot, (2.0, 0.0), (2.0, 0.0),
                           [0.0, 0.1], [math.nan, math.inf], DT, 1050)
         assert math.isfinite(out.v) and math.isfinite(out.w)
+
+
+class TestHoldPoints:
+    """D147・D148: 止まった理由と、止めている物の点（/follow/hold の元）。
+
+    場面は機体基準の点を手で並べて作る。機体の形 0.55 m 角を 0.05 m 広げた
+    半幅は 0.325 m、帯の横ずれは ±0.1 m、道は機体から 0.72 m 先まで。
+    """
+    WALL = [(0.6, i * 0.05) for i in range(-6, 7)]      # |y| <= 0.30。全候補を塞ぐ
+
+    @staticmethod
+    def _scan(points):
+        return ([math.atan2(y, x) for x, y in points],
+                [math.hypot(x, y) for x, y in points])
+
+    @staticmethod
+    def _same(got, expected):
+        assert len(got) == len(expected), (got, expected)
+        def key(q):
+            return (round(q[0], 6), round(q[1], 6))
+        for (gx, gy), (ex, ey) in zip(sorted(got, key=key), sorted(expected, key=key)):
+            assert gx == pytest.approx(ex, abs=1e-9)
+            assert gy == pytest.approx(ey, abs=1e-9)
+
+    def _core(self, robot=(0.0, 0.0, 0.0), person=(3.0, 0.0)):
+        core = FollowCore(_params())
+        core.begin_run(robot, person)
+        return core
+
+    def test_obstacle_gives_reason_and_only_the_blocking_points(self):
+        # 脇の物（道に当たらない）と後ろの物は入らない。
+        aside = [(0.6, 0.6), (0.6, 0.65), (0.6, -0.6), (-0.8, 0.0)]
+        out = _run(self._core(), (0.0, 0.0, 0.0), (3.0, 0.0),
+                   scan=self._scan(self.WALL + aside))
+        assert out.reason == 'obstacle' and hold_reason(out.reason) == 'obstacle'
+        self._same(out.hold_points, self.WALL)
+        dist = [math.hypot(x, y) for x, y in out.hold_points]
+        assert dist == sorted(dist)
+
+    def test_points_are_in_robot_frame_when_robot_is_turned_and_moved(self):
+        # 機体は (5, 3) で +y を向く。前 0.6・左 0.2 の点は、機体基準のまま返る。
+        robot = (5.0, 3.0, math.pi / 2.0)
+        out = _run(self._core(robot, (5.0, 6.0)), robot, (5.0, 6.0),
+                   scan=self._scan(self.WALL))
+        assert out.reason == 'obstacle'
+        self._same(out.hold_points, self.WALL)
+
+    def test_target_legs_are_not_in_the_points(self):
+        # 対象は前 1.1 m。脚（対象から 0.2 m）は道の上でも除く。
+        legs = [(0.9, -0.02), (0.9, 0.0), (0.9, 0.02)]
+        wall = [(0.5, y) for _, y in self.WALL]
+        out = _run(self._core(person=(1.1, 0.0)), (0.0, 0.0, 0.0), (1.1, 0.0),
+                   scan=self._scan(wall + legs))
+        assert out.reason == 'obstacle'
+        self._same(out.hold_points, wall)
+
+    def test_points_are_those_of_the_current_offset_path(self):
+        core = self._core()
+        # y=0.30 の物を避けて、道は右へ 0.04 m ずれる（0.34 > 半幅 0.325）。
+        out = _run(core, (0.0, 0.0, 0.0), (3.0, 0.0),
+                   scan=self._scan([(0.58, 0.30), (0.6, 0.30), (0.62, 0.30)]))
+        assert out.reason == 'tracking'
+        assert core.lateral_offset_m == pytest.approx(-0.04)
+        assert out.hold_points == () and hold_reason(out.reason) == ''
+        # そこで前が塞がる。ずらした道（y は -0.365〜0.285）には (0.6, -0.35) が
+        # 当たって (0.6, 0.30) は当たらない。中心の道（±0.325）ではその逆。
+        out = _run(core, (0.0, 0.0, 0.0), (3.0, 0.0), now_ms=50,
+                   scan=self._scan(self.WALL + [(0.6, -0.35)]))
+        assert out.reason == 'obstacle'
+        self._same(out.hold_points,
+                   [q for q in self.WALL if q[1] < 0.285] + [(0.6, -0.35)])
+
+    def test_person_close_has_no_points(self):
+        core = self._core(person=(0.9, 0.0))
+        out = _run(core, (0.0, 0.0, 0.0), (0.9, 0.0),
+                   scan=self._scan([(0.45, -0.05), (0.45, 0.0), (0.45, 0.05)]))
+        assert hold_reason(out.reason) == 'person_close'
+        assert out.hold_points == ()
+
+    def test_held_short_while_blocked_is_person_close_without_points(self):
+        core = self._core(person=(1.2, 0.0))
+        wall = [(0.45, y) for _, y in self.WALL]
+        for i in range(30):
+            out = _run(core, (0.0, 0.0, 0.0), (1.2, 0.0), now_ms=i * 50,
+                       scan=self._scan(wall))
+        assert out.reason == 'person_close' and out.hold_points == ()
+
+    def test_cleared_stays_obstacle_for_half_second_then_empty(self):
+        core = self._core()
+        _run(core, (0.0, 0.0, 0.0), (3.0, 0.0), scan=self._scan(self.WALL))
+        reasons = []
+        for t in (100, 400, 599, 600):
+            out = _run(core, (0.0, 0.0, 0.0), (3.0, 0.0), now_ms=t)
+            reasons.append(hold_reason(out.reason))
+            assert out.hold_points == ()
+        assert reasons == ['obstacle', 'obstacle', 'obstacle', '']
+
+    def test_points_are_capped_at_64_keeping_the_nearest(self):
+        wall = [(0.6, i * 0.006) for i in range(-50, 51)]       # 101 点
+        out = _run(self._core(), (0.0, 0.0, 0.0), (3.0, 0.0), scan=self._scan(wall))
+        assert len(out.hold_points) == 64
+        # 近いのは |y| の小さい方。|i| <= 31 の 63 点と、|i| = 32 のどちらか 1 点。
+        ys = sorted(abs(y) for _, y in out.hold_points)
+        assert ys[-1] == pytest.approx(32 * 0.006)
+        assert ys[-2] == pytest.approx(31 * 0.006)
+
+    @pytest.mark.parametrize('reason, expected', [
+        ('obstacle', 'obstacle'), ('obstacle_hold', 'obstacle'),
+        ('person_close', 'person_close'), ('tracking', ''), ('confirm', ''),
+        ('no_scan', ''), ('no_pose', ''), ('no_target', ''), ('record_waiting', ''),
+    ])
+    def test_reason_grouping(self, reason, expected):
+        assert hold_reason(reason) == expected

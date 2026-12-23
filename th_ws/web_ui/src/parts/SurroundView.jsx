@@ -9,7 +9,7 @@ import { sectorWidthDeg } from '../screens/calibCore.js'
 import { MAP_NEAR, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, ROBOT_HALF_M, ROBOT_SIZE_M } from './mapColors.js'
 import RobotMark from './RobotMark.jsx'
 import { GUIDE_LENGTH_M } from './surroundGeom.js'
-import { SIDES, stopFromEdge, outlineDistance, pointFill } from './nearEdge.js'
+import { SIDES, stopFromEdge, outlineDistance, pointFill, edgeRect } from './nearEdge.js'
 import { useNear, useBlink, useReducedMotion } from './useNearEdge.js'
 import { S11_SLOWING, S11_NEAR_CM, S11_NEAR_UNREADY } from '../i18n/screens.js'
 
@@ -84,15 +84,8 @@ function distAlong(points, target) {
 // 段ごとの縁の太さ（px）
 const EDGE_PX = { 1: 8, 2: 14, 3: 22 }
 const HALF_PX = (ROBOT_SIZE_M / 2) * SCALE
-const EDGE_LEN = 2 * HALF_PX + 8
 // 縁は外形の線の上に置き、太い分は外へ 3/4 出す
-function edgeRect(side, t) {
-  const out = HALF_PX + t * 0.75
-  if (side === 'front') return { x: CX - EDGE_LEN / 2, y: CY - out, width: EDGE_LEN, height: t }
-  if (side === 'back') return { x: CX - EDGE_LEN / 2, y: CY + out - t, width: EDGE_LEN, height: t }
-  if (side === 'left') return { x: CX - out, y: CY - EDGE_LEN / 2, width: t, height: EDGE_LEN }
-  return { x: CX + out - t, y: CY - EDGE_LEN / 2, width: t, height: EDGE_LEN }
-}
+const EDGE_BOX = { cx: CX, cy: CY, half: HALF_PX, out: 0.75, extra: 8 }
 
 // 距離の札の中心（決まった位置）。前はガイド線の先より上、右は「減速中」の外
 const CARD_W = 136
@@ -169,7 +162,7 @@ export default function SurroundView({
       {sides.length > 0 && (
         <g data-testid="surround-near-edges" data-on={lit ? '1' : '0'} data-stage={stage} data-steady={steady ? '1' : '0'} opacity={lit ? 1 : 0}>
           {sides.map((s) => (
-            <rect key={s} {...edgeRect(s, EDGE_PX[near[s].stage])} fill={MAP_WARN} stroke={MAP_PIN} strokeWidth="3" data-testid={`surround-edge-${s}`} data-stage={near[s].stage} />
+            <rect key={s} {...edgeRect(s, { ...EDGE_BOX, t: EDGE_PX[near[s].stage] })} fill={MAP_WARN} stroke={MAP_PIN} strokeWidth="3" data-testid={`surround-edge-${s}`} data-stage={near[s].stage} />
           ))}
         </g>
       )}

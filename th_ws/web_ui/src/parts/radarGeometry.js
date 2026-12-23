@@ -140,9 +140,27 @@ export function radarRobot(rangeM = RADAR_RANGE_DEFAULT_M) {
   return { half, reach, headingY: RADAR_CY - Math.max(26, reach + 6) }
 }
 
-// 候補が無いときの文の高さ（下端の線）。機体の下で、輪と輪のあいだの真ん中に置く。
+// 近い物の縁の太さ（段 1〜3）と、機体の幅より両端へ伸ばす長さの和（D148）。範囲によらず同じ
+// 太さなので、機体が小さく見える 10 m でも見分けられる。
+export const RADAR_EDGE_T = { 1: 4, 2: 5.5, 3: 7 }
+export const RADAR_EDGE_EXTRA = 5
+// 縁を沿わせる四角の半辺。機体の実寸の外形。範囲を広げて機体の三角が外形からはみ出すときは、
+// 縁で三角（前の向き）を隠さないよう三角の外に置く。
+const RADAR_EDGE_HALF_MIN = 9
+export const radarEdgeHalf = (rangeM = RADAR_RANGE_DEFAULT_M) => Math.max(ROBOT_HALF_M * radarPxPerM(rangeM), RADAR_EDGE_HALF_MIN)
+
+// 輪の距離の数字（D149）。人や経路と重なりにくい後ろ側で、輪の線の上に置く。外の輪と近すぎて
+// 数字が重なる内側の輪は、数字を省く。
+export function radarRingLabels(rangeM = RADAR_RANGE_DEFAULT_M, fontSize = 9) {
+  return radarRingDistances(rangeM)
+    .map((d) => ({ d, x: RADAR_CX, y: RADAR_CY + d * radarPxPerM(rangeM) + fontSize * 0.36, outer: d === clampRadarRange(rangeM) }))
+    .filter((l, _, all) => l.outer || all[all.length - 1].y - l.y > fontSize * 1.4)
+}
+
+// 候補が無いときの文の高さ（下端の線）。機体（近い物の縁まで）の下で、輪と輪のあいだの真ん中に置く。
 export function radarMessageY(rangeM = RADAR_RANGE_DEFAULT_M) {
-  const { reach } = radarRobot(rangeM)
+  const robot = radarRobot(rangeM)
+  const reach = Math.max(robot.reach, radarEdgeHalf(rangeM) + RADAR_EDGE_T[3] + 1)
   const rings = radarRingDistances(rangeM).map((d) => d * radarPxPerM(rangeM))
   const mids = rings.map((r, i) => (r + (rings[i - 1] ?? 0)) / 2)
   return RADAR_CY + (mids.find((m) => m - 8 > reach) ?? reach + 10) + 4
@@ -178,6 +196,12 @@ function boxHits(a, b, pad = 2) {
   return a.x1 < b.x2 + pad && a.x2 > b.x1 - pad && a.y1 < b.y2 + pad && a.y2 > b.y1 - pad
 }
 
+// soft（輪の数字）は避けられるときだけ避ける。
+function placeAvoiding(soft, sx, sy, text, fontSize, order, obstacles, bounds) {
+  const p = placeOne(sx, sy, text, fontSize, order, [...obstacles, ...soft], bounds)
+  return p.clear ? p : placeOne(sx, sy, text, fontSize, order, obstacles, bounds)
+}
+
 function placeOne(sx, sy, text, fontSize, order, obstacles, bounds) {
   let fallback = null
   let fallbackNoHit = null
@@ -192,7 +216,7 @@ function placeOne(sx, sy, text, fontSize, order, obstacles, bounds) {
     const placed = { x, y, anchor: slot.anchor, box, slot: name }
     if (!fallback) fallback = placed
     if (hit === 0 && !fallbackNoHit) fallbackNoHit = placed
-    if (hit === 0 && !outside) return placed
+    if (hit === 0 && !outside) return { ...placed, clear: true }
   }
   return fallbackNoHit ?? fallback
 }
@@ -200,7 +224,7 @@ function placeOne(sx, sy, text, fontSize, order, obstacles, bounds) {
 // candidatesSvg: 表示位置 [[sx, sy], ...]（範囲外の候補は縁の印の位置）。
 // bounds: {minX,minY,maxX,maxY}。返す {selected, confidence} は絶対座標（box 付き）。
 // confidenceText が無ければ null。
-export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { selectedText = '', confidenceText = null, bounds = null, rangeM = RADAR_RANGE_DEFAULT_M } = {}) {
+export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { selectedText = '', confidenceText = null, bounds = null, rangeM = RADAR_RANGE_DEFAULT_M, ringLabels = [] } = {}) {
   const sel = candidatesSvg[selectedIndex]
   if (!sel) return { selected: null, confidence: null }
   const [sx, sy] = sel
@@ -211,11 +235,12 @@ export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { s
     ...candidatesSvg.filter((_, i) => i !== selectedIndex)
       .map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 })),
   ]
+  const soft = ringLabels.map((l) => radarTextBox(l.x, l.y, 'middle', l.text, l.fontSize))
   const confidence = confidenceText != null
-    ? placeOne(sx, sy, confidenceText, 9, ['below', 'right', 'left', 'above', 'belowRight', 'belowLeft', 'aboveRight', 'aboveLeft', 'belowFar', 'aboveFar', 'rightFar', 'leftFar'], obstacles, bounds)
+    ? placeAvoiding(soft, sx, sy, confidenceText, 9, ['below', 'right', 'left', 'above', 'belowRight', 'belowLeft', 'aboveRight', 'aboveLeft', 'belowFar', 'aboveFar', 'rightFar', 'leftFar'], obstacles, bounds)
     : null
-  const selected = placeOne(
-    sx, sy, selectedText, 11,
+  const selected = placeAvoiding(
+    soft, sx, sy, selectedText, 11,
     ['above', 'below', 'right', 'left', 'aboveRight', 'aboveLeft', 'belowRight', 'belowLeft', 'aboveFar', 'belowFar', 'rightFar', 'leftFar'],
     confidence ? [...obstacles, confidence.box] : obstacles, bounds)
   return { selected, confidence }

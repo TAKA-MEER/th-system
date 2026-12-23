@@ -14,7 +14,8 @@
 // 右列のボタンも画面の骨組みも動かさない。
 //
 // 追従系（S-10 / S-12）だけ、props で渡されたとき:
-//   scanPoints（/scan_filtered の点・base_link 相対）を小さな点で、
+//   scanPoints（/scan_filtered の点・base_link 相対）を小さな点で、nearPoints（近い点・止めている
+//   物の点）を黄で、nearEdge（近い側。parts/useNearEdge.js の useNear）を機体の縁の点滅で、
 //   pathPoints（/follow/path）を線で、候補の丸より下のレイヤに描く
 //   （どちらも pointer-events なし＝タップを妨げない）。S-20・S-21 は渡さない。
 //
@@ -25,7 +26,7 @@
 // 日本語は i18n/screens.js の RADAR_* 定数に置く（parts/ は c4）。onSelect を
 // 空関数にしない（e2e/s20-prep.spec.js が「レーダーのタップ → ui.select_target」
 // として実在のハンドラであることを検証する）。
-import { useContext, useEffect, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useRef, useState } from 'react'
 import {
   RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING,
   RADAR_SELECTED, RADAR_METERS, RADAR_RANGE_ARIA, RADAR_RANGE_LABEL,
@@ -33,6 +34,7 @@ import {
 } from '../i18n/screens.js'
 import {
   RADAR_CX, RADAR_CY, RADAR_RANGE_MAX_M, RADAR_RANGE_MIN_M, RADAR_ROBOT_HEAD,
+  RADAR_EDGE_EXTRA, RADAR_EDGE_T, radarEdgeHalf, radarRingLabels,
   formatRadarMeters, radarCandidateDisplay, radarLabelPlacements, radarMessageY, radarPxPerM,
   radarRangeForPinch, radarRingDistances, radarRobot, radarToSvg, radarViewBox,
   readRadarRange, roundRadarRange, writeRadarRange,
@@ -40,7 +42,9 @@ import {
 import HelpTip from './HelpTip.jsx'
 import { TargetGhostContext } from '../shell/targetGhost.js'
 import RobotMark from './RobotMark.jsx'
-import { MAP_PIN, ROBOT_FILL } from './mapColors.js'
+import { MAP_PIN, MAP_WARN, ROBOT_FILL } from './mapColors.js'
+import { SIDES, edgeRect } from './nearEdge.js'
+import { useBlink } from './useNearEdge.js'
 
 // 論理 viewBox は 240x240（radarGeometry 参照）。範囲によらず常に同じ大きさで、
 // 候補が遠くても viewBox を広げない（範囲外の候補は縁の印で出す）。
@@ -50,6 +54,46 @@ const CY = RADAR_CY
 
 // localStorage のキー（画面ごとに前の範囲を保つ）。storageKey を渡さない部品単体では既定値。
 const rangeStorageKey = (key) => `th.radarRange.${key || 'default'}`
+
+const EMPTY = []
+
+// 点の層。点と範囲が変わったときだけ描き直す（経路や機体の速さの受信では描き直さない）。
+// layers は [{ r, className }]。黒い縁のように、全部を先に描く層を分けられる。
+const Dots = memo(function Dots({ points, rangeM, layers, ...rest }) {
+  const at = points
+    .filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y))
+    .map((p) => radarToSvg(p.x, p.y, rangeM))
+  if (at.length === 0) return null
+  return (
+    <g pointerEvents="none" {...rest}>
+      {layers.map((l) => (
+        <g key={l.className} className={l.className}>
+          {at.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={l.r} />)}
+        </g>
+      ))}
+    </g>
+  )
+})
+const FAR_LAYERS = [{ r: 1.4, className: 'rv-scan' }]
+const NEAR_LAYERS = [{ r: 3.15, className: 'rv-near-rim' }, { r: 2.3, className: 'rv-near' }]
+
+// 近い側の機体の縁（D148）。点け消しは全部の側をそろえる。点滅で描き直すのはここだけ。
+function NearEdges({ nearEdge, half }) {
+  const { near, stage, bump, steady } = nearEdge
+  const lit = useBlink(stage, steady, bump)
+  const sides = SIDES.filter((s) => near[s])
+  if (sides.length === 0) return null
+  return (
+    <g data-testid="radar-near-edges" data-on={lit ? '1' : '0'} data-stage={stage} data-steady={steady ? '1' : '0'} opacity={lit ? 1 : 0} pointerEvents="none">
+      {sides.map((s) => (
+        <rect
+          key={s} {...edgeRect(s, { cx: CX, cy: CY, half, t: RADAR_EDGE_T[near[s].stage], extra: RADAR_EDGE_EXTRA })}
+          fill={MAP_WARN} stroke={MAP_PIN} strokeWidth="1.2" data-testid={`radar-edge-${s}`} data-stage={near[s].stage}
+        />
+      ))}
+    </g>
+  )
+}
 
 export default function RadarSelect({
   candidates = [],
@@ -66,6 +110,8 @@ export default function RadarSelect({
   storageKey = null,
   // 追従系だけ渡す。base_link 相対の点 [{x,y}]（/scan_filtered）と経路 [{x,y}]（/follow/path）。
   scanPoints = null,
+  nearPoints = null,
+  nearEdge = null,
   pathPoints = null,
 }) {
   const storage = typeof window !== 'undefined' ? window.localStorage : null
@@ -88,10 +134,14 @@ export default function RadarSelect({
   const displays = candidates.map((c) => radarCandidateDisplay(c?.x ?? 0, c?.y ?? 0, rangeM))
   const coordList = displays.map((d) => [d.sx, d.sy])
   const confText = typeof confidence === 'number' ? RADAR_CONFIDENCE(Math.round(confidence * 100)) : null
+  // 小さいレーダー（余白なし）では、読めるように数字を大きめにする
+  const ringFont = pad > 0 ? 9 : 12
+  const ringLabels = radarRingLabels(rangeM, ringFont)
+    .map((l) => ({ ...l, fontSize: ringFont, text: RADAR_METERS(formatRadarMeters(l.d)) }))
   const labelPlace = radarLabelPlacements(coordList, selectedIndex, {
     selectedText: RADAR_SELECTED, confidenceText: confText,
     bounds: { minX: vbX, minY: vbY, maxX: vbX + vbW, maxY: vbY + vbH },
-    rangeM,
+    rangeM, ringLabels,
   })
   const robot = radarRobot(rangeM)
   const msgY = radarMessageY(rangeM)
@@ -99,12 +149,7 @@ export default function RadarSelect({
   const rangeLabel = RADAR_METERS(formatRadarMeters(rangeM))
 
   // 点・線（候補より下のレイヤ。タップは透過する）。
-  const scanSvg = (scanPoints ?? [])
-    .filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y))
-    .map((p, i) => {
-      const [sx, sy] = radarToSvg(p.x, p.y, rangeM)
-      return <circle key={i} cx={sx} cy={sy} r={1.8} />
-    })
+  const hasEdges = nearEdge != null && SIDES.some((s) => nearEdge.near[s])
   const pathSvg = (pathPoints ?? [])
     .filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y))
     .map((p) => radarToSvg(p.x, p.y, rangeM))
@@ -150,33 +195,24 @@ export default function RadarSelect({
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
       >
-        {/* 輪と距離の数字。外の輪の数字が今の表示範囲。 */}
+        {/* 輪。数字は点より上に描く（外の輪の数字が今の表示範囲）。 */}
         {ringDistances.map((d) => {
-          const r = d * pxPerM
-          const lx = CX + r * 0.7071 + 4
-          const ly = CY - r * 0.7071 - 3
-          const isOuter = d === rangeM
-          return (
-            <g key={d} className="rv-ring-g">
-              <circle className="rv-ring" cx={CX} cy={CY} r={r} />
-              <text
-                x={lx} y={ly}
-                className="rv-ring-label"
-                data-testid={isOuter ? 'radar-range-label' : undefined}
-              >
-                {RADAR_METERS(formatRadarMeters(d))}
-              </text>
-            </g>
-          )
+          return <circle key={d} className="rv-ring" cx={CX} cy={CY} r={d * pxPerM} />
         })}
         {/* 前方（機体 +x / 画面の上）の軸線を強調。F-2。 */}
         <line className="rv-axis rv-axis-fwd" x1={CX} y1={CY - ax} x2={CX} y2={CY} />
         <line className="rv-axis" x1={CX - ax} y1={CY} x2={CX + ax} y2={CY} />
         {/* LiDAR の点と、機体がたどる経路の線（追従系だけ props で渡される）。
             候補の丸より下のレイヤで、タップを透過する（pointer-events は CSS）。 */}
-        {scanSvg.length > 0 && (
-          <g className="rv-scan" data-testid="radar-scan-points">{scanSvg}</g>
-        )}
+        <Dots points={scanPoints ?? EMPTY} rangeM={rangeM} layers={FAR_LAYERS} data-testid="radar-scan-points" />
+        {ringLabels.map((l) => (
+          <text
+            key={l.d} x={l.x} y={l.y} fontSize={ringFont} textAnchor="middle" className="rv-ring-label"
+            data-testid={l.outer ? 'radar-range-label' : 'radar-ring-label'}
+          >
+            {l.text}
+          </text>
+        ))}
         {pathSvg.length > 1 && (
           <polyline
             className="rv-path"
@@ -187,6 +223,8 @@ export default function RadarSelect({
         {pathSvg.length === 1 && (
           <circle className="rv-path-dot" data-testid="radar-path" cx={pathSvg[0][0]} cy={pathSvg[0][1]} r={3} />
         )}
+        {/* 近い点・機体を止めている物の点（黄）。黒い縁を全部先に描いてから黄を重ねる */}
+        <Dots points={nearPoints ?? EMPTY} rangeM={rangeM} layers={NEAR_LAYERS} data-testid="radar-near-points" />
         {/* 最後に見えた位置。候補より下に描き、タップを妨げない */}
         {ghost && (() => {
           const g = radarCandidateDisplay(ghost.x, ghost.y, rangeM)
@@ -283,10 +321,14 @@ export default function RadarSelect({
           <g transform={`translate(${CX} ${CY}) rotate(-90)`}>
             <RobotMark half={robot.half} minHead={RADAR_ROBOT_HEAD} footprintTestId="radar-robot-footprint" headTestId="radar-robot-head" />
           </g>
-          <text x={CX} y={robot.headingY} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
-            {RADAR_HEADING}
-          </text>
+          {/* 縁が出ている間は「前」を出さない（前は白い三角で分かる。点滅に合わせて出し入れしない） */}
+          {!hasEdges && (
+            <text x={CX} y={robot.headingY} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
+              {RADAR_HEADING}
+            </text>
+          )}
         </g>
+        {nearEdge && <NearEdges nearEdge={nearEdge} half={radarEdgeHalf(rangeM)} />}
       </svg>
       </HelpTip>
       {/* 表示範囲のスライダ。レーダーの区画の下端に置く（右列も骨組みも動かさない）。 */}

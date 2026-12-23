@@ -1,9 +1,12 @@
 // parts/useNearEdge.js — 近い物の段と点滅を React につなぐ（D137）。
 // 判断は nearEdge.js の純関数。ここは時計とタイマーを渡すだけ。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { stepNear, stageRose, maxStage, blinkStep, BLINK_INIT, SCAN_STALE_MS } from './nearEdge.js'
+import { stepNear, withBlocking, stageRose, maxStage, blinkStep, BLINK_INIT, SCAN_STALE_MS } from './nearEdge.js'
 
-export function useNear(scan, points, stopM) {
+const NONE = []
+
+// blocking は機体を止めている物の点（追従のレーダーだけ。D148）
+export function useNear(scan, points, stopM, blocking = NONE) {
   const seen = useRef({ scan: undefined, at: 0 })
   if (seen.current.scan !== scan) seen.current = { scan, at: performance.now() }
   const [, setTick] = useState(0)
@@ -15,10 +18,12 @@ export function useNear(scan, points, stopM) {
 
   const prev = useRef(null)
   const bump = useRef(0)
-  const near = stepNear({ prev: prev.current, points, stopM, scanAtMs: seen.current.at, nowMs: performance.now() })
+  const nowMs = performance.now()
+  const fresh = scan != null && nowMs - seen.current.at <= SCAN_STALE_MS
+  const near = withBlocking(stepNear({ prev: prev.current, points, stopM, scanAtMs: seen.current.at, nowMs }), blocking)
   if (stageRose(prev.current, near)) bump.current += 1
   prev.current = near
-  return { near, stage: maxStage(near), bump: bump.current }
+  return { near, stage: maxStage(near), bump: bump.current, fresh }
 }
 
 export function useReducedMotion() {

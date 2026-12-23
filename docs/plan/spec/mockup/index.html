@@ -218,9 +218,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .radar{position:absolute;top:12px;right:12px;width:300px;height:300px;background:rgba(18,20,27,.95);border:1px solid var(--bd-hi);border-radius:12px}
 .radar.big{position:absolute;inset:12px 12px 96px 12px;width:auto;height:auto}
 .radar .cap{position:absolute;left:10px;top:8px;font-size:12px;color:var(--mut)}
-.radar .rv-range{position:absolute;left:0;right:0;bottom:0;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;color:var(--mut);box-sizing:border-box}
+.radar .rv-range{position:absolute;left:0;right:0;bottom:0;height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:16px;color:var(--tx);box-sizing:border-box}
 .radar .rv-range label{font-weight:700;flex:none}
-.radar .rv-range input{flex:1;min-width:60px}
+.radar .rv-range input{flex:1 1 0;min-width:0;height:44px;margin:0;appearance:none;cursor:pointer;background:linear-gradient(#b9c1cc,#b9c1cc) center/100% 8px no-repeat}
+.radar .rv-range input::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:34px;height:34px;border-radius:50%;background:var(--ok);border:3px solid #fff;box-shadow:0 0 0 1.5px #161b22}
 .radar .rv-range .rv-range-value{font-weight:700;flex:none;min-width:3em}
 /* S-12 記録中: 左下の小さい地図の下にスライダが隠れないよう、帯を地図の右から始める（実機と同じ） */
 .mainv:has(.minimap) .radar .rv-range{padding-left:324px}
@@ -1041,7 +1042,7 @@ function mapKit(costmap=true){
     [box('#7f8896','#7f8896'), '壁'],
     [box('var(--map-unk)'), 'まだ見ていない所'],
     [box('#ffffff')+[9,16,23,30].map(x=>`<circle cx="${x}" cy="12" r="2.8" style="fill:var(--pt)"/>`).join(''), 'いま見えている物'],
-    [box('#ffffff')+[12,20,28].map(x=>`<circle cx="${x}" cy="12" r="2.8" style="fill:var(--warn)"/>`).join(''), '近い物'],
+    [box('#ffffff')+[12,20,28].map(x=>`<circle cx="${x}" cy="12" r="2.8" fill="#ffd100"/>`).join(''), '近い物'],
     [`<circle cx="20" cy="12" r="9" style="fill:var(--jis-y,#ffd100)" fill-opacity=".45" stroke="#a88a00" stroke-width="2" stroke-dasharray="4 3"/>`, '経路を塞いでいる所'],
     [`<path d="M3 12H37" style="stroke:var(--route)" stroke-width="4" stroke-dasharray="8 5"/>`, '経路'],
     [`<rect x="10" y="2" width="20" height="20" rx="2" fill="#1a1a1a"/><rect x="10.8" y="2.8" width="18.4" height="18.4" rx="1.5" fill="#fff"/><rect x="12.2" y="4.2" width="15.6" height="15.6" rx="1" fill="#1f7a35"/><path d="M26.4 12L15 16.6L17.8 12L15 7.4Z" fill="#fff"/>`, '機体'],
@@ -1053,7 +1054,8 @@ function mapKit(costmap=true){
   const cst = costmap ? `<button class="mk2 ${S.map.costOn?'on':''}" data-btn data-act="costTog" aria-pressed="${S.map.costOn}" aria-label="入れない所を表示" title="入れない所を表示">${sw(box('#ffffff')+`<rect x="3" y="3" width="34" height="7" fill="rgba(90,100,115,.45)"/><rect x="3" y="3" width="34" height="3" fill="#7f8896"/>`)}</button>` : ''
   return `<div class="mapkit">${leg}<div class="mkr">${cst}<button class="mk2 ${S.map.leg?'on':''}" data-btn data-act="legTog" aria-expanded="${S.map.leg}"><span>凡例</span></button></div></div>`
 }
-function radarSVG(big, off=false){
+// run: 走っている間。左の物に近いときの示し方（D148。点は黄、近い側の縁が点滅）を添える
+function radarSVG(big, off=false, run=false){
   if (off) return `<div class="radar ${big?'big':''}" style="display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:15px;padding:16px">人検出が止まっています<br>左上の「人検出」で動かします</div>`
   // 表示範囲は外の輪（120px）＝3 m。輪の数字と下端のスライダは実機と同じ並び（2026-12-18）。
   const cands=[[60,-90,true],[-110,-40,false],[130,60,false],[-45,95,false]]
@@ -1067,12 +1069,17 @@ function radarSVG(big, off=false){
       c+=`<g data-act="cand" data-id="${i}" style="cursor:pointer"><circle cx="${150+x}" cy="${150+y}" r="30" fill="transparent"/><circle cx="${150+x}" cy="${150+y}" r="${s?15:11}" style="fill:${fill}"/>${s?`<circle cx="${150+x}" cy="${150+y}" r="24" fill="none" style="stroke:var(--sel-bg,#e6e8ec)" stroke-width="3"/>`:''}<text x="${150+x}" y="${150+y+5}" text-anchor="middle" font-size="13" font-weight="800" style="fill:${tx}">${i+1}</text></g>`
     } })
   // 追従系（big）だけ LiDAR の点と機体がたどる経路の線を候補より下に描く（実機と同じ色・大きさ）。
-  const scanPts = big ? [[-95,-25],[-75,-50],[-45,-78],[5,-98],[55,-88],[90,-55],[98,5],[82,55],[-20,100]].map(([x,y])=>`<circle cx="${150+x}" cy="${150+y}" r="2.5" style="fill:#5a6270"/>`).join('') : ''
+  const scanPts = big ? [[-95,-25],[-75,-50],[-45,-78],[5,-98],[55,-88],[90,-55],[98,5],[82,55],[-20,100]].map(([x,y])=>`<circle cx="${150+x}" cy="${150+y}" r="2.1" style="fill:#8a94a3"/>`).join('') : ''
+  const nearPts = big && run ? [-14,-9,-4,1,6,11].map(y=>[-17,y]) : []
+  const nearDots = nearPts.map(([x,y])=>`<circle cx="${150+x}" cy="${150+y}" r="4" fill="#1a1a1a"/>`).join('') + nearPts.map(([x,y])=>`<circle cx="${150+x}" cy="${150+y}" r="2.8" fill="#ffd100"/>`).join('')
+  const nearRim = nearPts.length ? '<rect class="nearblink" x="131" y="136" width="8" height="28" fill="#ffd100" stroke="#1a1a1a" stroke-width="1.5"/>' : ''
   const pathLine = big ? `<polyline points="150,150 162,112 188,84 214,72" fill="none" style="stroke:var(--ok,#4caf50)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` : ''
-  const rings = [40,80,120].map((r,i)=>`<circle cx="150" cy="150" r="${r}" fill="none" stroke="#2a2d35"/><text x="${150 + r*0.7071 + 4}" y="${150 - r*0.7071 - 3}" font-size="11" style="fill:var(--mut)">${i+1} m</text>`).join('')
+  const rings = [40,80,120].map((r,i)=>`<circle cx="150" cy="150" r="${r}" fill="none" stroke="#aab2be" stroke-width="1.2"/>`).join('')
+  // 数字は人や経路と重なりにくい後ろ側（D149）
+  const ringNums = [40,80,120].map((r,i)=>`<text x="150" y="${150+r+4}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--mut);paint-order:stroke;stroke:var(--panel,#ffffff);stroke-width:3.5px">${i+1} m</text>`).join('')
   return `<div class="radar ${big?'big':''}"><span class="cap">${S.target==null ? '<b style="color:var(--warn-tx)">対象を選んでいません</b>' : `対象: ${S.target+1} 番（信頼度 87%）`}</span>
-    <svg viewBox="0 0 300 300" style="width:100%;height:calc(100% - 32px)">${rings}
-    <path d="M150 20V280M20 150H280" stroke="#2a2d35"/>${scanPts}${pathLine}${c}${robotMk(150,150,11)}<text x="150" y="126" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ok,#4caf50);paint-order:stroke;stroke:var(--panel,#ffffff);stroke-width:3px;stroke-linejoin:round">前</text></svg>
+    <svg viewBox="0 0 300 300" style="width:100%;height:calc(100% - 48px)">${rings}
+    <path d="M150 20V150M20 150H280" stroke="#d5dae1" stroke-width="1.2"/>${scanPts}${ringNums}${pathLine}${nearDots}${c}${robotMk(150,150,11)}${nearRim}${nearRim?'':`<text x="150" y="126" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ok,#4caf50);paint-order:stroke;stroke:var(--panel,#ffffff);stroke-width:3px;stroke-linejoin:round">前</text>`}</svg>
     <div class="rv-range"><label>表示範囲</label><input type="range" min="1" max="10" step="0.1" value="3" aria-label="レーダーの表示範囲"><span class="rv-range-value">3 m</span></div></div>`
 }
 
@@ -1896,7 +1903,7 @@ function followView(){
   const saveBtn = T ? btn('save','保存',{dis:!(s==='paused'),why:s==='run'?'止めてから保存します':'記録がまだありません',help:'save'}) : ''
   const ops = (lookBtn||saveBtn) ? `<div class="row">${lookBtn}${saveBtn}</div>` : ''
   const where = s==='entry' ? '' : T ? `<span>記録</span><b>${s==='pick'||s==='ready'?'0.0 m　0:00':'12.4 m　1:32'}</b>` : (S.target==null ? `<span style="color:var(--warn-tx)">対象を選んでいません</span>` : `<span>対象まで</span><b>1.8 m</b>`)
-  let main = radarSVG(true).replace('class="radar big"','class="radar big full"')
+  let main = radarSVG(true, false, s==='run').replace('class="radar big"','class="radar big full"')
   if (T && s!=='entry') main += `<div class="minimap" data-act="toast:押すと地図とレーダーの大きさを入れ替える（案）"><span class="cap">地図と経路</span>${mapSVG({robot:C(150,90,-90), path:[C(175,176),C(172,120),C(150,90)], pins:[], scan:false, costmap:false, kit:false})}</div>`
   if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
       <div class="rt fwd" data-mc="entry-new" data-act="startRec"><span>新しい経路を記録する</span><small>名前　経路 4</small></div>
