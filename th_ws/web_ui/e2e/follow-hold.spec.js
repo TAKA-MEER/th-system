@@ -72,6 +72,10 @@ for (const size of [{ name: '横長', width: 1280, height: 720 }, { name: '縦�
     await page.evaluate((v) => window.__thSetTestLimiterStatus(v), PASS)
     await page.waitForTimeout(400)
     await expect(band(page)).toHaveCount(0)
+    // 理由が空に戻っても、前の障害物の文（5 秒の保ち）は戻らない
+    await publish(page, '')
+    await page.waitForTimeout(200)
+    expect(await band(page).count()).toBe(0)
 
     // モードが変わったら、途絶を待たずに捨てる
     await publish(page, 'obstacle')

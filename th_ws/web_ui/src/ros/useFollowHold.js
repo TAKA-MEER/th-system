@@ -42,11 +42,12 @@ export function useFollowHold(ros, mode = null) {
     }
   }, [ros])
 
-  // 次の受信が無くても、途絶の時刻で描き直す
+  // 次の受信が無くても、途絶の時刻で描き直す（途絶かどうかは下の freshFollowHold が決める）
+  const [, setTick] = useState(0)
   useEffect(() => {
     if (!hold) return undefined
-    const t = setTimeout(() => setHold(null),
-      Math.max(0, hold.receivedAtMs + FOLLOW_HOLD_STALE_MS - Date.now()))
+    const t = setTimeout(() => setTick((x) => x + 1),
+      Math.max(0, hold.receivedAtMs + FOLLOW_HOLD_STALE_MS - Date.now()) + 1)
     return () => clearTimeout(t)
   }, [hold])
 
