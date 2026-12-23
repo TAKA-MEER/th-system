@@ -15,6 +15,7 @@ import time
 import pytest
 from th_system_msgs.msg import ActiveFaults, MapSessionStatus, PanelArrival, StateEvent
 from th_system_msgs.srv import GoToPanel, UiTrigger
+from th_onsite.venue_nav_core import PROPOSED_GOAL_TTL_S
 
 from _blocked_hold_harness import (BlockedHoldBase,  # noqa: F401
                                    _BLOCKED_PERIOD_S_DEFAULT, _PIN2_ID,
@@ -135,6 +136,17 @@ class TestVenueNavBlockedGoto(BlockedHoldBase):
         self._assert_runs('PANEL_NAV', n, _P2)
         self.assertEqual(self.panel_goals[-1], _PIN2_ID)
         self.assertEqual(self._guides(), [])
+
+    def test_goto_with_panel_id_after_tentative_expired(self):
+        """仮の行き先の期限（5 秒）が切れても、ui.goto の panel_id の盤へ向かう。"""
+        n = self._blocked_toward_p1()
+        self.assertTrue(self._raw_select_pin(_PIN2_ID).success)
+        self._sleep(PROPOSED_GOAL_TTL_S + 1.0)
+        res = self._raw_trigger(
+            'ui.goto', json.dumps({'kind': 'PANEL', 'panel_id': _PIN2_ID}))
+        self.assertTrue(res.accepted, res.reject_reason_key)
+        self._assert_runs('PANEL_NAV', n, _P2)
+        self.assertEqual(self.panel_goals[-1], _PIN2_ID)
 
     def test_blocked_to_home_then_back_to_panel(self):
         n = self._blocked_toward_p1()
