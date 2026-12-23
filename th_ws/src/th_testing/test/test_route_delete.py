@@ -4,8 +4,8 @@ route_record_core.plan_route_delete（DeleteRoute の中身）を固定する:
 - パスの検査（`/`・`\\`・`..`・空の拒否。routes_dir の外は消さない）
 - 存在しない経路の拒否
 - 使用中の拒否（再生中・教示中）
-- 正常時は JSON・旧版・途中経過・地図画像（pgm/yaml・posegraph/data）を含めた
-  対象一覧になる
+- 正常時は JSON・地図画像（pgm/yaml・posegraph/data）が対象になる。旧版（.prev）・
+  途中経過（.wip）は対象にしない（D158）
 """
 import os
 
@@ -62,7 +62,7 @@ def test_in_use_is_denied(tmp_path):
     assert os.path.exists(os.path.join(routes_dir, 'r1.json'))
 
 
-def test_ok_includes_map_files(tmp_path):
+def test_ok_moves_route_and_map_but_not_prev_or_wip(tmp_path):
     routes_dir = _mkroutes(tmp_path)
     for suffix in ['.json', '.prev', '.wip', '.pgm', '.yaml', '.posegraph', '.data']:
         _write(routes_dir, 'r1' + suffix)
@@ -70,7 +70,7 @@ def test_ok_includes_map_files(tmp_path):
     ok, msg, files = plan_route_delete(routes_dir, 'r1', {'r2'})
     assert ok is True
     assert files == [os.path.join(routes_dir, 'r1' + s)
-                     for s in ['.data', '.json', '.pgm', '.posegraph', '.prev', '.wip', '.yaml']]
+                     for s in ['.data', '.json', '.pgm', '.posegraph', '.yaml']]
     assert other not in files
 
 

@@ -356,6 +356,25 @@ routes/<route_id>/
 `TEACH_FOLLOW` は「走行」ボタン、`TEACH_MANUAL` は**スティック操作**で `REC` に戻る（`F-38`）。
 S-13 の操作カードに「走行」は無い。
 
+### 3.5.1 経路の一覧・地図の絵（`route_recorder`。D157）
+
+| 口 | 中身 |
+| --- | --- |
+| `/route/catalog` | `RouteInfo.preview_x/y`＝形の絵（最大 40 点）。`has_picture`＝地図の画像の有無（配るたびに見る）。JSON は**変わったファイルだけ**読み直す（更新時刻・大きさ・inode） |
+| `/route/preview`（サービス） | 選んだ 1 件の経路（最大 400 点）と地図の絵（`<id>.pgm`/`.yaml` から最大 600 px の PNG。`map_picture_core`）。ファイルを読むだけ。地図が無い・`map` フレームでない経路は `png` が空。専用の callback group で動かし、記録を止めない |
+
+### 3.5.2 削除と元に戻す（D158。`route_trash_core`）
+
+| 項目 | 内容 |
+| --- | --- |
+| 削除（`/route/delete`） | `<id>` の `.json .pgm .yaml .posegraph .data` を `routes_dir/.trash/<番号>/` へ移す。**`.prev`・`.wip` は動かさない。**番号は大きいほど新しい。途中で失敗したら戻す。`success` は「一覧から消えた」 |
+| 台帳 | フォルダの中の `_manifest.trash`（id・ファイル名・`moving`／`done`／`restoring`／`purging`） |
+| 戻す（`/route/restore`） | いちばん新しく消した 1 件。`id` が違えば断る。同じ名前のファイルが 1 つでもあれば上書きせず断る。使用中（記録中など）も断る |
+| 戻せるもの（`/route/trash`） | `done` のものを新しい順に（`RouteList`・transient_local） |
+| 完全に消す | 教示再生の間（`mode == REPLAY`、または `ESTOP`・`CARRY` で `prev_mode == REPLAY`）にいたあと、そこから出た状態を見た時点 |
+| 起動時 | `done`・`purging` は消し切る。`moving`・`restoring`（途中で落ちた）は一覧へ戻す |
+| 触らない物 | 台帳の無い・読めないフォルダ、シンボリックリンク、台帳に無いファイル |
+
 ### 3.6 対象の取り違え防止（`DF-D-6`）
 
 `TEACH_FOLLOW` は「向く」を通らなくても記録を始められるが、**対象が選ばれるまで記録を始めない**

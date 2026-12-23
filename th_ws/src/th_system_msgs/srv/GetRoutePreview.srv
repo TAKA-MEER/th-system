@@ -1,0 +1,8 @@
+# 選んだ 1 件の経路の地図と形（/route/preview。D157）。読むだけで状態は変えない。
+string id
+---
+bool success
+string message
+float32[] path_x        # 地図座標 m。始点から順。最大 400 点
+float32[] path_y
+MapPicture picture      # 長い辺は最大 600 px。地図の画像が無ければ png が空

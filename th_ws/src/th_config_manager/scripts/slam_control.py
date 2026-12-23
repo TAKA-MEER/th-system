@@ -156,7 +156,9 @@ RESPAWN_WAIT_SEC           = 45.0   # WS-9S: reload のたび slam_toolbox を S
                                      # 輻輳すると 25s 超（STARTUP_SERVICE_TIMEOUT_SEC の
                                      # コメント参照）になる実績があるため長めに取る
 STATUS_PUBLISH_PERIOD_SEC   = 0.5
+VENUE_PICTURE_MAX_PX        = 400    # D159: 会場地図の小さな絵の長い辺
 
+import array
 import json
 import os
 import signal
@@ -176,10 +178,14 @@ from std_srvs.srv import SetBool, Trigger
 from slam_toolbox.srv import (DeserializePoseGraph, SaveMap,
                               SerializePoseGraph)
 
-from th_system_msgs.msg import MapSessionStatus, PinList, StateEffect, StateEvent, SystemState
+from th_system_msgs.msg import (MapPicture, MapSessionStatus, PinList, StateEffect,
+                                StateEvent, SystemState, VenueMapInfo)
 from th_system_msgs.srv import OpenMapSession
 
 from th_config_manager.map_freezer_core import make_anchor
+from th_config_manager.map_picture_core import make_picture
+from th_config_manager.venue_map_info_core import (
+    picture_stamp, pin_count_for, read_saved_at, venue_map_exists, write_saved_at)
 from th_config_manager.service_call import call_and_wait
 from th_config_manager.stop_only_guard import (
     STATE_STALE_SEC, stop_only_allows, teach_reset_allows, venue_open_allows)
@@ -436,6 +442,15 @@ class SlamControl(Node):
             Float32, '/venue/map_view_rotation',
             self._on_venue_view_rotation, rotation_qos, callback_group=cbg)
 
+        # D159: 保存してある会場地図の日時・ピンの件数・小さな絵（変わったときだけ）。
+        self._venue_pin_count = 0
+        self._venue_info_lock = threading.Lock()
+        self._venue_info_sent = None       # 最後に出した中身の印
+        self._venue_picture_cache = (None, None)   # (元ファイルの印, 絵)
+        self._pub_venue_map = self.create_publisher(
+            VenueMapInfo, '/map_session/venue_map', status_qos)
+        self._publish_venue_map_info()
+
         # state_manager の /system/state と同様、定期的に現在状態を再送信する
         # (rosbridge 経由の遅延購読が変化直後の一度きりの publish を
         #  取りこぼし、WebUI の表示が古いまま固まるのを防ぐため)
@@ -461,6 +476,8 @@ class SlamControl(Node):
         self._home_pose = home
         # WS-9AL: ピンが最後に保存された時点の地図の生存世代。
         self._pins_map_instance_id = getattr(msg, 'map_instance_id', '') or ''
+        self._venue_pin_count = len(msg.pins)
+        self._publish_venue_map_info()
 
     def _stop_only_reject_reason(self) -> "str | None":
         """停止中だけの条件を満たさなければ拒否理由の文言、満たせば None。"""
@@ -831,6 +848,73 @@ class SlamControl(Node):
             self.get_logger().info(
                 f'会場地図の表示の向きを {written:g}° で保存しました')
             self._publish_venue_status()
+            self._publish_venue_map_info()
+
+    # ── D159: 保存してある会場地図の情報 ─────────────────────
+    def _venue_picture(self, base: str):
+        """保存した会場地図の小さな絵。無い・読めないときは None。"""
+        stamp = picture_stamp(base)
+        if stamp is None:
+            return None
+        if self._venue_picture_cache[0] != stamp:
+            try:
+                picture = make_picture(base, VENUE_PICTURE_MAX_PX)
+            except (OSError, ValueError) as e:
+                self.get_logger().warn(f'会場地図の画像を読めません: {e}')
+                picture = None
+            self._venue_picture_cache = (stamp, picture)
+        return self._venue_picture_cache[1]
+
+    def _publish_venue_map_info(self) -> None:
+        base = os.path.join(self._venue_map_dir, 'map')
+        with self._venue_info_lock:
+            exists = venue_map_exists(base)
+            saved_at = read_saved_at(base) if exists else 0
+            iid = self._read_venue_instance_id(base) if exists else ''
+            count = pin_count_for(
+                iid, self._pins_map_instance_id, self._venue_pin_count)
+            picture = self._venue_picture(base) if exists else None
+            sent = (exists, saved_at, iid, count, self._venue_view_rotation_deg,
+                    None if picture is None else (
+                        picture['png'], picture['resolution'],
+                        picture['origin_x'], picture['origin_y']))
+            if sent == self._venue_info_sent:
+                return
+            msg = VenueMapInfo()
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.exists = exists
+            msg.saved_at.sec = int(saved_at // 1_000_000_000)
+            msg.saved_at.nanosec = int(saved_at % 1_000_000_000)
+            msg.instance_id = iid
+            msg.pin_count = count
+            msg.view_rotation_deg = float(self._venue_view_rotation_deg)
+            if picture is not None:
+                msg.picture = MapPicture(
+                    png=array.array('B', picture['png']),
+                    width=picture['width'], height=picture['height'],
+                    resolution=picture['resolution'],
+                    origin_x=picture['origin_x'], origin_y=picture['origin_y'])
+            self._pub_venue_map.publish(msg)
+            self._venue_info_sent = sent
+
+    def _snapshot_venue_picture(self) -> None:
+        """会場地図の保存に成功したあと、絵の元（map.pgm／.yaml）を書き直す。
+
+        前の地図の画像は先に消す（書き出しに失敗したら「画像なし」。古い画像に
+        新しいピンを重ねない）。失敗しても会場地図の保存は成功のまま。
+        **呼び出し側が self._lock を保持していること。**
+        """
+        base = os.path.join(self._venue_map_dir, 'map')
+        try:
+            for ext in ('.pgm', '.yaml'):
+                if os.path.exists(base + ext):
+                    os.remove(base + ext)
+            err = self._save_occupancy_grid_once(base)
+        except OSError as e:
+            err = str(e)
+        if err:
+            self.get_logger().warn(f'会場地図の画像を保存できませんでした: {err}')
+        self._publish_venue_map_info()
 
     # ── 地図の保存・再読込 (WS-9L /map_session/open) ─────────
     def _map_session_base(self, slot: str, session_id: str) -> str:
@@ -927,6 +1011,7 @@ class SlamControl(Node):
                         # id の付く前に保存した地図: いまの id を地図に付けておく。
                         # 付けないと開くたびに別の地図に見える（着いた印が消える）。
                         self._write_venue_instance_id(base, self._instance_id)
+                        self._publish_venue_map_info()
                     self._venue_loaded = True
                     self._graph_replaced = False
                     # D118: 読み直した会場地図に保存済みの向きを読み直す
@@ -1026,6 +1111,7 @@ class SlamControl(Node):
         err = self._commit_venue_map()
         if err:
             return self._finish(response, err, '')
+        self._snapshot_venue_picture()
         return self._finish(
             response, None, '試験場内地図を保存しました (venue/map)')
 
@@ -1045,6 +1131,11 @@ class SlamControl(Node):
             self._venue_dirty = False   # 1b-6 SG-B6: 保存できた
             # WS-9AL: 保存できた地図に、今の生存世代を紐づける。
             self._write_venue_instance_id(base, self._instance_id)
+            # D159: 保存した日時も会場地図と一緒に書く。
+            try:
+                write_saved_at(base, time.time_ns())
+            except OSError as e:
+                self.get_logger().warn(f'保存した日時の書き出しに失敗: {e}')
             self._publish_venue_status()
         return err
 
@@ -1071,6 +1162,10 @@ class SlamControl(Node):
                 return
             with self._lock:
                 err = self._commit_venue_map()
+                if not err:
+                    # FSM を待たせないよう、結果を返してから絵の元を書き出す。
+                    self._emit_event('evt.venue_map_saved')
+                    self._snapshot_venue_picture()
             if err:
                 self._report(f'NG: commit_venue_map 失敗 ({err})')
                 self.get_logger().warn(f'commit_venue_map 失敗: {err}')
@@ -1078,7 +1173,6 @@ class SlamControl(Node):
             else:
                 self._report('OK: commit_venue_map (venue/map をシリアライズ)')
                 self.get_logger().info('commit_venue_map OK: venue/map をシリアライズ')
-                self._emit_event('evt.venue_map_saved')
         elif msg.name == 'commit_map_patch':
             # 1b-11 SG-B14: 地図更新 ON のときの「保存」（T-REPLAY-08 ほか
             # SM-3.1.2-099〜-102）。最後に開いた地図へ書き足しを確定する:
@@ -1184,6 +1278,7 @@ class SlamControl(Node):
         if err:
             self._publish_anchor('save_failed')
             return err
+        self._snapshot_venue_picture()
         self._publish_anchor('saved')
         return None
 

@@ -232,12 +232,12 @@ def _safe_id(route_id):
     return _FILENAME_UNSAFE_RE.sub('_', route_id)
 
 
-# 経路の削除（D114。DeleteRoute）。経路 JSON・1 世代前・途中経過と、その経路の
-# 地図ファイル（占有格子 .pgm/.yaml・ポーズグラフ .posegraph/.data。map_dir の既定は
-# routes_dir と同じ）はすべて routes_dir 内に `<safe_id>.<ext>` の形で並んでいる
-# （slam_control の保存先 base も `<map_dir>/<session_id>`。session_id は
-# `_safe_id(route_id)`）。削除対象はこの 7 種。
-ROUTE_DELETE_SUFFIXES = ('.json', '.prev', '.wip', '.pgm', '.yaml', '.posegraph', '.data')
+# 経路の削除（D114・D158。DeleteRoute）。経路 JSON と、その経路の地図ファイル
+# （占有格子 .pgm/.yaml・ポーズグラフ .posegraph/.data。map_dir の既定は routes_dir と
+# 同じ）はすべて routes_dir 内に `<safe_id>.<ext>` の形で並んでいる（slam_control の
+# 保存先 base も `<map_dir>/<session_id>`。session_id は `_safe_id(route_id)`）。
+# 削除で動かすのはこの 5 種だけ。`.prev`（1 世代前）・`.wip`（途中経過）は動かさない。
+ROUTE_DELETE_SUFFIXES = ('.json', '.pgm', '.yaml', '.posegraph', '.data')
 
 
 def route_delete_id_error(route_id):
@@ -256,7 +256,7 @@ def route_delete_id_error(route_id):
 
 
 def route_delete_targets(routes_dir, route_id):
-    """削除対象の既存ファイルの一覧（パスをソート済み）。"""
+    """削除で動かす既存ファイルの一覧（パスをソート済み）。"""
     safe = _safe_id(route_id)
     return sorted(
         path for suffix in ROUTE_DELETE_SUFFIXES
@@ -266,7 +266,7 @@ def route_delete_targets(routes_dir, route_id):
 def plan_route_delete(routes_dir, route_id, in_use_ids=()):
     """削除可否の純判定（DeleteRoute の中身）。
 
-    戻り値は (ok, message, files)。ok のとき files が消すべき既存ファイル。
+    戻り値は (ok, message, files)。ok のとき files が戻せる所へ移す既存ファイル。
     拒否は id 不適切 / 経路 JSON が無い / 使われている（in_use_ids。再生中・
     教示中にその経路を使っている）の 3 条件。
     """

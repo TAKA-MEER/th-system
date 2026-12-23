@@ -9,6 +9,7 @@
 #
 # 純コア (route_record_core) は P1 で完成済み。ここでは中身をコピペせず
 # import して使う（追従ロジック follow_planner_core と同じ二層構造）。
+import array
 import json
 import math
 import os
@@ -17,7 +18,8 @@ import time
 
 import rclpy
 import rclpy.time
-from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.callback_groups import (MutuallyExclusiveCallbackGroup,
+                                   ReentrantCallbackGroup)
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
@@ -30,11 +32,13 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
 from th_system_msgs.msg import (RouteInfo, RouteList, RouteStatus, StateEffect,
                                 StateEvent, SystemState)
-from th_system_msgs.srv import DeleteRoute, OpenMapSession
+from th_system_msgs.srv import (DeleteRoute, GetRoutePreview, OpenMapSession,
+                                RestoreRoute)
 
 # WS-9L: 教示の「保存」で地図を同期保存するための共通ヘルパー。
 # 購読コールバック内からサービスを同期的に呼ぶには、main() の
 # MultiThreadedExecutor + ReentrantCallbackGroup（/system/effect 購読）が必要。
+from th_config_manager.map_picture_core import make_picture
 from th_config_manager.service_call import call_and_wait
 
 
@@ -56,12 +60,21 @@ def _points_to_path(points, frame_id='odom', stamp=None):
 from th_planning.odom_source import pick_odom_source
 from th_planning.route_record_core import (
     RecordingClock, RouteRecorderCore, RouteRecordParams, autosave_path,
-    _safe_id, decimate_polyline, finalize_route_file, plan_route_delete,
+    _safe_id, decimate_polyline, finalize_route_file, finalized_path,
+    plan_route_delete,
     list_finalized_route_files, next_generation, owns_route_status, polyline_length,
     pose_gap_broken, pose_jump_broken, previous_path,
     route_from_dict,
     route_to_dict, save_route_atomic,
 )
+from th_planning.route_trash_core import (
+    in_replay_session, list_trash, purge_trash, recover_at_startup,
+    restore_newest, trash_route,
+)
+
+CATALOG_PREVIEW_POINTS = 40    # /route/catalog の形の絵の点数（D157）
+PREVIEW_PATH_POINTS = 400      # /route/preview の経路の点数
+PREVIEW_PICTURE_MAX_PX = 600   # /route/preview の地図の絵の長い辺
 
 
 def _yaw_from_quat(q) -> float:
@@ -205,6 +218,14 @@ class RouteRecorder(Node):
         # これが終わるまで待つ（再起動中に記録を始めると map TF が無く odom 記録になる）。
         self._reset_thread: "threading.Thread | None" = None
 
+        # D157・D158: 経路の一覧と、戻せる所。一覧はファイルが変わった分だけ読み直す。
+        self._catalog_lock = threading.Lock()
+        self._route_info_cache: dict = {}   # path -> (印, RouteInfo)
+        # 消す・戻す・完全に消すは 1 つずつ。
+        self._trash_lock = threading.Lock()
+        self._trash_purge_armed = False   # 教示再生の間にいた（出たら完全に消す）
+        self._trash_mode = ('', '')       # purge 用に見た最後の (mode, prev_mode)
+
         self._tf_buffer = None
         self._tf_listener = None
         if self._use_map_frame:
@@ -246,6 +267,13 @@ class RouteRecorder(Node):
         # ── Services ────────────────────────────────────────
         self.create_service(DeleteRoute, '/route/delete', self._on_delete_route,
                             callback_group=sub_cbg)
+        self.create_service(RestoreRoute, '/route/restore', self._on_restore_route,
+                            callback_group=sub_cbg)
+        # 地図の絵を作る間、ほかの処理（記録）を止めないよう専用のグループにする
+        # （同時に使うスレッドは 1 本まで）。
+        self.create_service(
+            GetRoutePreview, '/route/preview', self._on_get_preview,
+            callback_group=MutuallyExclusiveCallbackGroup())
 
         # WS-9D: 同じ QoS で /odom（フォールバック源）と /odometry/filtered（EKF 出力、
         # 優先源）の両方を購読する。 /odom 購読はフォールバックに要るので消さない。
@@ -261,6 +289,7 @@ class RouteRecorder(Node):
                                 durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
                                 history=QoSHistoryPolicy.KEEP_LAST)
         self._pub_routes = self.create_publisher(RouteList, '/route/catalog', routes_qos)
+        self._pub_trash = self.create_publisher(RouteList, '/route/trash', routes_qos)
 
         # 1b-7 SG-B18: 記録の連続性切れ（evt.record_broken）の発行先。
         # state_manager が /system/event から拾って T-TEACH-06（→ IDLE＋ask_save）
@@ -286,8 +315,15 @@ class RouteRecorder(Node):
             self.get_parameter('pose_period_ms').value / 1000.0,
             self._publish_robot_pose)
 
+        # D158: 前回の起動で終えられなかった削除を片付けてから一覧を出す。
+        self._recover_trash()
         # 起動時に既存経路を latched publish する
         self._publish_routes_list()
+        self._publish_trash()
+        # 完全に消す判定は状態の届いた順に見る（_on_state の Reentrant とは別）。
+        self.create_subscription(
+            SystemState, '/system/state', self._on_state_for_trash, state_qos,
+            callback_group=MutuallyExclusiveCallbackGroup())
         # WS-9H: 前回の教示が保存されずに終わった証拠（消し損ねた途中経過）を報告する。
         self._warn_leftover_autosaves()
 
@@ -317,31 +353,112 @@ class RouteRecorder(Node):
         return out
 
     def _on_delete_route(self, request, response):
-        """D114: 経路の削除（記録 JSON と地図の画像・付帯ファイルをまとめて消す）。
+        """D114・D158: 経路の削除（記録 JSON と地図のファイルを戻せる所へ移す）。
 
-        判定は route_record_core.plan_route_delete の純関数（パスの検査・
-        使われているかの拒否）。成功したら /route/catalog を作り直して一覧から
-        消える。呼び出し側（画面）は二段階。
+        判定は route_record_core.plan_route_delete（id の検査・使われているかの
+        拒否）、移すのは route_trash_core.trash_route。success は「一覧から消えた」。
         """
-        ok, message, files = plan_route_delete(
-            self._routes_dir, request.id, self._in_use_route_ids())
-        if not ok:
-            response.success = False
-            response.message = message
+        with self._trash_lock:
+            ok, message, files = plan_route_delete(
+                self._routes_dir, request.id, self._in_use_route_ids())
+            if ok:
+                ok, message, log = trash_route(self._routes_dir, request.id, files)
+                if ok:
+                    self.get_logger().info(
+                        f'経路を削除しました（戻せます）: {request.id}'
+                        f'（{len(files)} ファイル）')
+                    # 教示再生の間に消した分は、出たときに完全に消す。
+                    if in_replay_session(*self._trash_mode):
+                        self._trash_purge_armed = True
+                else:
+                    self.get_logger().error(f'{message}: {log}')
+            self._publish_routes_list()
+            self._publish_trash()
+        response.success = ok
+        response.message = message
+        return response
+
+    def _on_restore_route(self, request, response):
+        """D158: いちばん新しく消した経路を戻す（request.id と一致するときだけ）。"""
+        with self._trash_lock:
+            ok, message, log = restore_newest(
+                self._routes_dir, request.id, self._in_use_route_ids())
+            if ok:
+                self.get_logger().info(f'経路を元に戻しました: {request.id}')
+                if log:
+                    self.get_logger().warn(log)
+            else:
+                self.get_logger().warn(f'{message} {log}'.rstrip())
+            self._publish_routes_list()
+            self._publish_trash()
+        response.success = ok
+        response.id = request.id if ok else ''
+        response.message = message
+        return response
+
+    def _on_state_for_trash(self, msg: SystemState):
+        """教示再生を終えた（待機などへ移った）時点で、消した経路を完全に消す。"""
+        with self._trash_lock:
+            self._trash_mode = (msg.mode, msg.prev_mode)
+            if in_replay_session(msg.mode, msg.prev_mode):
+                self._trash_purge_armed = True
+                return
+            if not self._trash_purge_armed:
+                return
+            self._trash_purge_armed = False
+            purged, errors = purge_trash(self._routes_dir)
+            for error in errors:
+                self.get_logger().warn(f'消した経路を片付けられない: {error}')
+            if purged:
+                self.get_logger().info(f'消した経路を完全に消しました: {purged}')
+            self._publish_trash()
+
+    def _recover_trash(self):
+        try:
+            purged, restored, errors = recover_at_startup(self._routes_dir)
+        except OSError as e:
+            self.get_logger().warn(f'消した経路を片付けられない: {e}')
+            return
+        if restored:
+            self.get_logger().warn(f'途中で終わっていた削除を元に戻した: {restored}')
+        if purged:
+            self.get_logger().info(f'前回消した経路を完全に消しました: {purged}')
+        for error in errors:
+            self.get_logger().warn(f'消した経路の片付け: {error}')
+
+    def _on_get_preview(self, request, response):
+        """D157: 選んだ 1 件の経路の形と地図の絵。ファイルを読むだけ。"""
+        response.success = False
+        if not request.id or '\x00' in request.id:
+            response.message = '経路名が不適切です'
             return response
         try:
-            for path in files:
-                os.remove(path)
-        except OSError as e:
-            self.get_logger().error(f'経路の削除に失敗しました: {e}')
-            response.success = False
-            response.message = f'削除に失敗しました: {request.id}'
+            with open(finalized_path(self._routes_dir, request.id),
+                      encoding='utf-8') as f:
+                route = route_from_dict(json.load(f))
+            points = decimate_polyline(route.points, PREVIEW_PATH_POINTS)
+            response.path_x = [float(p[0]) for p in points]
+            response.path_y = [float(p[1]) for p in points]
+        except Exception as e:   # noqa: BLE001
+            self.get_logger().warn(f'経路を読めない: {request.id}: {e}')
+            response.message = f'経路を読めません: {request.id}'
             return response
-        self.get_logger().info(
-            f'経路を削除しました: {request.id}（{len(files)} ファイル）')
-        self._publish_routes_list()
         response.success = True
-        response.message = ''
+        # odom で記録した経路に地図は無い（同じ名前の古い地図が残っていても出さない）。
+        if route.frame_id != self._map_frame:
+            return response
+        try:
+            picture = make_picture(
+                os.path.join(self._routes_dir, _safe_id(request.id)),
+                PREVIEW_PICTURE_MAX_PX)
+        except Exception as e:   # noqa: BLE001
+            self.get_logger().warn(f'地図の画像を読めない: {request.id}: {e}')
+            response.message = '地図の画像を読めません'
+            return response
+        if picture is not None:
+            response.picture.png = array.array('B', picture['png'])
+            for key in ('width', 'height', 'resolution', 'origin_x', 'origin_y'):
+                setattr(response.picture, key, picture[key])
         return response
 
     # ── フレーム解決 ──────────────────────────────────────
@@ -991,32 +1108,69 @@ class RouteRecorder(Node):
 
     # ── 経路一覧 publish ──────────────────────────────────
     def _publish_routes_list(self):
-        if not os.path.isdir(self._routes_dir):
-            self.get_logger().debug(
-                f'routes_dir が存在しないため /route/catalog は空: {self._routes_dir}')
-            self._pub_routes.publish(RouteList())
-            return
-        infos = []
-        # WS-9H: .wip/.prev は一覧に出さない（除外判定は list_finalized_route_files）。
-        for fname in list_finalized_route_files(self._routes_dir):
-            path = os.path.join(self._routes_dir, fname)
-            try:
-                with open(path, encoding='utf-8') as f:
-                    route = route_from_dict(json.load(f))
-            except Exception as e:
-                self.get_logger().warn(f'経路 JSON を読み込めないため skip: {path}: {e}')
-                continue
-            info = RouteInfo()
-            info.id = route.id
-            info.name = route.name
-            info.generation = route.generation
-            info.length_m = float(polyline_length(route.points))
-            info.point_count = len(route.points)
-            info.start_yaw = float(route.start_yaw)
-            info.recorded_at = _ms_to_time(route.recorded_at_ms)
-            infos.append(info)
-        self._pub_routes.publish(RouteList(routes=infos))
+        with self._catalog_lock:
+            infos = []
+            cache = {}
+            if os.path.isdir(self._routes_dir):
+                # WS-9H: .wip/.prev は一覧に出さない（list_finalized_route_files）。
+                for fname in list_finalized_route_files(self._routes_dir):
+                    path = os.path.join(self._routes_dir, fname)
+                    try:
+                        st = os.stat(path)
+                        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+                        cached = self._route_info_cache.get(path)
+                        if cached is None or cached[0] != stamp:
+                            cached = (stamp, *self._read_route_info(path))
+                    except Exception as e:   # noqa: BLE001
+                        self.get_logger().warn(
+                            f'経路 JSON を読み込めないため skip: {path}: {e}')
+                        continue
+                    cache[path] = cached
+                    _stamp, info, frame_id = cached
+                    # 地図の画像は JSON と別に増減するので、配るたびに有無を見る。
+                    info.has_picture = self._has_picture(path, frame_id)
+                    infos.append(info)
+            self._route_info_cache = cache
+            self._pub_routes.publish(RouteList(routes=infos))
         self.get_logger().debug(f'/route/catalog を publish: {len(infos)} 件')
+
+    def _publish_trash(self):
+        """D158: 戻せるもの（新しく消した順）。空になったことも出す。"""
+        infos = []
+        for entry, route_id, _files in list_trash(self._routes_dir):
+            try:
+                path = os.path.join(entry, _safe_id(route_id) + '.json')
+                info, frame_id = self._read_route_info(path)
+                info.has_picture = self._has_picture(path, frame_id)
+            except Exception:   # noqa: BLE001
+                # 読めなくても順番は崩さない（戻すのは先頭の id）。
+                info = RouteInfo(name=route_id)
+            info.id = route_id
+            infos.append(info)
+        self._pub_trash.publish(RouteList(routes=infos))
+
+    def _has_picture(self, json_path, frame_id) -> bool:
+        """経路 JSON と並ぶ地図の画像があるか（/route/preview が絵を返す条件と同じ）。"""
+        base = json_path[:-len('.json')]
+        return (frame_id == self._map_frame
+                and os.path.isfile(base + '.pgm') and os.path.isfile(base + '.yaml'))
+
+    def _read_route_info(self, path):
+        """経路 JSON から (RouteInfo, frame_id)。has_picture は呼び出し側が入れる。"""
+        with open(path, encoding='utf-8') as f:
+            route = route_from_dict(json.load(f))
+        info = RouteInfo()
+        info.id = route.id
+        info.name = route.name
+        info.generation = route.generation
+        info.length_m = float(polyline_length(route.points))
+        info.point_count = len(route.points)
+        info.start_yaw = float(route.start_yaw)
+        info.recorded_at = _ms_to_time(route.recorded_at_ms)
+        shape = decimate_polyline(route.points, CATALOG_PREVIEW_POINTS)
+        info.preview_x = [float(p[0]) for p in shape]
+        info.preview_y = [float(p[1]) for p in shape]
+        return info, route.frame_id
 
     # ── ユーティリティ ────────────────────────────────────
     def _now_ms(self) -> int:

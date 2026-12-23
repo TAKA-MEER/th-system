@@ -195,6 +195,18 @@ S-20「人の位置で」と S-21 の呼び寄せで同じ部品を使う（`th_
 **手順どおりの順番でなくてもよい**（`Spec-onsite.md` §2 の追記）。
 `EDIT` には手順 9 を経由せず入れるし、`SAVED` のあとも「走行」で `MAPPING` に戻れる（`F-32`）。
 
+### 3.1.1 保存した会場地図の情報（D159。`/map_session/venue_map`）
+
+`slam_control` が `VenueMapInfo` を出す（transient_local。変わったときだけ）。
+
+| 項目 | 出どころ |
+| --- | --- |
+| `exists` | `venue/map.posegraph` と `.data` がある。破棄・「新しい試験日」では会場地図のファイルは消えないので `true` のまま |
+| `saved_at` | 保存に成功したとき書く `map.saved_at`。無い古い地図は 0。保存に失敗したら変えない |
+| `instance_id` / `pin_count` | 保存した地図の `map.instance_id` と、`/onsite/pins` の `map_instance_id` が同じときのピンの件数（違えば 0） |
+| `picture` | 保存に成功したあと SaveMap で `map.pgm`／`.yaml` を書き直し、400 px の PNG にする。書き出しに失敗したら古い画像も消して画像なし（会場地図の保存は成功のまま） |
+| `view_rotation_deg` | `map.view_rotation_deg`（D118） |
+
 ### 3.2 連れ回しは追従走行そのもの
 
 **`follow_runner` が `PREP/MAPPING` でも動く。**担当範囲は
