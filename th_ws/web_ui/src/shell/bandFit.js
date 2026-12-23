@@ -22,14 +22,28 @@ function apply(band, items, rows, size, omitted, shortened = new Set()) {
   }
 }
 
-export function fitBand(band) {
+// 塞がれの知らせ（幅は固定）: 高さに入らなければ 2 行目を短い形にし、それでも入らなければ省く
+export function fitBlocked(el) {
+  if (!el) return
+  el.removeAttribute('data-short')
+  el.removeAttribute('data-nonext')
+  if (el.scrollHeight <= el.clientHeight) return
+  if (el.querySelector('.bi-alt')) {
+    el.setAttribute('data-short', '')
+    if (el.scrollHeight <= el.clientHeight) return
+  }
+  el.setAttribute('data-nonext', '')
+}
+
+// stacked: false は、塞がれの知らせの下・右に残った箱（縦長でも 1 段から始める）
+export function fitBand(band, { stacked = true } = {}) {
   if (!band) return
   const items = [...band.querySelectorAll('.bi')]
   delete band.dataset.wrap
   const portrait = band.closest('#stage')?.dataset.orientation === 'portrait'
     || (!band.closest('#stage') && window.innerHeight > window.innerWidth)
   // 縦長は 2 段に積む（1 件だけなら 1 段）
-  const baseRows = portrait && items.length > 1 ? 2 : 1
+  const baseRows = stacked && portrait && items.length > 1 ? 2 : 1
   const order = ['white', 'yellow', 'red'].flatMap((tone) =>
     items.filter((el) => el.dataset.tone === tone && el.querySelector('.bi-next')).reverse())
   const shortable = order.filter((el) => el.querySelector('.bi-alt'))

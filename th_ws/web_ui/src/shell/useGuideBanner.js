@@ -15,6 +15,8 @@ export function useGuideBanner(ros, mode, sinceMs, estopHw, stateName, { unsaved
   const [guide, setGuide] = useState(null)
   const [band, setBand] = useState([])
   const [tick, setTick] = useState(0)
+  // D136: 別の道が無かったと届いた回数（塞がれの知らせが読む）
+  const [noPathSeq, setNoPathSeq] = useState(0)
 
   // effect が届くたびに振り分け、guide だけ立てる。mode は「届いたときの
   // モード」として記録する (deps に mode を入れると、モード変化で再実行され
@@ -24,6 +26,7 @@ export function useGuideBanner(ros, mode, sinceMs, estopHw, stateName, { unsaved
     if (!effect) return
     const decided = dispatchEffect(effect)
     if (decided.kind !== 'guide') return
+    if (decided.key === 'reroute_no_path') { setNoPathSeq((n) => n + 1); return }
     const next = {
       key: decided.key,
       detail: decided.detail ?? null,
@@ -74,5 +77,6 @@ export function useGuideBanner(ros, mode, sinceMs, estopHw, stateName, { unsaved
     guideDetail: guide?.detail ?? null,
     closeGuide: () => setGuide(null),
     bandGuides,
+    noPathSeq,
   }
 }

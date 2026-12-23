@@ -62,8 +62,9 @@ export function dispatchEffect(msg) {
       warnOnce(`guide:${String(key)}`)
       return { kind: 'ignore' }
     }
-    // W-1・W-2・W-5・show_resume は /system/state から出す。状態から出す方が、
+    // W-1・W-2・show_resume は /system/state から出す。状態から出す方が、
     // 再接続した端末にも出るので正しい。effect では何もしない。
+    // W-5（経路が塞がれた）は廃止（D136）。古い機体から open_window/close_window が届いても無視する。
     case 'open_window':
     case 'close_window':
     case 'show_resume':

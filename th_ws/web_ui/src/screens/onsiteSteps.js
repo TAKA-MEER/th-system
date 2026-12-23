@@ -39,7 +39,7 @@ export function jogAllowedForMode(mode, attributes) {
  *   destNextPanel に 'no_panel_pin'（_goto_allowed: kind==='PANEL' は
  *   'PANEL' in ctx.pin_kinds を要求）、HOME ピンが無ければ destHome に
  *   'no_home_pin'（venue_nav_core.find_home_goal が HOME ピンを探す）。
- *   ただし mode が PANEL_NAV / SUMMON / HOME_NAV のときは working や
+ *   ただし mode が PANEL_NAV / SUMMON / HOME_NAV で BLOCKED でないときは working や
  *   ピンの有無より先に、4 つ全部（destMove＝ピン行の「移動」を含む）に
  *   PAUSE なら 'goto_paused'、それ以外は 'goto_moving' を返す
  *   （SM-3.1.2-118。transitions.yaml T-NAV-goto-reject と同じ集合）。
@@ -51,7 +51,7 @@ export function jogAllowedForMode(mode, attributes) {
  *         pins?: Array, working?: boolean}} _
  * @returns {Object} ボタン id → 意味キー。無ければ空。
  */
-// 行き先を選べないモード（SM-3.1.2-118。PAUSE を含む全状態）。
+// 行き先を選べないモード（SM-3.1.2-118。PAUSE を含む。経路が塞がれた BLOCKED は除く）。
 // 機体側の拒否は th_state の T-NAV-goto-reject と venue_navigator の select_pin 拒否。
 export const GOTO_BLOCKED_MODES = ['PANEL_NAV', 'SUMMON', 'HOME_NAV']
 
@@ -105,7 +105,8 @@ export function onsiteReasons({
     reasons.destNextPanel = 'open_venue_first'
     reasons.destSummonHere = 'open_venue_first'
     reasons.destMove = 'open_venue_first'
-  } else if (GOTO_BLOCKED_MODES.includes(mode)) {
+  } else if (GOTO_BLOCKED_MODES.includes(mode) && stateName !== 'BLOCKED') {
+    // D136: 経路が塞がれて待っている間は、別の行き先を選べる（SM-3.1.2-164）
     const key = stateName === 'PAUSE' ? 'goto_paused' : 'goto_moving'
     reasons.destHome = key
     reasons.destNextPanel = key

@@ -56,8 +56,8 @@
   justify-content:center;text-align:center}
 #app:has(#jogWin.show) #s21 .s21-summon-band .help-wrap .btn{flex:1}
 #app:has(#jogWin.show) #s21 .s21-summon-band .s21-wait-msg{flex-wrap:wrap;column-gap:8px;row-gap:0}
-/* 中断（右列・W-5）はモックアップの .b.interrupt と同じ太さ */
-/* 中断（右列・W-5 の窓。窓は #overlay に出るので #s21 を付けない）: モックアップの .b.interrupt（押せる間は黄の地） */
+/* 中断（右列）はモックアップの .b.interrupt と同じ太さ */
+/* 中断（右列）: モックアップの .b.interrupt（押せる間は黄の地） */
 .btn.danger.abort{font-weight:600}
 .btn.danger.abort:not(.dis):not(:disabled){background:var(--jis-y);border:1px solid #a88a00;color:#161b22}
 #s21 .s21-wait-msg{display:flex;align-items:center;gap:12px}

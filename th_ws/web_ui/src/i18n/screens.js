@@ -779,10 +779,8 @@ export const S21_NEXT_PICK_DEST = '行き先を選ぶ'
 export const S21_NEXT_STOP = '停止'
 export const S21_NEXT_CAMERA = 'カメラ'
 export const S21_NEXT_SUMMON = '呼び寄せ'
-// WS-9AB (2026-09-10): BLOCKED（経路が見つからず止まっている）帯の案内と操作。
-export const S21_BLOCKED_MSG = '行き先までの経路が見つかりません（止まって再試行中）'
-export const S21_BLOCKED_REROUTE = '再検索'
-export const S21_BLOCKED_ABORT = '中断'
+// 右列の「中断」
+export const S21_ABORT = '中断'
 export const S21_PAUSED_MSG = '一時停止中'
 // SM-3.1.2-143（2026-11-12 A-12）: 呼び寄せの位置指定（SUMMON/POINT）でも
 // 「中断」で行き先選択へ戻れる。2 点指示の案内と一緒に出す。
@@ -823,8 +821,6 @@ export const S21_UNSTOP_ADJUST = '測定機能が旋回中なので解けませ�
 export const S21_ABORT_NONE = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
 export const S21_RECORD = '記録'
 export const S21_NO_TARGET = '対象を選んでから記録できます'
-export const S21_BLOCKED_TITLE = '経路が塞がれています'
-export const S21_BLOCKED_BODY = '空けば自動で続きを走ります'
 export const S21_WHERE_REMAIN = (m) => `残り ${m.toFixed(1)} m`
 export const S21_WHERE_AT_PANEL = (name) => `${name} の前`
 export const S21_WHERE_TO = (name) => `${name} へ`

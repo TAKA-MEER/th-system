@@ -16,6 +16,8 @@ import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
 import { useSaveConfirm } from './useSaveConfirm.js'
 import { useBandSave } from './useBandSave.js'
+import { useBlockedBand } from './useBlockedBand.js'
+import { NewDestinationContext } from './blockedDest.js'
 import { useArrivedEnd } from './useArrivedEnd.js'
 import { useTargetMemory } from './useTargetMemory.js'
 import { TargetGhostContext } from './targetGhost.js'
@@ -168,10 +170,15 @@ function AppShellInner({ screenName, screenId, children }) {
   // 1b-6 (SG-B2): /system/effect の guide を W-3 の帯と状態の帯に出す。since は
   // 今のモード／状態に入った時刻 (自動クローズの比較用)。
   const personTargets = usePersonTargets(ros)
-  const { guideKey, guideDetail, closeGuide, bandGuides } = useGuideBanner(
+  const { guideKey, guideDetail, closeGuide, bandGuides, noPathSeq } = useGuideBanner(
     ros, mode, stampToMs(state?.since), estopHw, stateName,
     { unsaved: state?.unsaved, targets: personTargets })
   const bandSave = useBandSave(ros, mode, stateName)
+  // D136: 経路が塞がれている間の帯の 1 件（時間・「別の道を探す」）
+  const closeJog = useCallback(() => setJogOpen(false), [])
+  const blocked = useBlockedBand({
+    state, mode, stateName, noPathSeq, sendTrigger, beforeSend: closeJog,
+  })
   // D130: 到着の案内が出ている間は、着いた端の名前を持ち続ける
   const arrivedEnd = useArrivedEnd(ros, bandGuides.some((g) => g.key === 'route_end') ? 'route_end' : null)
   // D135: 対象を見失ったことと最後に見えた位置。帯の文とレーダーの点線の丸が使う
@@ -341,7 +348,7 @@ function AppShellInner({ screenName, screenId, children }) {
 
   // D123: ヘッダ下段の状態の帯。何を出すかは stateBand.js の 1 か所。
   const bandItems = stateBandItems({
-    nowMs: Date.now(), stale, activeFaultTypes, fault, mode, stateName, screenId,
+    nowMs: Date.now(), stale, activeFaultTypes, fault, mode, blocked: blocked.band,
     estopUi, estopHw, estopFromUi: !!state?.estop_from_ui, w1Active, stopReasonKey,
     guides: bandGuides, registerLostShown: guideKey === 'register_target_lost',
     autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
@@ -441,6 +448,8 @@ function AppShellInner({ screenName, screenId, children }) {
         })()}
         onRecentFaultClick={() => setHistoryOpen(true)}
         bandItems={bandItems}
+        blockedElapsedMs={blocked.elapsedMs}
+        onReroute={blocked.reroute}
         chipOverride={chipOverride}
         obstacleWaiting={waitChip.shown}
       />
@@ -457,14 +466,15 @@ function AppShellInner({ screenName, screenId, children }) {
               何も出ず、操作者に理由が分からなかった。
               非常停止・フォルトは W-1 の窓が別に説明するので、窓が出ている間は
               二重に出さない。 */}
-          {/* S-21 の経路が塞がれた窓（W-5）が出ている間は帯を出さない（§4: 窓が説明するものは二重に出さない）。 */}
           {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
               走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
           <HeaderChipContext.Provider value={setChipOverride}>
           <ScreenFrozenContext.Provider value={frozen}>
             <main id="body" inert={frozen ? '' : undefined}>
               <TargetGhostContext.Provider value={targetMemory.ghost}>
-                <BodyErrorBoundary>{children}</BodyErrorBoundary>
+                <NewDestinationContext.Provider value={blocked.forget}>
+                  <BodyErrorBoundary>{children}</BodyErrorBoundary>
+                </NewDestinationContext.Provider>
               </TargetGhostContext.Provider>
             </main>
           </ScreenFrozenContext.Provider>

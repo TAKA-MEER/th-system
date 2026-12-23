@@ -103,10 +103,40 @@ test('黄: 止まっている理由は名前＋次にすること。fault は赤
   assert.equal(stateBandItems({ stopReasonKey: 'obstacle' })[0].name, '前に障害物があります')
   assert.equal(stateBandItems({ stopReasonKey: 'obstacle' })[0].next, 'どけるか、向きを変える')
   assert.deepEqual(stateBandItems({ stopReasonKey: 'fault' }), [])
-  // W-1・S-21 の W-5 が出ている間は出さない
+  // W-1 が出ている間は出さない
   assert.deepEqual(stateBandItems({ stopReasonKey: 'obstacle', w1Active: true }), [])
-  assert.deepEqual(stateBandItems({ stopReasonKey: 'blocked', screenId: 'S-21', stateName: 'BLOCKED' }), [])
-  assert.equal(stateBandItems({ stopReasonKey: 'blocked', screenId: 'S-20', stateName: 'BLOCKED' }).length, 1)
+})
+
+// D136: 経路が塞がれた知らせ
+const BLOCKED = { button: true, enabled: true, searching: false, noPath: false, error: null }
+
+test('塞がれ: 黄の 1 件。時間は items に入れない', () => {
+  const [it, ...rest] = stateBandItems({ blocked: BLOCKED })
+  assert.deepEqual(rest, [])
+  assert.equal(it.key, 'path_blocked')
+  assert.equal(it.tone, 'yellow')
+  assert.equal(it.name, '経路が塞がれています')
+  assert.equal(it.next, '物をどける　空けば自動で続きを走ります')
+  assert.deepEqual(it.blocked, { button: true, enabled: true, searching: false })
+  assert.doesNotMatch(JSON.stringify(it), /秒/)
+})
+
+test('塞がれ: 同じことを言う停止理由は重ねない。ほかの理由は残す', () => {
+  for (const stopReasonKey of ['obstacle', 'blocked']) {
+    assert.deepEqual(keys(stateBandItems({ blocked: BLOCKED, stopReasonKey })), ['path_blocked'])
+  }
+  assert.deepEqual(keys(stateBandItems({ blocked: BLOCKED, stopReasonKey: 'presence' })), ['path_blocked', 'presence'])
+})
+
+test('塞がれ: 2 行目は 探している／別の道なし／拒否の理由 で替わる', () => {
+  const next = (b) => stateBandItems({ blocked: { ...BLOCKED, ...b } })[0].next
+  assert.equal(next({ searching: true }), '別の道を探しています')
+  assert.equal(next({ noPath: true }), '別の道は見つかりませんでした　空けば自動で続きを走ります')
+  assert.equal(next({ error: '理由X', noPath: true }), '理由X')
+})
+
+test('塞がれ: 通信が切れている間は通信断だけ', () => {
+  assert.deepEqual(keys(stateBandItems({ stale: true, blocked: BLOCKED })), ['stale'])
 })
 
 test('黄の案内は帯に出る。帯に移さないものは出さない', () => {
