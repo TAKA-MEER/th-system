@@ -698,7 +698,7 @@ export default function S20Prep() {
           {entryBusy ? (
             <LoadingNote active stage={openStage} stale={stale} testId="s20-map-gate-busy" />
           ) : (
-            <HelpTip helpKey="s20-resume">
+            <HelpTip helpKey="s20-start-map">
               <button
                 type="button"
                 className="btn wide mt"
@@ -789,6 +789,7 @@ export default function S20Prep() {
             />
           </HelpTip>
         </span>
+        <HelpTip helpKey="s20-pin-close" flat>
         <button
           type="button"
           className="btn sm"
@@ -797,6 +798,7 @@ export default function S20Prep() {
         >
           {S20_PIN_CLOSE}
         </button>
+        </HelpTip>
       </div>
       <div className="mt">
         {method === 'person' ? (
@@ -870,16 +872,22 @@ export default function S20Prep() {
           ? S20_PINWARN_NO_RETREAT
           : S20_PINWARN_MSG(pinWarn.nearest_m?.toFixed(2), pinWarn.min_m?.toFixed(2))}</span>
         {pinWarn.retreat_ok !== false && (
+          <HelpTip helpKey="s20-pinwarn-retreat" flat>
           <button type="button" className="btn fwd" data-testid="s20-pinwarn-retreat" onClick={() => handlePinWarnResolve('retreat')}>
             {S20_PINWARN_RETREAT}
           </button>
+          </HelpTip>
         )}
+        <HelpTip helpKey="s20-pinwarn-place" flat>
         <button type="button" className="btn" data-testid="s20-pinwarn-place" onClick={() => handlePinWarnResolve('place')}>
           {S20_PINWARN_PLACE}
         </button>
+        </HelpTip>
+        <HelpTip helpKey="s20-reg-cancel" flat>
         <button type="button" className="btn" data-testid="s20-pinwarn-cancel" onClick={() => handlePinWarnResolve('cancel')}>
           {S20_PINWARN_CANCEL}
         </button>
+        </HelpTip>
       </div>
     )
   } else if (ordering != null) {
@@ -899,12 +907,16 @@ export default function S20Prep() {
             <span>{S20_ORDER_COMMIT}</span>
           </ReasonButton>
         </HelpTip>
+        <HelpTip helpKey="s20-order-redo" flat>
         <button type="button" className="btn" data-testid="s20-order-redo" disabled={ordering.length === 0} onClick={() => setOrdering([])}>
           {S20_ORDER_REDO}
         </button>
+        </HelpTip>
+        <HelpTip helpKey="s20-order-cancel" flat>
         <button type="button" className="btn" data-testid="s20-order-cancel" onClick={() => setOrdering(null)}>
           {S20_PIN_CANCEL}
         </button>
+        </HelpTip>
       </div>
     )
   } else if (isRegister) {
@@ -916,14 +928,18 @@ export default function S20Prep() {
         {wizYaw != null ? (
           <span className="note" data-testid="s20-wiz-done">{S20_PIN_YAW(wizYaw)}</span>
         ) : (
+          <HelpTip helpKey="record" flat>
           <button type="button" className="btn fwd" data-testid="s20-wiz-press" disabled={disabledAll} onClick={handleWizPress}>
             {S20_WIZ_REGISTER}
           </button>
+          </HelpTip>
         )}
         {/* SM-3.1.2-147（D110）: 登録の途中の「やめる」。ピンを立てずに地図作成へ戻る（途中の 1 点目は機体が捨てる）。 */}
+        <HelpTip helpKey="s20-reg-cancel" flat>
         <button type="button" className="btn" data-testid="s20-wiz-cancel" disabled={disabledAll} onClick={handleWizCancel}>
           {S20_PIN_CANCEL}
         </button>
+        </HelpTip>
       </div>
     )
   } else if (tapMode && !pendingTap) {
@@ -933,7 +949,9 @@ export default function S20Prep() {
         <span className="msg">{tapDragShort ? (
           <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
         ) : S20_TAPMODE_MSG}</span>
+        <HelpTip helpKey="s20-reg-cancel" flat>
         <button type="button" className="btn" data-testid="s20-tapmode-cancel" onClick={cancelTap}>{S20_PIN_CANCEL}</button>
+        </HelpTip>
       </div>
     )
   } else if (pendingTap) {
@@ -958,15 +976,20 @@ export default function S20Prep() {
           </span>
           )}
         </span>
+        <HelpTip helpKey="s20-maptap-confirm" flat>
         <ReasonButton className="fwd" data-testid="s20-maptap-confirm" disabled={pendingShort}
           reason={pendingShort ? S20_MAPTAP_SHORT : null} reasonTestId="s20-maptap-confirm-reason"
           onClick={handleMapTapCommit}>{S20_MAPTAP_CONFIRM}</ReasonButton>
+        </HelpTip>
+        <HelpTip helpKey="s20-reg-cancel" flat>
         <button type="button" className="btn" data-testid="s20-maptap-cancel" onClick={cancelTap}>{S20_MAPTAP_CANCEL}</button>
+        </HelpTip>
       </div>
     )
   } else {
     band = (
       <>
+        <HelpTip helpKey="s20-method" flat>
         <div className="mseg" role="group" aria-label="登録の方式">
           {METHODS.map((m) => (
             <button
@@ -976,13 +999,13 @@ export default function S20Prep() {
               data-testid={`s20-method-${m.id}`}
               aria-pressed={method === m.id}
               disabled={regBusy}
-              data-help="s20-method"
               onClick={() => setMethod(m.id)}
             >
               <span>{m.label}</span>
             </button>
           ))}
         </div>
+        </HelpTip>
         {/* 人検出が止まっている間の「人の位置で」: 登録ボタンは押せない見た目で、押すと理由（§3.10）。読み上げ用の文も残す */}
         {method === 'person' && !trackerEnabled && (
           <span className="sr" data-testid="s20-reg-tracker-off">{TRACKER_OFF}</span>

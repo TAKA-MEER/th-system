@@ -45,7 +45,7 @@ test('ホバーの説明が出たまま別のボタンへ移ると消え、そ�
   await expect(high).not.toHaveClass(/\bon\b/)
   await moveTo(page, page.getByTestId('s12-save'))
   await wait(page)
-  await expect(page.getByTestId('help-save')).toBeVisible()
+  await expect(page.getByTestId('help-teach-save')).toBeVisible()
   // マウスで出た説明には × を出さない
   await expect(page.locator('.help-close')).toHaveCount(0)
   await moveTo(page, high)
@@ -68,7 +68,7 @@ test('出る前に押すと出ない。出たあとに押すと消え、重ね�
   await page.mouse.move(0, 0)
   await moveTo(page, save)
   await wait(page)
-  await expect(page.getByTestId('help-save')).toBeVisible()
+  await expect(page.getByTestId('help-teach-save')).toBeVisible()
   // 出たあとに押すと消え、重ねたままでは出ない
   await press(page)
   await expect(pops(page)).toHaveCount(0)
@@ -78,7 +78,7 @@ test('出る前に押すと出ない。出たあとに押すと消え、重ね�
   await page.mouse.move(0, 0)
   await moveTo(page, save)
   await wait(page)
-  await expect(page.getByTestId('help-save')).toBeVisible()
+  await expect(page.getByTestId('help-teach-save')).toBeVisible()
 })
 
 test('押しっぱなしの間も出ない（出る前に押した場合）', async ({ page }) => {
@@ -95,7 +95,7 @@ test('ペンの押しっぱなしは 2 秒で出る（下の 2 件の対照）',
   await openS13(page, 'PAUSE')
   await page.getByTestId('s13-save').dispatchEvent('pointerdown', { pointerType: 'pen', isPrimary: true, bubbles: true })
   await wait(page)
-  await expect(page.getByTestId('help-save')).toBeVisible()
+  await expect(page.getByTestId('help-teach-save')).toBeVisible()
 })
 
 // ペンは離れてもボタンの上に残る（pointerleave が来ない）ので、up と cancel だけで取り消す。
@@ -115,7 +115,7 @@ test('右ボタンで押しても消える', async ({ page }) => {
   await openS13(page, 'PAUSE')
   await moveTo(page, page.getByTestId('s13-save'))
   await wait(page)
-  await expect(page.getByTestId('help-save')).toBeVisible()
+  await expect(page.getByTestId('help-teach-save')).toBeVisible()
   await page.mouse.down({ button: 'right' })
   await page.mouse.up({ button: 'right' })
   await expect(pops(page)).toHaveCount(0)
@@ -176,7 +176,7 @@ test('吹き出しが出ている間も非常停止は 1 回で効く', async ({
   await openS13(page, 'PAUSE')
   await moveTo(page, page.getByTestId('s13-save'))
   await wait(page)
-  await expect(page.getByTestId('help-save')).toBeVisible()
+  await expect(page.getByTestId('help-teach-save')).toBeVisible()
   await moveTo(page, page.locator('#estopBtn'))
   await press(page)
   await expect(page.locator('#estopBtn')).toHaveClass(/engaged/)
@@ -206,7 +206,7 @@ test.describe('タッチ', () => {
     await page.clock.runFor(2100)
     await send('touchEnd')
     await wait(page)
-    await expect(page.getByTestId('help-save')).toBeVisible()
+    await expect(page.getByTestId('help-teach-save')).toBeVisible()
     // × を押した click は × に届く（pointerdown で先に消すと下の部品へ抜ける）
     await page.evaluate(() => document.addEventListener('click', (e) => { window.__lastClick = e.target.className }, true))
     const x = await center(page.locator('.help-close'))

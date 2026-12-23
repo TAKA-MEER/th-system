@@ -137,6 +137,7 @@ export default function S12TeachFollow({ onFinish }) {
           toolsStyle={mapLarge ? undefined : { display: 'none' }}
         />
       </div>
+      <HelpTip helpKey="s12-map" flat>
       <button
         type="button"
         className="btn sm s12-map-swap"
@@ -146,6 +147,7 @@ export default function S12TeachFollow({ onFinish }) {
       >
         <span>{S12_MAP_CAPTION}</span>
       </button>
+      </HelpTip>
     </div>
   )
 
@@ -168,13 +170,14 @@ export default function S12TeachFollow({ onFinish }) {
         main={(
           <div className="s12-main">
             <div className={`s12-radar ${mapLarge ? 'small' : 'large'}`}>
-              {/* モックアップの .radar.big.full（S-10 と同じ）。レーダーはカーソルのヘルプを出さない（§3.3.6） */}
+              {/* モックアップの .radar.big.full（S-10 と同じ） */}
               <div className="radar-full">
                 <span className="cap">
                   {hasTarget
                     ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
                     : <b className="warn">{S10_NO_TARGET}</b>}
                 </span>
+                <HelpTip helpKey="s10-radar" flat>
                 <RadarSelect
                   candidates={candidates}
                   selectedIndex={selectedIndex}
@@ -182,6 +185,7 @@ export default function S12TeachFollow({ onFinish }) {
                   onSelect={handleSelectTarget}
                   pad={30}
                 />
+                </HelpTip>
               </div>
             </div>
             {/* モックアップでは入口では小地図を出さない。地図は経路選択で作り直すため。 */}
@@ -248,7 +252,7 @@ export default function S12TeachFollow({ onFinish }) {
                 <span>向く</span>
               </ReasonButton>
             </HelpTip>
-            <HelpTip helpKey="save">
+            <HelpTip helpKey="teach-save">
               <ReasonButton
                 className="btn save wide"
                 data-testid="s12-save"

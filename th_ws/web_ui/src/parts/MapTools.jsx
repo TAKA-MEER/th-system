@@ -7,8 +7,9 @@
 //   - 「入れない所を表示」＝コストマップの入切。入っている間は反転（凡例の中の語は「入れない所」）。
 //   - 「凡例」＝押すと上へ開く 2 列の凡例。× かもう一度押すと閉じる。
 //   - 「左へ回す」「右へ回す」＝地図の向きを 15° ずつ回す（試験準備だけ）。
-// 地図にはカーソルのヘルプを出さないので、この部品にも data-help を付けない。
+// 地図の面には説明を出さないが、端のボタンには出す（§3.3.6）。
 import { useState } from 'react'
+import HelpTip from './HelpTip.jsx'
 import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN } from './mapColors.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
@@ -144,6 +145,7 @@ export default function MapTools({
       ) : null}
       {showRotate ? (
         <>
+          <HelpTip helpKey="map-rotate-left" flat>
           <button
             type="button"
             className="mapToolBtn"
@@ -154,6 +156,8 @@ export default function MapTools({
           >
             <IconRotateLeft />
           </button>
+          </HelpTip>
+          <HelpTip helpKey="map-rotate-right" flat>
           <button
             type="button"
             className="mapToolBtn"
@@ -164,8 +168,10 @@ export default function MapTools({
           >
             <IconRotateRight />
           </button>
+          </HelpTip>
         </>
       ) : null}
+      <HelpTip helpKey="map-costmap" flat>
       <button
         type="button"
         className={`mapToolBtn${costmapOn ? ' on' : ''}`}
@@ -177,6 +183,8 @@ export default function MapTools({
       >
         <IconNoEntry />
       </button>
+      </HelpTip>
+      <HelpTip helpKey="map-legend" flat>
       <button
         type="button"
         className={`mapToolBtn${legendOpen ? ' on' : ''}`}
@@ -188,6 +196,7 @@ export default function MapTools({
       >
         凡例 {/* §3.3.7・§6.1: 「凡例」は語のボタン。アイコンだけは回転と「入れない所を表示」だけ */}
       </button>
+      </HelpTip>
     </div>
   )
 }

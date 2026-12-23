@@ -110,7 +110,7 @@ export default function S10Follow({ onFinish }) {
                   ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
                   : <b className="warn">{S10_NO_TARGET}</b>}
               </span>
-              {/* レーダー（地図と同じく、カーソルのヘルプを出さない。§3.3.6） */}
+              <HelpTip helpKey="s10-radar" flat>
               <RadarSelect
                 candidates={candidates}
                 selectedIndex={selectedIndex}
@@ -118,6 +118,7 @@ export default function S10Follow({ onFinish }) {
                 onSelect={handleSelectTarget}
                 pad={30}
               />
+              </HelpTip>
             </div>
           </div>
         )}

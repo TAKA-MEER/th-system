@@ -11,6 +11,7 @@ import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useMeasureUiPort, openMeasureUi } from '../ros/useMeasureUiPort.js'
 import { useJogPanel } from '../shell/jogPanel.js'
+import HelpTip from '../parts/HelpTip.jsx'
 import HelpButton from '../parts/HelpButton.jsx'
 import { useConfirmWindow } from '../shell/confirmWindow.js'
 import { stateLabel } from '../i18n/states.js'
@@ -73,6 +74,7 @@ export default function S60Measure() {
             {S60_MANUAL}
           </button>
         </div>
+        <HelpTip helpKey="s60-finish" flat>
         <button
           type="button"
           className="btn danger wide mt"
@@ -82,6 +84,7 @@ export default function S60Measure() {
         >
           {S60_FINISH}
         </button>
+        </HelpTip>
       </div>
 
       {confirmArm && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(

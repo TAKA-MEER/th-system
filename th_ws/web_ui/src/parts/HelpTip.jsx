@@ -5,6 +5,7 @@
 // 2 秒より前に指を離せばふつうの押下。長押しで説明が出たあとの指を離した click は、
 // このボタンの分だけ捨てる（ほかのボタンの click には触れない）。
 // 止める操作・押している間だけ動く操作は対象外（helpKey を渡さない。包みもしない）。
+// flat: 包みを箱にしない（display:contents）。絶対配置や flex・grid の中へ、並びを変えずに足すとき。
 // data-help-key は説明を切っていても残す（手順の案内が枠を描く相手を探すのに使う）。
 import { useEffect, useRef } from 'react'
 import { helpText } from '../i18n/help.js'
@@ -42,7 +43,8 @@ function swallowClick(anchor, pointerId) {
   for (const [type, fn] of events) window.addEventListener(type, fn, true)
 }
 
-export default function HelpTip({ helpKey, children }) {
+export default function HelpTip({ helpKey, flat = false, children }) {
+  const className = flat ? 'help-wrap flat' : 'help-wrap'
   const ref = useRef(null)
   const timerRef = useRef(null)
   const pressRef = useRef(null) // { x, y }（タッチ・ペンで押している間だけ）
@@ -59,9 +61,9 @@ export default function HelpTip({ helpKey, children }) {
     if (getHelp()?.anchorEl === ref.current) closeHelp()
   }, [])
 
-  if (!helpKey) return <span className="help-wrap">{children}</span>
+  if (!helpKey) return <span className={className}>{children}</span>
   if (!helpText(helpKey) || !readHelpEnabled()) {
-    return <span className="help-wrap" data-help-key={helpKey}>{children}</span>
+    return <span className={className} data-help-key={helpKey}>{children}</span>
   }
 
   const open = (via) => {
@@ -72,7 +74,7 @@ export default function HelpTip({ helpKey, children }) {
   return (
     <span
       ref={ref}
-      className="help-wrap"
+      className={className}
       data-help-key={helpKey}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'mouse') return

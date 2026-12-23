@@ -57,6 +57,7 @@ import {
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
 import RouteArrows from './RouteArrows.jsx'
+import HelpTip from './HelpTip.jsx'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
 import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE } from '../i18n/screens.js'
@@ -999,14 +1000,18 @@ export default function OnsiteMap({
       <div className="mapctl" data-testid={`${testId}-map-tl`}>
         {rotateTopLeft && rotateEnabled ? (
           <>
+            <HelpTip helpKey="map-rotate-left" flat>
             <button type="button" className="mapToolBtn ico" data-testid={`${testId}-map-rotate-left`}
               aria-label={MAP_TOOLS_ROTATE_LEFT_LABEL} title={MAP_TOOLS_ROTATE_LEFT_LABEL} onClick={handleRotateLeft}>
               <IconRotateLeft />
             </button>
+            </HelpTip>
+            <HelpTip helpKey="map-rotate-right" flat>
             <button type="button" className="mapToolBtn ico" data-testid={`${testId}-map-rotate-right`}
               aria-label={MAP_TOOLS_ROTATE_RIGHT_LABEL} title={MAP_TOOLS_ROTATE_RIGHT_LABEL} onClick={handleRotateRight}>
               <IconRotateRight />
             </button>
+            </HelpTip>
           </>
         ) : null}
         {topLeft}
@@ -1026,6 +1031,7 @@ export default function OnsiteMap({
       // 「全体表示」と縮尺は地図の左下に重ねる（§6.1。右下は地図の道具の置き場）。
       // 行自体はポインタを通す（ピンの吹き出しのボタンを覆って押せなくしない）。
       <div className="row" data-map-bar="" style={{ position: 'absolute', left: 8, bottom: 8, alignItems: 'center', zIndex: 6, pointerEvents: 'none' }}>
+        <HelpTip helpKey="map-reset-view" flat>
         <button
           type="button"
           className="btn sm"
@@ -1035,6 +1041,8 @@ export default function OnsiteMap({
         >
           {S20_MAP_RESET_VIEW}
         </button>
+        </HelpTip>
+        <HelpTip helpKey="map-follow" flat>
         <ReasonButton
           className={`sm mapFollowBtn${following ? ' on' : ''}`}
           wrapStyle={{ pointerEvents: 'auto' }}
@@ -1047,6 +1055,7 @@ export default function OnsiteMap({
         >
           {MAP_FOLLOW_ROBOT}
         </ReasonButton>
+        </HelpTip>
         {/* 数字の桁で行の幅が変わると、避ける範囲が変わって合わせ直してしまうので幅を決めておく */}
         <span className="sm mut" data-testid={`${testId}-map-scale`}
           style={{ display: 'inline-block', width: `calc(${SCALE_BAR_PX + 6}px + 4.5em)` }}>

@@ -201,7 +201,7 @@ export default function S13TeachManual({ onFinish }) {
         )}
         ops={(
           <div className="row s13-ops">
-            <HelpTip helpKey="save">
+            <HelpTip helpKey="teach-save">
               <ReasonButton
                 className="btn save wide"
                 data-testid="s13-save"
