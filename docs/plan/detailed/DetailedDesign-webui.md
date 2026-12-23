@@ -466,6 +466,7 @@ z-index も解除バー 70 > W-6 60）。
 | 項目 | 仕様 |
 | --- | --- |
 | 一覧の行 | `parts/RouteRow.jsx`（S-12・S-13 は `RouteEntryCard`、S-14 は画面本体から使う）。形は `/route/catalog` の `preview_x`・`preview_y`。並べ替えは画面でする（`parts/routeList.js` の `sortRoutes`。`recorded_at` の新しい順、同じ・無いものは名前） |
+| 地図の画像なし | 一覧の印（S-12・S-13・S-14）も、S-14 の「始点の印に置いて再生する…」の 1 行も、`RouteInfo.has_picture` が `false` のときだけ出す。`/route/preview` の返事は待たない。値が無い（古い機体）ときは出さない |
 | 選んだ経路 | **並び順の番号でなく id で持ち、いまの一覧から引く。**表示・`/route/preview`・`ui.route_select`・`/route/delete` は、必ずこの 1 つの値を使う。一覧から消えたら選んでいない扱い |
 | 選んだ経路の地図 | サービス `/route/preview` を、選んだときに 1 件だけ呼ぶ（`ros/useSelectedRouteMap.js`。同じ名前のトピック〈開いた経路の点列〉とは別）。返事は id・`generation`・`recorded_at` を鍵にしまうので、遅れて来た前の経路の返事は出ない。5 秒で返事が無い・失敗は、一覧の形で線だけを描く |
 | 地図の絵 | png（0＝壁・128＝分からない・255＝空き）をそのまま出さず、`mapColors.js` の色に直す（`parts/mapPicture.js`・`useMapPicture.js`）。分かっている範囲を枠に収める |

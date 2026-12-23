@@ -42,6 +42,9 @@ export function pointsFromXY(xs, ys) {
   return pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)) ? pts : []
 }
 
+// 地図の画像が無い経路か（RouteInfo.has_picture）。値を送らない古い機体では「無い」と言わない
+export const hasNoPicture = (route) => route?.has_picture === false
+
 export const routeShape = (route) => pointsFromXY(route?.preview_x, route?.preview_y)
 
 // 行の小さな絵。経路を w×h の枠の中央に、縦横同じ倍率で収める（上が +y。地図と同じ向き）。

@@ -16,6 +16,16 @@
 /* 録り直しの 1 回目（黄の「もう一度押すと上書き」） */
 .rr-armed{flex:none;background:var(--jis-y);color:#161b22;border-radius:4px;padding:8px 10px;font-size:max(15px,var(--fs));font-weight:700;white-space:nowrap}
 .rr.danger{background:var(--panel);border:2px solid var(--jis-y);padding:0 9px}
+/* 確認の間は、どの経路を上書きするかの名前を優先する（印は出さず、狭い所〈S-12 の横長〉では日時の所に札を出す） */
+.rr.danger .rr-tag{display:none}
+.rr.danger .rr-meta{overflow:hidden}
+.drv-entry .rtl-list{container-type:inline-size}
+@container (max-width:480px){
+  .rr.danger{position:relative}
+  .rr.danger .rr-text{align-self:flex-start;padding-top:2px}
+  .rr.danger .rr-meta{display:none}
+  .rr-armed{position:absolute;left:93px;bottom:3px;padding:2px 10px;line-height:1.25}
+}
 .rr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* 選んだ経路の大きな地図 */

@@ -116,11 +116,32 @@ test('地図の画像の無い経路は線だけを描き、印と 1 行を出�
   await open(page)
   const before = [await box(page, 's14-proceed'), await box(page, 's14-delete')]
   await row(page, 'route_c').click()
-  await expect(row(page, 'route_c').getByTestId('s14-route-no-map')).toBeVisible()
+  await expect(row(page, 'route_c').getByTestId('route-no-map')).toBeVisible()
   await expect(page.getByTestId('s14-select-no-map')).toBeVisible()
   await expect(page.getByTestId('s14-route-map-line')).toHaveCount(1)
   await expect(page.getByTestId('s14-route-map-image')).toHaveCount(0)
   expect([await box(page, 's14-proceed'), await box(page, 's14-delete')]).toEqual(before)
+})
+
+test('地図の画像なしの印は、選ばなくても has_picture が false の行にだけ出る。値が無ければ出さない', async ({ page }) => {
+  const { has_picture: _, ...unknown } = byId('route_k') // 値を送らない機体
+  await open(page, { routes: [...ROUTES.filter((r) => r.id !== 'route_k'), unknown] })
+  const marked = () => page.locator('[role="radio"]:has([data-testid="route-no-map"])').evaluateAll((els) => els.map((e) => e.dataset.testid))
+  expect(await marked()).toEqual(['s14-select-route_c'])
+  expect(await calls(page, '__thRoutePreviewCalls')).toEqual([])
+  await row(page, 'route_k').click()
+  await expect(page.getByTestId('s14-route-map-line')).toHaveCount(1)
+  await expect(page.getByTestId('s14-select-no-map')).toHaveCount(0)
+  expect(await marked()).toEqual(['s14-select-route_c'])
+})
+
+test('画像なしの 1 行は、地図の返事を待たずに出る', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => { window.__thTestRoutePreviewMap = () => new Promise(() => {}) })
+  await row(page, 'route_c').click()
+  await expect(page.getByTestId('s14-select-no-map')).toBeVisible()
+  await row(page, 'route_r').click()
+  await expect(page.getByTestId('s14-select-no-map')).toHaveCount(0)
 })
 
 test('地図を取れなかったときは線だけ。画像なしとは出さない', async ({ page }) => {
@@ -265,6 +286,8 @@ test('S-13 の録り直しも同じ行で、押した行の経路を上書きす
   await openWithRobot(page, 'S13', { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL' }, { routes: ROUTES })
   const rows = page.getByTestId('s13-route-row')
   await expect(rows.nth(1)).toContainText('廊下の往復')
+  await expect(page.getByTestId('route-no-map')).toHaveCount(1)
+  await expect(rows.nth(3).getByTestId('route-no-map')).toBeVisible()
   await expect(rows.nth(1).getByTestId('route-date')).toHaveText('1/18 15:07')
   await rows.nth(1).click()
   await expect(rows.nth(1)).toContainText('もう一度押すと上書き')
@@ -272,3 +295,24 @@ test('S-13 の録り直しも同じ行で、押した行の経路を上書きす
   const sent = await page.evaluate(() => window.__thTriggerCalls.filter((c) => c.argJson?.id).map((c) => c.argJson.id))
   expect(sent).toEqual(['route_r'])
 })
+
+// どの経路を上書きするかは、確認の間こそ読めないといけない
+for (const [screen, mode] of [['S12', 'TEACH_FOLLOW'], ['S13', 'TEACH_MANUAL']]) {
+  for (const fs of ['normal', 'xlarge']) {
+    test(`${screen} ${fs}: 「もう一度押すと上書き」の間も、画像なしの経路の名前が全部読める`, async ({ page }) => {
+      await page.addInitScript((v) => localStorage.setItem('th.fontScale', v), fs)
+      await openWithRobot(page, screen, { mode, state: 'ROUTE_SEL', tracker_enabled: true },
+        { routes: ROUTES, targets: { candidates: [{ x: 1.2, y: 0.4 }], selected_index: 0, confidence: 0.87, is_lost: false, lost_reason: '' } })
+      const r = page.getByTestId(`${screen.toLowerCase()}-route-row`).nth(3)
+      const h = (await r.boundingBox()).height
+      await r.click()
+      await expect(r).toContainText('もう一度押すと上書き')
+      expect((await r.boundingBox()).height).toBe(h)
+      const name = await r.locator('b').evaluate((el) => {
+        const [n, l] = [el.getBoundingClientRect(), el.closest('button').querySelector('.rr-armed').getBoundingClientRect()]
+        return { cut: el.scrollWidth > el.clientWidth, over: n.right > l.left && n.left < l.right && n.bottom > l.top && n.top < l.bottom }
+      })
+      expect(name).toEqual({ cut: false, over: false })
+    })
+  }
+}

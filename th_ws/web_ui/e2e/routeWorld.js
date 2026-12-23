@@ -76,14 +76,14 @@ export const stamp = (...ymdhm) => {
 export function route(id, name, recorded_at, length_m, corners = SHAPES[id]) {
   const pts = corners ? along(corners, 40) : []
   return {
-    id, name, generation: 1, length_m, point_count: 100, start_yaw: 0, recorded_at,
+    id, name, generation: 1, length_m, point_count: 100, start_yaw: 0, recorded_at, has_picture: true,
     preview_x: pts.map((p) => p[0]), preview_y: pts.map((p) => p[1]),
   }
 }
 const YEAR = new Date().getFullYear()
 // 機体は順を約束しない（並べ替えは画面）ので、わざと新しい順にしない
 export const ROUTES = [
-  route('route_c', '試験ブロックC', stamp(YEAR - 1, 12, 16, 16, 30), 4.8),
+  { ...route('route_c', '試験ブロックC', stamp(YEAR - 1, 12, 16, 16, 30), 4.8), has_picture: false },
   route('route_c2', '試験ブロックC2', stamp(YEAR, 1, 21, 10, 42), 5.1),
   route('route_k', '会議室まわり', stamp(YEAR - 1, 12, 9, 9, 15), 18.2),
   route('route_20261216_171900', 'route_20261216_171900', stamp(YEAR - 1, 12, 16, 17, 19), 8.4),

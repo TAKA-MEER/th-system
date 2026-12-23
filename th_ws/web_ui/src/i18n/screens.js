@@ -487,7 +487,7 @@ export const S14_QUALITY_SEARCHING_HINT = '地図を読み込んでいます。�
 export const S14_MAP_LOADING = '地図を読み込んでいます'
 export const S14_LOADING_CHIP = '読み込み中'   // ヘッダの札（§3.7 の地図の読み込み。モックアップ）
 // 経路一覧の「地図の画像なし」の印と、選んだときの 1 行（Spec-webui.md §3.7・A-21）。
-// 地図の有無は機体が送る /route/status の has_map で分かる（読み込んだ経路だけ）。
+// 地図の有無は、機体が一覧に載せる RouteInfo.has_picture で分かる。
 export const S14_NO_MAP_TAG = '地図の画像なし'
 export const S14_NO_MAP_LINE = '始点の印に置いて再生する（途中からの再開はできない）'
 // 終端（§3.7）。① に経路名と併せて出す。

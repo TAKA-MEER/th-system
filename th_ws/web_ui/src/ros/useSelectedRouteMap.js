@@ -26,8 +26,7 @@ function request(ros, id) {
   return Promise.resolve((typeof stub === 'function' ? stub(id) : stub) ?? { success: false, message: '' })
 }
 
-// 戻り値: { preview, of(route) }。preview はいまの経路の返事（無ければ null）、
-// of(route) は覚えている返事（呼びには行かない）。
+// 戻り値: いまの経路の返事（まだ無い・失敗したときは null）
 export function useSelectedRouteMap(ros, route) {
   const cache = useRef(new Map())
   const pending = useRef(new Set())
@@ -48,8 +47,5 @@ export function useSelectedRouteMap(ros, route) {
     request(ros, id).then(done, () => done(null))
   }, [key, id, ros])
 
-  return {
-    preview: cache.current.get(key) ?? null,
-    of: (r) => cache.current.get(routeKey(r)) ?? null,
-  }
+  return cache.current.get(key) ?? null
 }

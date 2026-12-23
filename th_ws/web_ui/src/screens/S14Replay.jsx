@@ -26,7 +26,6 @@ import { useRouteDelete } from '../ros/useRouteDelete.js'
 import { useRouteTrash } from '../ros/useRouteTrash.js'
 import { useSelectedRouteMap } from '../ros/useSelectedRouteMap.js'
 import { sortRoutes } from '../parts/routeList.js'
-import { hasPicture } from '../parts/mapPicture.js'
 import RouteRow from '../parts/RouteRow.jsx'
 import RoutePane from '../parts/RoutePane.jsx'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
@@ -126,7 +125,7 @@ export default function S14Replay({ onFinish }) {
   // 選んだ経路は id で持ち、いまの一覧から引く。地図・「この経路で進む」・「削除」は必ずこの
   // selected を使う（並びが変わっても、別の経路に効かない）。一覧から消えた経路は選んでいない扱い。
   const selected = routes.find((r) => r.id === selectedId) ?? null
-  const selectedMap = useSelectedRouteMap(ros, selecting ? selected : null)
+  const selectedPreview = useSelectedRouteMap(ros, selecting ? selected : null)
 
   // #80: 画面を開いたとき経路が 1 件だけなら選んでおく。決めるのは開いたときの 1 回だけで、
   // 消した直後（戻せる経路がある間）は残りが 1 件でも選ばない（D158）。
@@ -307,15 +306,6 @@ export default function S14Replay({ onFinish }) {
     ? S14_XTRACK_VALUE(routeStatus.cross_track_m, routeStatus.cross_track_max_m)
     : S14_XTRACK_EMPTY
 
-  // 地図の画像が無い経路か。分かるのは、一度選んだ経路（/route/preview の返事）と、いま開いて
-  // いる経路（/route/status の has_map）だけ。分からない経路には印を付けない。
-  function isNoMap(r) {
-    if (!r) return false
-    const seen = selectedMap.of(r)
-    if (seen) return !hasPicture(seen.picture)
-    return routeStatus?.has_map === false && routeStatus?.current?.id === r.id
-  }
-
   // D130: 着くと向きは反対に切り替わるので、着いた端の語は機体の arrived_end で決める。
   const arrivedLabel = routeStatus?.arrived_end === 'start' ? S14_START_LABEL : S14_END
   // ヘッダの札（§3.7）: 端まで走り切った一時停止はその端の名前、地図の読み込み中は「読み込み中」。
@@ -398,15 +388,14 @@ export default function S14Replay({ onFinish }) {
                     }
                   }}
                 >
-                  <RouteRow route={r} noMap={isNoMap(r)} />
+                  <RouteRow route={r} />
                 </div>
               ))}
             </div>
           )}
           <RoutePane
             route={selected}
-            preview={selectedMap.preview}
-            noMap={isNoMap(selected)}
+            preview={selectedPreview}
             emptyText={empty ? null : S14_PROCEED_NO_SELECT}
           />
           <div className="s14-del" data-mc="entry-fixed">

@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fitPicture } from './mapPicture.js'
 import { useMapPicture } from './useMapPicture.js'
-import { pointsFromXY, routeShape } from './routeList.js'
+import { hasNoPicture, pointsFromXY, routeShape } from './routeList.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 import { S14_END, S14_NO_MAP_LINE, S14_START_LABEL } from '../i18n/screens.js'
 import './routeList.css'
@@ -28,9 +28,10 @@ function useSize() {
   return [ref, size]
 }
 
-// emptyText: 選んでいないときに出す語。preview: /route/preview の返事（この経路のもの。無ければ null）。noMap: 地図の画像が無いと分かっている
-export default function RoutePane({ route, preview, noMap, emptyText }) {
+// emptyText: 選んでいないときに出す語。preview: /route/preview の返事（この経路のもの。無ければ null）
+export default function RoutePane({ route, preview, emptyText }) {
   const [ref, { w, h }] = useSize()
+  const noMap = hasNoPicture(route) // 返事を待たずに分かる
   const pic = useMapPicture(route ? preview?.picture : null)
   const full = pointsFromXY(preview?.path_x, preview?.path_y)
   const pts = !route ? [] : (full.length ? full : routeShape(route))
@@ -69,7 +70,7 @@ export default function RoutePane({ route, preview, noMap, emptyText }) {
           )}
         </svg>
       )}
-      {route && noMap && <div className="note" data-testid="s14-select-no-map">{S14_NO_MAP_LINE}</div>}
+      {noMap && <div className="note" data-testid="s14-select-no-map">{S14_NO_MAP_LINE}</div>}
     </div>
   )
 }
