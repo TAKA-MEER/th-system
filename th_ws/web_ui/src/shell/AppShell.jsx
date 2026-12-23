@@ -8,6 +8,7 @@ import { useTrigger } from '../ros/useTrigger.js'
 import { useActiveScreenPublisher } from '../ros/useActiveScreenPublisher.js'
 import { getClientId } from '../ros/clientId.js'
 import { useLimiterStatus } from '../ros/useLimiterStatus.js'
+import { useFollowHold } from '../ros/useFollowHold.js'
 import { TOPICS, MSG_TYPES } from '../ros/topics.js'
 import attributes from '../generated/attributes.json'
 import Header from './Header.jsx'
@@ -92,6 +93,8 @@ function AppShellInner({ screenName, screenId, children }) {
     sendTrigger('ui.screen', { screen_id: screenId }, clientIdRef.current).catch(() => {})
   }, [sendTrigger, screenId, canDeclare])
   const limiterStatus = useLimiterStatus(ros)
+  // D147: 追従が自分から止まった理由（追従走行・教示（追従）の帯と札）。
+  const followHold = useFollowHold(ros, mode)
 
   // WS-9X: ?dev=1 か localStorage['th.devMode']。S-50 開発モードタブの
   // トグルが DEV_MODE_EVENT を投げてくるので、リロード無しで追従する。
@@ -293,7 +296,9 @@ function AppShellInner({ screenName, screenId, children }) {
   const w1SinceSec = Number(state?.since?.sec) || 0
   // WS-9R: 速度上限が 0 に落ちている理由（在席未確認・障害物・指令途絶など）。
   // #49: obstacle だけはスティックを離したあとも 5 秒残す（残す判断は limits.js の純関数）。
-  const rawStopReasonKey = stopReason(state, limiterStatus, fault, attributes)
+  // 残すのは安全装置が止めたものだけ。追従の理由は機体が解けるのを待ってから消すので、
+  // そのまま従う。person_close になったら、残っていた障害物の文も捨てる（D147）。
+  const rawStopReasonKey = stopReason(state, limiterStatus, fault, attributes, followHold)
   const obstacleHoldRef = useRef(null)
   const canMoveSinceRef = useRef(null)
   const [, setObstacleTick] = useState(0)
@@ -301,8 +306,13 @@ function AppShellInner({ screenName, screenId, children }) {
     && ((attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true)
   useEffect(() => {
     const now = Date.now()
-    if (rawStopReasonKey === 'obstacle') {
-      obstacleHoldRef.current = { untilMs: now + OBSTACLE_HOLD_MS, mode, screenId }
+    if (rawStopReasonKey === 'person_close') {
+      obstacleHoldRef.current = null
+      canMoveSinceRef.current = null
+    } else if (rawStopReasonKey === 'obstacle') {
+      if (limiterStatus?.action === 'STOP') {
+        obstacleHoldRef.current = { untilMs: now + OBSTACLE_HOLD_MS, mode, screenId }
+      }
       canMoveSinceRef.current = null
     } else if (canMoveNow) {
       if (canMoveSinceRef.current == null) canMoveSinceRef.current = now
@@ -337,6 +347,7 @@ function AppShellInner({ screenName, screenId, children }) {
   const [, setWaitChipTick] = useState(0)
   const waitChip = waitingChip({
     state, limiterStatus, faultActive: !!fault?.active, nowMs: Date.now(), prev: waitChipRef.current,
+    followHold,
   })
   waitChipRef.current = waitChip.hold
   const waitChipUntilMs = waitChip.hold ? waitChip.hold.untilMs : null

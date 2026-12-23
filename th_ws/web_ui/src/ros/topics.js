@@ -42,6 +42,8 @@ export const TOPICS = {
   // applied_limit_mps）。publisher は 20Hz best_effort なので SubscribeOptions
   // も合わせる。S-11 の障害物警告表示に使う。
   LIMITER_STATUS: '/safety/limiter_status',
+  // D147: 追従が自分から止まった理由と、止めている物の点（follow_runner。useFollowHold.js）。
+  FOLLOW_HOLD: '/follow/hold',
   // P5 / demo-teach-replay: 教示（手動）S-13 と 教示再生 S-14 が使う経路一覧・
   // 記録状況。route_recorder（教示中）/ replay_runner（再生中）が publish する。
   ROUTE_CATALOG: '/route/catalog',
@@ -162,6 +164,7 @@ export const MSG_TYPES = {
   //（既存メッセージ型）。best_effort publisher なので subscribeOptions を
   // 使う側で合わせること（この定数は型名だけ）。
   LIMITER_STATUS: 'th_system_msgs/LimiterStatus',
+  FOLLOW_HOLD: 'th_system_msgs/FollowHold',
   // P5 / demo-teach-replay: RouteList / RouteStatus は names.json に載っている
   //（P4.5 で /route/catalog・/route/status を endpoints に追加済み）。
   ROUTE_LIST: 'th_system_msgs/RouteList',
