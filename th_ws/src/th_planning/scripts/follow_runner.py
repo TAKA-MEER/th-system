@@ -15,6 +15,9 @@
 # 離れたら（モード・状態が外れたら）0 までランプしてから沈黙する
 # （replay_runner と同じ作法）。/cmd_vel へは出さない。
 #
+# 止まった理由（/follow/hold。画面用）: confirm / run の役の間、5 Hz で出し
+# （理由が変わったら待たずに出す）、役から外れたら reason="" を 1 回出して黙る。
+#
 # ロストの扱い（DetailedDesign-transit §1.5 / Spec §1.2 / brief §6）:
 #   - is_lost=True は直ちに停止する。evt.target_lost は通常 bridge が出すので
 #     重ねて出さない。ただし ESTOP/CARRY の間に bridge の evt が捨てられる
@@ -42,13 +45,13 @@ from sensor_msgs.msg import LaserScan
 
 import tf2_ros
 
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import Point32, Twist
 from nav_msgs.msg import Odometry, Path
 from geometry_msgs.msg import PoseStamped
-from th_system_msgs.msg import (PersonTargets, RouteStatus, StateEffect,
-                                StateEvent, SystemState)
+from th_system_msgs.msg import (FollowHold, PersonTargets, RouteStatus,
+                                StateEffect, StateEvent, SystemState)
 
-from th_planning.follow_core import FollowCore, FollowParams
+from th_planning.follow_core import FollowCore, FollowParams, hold_reason
 from th_planning.follow_roles import (CONFIRM as ROLE_CONFIRM, NONE as ROLE_NONE,
                                       PAUSE as ROLE_PAUSE, RUN as ROLE_RUN,
                                       adds_trail_points, follow_role,
@@ -138,6 +141,8 @@ class FollowRunner(Node):
         self._prev_trio = False           # 直前ティックに CONFIRM/RUN/PAUSE だったか
         self._path_ticks = 0
         self._path_published_nonempty = False
+        self._hold_ticks = 0
+        self._hold_published = None       # 直前に出した理由。None = 黙っている
         self._prev_mode_state = ("", "")
         self._entry_ms: int | None = None
         self._lost_emitted = False        # この入室エピソードで evt.target_lost を出したか
@@ -205,6 +210,7 @@ class FollowRunner(Node):
                               history=QoSHistoryPolicy.KEEP_LAST)
         self._pub_trail = self.create_publisher(Path, '/follow/trail', path_qos)
         self._pub_path = self.create_publisher(Path, '/follow/path', path_qos)
+        self._pub_hold = self.create_publisher(FollowHold, '/follow/hold', path_qos)
 
         self.create_timer(self._period_s, self._tick)
 
@@ -511,6 +517,32 @@ class FollowRunner(Node):
         self._pub_path.publish(path_msg)
         self._path_published_nonempty = bool(trail_msg.poses or path_msg.poses)
 
+    # ── 止まった理由 ──────────────────────────────────────
+    def _publish_hold(self, reason: str, points=()):
+        """5 Hz で出す。理由が変わった周期は待たずに出す。"""
+        self._hold_ticks += 1
+        period_ticks = max(1, round(0.2 / self._period_s))
+        if reason == self._hold_published and self._hold_ticks < period_ticks:
+            return
+        self._hold_ticks = 0
+        self._hold_published = reason
+        self._send_hold(reason, points)
+
+    def _release_hold(self):
+        """役から外れた: 古い理由が残らないよう "" を 1 回出して黙る。"""
+        if self._hold_published is None:
+            return
+        self._hold_published = None
+        self._send_hold('', ())
+
+    def _send_hold(self, reason: str, points):
+        msg = FollowHold()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = self._base_frame
+        msg.reason = reason
+        msg.points = [Point32(x=float(x), y=float(y)) for x, y in points]
+        self._pub_hold.publish(msg)
+
     # ── イベント ────────────────────────────────────────
     def _emit_lost(self):
         ev = StateEvent()
@@ -558,6 +590,7 @@ class FollowRunner(Node):
             # 走っていれば 0 まで落として黙る。0 を出し続けると、ほかのモードで
             # 優先度の低い /cmd_vel_nav（Nav2）までふさいでしまう。
             self._ramp_down(dt_s)
+            self._release_hold()
             return
 
         state_fresh = (self._state_rx_ms is not None
@@ -602,6 +635,9 @@ class FollowRunner(Node):
         self._prev_mode_state = (mode, state) if state_fresh else self._prev_mode_state
         was_trio = self._prev_trio
         self._prev_trio = trio
+
+        if role not in (ROLE_CONFIRM, ROLE_RUN):
+            self._release_hold()
 
         if role not in (ROLE_CONFIRM, ROLE_RUN, ROLE_PAUSE):
             self._ramp_down(dt_s)
@@ -671,6 +707,7 @@ class FollowRunner(Node):
             self._core.update('RUN', None, None, None, None, None, dt_s, now_ms)
             self._publish(0.0, 0.0)
             self._note_reason('record_waiting')
+            self._publish_hold('')
             return
 
         scan = self._scan_base()
@@ -683,6 +720,7 @@ class FollowRunner(Node):
                                 scan_angles, scan_ranges, dt_s, now_ms)
         self._publish(out.v, out.w)
         self._note_reason(out.reason)
+        self._publish_hold(hold_reason(out.reason), out.hold_points)
         self._publish_paths(pose)
 
 

@@ -89,6 +89,25 @@ class FollowOutput:
     w: float = 0.0
     reason: str = "tracking"
     remaining_m: float = math.inf
+    # reason が "obstacle" のときだけ: 止めている物の点（update に渡した
+    # robot_pose の機体基準。x=前・y=左。近い順に HOLD_POINTS_MAX まで）。
+    hold_points: Tuple[Point2D, ...] = ()
+
+
+HOLD_POINTS_MAX = 64
+
+
+def hold_reason(reason: str) -> str:
+    """FollowOutput.reason を画面へ届ける理由（/follow/hold）にまとめる。
+
+    "obstacle"（塞がりが解けて待つ "obstacle_hold" を含む）か "person_close"。
+    それ以外（no_scan・no_pose・no_target・tracking など）は ""。
+    """
+    if reason in ("obstacle", "obstacle_hold"):
+        return "obstacle"
+    if reason == "person_close":
+        return "person_close"
+    return ""
 
 
 def _finite(x) -> bool:
@@ -343,7 +362,10 @@ class FollowCore:
             points.append((ox, oy))
         return points
 
-    def _path_blocked(self, triggers, scan_points: List[Point2D], offset: float) -> bool:
+    def _path_blocked(self, triggers, scan_points: List[Point2D], offset: float,
+                      hit_points: Optional[List[Point2D]] = None) -> bool:
+        """offset の道が塞がれているか。hit_points を渡すと、早く打ち切らずに
+        道に当たった点を全部そこへ足す（判定の式は同じ）。"""
         if not triggers:
             return False
         p = self.params
@@ -359,10 +381,27 @@ class FollowCore:
                 if abs(-dx * s + dy * c - offset) > half_w:
                     continue
                 hits += 1
+                if hit_points is not None:
+                    hit_points.append((ox, oy))
                 break
-            if hits >= min_points:
+            if hit_points is None and hits >= min_points:
                 return True
-        return False
+        return hits >= min_points
+
+    def _blocking_points(self, triggers, scan_points: List[Point2D],
+                         robot_pose: Pose2D) -> Tuple[Point2D, ...]:
+        """いまの横ずれの道を塞いでいる点を機体基準で返す（近い順・上限あり）。
+
+        全候補が塞がれたと決まった周期だけ呼ぶ。走り方には使わない。
+        """
+        hits: List[Point2D] = []
+        self._path_blocked(triggers, scan_points, self.lateral_offset_m, hits)
+        rx, ry, yaw = robot_pose
+        c, s = math.cos(yaw), math.sin(yaw)
+        rel = [((ox - rx) * c + (oy - ry) * s, -(ox - rx) * s + (oy - ry) * c)
+               for ox, oy in hits]
+        rel.sort(key=lambda q: math.hypot(q[0], q[1]))
+        return tuple(rel[:HOLD_POINTS_MAX])
 
     def _held_near(self, rx: float, ry: float, remaining: float, pushing: bool,
                    now_ms: float) -> bool:
@@ -489,7 +528,10 @@ class FollowCore:
             self._clear_since_ms = None
             if self._held_near(rx, ry, remaining, True, now_ms):
                 return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
-            return self._ramp(0.0, 0.0, dt_s, "obstacle", remaining)
+            out = self._ramp(0.0, 0.0, dt_s, "obstacle", remaining)
+            out.hold_points = self._blocking_points(triggers, scan_points,
+                                                    (rx, ry, ryaw))
+            return out
         self.lateral_offset_m = chosen
         self.follow_path = self._path_from_projection(
             projection, segments, along, chosen)

@@ -20,6 +20,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PanelArrival.msg"
   "msg/PersonStatus.msg"
   "msg/FollowStatus.msg"
+  "msg/FollowHold.msg"
   "msg/SearchStatus.msg"
   "msg/SummonStatus.msg"
   # ── メッセージ（新。WP-MSG-01） ──────────────
