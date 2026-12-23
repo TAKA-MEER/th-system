@@ -554,9 +554,77 @@ class TestPinReregister(unittest.TestCase):
         self._assert_dropped()
         self.assertEqual(self._snapshot(pin.id), before)
 
+    # ── 新しい登録（いまの姿勢・地図タップ）の判断待ちも取り下げる ──
+    def _send_robot_tf(self, x, y):
+        tf = TransformStamped()
+        tf.header.frame_id, tf.child_frame_id = 'map', 'base_link'
+        tf.transform.translation.x, tf.transform.translation.y = x, y
+        tf.transform.rotation.w = 1.0
+        StaticTransformBroadcaster(self.node).sendTransform(tf)
+        time.sleep(0.8)
+
+    def _hold_new(self, method):
+        """新しい地点のピンを壁の近くに登録しようとして、判断待ちにする。"""
+        with self._lock:
+            self._warnings.clear()
+        if method == 'MAP_TAP':
+            res = self._register_map_tap(self._NEAR, (0.725, 0.5), kind='PANEL')
+        else:
+            res = self._call_service(
+                RegisterPin, '/onsite/register_pin',
+                RegisterPin.Request(kind='PANEL', method='ROBOT_POSE'))
+        self.assertFalse(res.success, f'{method}: 警告なしに登録された')
+        self.assertIsNotNone(self._wait_active_warning(), f'{method}: 警告が出ない')
+
+    def test_b_new_pending_dropped_when_mode_changes(self):
+        self._publish_fake_map()
+        self._send_robot_tf(*self._NEAR)
+        for method in ('MAP_TAP', 'ROBOT_POSE'):
+            with self.subTest(method=method):
+                self._publish_mode('PREP', 'MAPPING')
+                self._hold_new(method)
+                ids = self._ids()
+                self._publish_mode('PREP', 'SAVING')  # モードが同じなら残る
+                self.assertTrue(self._warning_active(), 'モードが同じなのに取り下げた')
+                self._publish_mode('IDLE', 'RUN')
+                self._assert_dropped()
+                self.assertEqual(self._ids(), ids, '取り下げたのにピンが増えた')
+
+    def test_b_new_pending_dropped_when_map_is_replaced(self):
+        self._publish_fake_map()
+        self._send_robot_tf(*self._NEAR)
+        for method in ('MAP_TAP', 'ROBOT_POSE'):
+            with self.subTest(method=method):
+                self._set_current_map(f'{method}-A')
+                time.sleep(0.3)
+                self._hold_new(method)
+                ids = self._ids()
+                self._set_current_map(f'{method}-A')
+                time.sleep(0.3)
+                self.assertTrue(self._warning_active(), '同じ地図の知らせで取り下げた')
+                self._set_current_map(f'{method}-B')
+                self._assert_dropped()
+                self.assertEqual(self._ids(), ids, '取り下げたのにピンが増えた')
+
+    def test_b_new_pending_places_while_nothing_changes(self):
+        self._publish_fake_map()
+        self._publish_mode('PREP', 'MAPPING')
+        self._set_current_map('keep-A')
+        time.sleep(0.3)
+        self._hold_new('MAP_TAP')
+        count = len(self._ids())
+        self._publish_mode('PREP', 'MAPPING')
+        self._set_current_map('keep-A')
+        res = self._resolve('place')
+        self.assertTrue(res.success, res.message)
+        self.assertTrue(self._wait_until(lambda: len(self._ids()) == count + 1))
+
     def test_b_two_point_pending_is_not_overwritten(self):
         pin = self._new_panel()
         before = self._snapshot(pin.id)
+        self._publish_mode('PREP', 'REGISTER')
+        self._set_current_map('two-A')
+        time.sleep(0.3)
         tf = TransformStamped()
         tf.header.frame_id, tf.child_frame_id = 'map', 'base_link'
         tf.transform.rotation.w = 1.0
@@ -587,6 +655,10 @@ class TestPinReregister(unittest.TestCase):
         self.assertTrue(res.success, res.message)
         time.sleep(0.5)
         self.assertEqual(self._snapshot(pin.id), before)
+        # 状態機械が REGISTER で待っているので、モードや地図の知らせでは捨てない
+        self._publish_mode('IDLE', 'RUN')
+        self._set_current_map('two-B')
+        time.sleep(0.5)
         res = self._resolve('cancel')
         self.assertTrue(res.success, f'2 点指示の判断待ちが消えた: {res.message}')
 
