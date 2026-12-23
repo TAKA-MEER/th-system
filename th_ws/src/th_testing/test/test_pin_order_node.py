@@ -183,6 +183,8 @@ class TestPinOrder(unittest.TestCase):
                          'pins.yaml に順番が保存されていない')
         res = self._call_edit(id='p2', move=1)
         self.assertTrue(res.success, res.message)
+        # 画面にそのまま出る文。id も「配電盤」も入れない（D150・D151）
+        self.assertEqual(res.message, '順番を変えました')
         self.assertTrue(self._wait_ids(['home', 'p1', 'p2', 'p3']))
 
     def test_reorder_pressed_order_then_rest(self):
@@ -197,6 +199,11 @@ class TestPinOrder(unittest.TestCase):
         before = self._read_file_ids()
         res = self._call_edit(id='p1', order_ids=['p2', 'nope'])
         self.assertFalse(res.success)
+        self.assertEqual(res.message, '地点のピンが見つかりません')
+        res = self._call_edit(id='p1', order_ids=['p2', 'p2'])
+        self.assertEqual(res.message, '順番に重複があります')
+        res = self._call_edit(id='nope', move=1)
+        self.assertEqual(res.message, 'ピンが見つかりません')
         first_panel = None
         with self._lock:
             for p in self.pins:
@@ -206,8 +213,10 @@ class TestPinOrder(unittest.TestCase):
         self.assertIsNotNone(first_panel)
         res = self._call_edit(id=first_panel, move=-1)
         self.assertFalse(res.success, '端の盤を外へ動かせた')
+        self.assertEqual(res.message, '端の地点はそれ以上動かせません')
         res = self._call_edit(id='home', move=1)
         self.assertFalse(res.success, 'HOME の順番を変えられた')
+        self.assertEqual(res.message, '順番を変えられるのは地点だけです')
         self.assertEqual(self._read_file_ids(), before,
                          '拒否したのに pins.yaml が変わった')
 

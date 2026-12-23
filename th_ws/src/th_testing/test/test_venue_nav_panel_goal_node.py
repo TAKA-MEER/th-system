@@ -94,6 +94,8 @@ class TestVenueNavPanelGoal(BlockedHoldBase):
         self.assertIsNotNone(res)
         self.assertTrue(res.success,
                         f'select_pin({panel_id}) が拒否された: {res.message}')
+        # 画面にそのまま出る文。id を入れない（D150）
+        self.assertEqual(res.message, '行き先を設定しました')
         return res
 
     def _assert_goal(self, msg, panel_id, xy, yaw):
@@ -114,6 +116,13 @@ class TestVenueNavPanelGoal(BlockedHoldBase):
         first = self._wait_last_panel_goal('')
         self.assertIsNotNone(first, '起動直後に panel_id=\'\' が届かない')
         self._assert_goal(first, '', None, None)
+
+        # 1b. 無いピンの拒否の文にも id を入れない（D150）
+        req = GoToPanel.Request()
+        req.panel_id = 'panel_99'
+        res = self._call_srv(GoToPanel, '/onsite/select_pin', req)
+        self.assertFalse(res.success)
+        self.assertEqual(res.message, 'ピンが見つかりません')
 
         # 2. PANEL_NAV でないまま select_pin(p1) 成功 → まだ ''
         self._reset_to_home()

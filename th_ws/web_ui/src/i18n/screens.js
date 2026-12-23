@@ -539,21 +539,21 @@ export const S20_SUBTAB_REGISTER = '登録'
 export const S20_SUBTAB_PINS = 'ピン'
 export const S20_REGISTER_TITLE = '登録'
 export const S20_REG_HOME = '人の位置で待機場所を登録'
-export const S20_REG_PANEL = '人の位置で配電盤を登録'
+export const S20_REG_PANEL = '人の位置で地点を登録'
 // brief-onsite-register-fix REG-2: 機体姿勢での登録（/onsite/register_pin,
 // method=ROBOT_POSE）。2 点指示（人が立つ場所を指定）と違い、機体の現在位置・
 // 向きでその場で登録する。
 export const S20_REG_HOME_HERE = 'いまの姿勢で待機場所を登録'
-export const S20_REG_PANEL_HERE = 'いまの姿勢で配電盤を登録'
+export const S20_REG_PANEL_HERE = 'いまの姿勢で地点を登録'
 export const S20_REG_HERE_NOTE =
-  '「待機場所/配電盤を登録」は 2 点指示（人が立つ場所）、「いまの姿勢で登録」は機体の現在位置で登録します'
+  '「待機場所/地点を登録」は 2 点指示（人が立つ場所）、「いまの姿勢で登録」は機体の現在位置で登録します'
 export const S20_REG_HERE_OK = (kind) =>
-  `${kind === 'HOME' ? '待機場所' : '配電盤'}を機体のいまの姿勢で登録しました`
+  `${kind === 'HOME' ? '待機場所' : '地点'}を機体のいまの姿勢で登録しました`
 // 失敗で機体の message が空のときの既定文言（失敗の知らせは自動で消えず残るため）。
 export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
 // brief-MAPTAP-FRONTEND: 地図タップ登録（方式C）。Spec-onsite.md §3.7。
 export const S20_REG_HOME_MAPTAP = '地図タップで待機場所を登録'
-export const S20_REG_PANEL_MAPTAP = '地図タップで配電盤を登録'
+export const S20_REG_PANEL_MAPTAP = '地図タップで地点を登録'
 export const S20_MAPTAP_CONFIRM = 'この位置で確定'
 export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くドラッグしてください'
 export const S20_MAPTAP_CANCEL = 'キャンセル'
@@ -571,7 +571,7 @@ export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記�
 // WS-9AB (2026-09-10): 壁近接警告の 3 択ダイアログ。
 export const S20_PINWARN_MSG = (near, min) =>
   `このピンは壁から ${near} m しか離れていません（推奨 ${min} m 以上）。`
-  + 'この位置だと配電盤へ経路が引けず、機体が止まる可能性があります。'
+  + 'この位置だと地点へ経路が引けず、機体が止まる可能性があります。'
 // #74: 下がっても壁から離れない向きでは「離して登録」を出さず、これを出す。
 export const S20_PINWARN_NO_RETREAT = 'この向きでは、下がっても壁から離れません。「やめる」を押して、向きか位置を変えて登録し直してください'
 export const S20_PINWARN_PLACE = 'このまま登録'
@@ -591,17 +591,17 @@ export const S20_PIN_REREGISTER_HERE = 'いまの機体位置で更新'
 export const S20_PIN_REREGISTER_NO_POSE = '機体の地図上の位置がまだ分かりません'
 export const S20_PIN_YAW = (deg) => `向き ${deg}°`
 export const S20_RETURN_HOME = '1 ボタンで待機場所に戻す'
-export const S20_RETURN_HINT = '待機場所のピン "HOME" を登録すると使えます'
+export const S20_RETURN_HINT = '待機場所を登録すると使えます'
 // brief-onsite-ux UX-1: S-20 の手順バー（screens/onsiteSteps.js の id に対応）と
 // 「次にやること」ボタン（parts/StepBar.jsx / S20Prep.jsx の next-action）。
 export const S20_STEP_MAP = '地図を作る'
 export const S20_STEP_TARGET = '対象を選ぶ'
 export const S20_STEP_HOME = '待機場所を登録'
-export const S20_STEP_PANEL = '配電盤を登録'
+export const S20_STEP_PANEL = '地点を登録'
 export const S20_STEP_SAVE = '保存'
 export const S20_NEXT_SELECT_TARGET = '対象を選ぶ'
 export const S20_NEXT_REG_HOME = '人の位置で待機場所を登録'
-export const S20_NEXT_REG_PANEL = '人の位置で配電盤を登録'
+export const S20_NEXT_REG_PANEL = '人の位置で地点を登録'
 export const S20_NEXT_SAVE = '保存'
 // brief-onsite-ux2 F-6: 「地図作成開始」を押すまで地図を出さない表示ゲート。
 export const S20_MAP_GATE_MSG = '地図作成を開始してください'
@@ -622,7 +622,7 @@ export const S20_METHOD_POSE = 'いまの姿勢で'
 export const S20_METHOD_TAP = '地図をタップして'
 export const S20_REG_HOME_SHORT = '待機場所を登録'
 export const S20_RETURN_HOME_SHORT = '待機場所に戻る'
-export const S20_REG_PANEL_SHORT = '配電盤を登録'
+export const S20_REG_PANEL_SHORT = '地点を登録'
 export const S20_RESUME = '続きから再開'
 // 続きから再開の前提（前回の会場地図を開く初期姿勢＝待機場所ピン。Spec-webui §3.10）。
 export const S20_RESUME_HINT = '機体を待機場所に置いてから押してください'
@@ -632,7 +632,7 @@ export const S20_PIN_COUNT = (n) => `ピン ${n} 件`
 export const S20_RESERVED_NOTE = '追従走行の予約'
 export const S20_ORDER_START = '順番を決める'
 export const S20_ORDER_COUNT = (n, total) => `順番 ${n} / ${total}`
-export const S20_ORDER_NEXT = (n) => `${n} 番目の配電盤を押す`
+export const S20_ORDER_NEXT = (n) => `${n} 番目の地点を押す`
 export const S20_ORDER_DONE = 'すべて決めました'
 export const S20_ORDER_COMMIT = '決める'
 export const S20_ORDER_REDO = 'やり直す'
@@ -644,13 +644,16 @@ export const S20_PIN_NEXT = '後へ'
 export const S20_PIN_REREGISTER_PERSON = '人の位置で登録し直す'
 // UIR-F3: 地図の下の帯の見出し（モックアップの .flow .stp）
 export const S20_KIND_HOME = '待機場所'
-export const S20_KIND_PANEL = '配電盤'
+// D150: 名前を付けていないピンの出し方（parts/pinName.js だけが使う）。番号が無ければ付けない。
+export const PIN_AUTO_HOME = '待機場所'
+export const PIN_AUTO_PANEL = (n) => (n == null ? '地点' : `地点 ${n}`)
+export const S20_KIND_PANEL = '地点'
 export const S20_WIZ_STEP_KIND = (kind, n) => `${kind} ${n}/2`
 export const S20_PINWARN_TITLE = '壁に近い'
 export const S20_REREG_TITLE = '登録し直す'
 // ① の左（いましていること。モックアップの where の span）
 export const S20_WHERE_REG = '待機場所を登録'
-export const S20_WHERE_REG_PANEL = '配電盤を登録'
+export const S20_WHERE_REG_PANEL = '地点を登録'
 export const S20_WHERE_RETURN = '待機場所へ'
 export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
 export const S20_ENTRY_CHIP = '準備中'
@@ -663,7 +666,7 @@ export const S20_REASON_SAVE_STOP = '停止してから保存できます'
 export const S20_REASON_REG_TRACKER = '人検出を動かすと登録できます'
 export const S20_REASON_REG_BUSY = '登録中は別の登録を始められません'
 export const S20_REASON_REG_MAP = '地図作成を始めてから登録できます'
-export const S20_REASON_ORDER_PANELS = '配電盤を 2 件以上登録してから決められます'
+export const S20_REASON_ORDER_PANELS = '地点を 2 件以上登録してから決められます'
 export const S20_REASON_FIRST = 'いちばん前です'
 export const S20_REASON_LAST = 'いちばん後ろです'
 export const S20_REASON_REREG_PERSON = '人の位置での登録し直しは機体に対応していません'
@@ -702,7 +705,7 @@ export const TRACKER_STOP_DENIED = '人検出を止められません（この�
 export const S21_SELECT_HINT = '行き先を選んでください'
 export const S21_SUBTAB_DEST = '行き先'
 export const S21_SUBTAB_SUMMON = '呼び寄せ'
-export const S21_SUBTAB_ATPANEL = '配電盤前'
+export const S21_SUBTAB_ATPANEL = '到着'
 export const S21_PREP_TITLE = '準備 ／ (a) ピンを選ぶ'
 export const S21_NOW_AT_HOME = 'いま待機場所にいる'
 // brief-onsite-fix E: 保存した会場地図（slot:VENUE）を当日に開き直すボタン。
@@ -718,7 +721,7 @@ export const S21_MAP_LOADING = '地図を読み込んでいます'
 export const S21_RETRY = 'もう一度'   // D121: 失敗したら理由と「もう一度」を出す
 export const S21_HEAD_DEST = '行き先'
 export const S21_PREP_CHIP = '準備中'
-export const S21_HEAD_PANEL = '盤の前'
+export const S21_HEAD_PANEL = '到着'
 export const S21_WIZ_STEP_LABEL = (n) => `呼び寄せ ${n}/2`
 export const S21_OPEN_VENUE_HINT = '機体を待機場所（登録した待機場所ピンの位置と向き）に置いてから押してください'
 // 置き直し方（Spec-webui.md §3.11）。「置いてから」だけでは戻す方法が分からなかった（2026-12-16）。
@@ -737,12 +740,12 @@ export const S21_NEXT_DEST_TITLE = '次の行き先'
 export const S21_DEST_HOME = '待機場所'
 // #68: 行き先が無い待機（AT_HOME）で機体が待機場所ピンの上にいないときの見出し
 export const S21_WHERE_MIDWAY = '途中で止まっています'
-export const S21_DEST_NEXT_PANEL = '次の配電盤'
+export const S21_DEST_NEXT_PANEL = '次の地点'
 // 次の行き先は機体が決める（D127）。届くまでは押せない見た目にして理由を出す。
 export const S21_NEXT_UNKNOWN = '次の行き先がまだ届いていません'
-// 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
+// 最後の地点の前では「次の地点」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
 export const S21_DEST_NEXT_DEST = '次の行き先'
-export const S21_DEST_LAST_HOME = '最後の盤なので 待機場所 へ'
+export const S21_DEST_LAST_HOME = '最後の地点なので 待機場所 へ'
 export const S21_DEST_SUMMON_HERE = '呼び寄せ'
 export const S21_PICK_PANEL_HINT = '移動したいピンを押してください'
 // UX-7: ピンが 1 件も無いときの空表示。以前はカード見出し（S21_PREP_TITLE）を
@@ -757,7 +760,7 @@ export const S21_WAIT_DIST = (m) => (m < 0 ? '—' : `${m.toFixed(1)} m`)
 export const S21_HOME_OFFSET = (m, deg) => `ずれ ${m.toFixed(2)}m・${deg.toFixed(0)}°`
 export const S21_WAIT_CANCEL = '中止'
 export const S21_WAIT_CLEARING = '対象の場所が空き次第、自動で続行します'
-export const S21_ATPANEL_TITLE = '配電盤前'
+export const S21_ATPANEL_TITLE = '到着'
 // S-21 の「カメラ」ボタン（Spec-onsite.md §7.2。2026-11-20）。開く先は
 // S-50 の「一般」タブで変えられるパラメータ camera_ui_url で、WebUI は
 // 実行時に /params/get で効き値を読む（ビルド時生成物は読まない）。
@@ -794,7 +797,7 @@ export const S21_TARGET_NOT_SELECTABLE = '「呼び寄せ」の行き先待受�
 // i18n/reasons.js の REJECT_REASONS は th_state（FSM）が返すキーの写しなので、
 // 画面だけで判定できる理由はここに置く（onsiteSteps.js の onsiteReasons() が使う）。
 export const BADGE_JOG_DENIED = 'このモードでは手動操作できません'
-export const BADGE_NO_PANEL_PIN = '配電盤ピンが登録されていません'
+export const BADGE_NO_PANEL_PIN = '地点のピンが登録されていません'
 export const BADGE_NO_HOME_PIN = '待機場所ピンが登録されていません'
 // SM-3.1.2-118: 移動の一時停止中・移動中は行き先を選べない（「次の行き先」とピン行の「移動」）。
 export const BADGE_GOTO_PAUSED = `一時停止中は選べません（「${TOGGLE_RESUME}」で続き、または「中断」して選び直し）`
@@ -813,7 +816,7 @@ export const S21_UNSTOP_TITLE = '腕が格納位置にありますか'
 export const S21_UNSTOP_BODY = '測定機構の腕が格納位置にあることを確かめてください'
 export const S21_UNSTOP_YES = '解く'
 export const S21_UNSTOP_NO = 'やめる'
-export const S21_MEASURE_AT_PANEL_ONLY = '配電盤の前でだけ押せます'
+export const S21_MEASURE_AT_PANEL_ONLY = '地点に着いたときだけ押せます'
 // 2026-12-07（F-66）: 「測定機能へ」は機体が止まっているとき（盤前・待機場所・
 // ジョグ中・移動の一時停止中）に押せる。走っている間・自分で動き出す状態
 // と呼び寄せの位置指定・退避待ちでは押せない。
@@ -823,7 +826,7 @@ export const S21_ABORT_NONE = '取り消す行き先がありません（移動�
 export const S21_RECORD = '記録'
 export const S21_NO_TARGET = '対象を選んでから記録できます'
 export const S21_WHERE_REMAIN = (m) => `残り ${m.toFixed(1)} m`
-export const S21_WHERE_AT_PANEL = (name) => `${name} の前`
+export const S21_WHERE_AT_PANEL = (name) => `${name} に到着`
 export const S21_WHERE_TO = (name) => `${name} へ`
 export const S21_SUMMON_POS = '呼び寄せの位置'
 export const S21_WIZ_STEP1 = '機体に来てほしい位置に立って「記録」'

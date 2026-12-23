@@ -859,11 +859,11 @@ class PinRegistrar(Node):
                            if p.get('id') == request.id), None)
             if target is None:
                 response.success = False
-                response.message = f'ピン {request.id} が見つかりません'
+                response.message = 'ピンが見つかりません'
                 return response
             if target.get('kind') != 'PANEL':
                 response.success = False
-                response.message = '順番を変えられるのは配電盤だけです'
+                response.message = '順番を変えられるのは地点だけです'
                 return response
             if order_ids:
                 new_pins, err = reorder_panels(self._pins, order_ids)
@@ -877,7 +877,7 @@ class PinRegistrar(Node):
             self._save_pins()
             self._publish_pins()
             response.success = True
-            response.message = f'配電盤 {request.id} の順番を変えました'
+            response.message = '順番を変えました'
             return response
         for p in self._pins:
             if p.get('id') == request.id:
@@ -886,7 +886,7 @@ class PinRegistrar(Node):
                     self._save_pins()
                     self._publish_pins()
                     response.success = True
-                    response.message = f'ピン {request.id} を削除しました'
+                    response.message = 'ピンを削除しました'
                     return response
                 # SG-B16: 同じ id のまま位置と向きを登録し直す（名前は維持。
                 # new_name が非空なら改名も同時に行う）。id は振り直さない。
@@ -900,17 +900,17 @@ class PinRegistrar(Node):
                     self._save_pins(p.get('kind'))
                     self._publish_pins()
                     response.success = True
-                    response.message = f'ピン {request.id} の位置を登録し直しました'
+                    response.message = 'ピンの位置を登録し直しました'
                     return response
                 # 改名
                 p['name'] = request.new_name
                 self._save_pins()
                 self._publish_pins()
                 response.success = True
-                response.message = f'ピン {request.id} を改名しました'
+                response.message = 'ピンを改名しました'
                 return response
         response.success = False
-        response.message = f'ピン {request.id} が見つかりません'
+        response.message = 'ピンが見つかりません'
         return response
 
     # ── /onsite/reset_pins (Trigger) ──────────────────────
