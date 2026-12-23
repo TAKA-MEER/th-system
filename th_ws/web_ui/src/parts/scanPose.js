@@ -93,6 +93,12 @@ export const SCAN_PLACE_INIT = { last: null, pending: [], shown: null, frame: nu
 // 点と位置が届くたびに呼ぶ 1 歩。位置が遅れて届く点は pending で待ち、合う位置が
 // 来たら 1 回だけ変換する。変換した点は次の変換まで動かさない。
 export function stepScanPlace(state, scan, buf) {
+  return stepPlace(state, scan, buf, placeScan)
+}
+
+// 測った時刻を持つ知らせ（LiDAR の点・人の候補）を、合う位置が届いてから地図に置く。
+// place(msg, pose) の結果が shown.points、元の知らせと置いた位置が shown.msg / shown.pose。
+export function stepPlace(state, scan, buf, place) {
   if (!scan) return SCAN_PLACE_INIT
   let { pending, shown } = state
   const frame = buf.length ? buf[buf.length - 1].frame : null
@@ -102,7 +108,7 @@ export function stepScanPlace(state, scan, buf) {
     const t = stampSec(pending[i].header)
     const pose = poseAt(buf, t)
     if (pose) {
-      shown = { t, points: placeScan(pending[i], pose) }
+      shown = { t, points: place(pending[i], pose), msg: pending[i], pose }
       pending = pending.slice(i + 1)
       break
     }

@@ -326,7 +326,7 @@ test('登録したらなる番号', () => {
 
 test('機体の値は読めた項目だけ入れ替え、失敗では消さない', () => {
   const none = mergePinParams(null, null)
-  assert.deepEqual(Object.values(none), [null, null, null, null, null])
+  assert.deepEqual(Object.values(none), [null, null, null, null, null, null])
   const got = mergePinParams(none, { pin_min_clearance_m: 0.45, pin_lethal_threshold: 65 })
   assert.equal(got.minClearanceHomeM, 0.45)
   assert.equal(got.lethalThreshold, 65)
@@ -337,6 +337,7 @@ test('機体の値は読めた項目だけ入れ替え、失敗では消さな�
   assert.equal(pinParamsComplete({
     pin_min_clearance_m: 0.45, pin_min_clearance_panel_m: 0.81, pin_lethal_threshold: 65,
     pin_clearance_search_r_m: 1.2, two_point_min_spacing_m: 0.3,
+    min_confidence: 0.5,
   }), true)
 })
 
