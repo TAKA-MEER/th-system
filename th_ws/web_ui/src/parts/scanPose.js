@@ -94,6 +94,12 @@ export const SCAN_PLACE_INIT = { last: null, pending: [], shown: null, frame: nu
 // 来たら 1 回だけ変換する。変換した点は次の変換まで動かさない。
 // place は点の置き方（parts/scanNow.js が /follow/hold の点にも同じ決まりを使う）。
 export function stepScanPlace(state, scan, buf, place = placeScan) {
+  return stepPlace(state, scan, buf, place)
+}
+
+// 測った時刻を持つ知らせ（LiDAR の点・人の候補）を、合う位置が届いてから地図に置く。
+// place(msg, pose) の結果が shown.points。
+export function stepPlace(state, scan, buf, place) {
   if (!scan) return SCAN_PLACE_INIT
   let { pending, shown } = state
   const frame = buf.length ? buf[buf.length - 1].frame : null
