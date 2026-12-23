@@ -12,7 +12,7 @@
 // 未探索＝画面の地と同じ色（地図の外側も）／床＝白／壁＝中間の灰／
 // 点群＝壁より濃い灰（減速が始まる距離より近い点は注意の黄）／
 // コストマップは「入れない所」（Nav2 の値 99・100 のセル）だけ薄い灰／
-// 機体・経路・行き先の輪＝進むの色（緑）／BLOCKED の円＝注意の黄（点線の縁）／
+// 経路・行き先の輪＝進むの色（緑）／機体＝濃い緑の四角に白い三角（parts/robotMark.js）／BLOCKED の円＝注意の黄（点線の縁）／
 // ピン・追跡中の人・タップの印は中立の色、選んでいるものは反転。
 // 色の正本は parts/mapColors.js。
 // ラスタは canvas putImageData → dataURL を <image> に描くため、S-13/S-14 の
@@ -37,7 +37,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import {
   canvasToWorld, onsiteMapTransform, yawToSvgDeg, quatToYaw,
   MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
-  svgViewScale, scaleBarMeters, clearRectOutside, jogFollowView,
+  rotateViewPoint, svgViewScale, scaleBarMeters, clearRectOutside, jogFollowView,
 } from '../mapGeometry.js'
 import {
   fitCamera, expandCamera, panCamera, zoomCamera, wholeMapPpm, cameraToView, viewToCamera,
@@ -58,6 +58,9 @@ import {
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
 import RouteArrows from './RouteArrows.jsx'
 import HelpTip from './HelpTip.jsx'
+import RobotMark from './RobotMark.jsx'
+import { markReach } from './robotMark.js'
+import { placeName, NAME_FONT_PX } from './mapNames.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
 import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE } from '../i18n/screens.js'
@@ -72,6 +75,12 @@ const SCALE_BAR_PX = 60
 
 // ピンの当たり判定は 60 論理 px 以上（Spec-webui.md §1.2・§6.1）。
 const PIN_HIT_R = 30
+
+// ピンの印の大きさ（画面の px）: 四角の半分と、向きの方へ出る先（配電盤の三角・待機場所の家形）
+const PIN_R = 12
+const PIN_TIP = { panel: PIN_R + 12, home: PIN_R + 6 }
+// 始点の印（画面の px）: 緑の丸・白い縁・細い黒の線の外側
+const START_R = { dot: 7, edge: 9.5, line: 10.5 }
 
 // 手動操作パネル（W-6）で追っている間、この距離（viewBox の単位）より短い指の
 // 揺れは「地図を動かした」と数えない（地図を押しただけで追うのをやめない）。
@@ -139,7 +148,10 @@ export default function OnsiteMap({
   // 始点＝進むの色の塗り丸、終点＝進むの色の輪（§6.1）。経路（plannedPath）の
   // 行き先の輪と同じ場所になるので、経路があるときは終点の輪は描かない
   // （名前だけ出す）。ピンの印とは別物（押せない・番号を出さない）。
+  // 教示の記録中（S-12・S-13）は start と startLabel だけを渡す（D146）。
   routeEnds = null,
+  // 経路の終点に行き先の輪を出すか。教示の記録中は終点＝機体のいる所なので出さない。
+  destRing = true,
   // 地図の端の道具の置き場所（既定は右下。親から渡せる）。
   toolsClassName = '',
   toolsStyle = undefined,
@@ -345,6 +357,7 @@ export default function OnsiteMap({
   // 実機確認（2026-09-15）: 同時に押されているポインタ（タッチ）を pointerId ごとに
   // 保持し、2本になったらピンチズームへ切り替える。1本の間はタップジェスチャー／パン。
   const pointersRef = useRef(new Map())
+  const namesRef = useRef(new Map()) // 名前の置き場所の前回の結果
   const pinchRef = useRef(null) // { dist, cam }（2本目が触れた瞬間の基準値）
   // ── いまの見え方 ──
   const plain = onsiteMapTransform(mapData, vbW, vbH)
@@ -353,6 +366,7 @@ export default function OnsiteMap({
   const robot = robotPose ? { x: robotPose.x, y: robotPose.y } : null
   const marks = pins.map((p) => ({ x: p.pose?.position?.x ?? 0, y: p.pose?.position?.y ?? 0 }))
   if (robot) marks.push(robot)
+  for (const p of [routeEnds?.start, routeEnds?.end]) if (p) marks.push(p)
   const usePoints = [
     ...marks,
     ...(extentPoints ?? []),
@@ -646,11 +660,49 @@ export default function OnsiteMap({
   const scaleBarM = t.view ? scaleBarMeters(SCALE_BAR_PX, t.view.mPerPx, displayK) : null
   const scaleLabel = scaleBarM == null ? null
     : scaleBarM >= 1 ? `${scaleBarM.toFixed(1)}m` : `${(scaleBarM * 100).toFixed(0)}cm`
-  const showDestRing = plannedPath.length > 0
+  const showDestRing = destRing && plannedPath.length > 0
   const destPoint = showDestRing ? plannedPath[plannedPath.length - 1] : null
   const routeStart = routeEnds?.start ?? null
   const routeEnd = routeEnds?.end ?? null
-  const robotHalf = robotHalfPx(t)
+  const robotHalf = robotHalfPx(t) * displayK // 画面の px
+
+  // ── 印の名前（D145）── 機体と重なるときは重ならない側へ移す。前回の側を覚えておき、
+  // 境目で行き来させない（決まりは labelPlace.js）。計算は回した後の画面の px で行う。
+  const screenPx = (x, y) => rotateViewPoint(...t.toPx(x, y), cx, cy, rotDeg).map((v) => v * displayK)
+  const robotOnScreen = robotPose ? {
+    x: screenPx(robotPose.x, robotPose.y)[0],
+    y: screenPx(robotPose.x, robotPose.y)[1],
+    yaw: robotPose.yaw - (rotDeg * Math.PI) / 180,
+    half: markReach(robotHalf),
+  } : null
+  const nameBounds = { x: 0, y: 0, w: vbW * displayK, h: vbH * displayK }
+  const nameMarks = pins.map((pin) => {
+    const home = pin.kind === 'HOME'
+    const deg = yawToSvgDeg(pin.pose?.orientation ? quatToYaw(pin.pose.orientation) : 0) + rotDeg
+    return {
+      key: `pin-${pin.id}`, pin, x: pin.pose?.position?.x ?? 0, y: pin.pose?.position?.y ?? 0, half: PIN_R,
+      outline: [[home ? PIN_TIP.home : PIN_TIP.panel, 0], [-PIN_R, PIN_R], [-PIN_R, -PIN_R], [PIN_R, PIN_R], [PIN_R, -PIN_R]]
+        .map(([x, y]) => rotateViewPoint(x, y, 0, 0, deg)),
+      name: pin.name || pin.id, number: home ? null : panelOrderOf(pins, pin.id),
+      testId: `${testId}-map-pin-label-${pin.id}`,
+    }
+  })
+  if (routeStart && routeEnds.startLabel) {
+    nameMarks.push({ key: 'route-start', ...routeStart, half: START_R.line, name: routeEnds.startLabel, testId: `${testId}-map-route-start-label` })
+  }
+  if (routeEnd && routeEnds.endLabel) {
+    // 終点の輪は地図の倍率で描く（半径 8・線 3）
+    nameMarks.push({ key: 'route-end', ...routeEnd, half: 9.5 * displayK, name: routeEnds.endLabel, testId: `${testId}-map-route-end-label` })
+  }
+  const placed = new Map()
+  for (const m of nameMarks) {
+    const [x, y] = screenPx(m.x, m.y)
+    placed.set(m.key, placeName({
+      mark: { x, y, half: m.half, outline: m.outline }, name: m.name, number: m.number ?? null,
+      robot: robotOnScreen, bounds: nameBounds, prev: namesRef.current.get(m.key) ?? null,
+    }))
+  }
+  namesRef.current = placed
   return (
     <div className="mapWrapInner" ref={wrapRef}>
     <svg
@@ -697,6 +749,23 @@ export default function OnsiteMap({
         />
       ) : null}
 
+      {Array.isArray(scanPoints) && scanPoints.length > 0 ? (
+        // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を
+        // baseToWorld() で map 座標に変換した点群。壁より濃い灰で描き、
+        // 外形から止める距離の 2 倍より近い点は注意の黄（§6.1・D137）。
+        // 機体・ピン・経路の番号や形を隠さないよう、それらより下に描く。
+        // 各点を個別 <circle> にする素朴な実装でよい（360 点程度なら SVG でも軽い）。
+        <g data-testid={`${testId}-map-scan`}>
+          {scanPoints.map((p, i) => {
+            const [px, py] = t.toPx(p.x, p.y)
+            // 機体の向きを使い、外形の一番近い面からの距離で塗る（D137）
+            const dist = robotPose ? outlineDistanceFromPose(p, robotPose) : Infinity
+            const fill = pointFill(dist, stopM)
+            return <circle key={i} cx={px} cy={py} r={1.2} fill={fill} />
+          })}
+        </g>
+      ) : null}
+
       {plannedPath.length > 0 ? (
         // 直近の Nav2 グローバル経路（/plan）。地図ラスタ・costmap より上、
         // ピンより下のレイヤ。進むの色の折れ線で描く。
@@ -733,30 +802,19 @@ export default function OnsiteMap({
       ) : null}
 
       {routeStart ? (
-        // 教示再生の始点（進むの色の塗り丸・白縁）。終点の輪は経路の行き先の輪
+        // 始点（進むの色の塗り丸に、機体と同じ白い縁と細い黒の線）。名前は機体より手前に別に描く。
+        // 終点の輪は経路の行き先の輪
         // （plannedPath の終点）と同じ場所に出るのでここでは描かない。経路が
         // 無いときだけ終点の輪も出す。
         <>
-          <circle
-            cx={t.toPx(routeStart.x, routeStart.y)[0]}
-            cy={t.toPx(routeStart.x, routeStart.y)[1]}
-            r={6}
-            fill={MAP_GO}
-            stroke="#ffffff"
-            strokeWidth={1.5}
+          <g
+            transform={`translate(${t.toPx(routeStart.x, routeStart.y).join(' ')}) scale(${1 / displayK})`}
             data-testid={`${testId}-map-route-start`}
-          />
-          {routeEnds.startLabel ? (
-            <text
-              x={t.toPx(routeStart.x, routeStart.y)[0]}
-              y={t.toPx(routeStart.x, routeStart.y)[1] + 26}
-              textAnchor="middle" fontSize="15" fill={MAP_PIN_EDGE}
-              stroke={MAP_PIN} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
-              data-testid={`${testId}-map-route-start-label`}
-            >
-              {routeEnds.startLabel}
-            </text>
-          ) : null}
+          >
+            <circle r={START_R.line} fill={MAP_PIN} />
+            <circle r={START_R.edge} fill={MAP_PIN_EDGE} />
+            <circle r={START_R.dot} fill={MAP_GO} />
+          </g>
           {/* D130: 始点へ向かう間は行き先の輪が始点に出るので、終点の輪も残す */}
           {routeEnd && (routeEnds.keepEnd || !destPoint) ? (
             <circle
@@ -765,17 +823,6 @@ export default function OnsiteMap({
               r={6} fill="none" stroke={MAP_GO} strokeWidth={3}
               data-testid={`${testId}-map-route-end`}
             />
-          ) : null}
-          {routeEnd && routeEnds.endLabel ? (
-            <text
-              x={t.toPx(routeEnd.x, routeEnd.y)[0]}
-              y={t.toPx(routeEnd.x, routeEnd.y)[1] + 26}
-              textAnchor="middle" fontSize="15" fill={MAP_PIN_EDGE}
-              stroke={MAP_PIN} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
-              data-testid={`${testId}-map-route-end-label`}
-            >
-              {routeEnds.endLabel}
-            </text>
           ) : null}
         </>
       ) : null}
@@ -814,7 +861,7 @@ export default function OnsiteMap({
         // ピン選択とは排他にする（tapMode に入る前に見たい範囲へパンしておく運用）。
         // 通常時（tapMode=false）のピンタップ＝選択の挙動は変えない。
         const selectable = !tapMode
-        const r = 12
+        const r = PIN_R
         return (
           <g
             key={pin.id}
@@ -839,7 +886,7 @@ export default function OnsiteMap({
             <g transform={`rotate(${pinDeg})`}>
               {home ? (
                 <path
-                  d={`M${r + 6} 0 L${r - 2} ${-r} H${-r} V${r} H${r - 2} Z`}
+                  d={`M${PIN_TIP.home} 0 L${r - 2} ${-r} H${-r} V${r} H${r - 2} Z`}
                   fill={fill}
                   stroke={edge}
                   strokeWidth={2}
@@ -853,14 +900,14 @@ export default function OnsiteMap({
                     data-testid={`${testId}-map-pin-shape-${pin.id}`}
                   />
                   <path
-                    d={`M${r + 1} ${-r + 2} L${r + 12} 0 L${r + 1} ${r - 2} Z`}
+                    d={`M${r + 1} ${-r + 2} L${PIN_TIP.panel} 0 L${r + 1} ${r - 2} Z`}
                     fill={fill} stroke={edge} strokeWidth={2} strokeLinejoin="round"
                   />
                 </>
               )}
             </g>
-            {/* 番号と名前はピンの向き・地図の回転に関わらず正立（モックアップ。UIR-F4）。
-                地図の回転（rotDeg）を打ち消す */}
+            {/* 番号はピンの向き・地図の回転に関わらず正立（モックアップ。UIR-F4）。
+                地図の回転（rotDeg）を打ち消す。名前は機体より手前に別に描く */}
             <g transform={rotDeg ? `rotate(${-rotDeg})` : undefined} data-testid={`${testId}-map-pin-upright-${pin.id}`}>
               {!home && order != null ? (
                 <text
@@ -870,15 +917,6 @@ export default function OnsiteMap({
                   {order}
                 </text>
               ) : null}
-              {/* ラベルは輪郭で浮かせる（モックアップの流儀）。未探索は画面の地と同じ
-                  明るい色なので白い文字では読めない（§6.1）。 */}
-              <text
-                y={26} textAnchor="middle" fontSize="15" fill={sel ? MAP_PIN_EDGE : MAP_PIN}
-                stroke={sel ? MAP_PIN : MAP_PIN_EDGE} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
-                data-testid={`${testId}-map-pin-label-${pin.id}`}
-              >
-                {pin.name || pin.id}
-              </text>
             </g>
             </g>
           </g>
@@ -886,24 +924,20 @@ export default function OnsiteMap({
       })}
 
       {robotPose ? (
+        // 押すのは下のピンに通す（機体が上にいるピンも選べるように）
         <g
           className={`${testId}-map-robot`}
-          transform={`translate(${t.toPx(robotPose.x, robotPose.y)[0]} ${t.toPx(robotPose.x, robotPose.y)[1]}) rotate(${yawToSvgDeg(robotPose.yaw)})`}
+          transform={`translate(${t.toPx(robotPose.x, robotPose.y).join(' ')}) rotate(${yawToSvgDeg(robotPose.yaw)}) scale(${1 / displayK})`}
+          pointerEvents="none"
           data-testid={`${testId}-map-robot`}
         >
           <title>{robotLabel}</title>
-          {/* 位置と向きの三角＋機体の大きさの四角（進むの色。§6.1） */}
-          <rect
-            x={-robotHalf} y={-robotHalf} width={2 * robotHalf} height={2 * robotHalf}
-            fill="none" stroke={MAP_GO} strokeWidth={2}
-            data-testid={`${testId}-map-robot-footprint`}
-          />
           {/* 先端は +x（map の yaw 0 の向き）。yawToSvgDeg は yaw 0 を rotate(0) にするので、
-              先端が上（+y＝yaw 90°）だと 90° ずれる。ピン（+x の三角）と揃えた。 */}
-          <path
-            d="M9 0 L-7 -7 L-7 7 Z"
-            fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth={1.5} strokeLinejoin="round"
-            data-testid={`${testId}-map-robot-head`}
+              ピン（+x の三角）と揃う。 */}
+          <RobotMark
+            half={robotHalf}
+            footprintTestId={`${testId}-map-robot-footprint`}
+            headTestId={`${testId}-map-robot-head`}
           />
         </g>
       ) : (
@@ -911,6 +945,32 @@ export default function OnsiteMap({
           {noPoseLabel}
         </text>
       )}
+
+      {/* 印の名前。機体より手前に描く。輪郭で浮かせる（モックアップの流儀）。側が替わるときは
+          key で作り直し、薄く現れる（.mapName。飛んで見えない）。ピンの名前を押すとピンを選ぶ */}
+      {nameMarks.map((m) => {
+        const n = placed.get(m.key)
+        const sel = m.pin && m.pin.id === selectedPinId
+        return (
+          <g
+            key={`${m.key}:${n.side}:${n.withNumber}`}
+            className="mapName"
+            transform={`translate(${t.toPx(m.x, m.y).join(' ')}) scale(${1 / displayK}) rotate(${-rotDeg})`}
+            pointerEvents={m.pin ? undefined : 'none'}
+            onClick={m.pin && !tapMode ? () => onSelectPin(m.pin.id) : undefined}
+          >
+            <text
+              x={n.x} y={n.y} textAnchor={n.anchor} fontSize={NAME_FONT_PX} fontWeight="700"
+              fill={sel ? MAP_PIN_EDGE : MAP_PIN}
+              stroke={sel ? MAP_PIN : MAP_PIN_EDGE} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
+              data-side={n.side}
+              data-testid={m.testId}
+            >
+              {n.text}
+            </text>
+          </g>
+        )
+      })}
 
       {personPose ? (
         // MAP-1: 追従対象者。中立の色（黒い丸に白い縁）。is_lost のときは呼び出し側が
@@ -926,22 +986,6 @@ export default function OnsiteMap({
           {personLabel ? (
             <text y={11} textAnchor="middle" fontSize="10" fill={MAP_PIN_EDGE}>{personLabel}</text>
           ) : null}
-        </g>
-      ) : null}
-
-      {Array.isArray(scanPoints) && scanPoints.length > 0 ? (
-        // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を
-        // baseToWorld() で map 座標に変換した点群。壁より濃い灰で描き、
-        // 外形から止める距離の 2 倍より近い点は注意の黄（§6.1・D137）。
-        // 各点を個別 <circle> にする素朴な実装でよい（360 点程度なら SVG でも軽い）。
-        <g data-testid={`${testId}-map-scan`}>
-          {scanPoints.map((p, i) => {
-            const [px, py] = t.toPx(p.x, p.y)
-            // 機体の向きを使い、外形の一番近い面からの距離で塗る（D137）
-            const dist = robotPose ? outlineDistanceFromPose(p, robotPose) : Infinity
-            const fill = pointFill(dist, stopM)
-            return <circle key={i} cx={px} cy={py} r={1.2} fill={fill} />
-          })}
         </g>
       ) : null}
 

@@ -10,6 +10,7 @@
 // 地図の面には説明を出さないが、端のボタンには出す（§3.3.6）。
 import { useState } from 'react'
 import HelpTip from './HelpTip.jsx'
+import RobotMark from './RobotMark.jsx'
 import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN } from './mapColors.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
@@ -84,9 +85,8 @@ function LegendSwatch({ item }) {
   }
   if (item.robot) {
     return (
-      <svg viewBox="0 0 22 14" width="22" height="14" aria-hidden="true">
-        <rect x="3" y="1" width="12" height="12" fill="none" stroke={MAP_GO} strokeWidth="1.6" />
-        <path d="M18 7 L13 3.5 L13 10.5 Z" fill={MAP_GO} />
+      <svg viewBox="0 0 33 21" width="22" height="14" aria-hidden="true" data-testid="legend-robot">
+        <g transform="translate(16.5 10.5)"><RobotMark half={10} /></g>
       </svg>
     )
   }

@@ -2,11 +2,12 @@
 //
 // ピン・壁・人は、画面の地図（parts/OnsiteMap.jsx）と同じ形で描き、色は parts/mapColors.js を使う。
 // 機体と「始点」の印は Spec-webui §6.1（D146。見本 docs/plan/spec/img/map-marks.html）の形。
-// 機体の形はここの Robot だけが持つ。経路・ピンより手前に描く（場面では後ろに並べる）。
+// 機体の形は地図と同じ parts/robotMark.js。経路・ピンより手前に描く（場面では後ろに並べる）。
 // 絵の座標は 402 × 200。説明の箱では約 0.75 倍になるので、文字は 18 以上にする（13 px 以上で読める）。
 import {
   MAP_FREE, MAP_OCCUPIED, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_SCAN,
 } from '../mapColors.js'
+import RobotMark from '../RobotMark.jsx'
 
 export const INK = 'var(--tx,#161b22)'
 export const PAPER = 'var(--panel,#ffffff)'
@@ -14,7 +15,6 @@ export const SOFT = 'var(--bd-hi,#b9c2ce)'
 export const SEL = 'var(--sel-bg,#5b6675)'
 export const OK = 'var(--ok,#1f7a35)'
 export const FAULT = 'var(--fault,#b3261e)'
-export const ROBOT_FILL = '#1f7a35' // 機体の濃い緑（D146）
 export { MAP_FREE, MAP_OCCUPIED, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_SCAN }
 
 // ha-ml が 1 周で動く幅。流れる絵はこの間隔で同じ形を並べる。
@@ -42,9 +42,7 @@ export function At({ x = 0, y = 0, r = 0, k = 1, children }) {
 export function Robot({ x = 0, y = 0, r = 0, k = 1 }) {
   return (
     <At x={x} y={y} r={r} k={k}>
-      <rect x="-24" y="-24" width="48" height="48" rx="5.5" fill={MAP_PIN_EDGE} stroke={MAP_PIN} strokeWidth="2" />
-      <rect x="-19.5" y="-19.5" width="39" height="39" rx="3" fill={ROBOT_FILL} />
-      <path d="M15.4 0L-12 11L-5.3 0L-12 -11Z" fill={MAP_PIN_EDGE} />
+      <RobotMark half={24} />
     </At>
   )
 }

@@ -6,7 +6,8 @@
 // 死角の文は出さない（D69）。
 import { scanToPoints } from './scanToPoints.js'
 import { sectorWidthDeg } from '../screens/calibCore.js'
-import { MAP_NEAR, MAP_GO, MAP_WARN, MAP_PIN, ROBOT_HALF_M, ROBOT_SIZE_M } from './mapColors.js'
+import { MAP_NEAR, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, ROBOT_HALF_M, ROBOT_SIZE_M } from './mapColors.js'
+import RobotMark from './RobotMark.jsx'
 import { GUIDE_LENGTH_M } from './surroundGeom.js'
 import { SIDES, stopFromEdge, outlineDistance, pointFill } from './nearEdge.js'
 import { useNear, useBlink, useReducedMotion } from './useNearEdge.js'
@@ -130,11 +131,6 @@ export default function SurroundView({
       {blindRanges.map((rg, i) => (
         <path key={`b${i}`} d={wedge(rg)} fill="var(--dim)" fillOpacity="0.2" data-testid="surround-blind-wedge" />
       ))}
-      {points.map((p, i) => {
-        const [x, y] = toXY(p)
-        const fill = pointFill(outlineDistance(p.x, p.y), stopM)
-        return <circle key={`p${i}`} cx={x} cy={y} r="3.2" fill={fill} data-testid={fill === MAP_NEAR ? 'surround-point-near' : undefined} />
-      })}
       {guide?.kind === 'path' && (
         <g data-testid="surround-guide" stroke={guideStroke} strokeWidth="6" strokeLinecap="round" fill="none" opacity="0.5">
           <polyline points={ptsAttr(gLeft)} />
@@ -156,18 +152,19 @@ export default function SurroundView({
           <path d={`M ${CX} ${CY - guide.r * SCALE} A ${guide.r * SCALE} ${guide.r * SCALE} 0 0 ${guide.sweep} ${guide.sweep === 0 ? CX - guide.r * SCALE : CX + guide.r * SCALE} ${CY}`} />
         </g>
       )}
-      {/* 機体の外形（0.55 m 角）＋前向き */}
+      {/* 機体（0.55 m 角。上が前） */}
       <g data-testid="surround-robot">
-        <rect
-          x={CX - (ROBOT_SIZE_M / 2) * SCALE}
-          y={CY - (ROBOT_SIZE_M / 2) * SCALE}
-          width={ROBOT_SIZE_M * SCALE}
-          height={ROBOT_SIZE_M * SCALE}
-          rx="4" fill="#e8f5e9" stroke="#2e7d32" strokeWidth="2"
-        />
-        {/* 前向きの三角（モックアップと同じく機体の中心に 28×34） */}
-        <path d={`M${CX - 14} ${CY + 12}L${CX} ${CY - 22}L${CX + 14} ${CY + 12}Z`} fill="#2e7d32" stroke="#fff" strokeWidth="2" />
+        <g transform={`translate(${CX} ${CY}) rotate(-90)`}>
+          <RobotMark half={HALF_PX} footprintTestId="surround-robot-footprint" headTestId="surround-robot-head" />
+        </g>
       </g>
+      {/* 点は機体の塗りに隠れないよう手前に描く。外形の内側に入った点は白い縁で浮かせる */}
+      {points.map((p, i) => {
+        const [x, y] = toXY(p)
+        const d = outlineDistance(p.x, p.y)
+        const fill = pointFill(d, stopM)
+        return <circle key={`p${i}`} cx={x} cy={y} r="3.2" fill={fill} stroke={d === 0 ? MAP_PIN_EDGE : undefined} strokeWidth="1.5" data-testid={fill === MAP_NEAR ? 'surround-point-near' : undefined} />
+      })}
       {/* 近い側の縁。点け消しは全部の側を 1 つの g でそろえる（ばらばらに点滅させない） */}
       {sides.length > 0 && (
         <g data-testid="surround-near-edges" data-on={lit ? '1' : '0'} data-stage={stage} data-steady={steady ? '1' : '0'} opacity={lit ? 1 : 0}>

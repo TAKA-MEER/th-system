@@ -33,8 +33,10 @@ export function outlineDistance(x, y) {
   return Math.hypot(Math.max(Math.abs(x) - ROBOT_HALF_M, 0), Math.max(Math.abs(y) - ROBOT_HALF_M, 0))
 }
 
-// 地図の座標の点を、機体の位置と向きで機体座標に直してから測る。
-export function outlineDistanceFromPose(p, pose) {
+// 地図の座標の点を、機体の位置と向きで機体座標に直してから測る。LiDAR の点は
+// 測ったときの機体（p.from。parts/scanPose.js）から測る（D144）。
+export function outlineDistanceFromPose(p, robotPose) {
+  const pose = p.from ?? robotPose
   const dx = p.x - pose.x
   const dy = p.y - pose.y
   const c = Math.cos(pose.yaw ?? 0)

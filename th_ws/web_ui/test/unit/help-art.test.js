@@ -8,6 +8,7 @@ import path from 'node:path'
 import esbuild from 'esbuild'
 import { HELP_TEXTS, helpText } from '../../src/i18n/help.js'
 import { HELP_ART, GUIDE_ART } from '../../src/parts/helpArt/artMap.js'
+import { headPath, robotMark } from '../../src/parts/robotMark.js'
 
 const web = fileURLToPath(new URL('../../', import.meta.url))
 const art = path.join(web, 'src/parts/helpArt')
@@ -159,15 +160,18 @@ test('絵の器: 大きさ・読み上げなし・外部の物を読まない・
   }
 })
 
-test('機体は決まった形（濃い緑・白い縁・細い黒の線・白い三角）を 1 か所で持ち、経路とピンより手前に描く', () => {
+test('機体は決まった形（濃い緑・白い縁・細い黒の線・白い三角）は地図と同じ parts/robotMark.js で描き、経路とピンより手前に描く', () => {
   const src = readdirSync(art).filter((f) => f.endsWith('.jsx'))
   const has = src.filter((f) => /'#1f7a35'/.test(readFileSync(path.join(art, f), 'utf8')))
-  assert.deepEqual(has, ['kit.jsx'])
-  const robot = /<rect x="-24" y="-24" width="48" height="48" rx="5\.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"><\/rect><rect [^>]*fill="#1f7a35"><\/rect><path [^>]*fill="#ffffff"><\/path>/
+  assert.deepEqual(has, [], '絵の側に機体の色・形を写さない')
+  const { head, layers } = robotMark(24)
+  const mark = layers.map((l) => (l.kind === 'box'
+    ? `<rect x="${-l.half}" y="${-l.half}" width="${2 * l.half}" height="${2 * l.half}" rx="${l.rx}" fill="${l.fill}"></rect>`
+    : `<path d="${headPath(head)}" fill="${l.fill}" stroke-linejoin="round"></path>`)).join('')
   for (const s of ['home', 'panel', 'drive', 'ret', 'goPin', 'replayRun', 'teachFollow', 'nextPanel', 'reregister', 'testDay']) {
-    const m = robot.exec(html[s])
-    assert.ok(m, `${s}: 機体の形`)
+    const at = html[s].indexOf(mark)
+    assert.ok(at >= 0, `${s}: 機体の形`)
     const last = Math.max(html[s].lastIndexOf('stroke="#4caf50"'), html[s].lastIndexOf('L34 0L18.5 14Z'), html[s].lastIndexOf('L14 -17H-17'))
-    assert.ok(last >= 0 && last < m.index, `${s}: 機体が手前でない`)
+    assert.ok(last >= 0 && last < at, `${s}: 機体が手前でない`)
   }
 })

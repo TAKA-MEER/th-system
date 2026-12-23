@@ -8,7 +8,7 @@
 //   - 床（空き）: 白／壁（占有）: 中間の灰
 //   - 点群: 壁より濃い灰。近い点（nearEdge.js の 1 段目）は注意の黄
 //   - コストマップの「入れない所」: 薄い灰（内接・致死のセルだけ。costmapPixels.js）
-//   - 進むの色（緑）: 機体・経路・行き先の輪
+//   - 進むの色（緑）: 経路・行き先の輪。機体は経路に紛れないよう濃い緑（形は robotMark.js）
 //   - 注意の黄: 経路が塞がれた所（BLOCKED の円）・近い点
 //   - 中立の色（黒・白）: ピン・追跡中の人・タップの印。選んでいるものは反転
 //
@@ -22,7 +22,8 @@ export const MAP_OCCUPIED = '#808080' // 壁（占有）＝中間の灰
 export const MAP_SCAN = '#4a4a4a' // 点群＝壁より濃い灰
 export const MAP_NEAR = '#ffd100' // 近い点＝注意の黄（JIS yellow）
 export const MAP_COST = '#9e9e9e' // 「入れない所」＝薄い灰
-export const MAP_GO = '#4caf50' // 進むの色＝緑（機体・経路・行き先の輪）
+export const MAP_GO = '#4caf50' // 進むの色＝緑（経路・行き先の輪）
+export const ROBOT_FILL = '#1f7a35' // 機体の塗り＝濃い緑（D146。縁は白・細い黒の線・白い三角）
 export const MAP_WARN = '#ffd100' // 注意の黄（塞がれた所の円）
 export const MAP_PIN = '#1a1a1a' // ピン・人の中立の塗り（黒）
 export const MAP_PIN_EDGE = '#ffffff' // ピン・人の縁（白）

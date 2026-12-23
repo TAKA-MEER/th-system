@@ -32,14 +32,15 @@ import {
   TRACKER_BOOTING,
 } from '../i18n/screens.js'
 import {
-  RADAR_CX, RADAR_CY, RADAR_RANGE_MAX_M, RADAR_RANGE_MIN_M,
-  formatRadarMeters, radarCandidateDisplay, radarLabelPlacements, radarPxPerM,
-  radarRangeForPinch, radarRingDistances, radarToSvg, radarViewBox,
+  RADAR_CX, RADAR_CY, RADAR_RANGE_MAX_M, RADAR_RANGE_MIN_M, RADAR_ROBOT_HEAD,
+  formatRadarMeters, radarCandidateDisplay, radarLabelPlacements, radarMessageY, radarPxPerM,
+  radarRangeForPinch, radarRingDistances, radarRobot, radarToSvg, radarViewBox,
   readRadarRange, roundRadarRange, writeRadarRange,
 } from './radarGeometry.js'
 import HelpTip from './HelpTip.jsx'
 import { TargetGhostContext } from '../shell/targetGhost.js'
-import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
+import RobotMark from './RobotMark.jsx'
+import { MAP_PIN, ROBOT_FILL } from './mapColors.js'
 
 // 論理 viewBox は 240x240（radarGeometry 参照）。範囲によらず常に同じ大きさで、
 // 候補が遠くても viewBox を広げない（範囲外の候補は縁の印で出す）。
@@ -90,7 +91,10 @@ export default function RadarSelect({
   const labelPlace = radarLabelPlacements(coordList, selectedIndex, {
     selectedText: RADAR_SELECTED, confidenceText: confText,
     bounds: { minX: vbX, minY: vbY, maxX: vbX + vbW, maxY: vbY + vbH },
+    rangeM,
   })
+  const robot = radarRobot(rangeM)
+  const msgY = radarMessageY(rangeM)
   const ringDistances = radarRingDistances(rangeM)
   const rangeLabel = RADAR_METERS(formatRadarMeters(rangeM))
 
@@ -190,11 +194,11 @@ export default function RadarSelect({
         })()}
         {candidates.length === 0 ? (
           booting ? (
-            <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
+            <text x={CX} y={msgY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
               {TRACKER_BOOTING}
             </text>
           ) : (
-            <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-empty">
+            <text x={CX} y={msgY} textAnchor="middle" className="rv-msg" data-testid="radar-empty">
               {RADAR_EMPTY}
             </text>
           )
@@ -272,19 +276,14 @@ export default function RadarSelect({
             })}
           </>
         )}
-        {/* 機体マークと「前」は一番上のレイヤ。経路の線・点・候補の丸が重なっても
-            「前」が隠れたり線で読みにくくなったりしないようにする（文字には乳の縁取り＝
+        {/* 機体（実寸。上が前）と「前」は一番上のレイヤ。経路の線・点・候補の丸が重なっても
+            「前」が隠れたり線で読みにくくなったりしないようにする（文字には地の色の縁取り＝
             .rv-heading-text の paint-order。2026-12-18 差し戻し対応）。 */}
         <g data-testid="radar-heading" pointerEvents="none">
-          <polygon
-            points={`${CX},${CY - 20} ${CX - 10},${CY + 6} ${CX + 10},${CY + 6}`}
-            fill={MAP_GO}
-            stroke={MAP_PIN_EDGE}
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <circle cx={CX} cy={CY} r={6} fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth="1.5" />
-          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO} className="rv-heading-text" data-testid="radar-heading-text">
+          <g transform={`translate(${CX} ${CY}) rotate(-90)`}>
+            <RobotMark half={robot.half} minHead={RADAR_ROBOT_HEAD} footprintTestId="radar-robot-footprint" headTestId="radar-robot-head" />
+          </g>
+          <text x={CX} y={robot.headingY} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
             {RADAR_HEADING}
           </text>
         </g>

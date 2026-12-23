@@ -6,9 +6,11 @@
 // (mutate) for e2e. Hands back the latest pose as { x, y, yaw, frame } (null
 // until a message arrives); `frame` is header.frame_id ('map' or 'odom') so the
 // route preview can tell whether the map and the pose share a frame. The pose is
-// in the map frame when a map is available, otherwise odom.
+// in the map frame when a map is available, otherwise odom. `t` is header.stamp in
+// seconds (robot clock), used to place the scan points (parts/scanPose.js).
 import { useEffect, useRef, useState } from 'react'
 import { quatToYaw } from '../mapGeometry.js'
+import { stampSec } from '../parts/scanPose.js'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 
@@ -40,7 +42,7 @@ export function useRoutePose(ros) {
       if (!msg?.pose) return
       const p = msg.pose.position
       const q = msg.pose.orientation
-      setPose({ x: p.x, y: p.y, yaw: quatToYaw(q), frame: msg.header?.frame_id })
+      setPose({ x: p.x, y: p.y, yaw: quatToYaw(q), frame: msg.header?.frame_id, t: stampSec(msg.header) })
     })
     return () => {
       topicRef.current?.unsubscribe()
