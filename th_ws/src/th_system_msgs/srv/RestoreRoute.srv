@@ -1,0 +1,6 @@
+# 消した経路のうち、いちばん新しく消したものを戻す（/route/restore。D158）。
+string id        # 画面が「戻す」と見せていた経路。いちばん新しいものと違えば断る
+---
+bool success
+string id        # 戻した経路
+string message
