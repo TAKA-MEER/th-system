@@ -25,6 +25,8 @@
 # WP-ONSITE-F1 追加:
 #   - /person/targets (PersonTargets) を publish。候補一覧＋選択中を 1 本に。
 #   - /system/effect の set_target / clear_selection を tracker のサービス呼び出しに変換。
+#     set_target に x・y があれば、受け取った時点の候補のうちその位置の人を
+#     座標で選ぶ（番号は並び直るので使わない。Spec-modes.md §9.1）。
 #   - evt.target_lost (edge) / evt.auto_selected を /system/event に出す。
 # ============================================================
 import json
@@ -52,6 +54,9 @@ from person_tracker_bridge_core import (
     auto_select_step,
     apply_lost_grace,
     apply_disabled,
+    parse_target_request,
+    select_by_position,
+    SELECT_AMBIGUOUS,
     AutoSelectState,
     LostGraceState,
     STATUS_EXISTS_LEG,
@@ -75,6 +80,9 @@ DEFAULT_TARGET_CONFIDENCE_MIN = 0.5
 # フレームが1枚来ただけで即 evt.target_lost を出すと点滅して見える
 # （実機ログで確定）。1500ms は仮の既定値。
 DEFAULT_LOST_GRACE_MS = 1500
+# 位置で選ぶとき、この時間より前に届いた候補の一覧は使わない
+# （registry の follow_target_stale_ms＝対象データの途絶判定と同じ行）。
+DEFAULT_TARGET_STALE_MS = 1500
 
 
 class PersonTrackerBridge(Node):
@@ -107,6 +115,8 @@ class PersonTrackerBridge(Node):
         # brief-onsite-ux2 F-4: is_lost のデバウンス（猶予）。
         self.declare_parameter('tracker_lost_grace_ms', DEFAULT_LOST_GRACE_MS)
 
+        self.declare_parameter('follow_target_stale_ms', DEFAULT_TARGET_STALE_MS)
+
         self._auto_select_hold_s = float(self.get_parameter('auto_select_hold_s').value)
         self._match_tol_m = float(self.get_parameter('match_tol_m').value)
         self._target_conf_min = float(self.get_parameter('target_confidence_min').value)
@@ -114,6 +124,7 @@ class PersonTrackerBridge(Node):
         select_service = self.get_parameter('select_service').value
         reset_service = self.get_parameter('reset_service').value
         self._lost_grace_ms = int(self.get_parameter('tracker_lost_grace_ms').value)
+        self._target_stale_ms = int(self.get_parameter('follow_target_stale_ms').value)
 
         # ── 全購読を 1 つの MutuallyExclusive グループに入れる。
         # _recompute_and_publish は 4 コールバック（following / stop / candidates /
@@ -129,6 +140,7 @@ class PersonTrackerBridge(Node):
         self._last_stamp = None
         self._stop_following = False
         self._candidates = []            # list[tuple[float,float]] base_link 系
+        self._candidates_rx_ms = None    # 候補の一覧を最後に受け取った時刻
         self._prev_lost = None           # evt.target_lost の edge 検出用
         self._auto_select = AutoSelectState()
         self._selected_index = -1        # マッチングによる選択中 index
@@ -199,7 +211,11 @@ class PersonTrackerBridge(Node):
 
     def _candidates_cb(self, msg: PersonCandidates):
         self._candidates = [(p.x, p.y) for p in msg.positions]
+        self._candidates_rx_ms = self._now_ms()
         self._recompute_and_publish()
+
+    def _now_ms(self) -> int:
+        return int(self.get_clock().now().nanoseconds / 1e6)
 
     # brief-tracker-default-off §3.3: 人物検出 OFF 中は強制 lost にする。
     def _on_system_state(self, msg: SystemState):
@@ -223,7 +239,7 @@ class PersonTrackerBridge(Node):
 
     # ── 再計算・再 publish ───────────────────────────────
     def _recompute_and_publish(self):
-        now_ms = int(self.get_clock().now().nanoseconds / 1e6)
+        now_ms = self._now_ms()
 
         decision = classify(self._last_status, self._stop_following)
         # brief-onsite-ux2 F-4: 猶予（デバウンス）。脚検出が歩行中に一瞬抜けた
@@ -311,21 +327,44 @@ class PersonTrackerBridge(Node):
             return
         if msg.name == 'set_target':
             try:
-                args = json.loads(msg.args_json or '{}')
-                index = int(args['index'])
-            except Exception:
+                request = parse_target_request(json.loads(msg.args_json or '{}'))
+            except ValueError:
+                request = None
+            if request is None:
                 self.get_logger().warn(
                     f'set_target: args_json 解釈不能 ({msg.args_json!r}) スキップ')
                 return
-            self.get_logger().info(f'set_target: select_target(candidate_index={index})')
-            self._auto_selected = False
-            self._call_select(index)
+            kind, value = request
+            if kind == 'index':
+                self.get_logger().info(f'set_target: select_target(candidate_index={value})')
+                self._auto_selected = False
+                self._call_select(value)
+            else:
+                self._select_at(value)
         elif msg.name == 'clear_selection':
             self.get_logger().info('clear_selection: reset_tracking()')
             self._auto_selected = False
             self._call_reset()
         else:
             self.get_logger().debug(f'effect {msg.name} は未処理 (dest={msg.dest})')
+
+    def _select_at(self, xy):
+        """押した位置にいる人を選ぶ。決められないときは何も呼ばない。"""
+        where = f'({xy[0]:.2f}, {xy[1]:.2f})'
+        if (self._candidates_rx_ms is None
+                or self._now_ms() - self._candidates_rx_ms > self._target_stale_ms):
+            self.get_logger().warn(f'set_target: 候補の一覧が古いので選ばない 位置={where}')
+            return
+        idx = select_by_position(self._candidates, xy, self._match_tol_m)
+        if idx < 0:
+            why = '近くに 2 人以上いる' if idx == SELECT_AMBIGUOUS else 'その位置に誰もいない'
+            self.get_logger().warn(f'set_target: {why}ので選ばない 位置={where}')
+            return
+        # 番号で呼ぶと追跡器に届くまでに並びが変わり得るので、座標で呼ぶ。
+        x, y = self._candidates[idx]
+        self.get_logger().info(f'set_target: select_target(x={x:.2f}, y={y:.2f})')
+        self._auto_selected = False
+        self._call_select(-1, x, y)
 
     # ── tracker サービス呼び出し（非同期・失敗はログのみ）──
     # WS-9AE(2026-09-11): wait_for_service(timeout_sec=0.5) は _on_effect（sub_cbg,
@@ -336,15 +375,15 @@ class PersonTrackerBridge(Node):
     # 判定に変える（一回のタップに対応する再試行ループが無いので、ready でない
     # ときは素直に諦める。旧版の「0.5s 待って探す」猶予は失うが、実運用ではその
     # 猶予より「毎タップ最大0.5s固まる」実害の方が大きい）。
-    def _call_select(self, index: int):
+    def _call_select(self, index: int, x: float = 0.0, y: float = 0.0):
         if not self._select_client.service_is_ready():
             self.get_logger().warn(
                 f'select_target サービス未 ready スキップ index={index}')
             return
         req = SelectTarget.Request()
         req.candidate_index = index
-        req.x = 0.0
-        req.y = 0.0
+        req.x = float(x)
+        req.y = float(y)
         future = self._select_client.call_async(req)
         future.add_done_callback(self._select_done)
 

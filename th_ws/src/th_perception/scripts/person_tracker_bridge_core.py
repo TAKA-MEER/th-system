@@ -7,6 +7,7 @@ pytest で直接テスト可能 (rclpy を import しない)。
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 STATUS_EXISTS_LEG = 1
@@ -123,6 +124,55 @@ def match_selected_index(candidates, followed_xy, is_lost, match_tol_m=0.35) -> 
     if best_d is None or best_d > match_tol_m:
         return -1
     return best_i
+
+
+# 位置で選べないときの select_by_position の戻り値（候補の番号は 0 以上）。
+SELECT_NOBODY = -1     # その位置に誰もいない
+SELECT_AMBIGUOUS = -2  # その位置の近くに 2 人以上いる
+
+
+def parse_target_request(args) -> "tuple[str, object] | None":
+    """set_target の args から選び方を決める（Spec-modes.md §9.1）。
+
+    - x・y が両方とも有限の数 → ("position", (x, y))。番号は見ない。
+    - x・y がどちらも無い（null も同じ）→ ("index", index)。
+    - 片方だけ・数でない・有限でない・番号も読めない → None（壊れた指示）。
+    """
+    if not isinstance(args, dict):
+        return None
+    x, y = args.get("x"), args.get("y")
+    if x is None and y is None:
+        try:
+            return "index", int(args["index"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return None
+    for v in (x, y):
+        # bool は int の派生なので別に弾く。
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return None
+    try:
+        xy = (float(x), float(y))
+    except OverflowError:
+        return None
+    if not (math.isfinite(xy[0]) and math.isfinite(xy[1])):
+        return None
+    return "position", xy
+
+
+def select_by_position(candidates, xy, match_tol_m: float) -> int:
+    """押した位置 xy にいる候補の番号を返す。
+
+    xy から match_tol_m 以内（境界を含む）の候補がちょうど 1 人ならその番号。
+    誰もいなければ SELECT_NOBODY、2 人以上なら SELECT_AMBIGUOUS。
+    """
+    x, y = xy
+    near = [i for i, (cx, cy) in enumerate(candidates)
+            if math.hypot(cx - x, cy - y) <= match_tol_m]
+    if not near:
+        return SELECT_NOBODY
+    if len(near) > 1:
+        return SELECT_AMBIGUOUS
+    return near[0]
 
 
 @dataclass

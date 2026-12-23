@@ -171,7 +171,7 @@ class StateCore:
 | `set_screen` | `{screen_id}` | `th_state` 自身 | ゾーン再計算 |
 | **`mark_arrived`** | `{kind}` | `th_state` 自身 | `/system/state.last_event` に載せる。滞在する状態を作らない（[names](DetailedDesign-names.md) §3） |
 | **`abort_check`** | — | `opcheck_runner` | 実行中の点検項目を中止する（`T-OPC-08`） |
-| `set_target` | `{index}` | `person_tracker` | srv `~/select_target` |
+| `set_target` | `{index, x, y}`（x・y は指示に無ければ null） | `person_tracker` | srv `~/select_target`。x・y があれば、受け取った時点の候補のうちその位置の人（`match_tol_m` 以内に 1 人だけ）の座標で呼ぶ（`candidate_index=-1`）。誰もいない・2 人いる・候補が古いときは呼ばない |
 | `clear_selection` | — | `person_tracker` | srv `~/reset_tracking` |
 | `face_target` | — | `follow_runner` | 状態を見て自動（サービス不要） |
 | `open_window` / `close_window` | `{id: "W-1".."W-6"}` | WebUI | `/system/state` の表示で伝える |

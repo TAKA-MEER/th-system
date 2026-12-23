@@ -12,6 +12,10 @@ from person_tracker_bridge_core import (
     auto_select_step,
     apply_lost_grace,
     apply_disabled,
+    parse_target_request,
+    select_by_position,
+    SELECT_AMBIGUOUS,
+    SELECT_NOBODY,
     AutoSelectState,
     BridgeDecision,
     LostGraceState,
@@ -225,3 +229,53 @@ class TestApplyDisabled:
         lost = BridgeDecision(is_lost=True, lost_reason="DETECTION_LOST", confidence=0.0)
         out = apply_disabled(lost, tracker_enabled=True)
         assert out == lost
+
+
+class TestSelectByPosition:
+    """押した位置で選ぶ（Spec-modes.md §9.1）。"""
+
+    def test_follows_the_person_when_order_changes(self):
+        before = [(1.0, 0.5), (2.0, -0.5)]
+        after = [(2.02, -0.5), (1.0, 0.52)]
+        assert select_by_position(before, (1.0, 0.5), 0.35) == 0
+        assert select_by_position(after, (1.0, 0.5), 0.35) == 1
+
+    def test_two_people_inside_tolerance_is_ambiguous(self):
+        cands = [(1.0, 0.0), (1.0, 0.3)]
+        # 片方が明らかに近くても、許容の内側に 2 人いれば選ばない
+        assert select_by_position(cands, (1.0, 0.0), 0.35) == SELECT_AMBIGUOUS
+
+    def test_nobody_at_the_position(self):
+        # 最も近い人がいても、許容の外なら選ばない
+        assert select_by_position([(2.0, 0.0)], (1.0, 0.0), 0.35) == SELECT_NOBODY
+        assert select_by_position([], (1.0, 0.0), 0.35) == SELECT_NOBODY
+
+    def test_boundary_is_inside(self):
+        assert select_by_position([(1.5, 0.0)], (1.0, 0.0), 0.5) == 0
+        assert select_by_position([(1.501, 0.0)], (1.0, 0.0), 0.5) == SELECT_NOBODY
+        assert select_by_position([(1.0, 0.0), (1.5, 0.0)], (1.0, 0.0), 0.5) == SELECT_AMBIGUOUS
+
+
+class TestParseTargetRequest:
+    def test_position_wins_over_index(self):
+        assert parse_target_request({"index": 3, "x": 1, "y": -0.5}) == ("position", (1.0, -0.5))
+        assert parse_target_request({"index": None, "x": 1.0, "y": 0.0}) == ("position", (1.0, 0.0))
+
+    @pytest.mark.parametrize("args", [
+        {"index": 2}, {"index": 2, "x": None, "y": None},
+    ])
+    def test_without_position_uses_index(self, args):
+        assert parse_target_request(args) == ("index", 2)
+
+    @pytest.mark.parametrize("args", [
+        {"index": 0, "x": 1.0}, {"index": 0, "y": 1.0},
+        {"index": 0, "x": 1.0, "y": None},
+        {"index": 0, "x": "1.0", "y": 0.0},
+        {"index": 0, "x": True, "y": 0.0},
+        {"index": 0, "x": float("nan"), "y": 0.0},
+        {"index": 0, "x": 0.0, "y": float("inf")},
+        {"index": 0, "x": 10 ** 400, "y": 0.0},
+        {}, {"index": None}, {"index": "a"}, [1, 2], None,
+    ])
+    def test_broken_is_rejected(self, args):
+        assert parse_target_request(args) is None
