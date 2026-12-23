@@ -32,7 +32,7 @@ const remain = (page) => page.getByTestId('s21-where-remain')
 const setPose = (page, x, y) => page.evaluate((p) => window.__thSetTestRoutePose(p), { x, y, yaw: 0 })
 const to = (page, mode, state) => setTestState(page, { mode, state, tracker_enabled: true })
 
-test('配電盤: 移動中・塞がれた・一時停止は残りを出し、向き合わせと着いた後は「の前」だけ', async ({ page }) => {
+test('配電盤: 移動中・塞がれた・一時停止は残りを出し、向き合わせと着いた後は「に到着」だけ', async ({ page }) => {
   await open(page, { mode: 'PANEL_NAV', state: 'NAV' }, { pose: { x: 83, y: 88, yaw: 0 }, plannedPath: toPin(86, 88) })
   for (const state of ['NAV', 'BLOCKED', 'PAUSE']) {
     await to(page, 'PANEL_NAV', state)
@@ -42,7 +42,7 @@ test('配電盤: 移動中・塞がれた・一時停止は残りを出し、向
   await to(page, 'PANEL_NAV', 'NAV')
   await setPose(page, 85.8, 88)
   await to(page, 'PANEL_NAV', 'ALIGN')
-  await expect(where(page)).toHaveText('盤 A-1 の前')
+  await expect(where(page)).toHaveText('盤 A-1 に到着')
   await expect(remain(page)).toHaveCount(0)
 })
 
@@ -58,7 +58,7 @@ test('配電盤: 行き先を選んでから着くまで通して、AT_PANEL は
   await setPose(page, 85.8, 88)
   for (const state of ['IDLE_P', 'PAUSE', 'WORKING', 'ADJUST']) {
     await to(page, 'AT_PANEL', state)
-    await expect(where(page), state).toHaveText('盤 A-1 の前')
+    await expect(where(page), state).toHaveText('盤 A-1 に到着')
     await expect(remain(page), state).toHaveCount(0)
   }
 })
@@ -107,7 +107,7 @@ for (const [name, size] of [['landscape', { width: 1600, height: 900 }], ['portr
       await page.setViewportSize(size)
       await page.addInitScript((f) => window.localStorage.setItem('th.fontScale', f), font)
       await open(page, { mode: 'PANEL_NAV', state: 'ALIGN' }, { pose: { x: 85.8, y: 88, yaw: 0 }, plannedPath: toPin(86, 88) })
-      await expect(where(page)).toHaveText('盤 A-1 の前')
+      await expect(where(page)).toHaveText('盤 A-1 に到着')
       await expect(remain(page)).toHaveCount(0)
       const clipped = await where(page).evaluate((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0)
       expect(clipped).toBe(false)

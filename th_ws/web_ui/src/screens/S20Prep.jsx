@@ -70,6 +70,7 @@ import JogConsole from '../parts/JogConsole.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import TrackerControl from '../parts/TrackerControl.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
+import { pinName, hasOwnName, autoPinName } from '../parts/pinName.js'
 import LoadingNote from '../parts/LoadingNote.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
@@ -312,7 +313,7 @@ export default function S20Prep() {
 
   // 選択したピンが変わったら名前の入力をそのピンの名前にする。
   useEffect(() => {
-    if (selectedPin) setPinNameDraft(selectedPin.name ?? '')
+    if (selectedPin) setPinNameDraft(hasOwnName(selectedPin) ? selectedPin.name : '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPinId])
 
@@ -556,7 +557,8 @@ export default function S20Prep() {
   // ── ピン編集（吹き出し） ───────────────────────────────
   async function doPinRename() {
     if (selectedPinId == null) return
-    await editPin({ id: selectedPinId, new_name: pinNameDraft, is_delete: false })
+    await editPin({ id: selectedPinId, // D150: 空（空白だけも）で確定すると自動の名前に戻る
+      new_name: pinNameDraft.trim() ? pinNameDraft : '', is_delete: false })
     setSelectedPinId(null)
   }
 
@@ -746,7 +748,7 @@ export default function S20Prep() {
     <div className="well s20-balloon" data-testid="s20-pin-balloon">
       <div className="row mb">
         <span className="b sm grow" data-testid={`s20-pin-name-${selectedPin.id}`}>
-          {selectedPin.name || selectedPin.id}
+          {pinName(selectedPin, pins)}
         </span>
         <span className="sm mut">{S20_PIN_YAW(Math.round(yawDeg(selectedPin)))}</span>
         {selectedPin.kind === 'PANEL' && panelIndex >= 0 && (
@@ -789,6 +791,7 @@ export default function S20Prep() {
           data-testid="s20-pin-edit-name"
           value={pinNameDraft}
           onChange={(e) => setPinNameDraft(e.target.value)}
+          placeholder={autoPinName(selectedPin, pins)}
           aria-label="ピンの名前"
         />
       </div>

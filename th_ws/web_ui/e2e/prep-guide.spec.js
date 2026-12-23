@@ -112,7 +112,7 @@ for (const [dir, viewport] of Object.entries(SIZES)) {
         await expect(page.locator('.pg-art')).toBeHidden()
         await expect(page.locator('.pg-text')).toBeHidden()
         await expect(page.locator('.pg-n:visible')).toHaveCount(4)
-        await expect(page.getByTestId('prep-guide-name')).toContainText('配電盤を登録')
+        await expect(page.getByTestId('prep-guide-name')).toContainText('地点を登録')
         await expect(page.getByTestId('prep-guide-act')).toBeVisible()
         expect(await problems(page)).toEqual([])
         // 知らせは横長は左、縦長は上
@@ -168,7 +168,7 @@ for (const [dir, viewport] of Object.entries(SIZES)) {
             mode: 'PANEL_NAV', state: 'BLOCKED', tracker_enabled: true, auto_brake: brake,
             since: { sec: 1000, nanosec: 0 }, header: { stamp: { sec: 1080, nanosec: 0 } },
           }, withGuide ? {
-            phase: 'steps', step: 2, done: [true, false, false, false], name: '配電盤を登録', count: '12 件', text: '盤の前まで動かす', scene: 'panel', action: '全て登録した', canAct: true, targets: [],
+            phase: 'steps', step: 2, done: [true, false, false, false], name: '地点を登録', count: '12 件', text: '作業する所まで動かす', scene: 'panel', action: '全て登録した', canAct: true, targets: [],
           } : null])
           await page.goto('/')
           await page.locator('.bk-act').waitFor()
@@ -214,7 +214,7 @@ test('入口から閉じるまで。押しただけ・失敗の応答では進�
   await setPins(page, [HOME, PANELS[0]])
   await setPins(page, [HOME, ...PANELS.slice(0, 2)])
   await setState(page, {})
-  await expect(page.getByTestId('prep-guide-name')).toHaveText('配電盤を登録2 件')
+  await expect(page.getByTestId('prep-guide-name')).toHaveText('地点を登録2 件')
   await expectStep(page, 2)
   await page.getByTestId('prep-guide-act').click()
   await expectStep(page, 3)

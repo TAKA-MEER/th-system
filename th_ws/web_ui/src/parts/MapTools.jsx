@@ -64,9 +64,9 @@ const LEGEND_ITEMS = [
   { label: '経路', line: MAP_GO },
   { label: '機体', robot: true },
   { label: '待機場所', house: true },
-  { label: '配電盤', panel: true },
+  { label: '地点', panel: true },
 ]
-const VISITED_ITEM = { label: '着いた配電盤', panel: true, fill: MAP_PIN_VISITED }
+const VISITED_ITEM = { label: '着いた地点', panel: true, fill: MAP_PIN_VISITED }
 
 function LegendSwatch({ item }) {
   const base = { width: 22, height: 14, borderRadius: 2, border: '1px solid #555', flex: '0 0 auto' }
@@ -115,7 +115,7 @@ export default function MapTools({
   onRotateRight = null,
   className = '',
   style = undefined,
-  showVisited = false, // 凡例に「着いた配電盤」を足す（試験（当日）だけ）
+  showVisited = false, // 凡例に「着いた地点」を足す（試験（当日）だけ）
 }) {
   const [legendOpen, setLegendOpen] = useState(false)
   const showRotate = onRotateLeft && onRotateRight
