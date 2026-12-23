@@ -97,7 +97,7 @@ export function stepScanPlace(state, scan, buf) {
 }
 
 // 測った時刻を持つ知らせ（LiDAR の点・人の候補）を、合う位置が届いてから地図に置く。
-// place(msg, pose) の結果が shown.points、元の知らせと置いた位置が shown.msg / shown.pose。
+// place(msg, pose) の結果が shown.points。
 export function stepPlace(state, scan, buf, place) {
   if (!scan) return SCAN_PLACE_INIT
   let { pending, shown } = state
@@ -108,7 +108,7 @@ export function stepPlace(state, scan, buf, place) {
     const t = stampSec(pending[i].header)
     const pose = poseAt(buf, t)
     if (pose) {
-      shown = { t, points: place(pending[i], pose), msg: pending[i], pose }
+      shown = { t, points: place(pending[i], pose) }
       pending = pending.slice(i + 1)
       break
     }

@@ -200,6 +200,8 @@ test('始めに一度だけ機体のまわり 3 m に寄せ、終わったら元
   assert.deepEqual(approachCamera({ x: 1, y: 2 }, FRAME), r.set.manual)
   r = stepApproach(r.state, { ...base, robot: { x: 5, y: 5 }, manual: r.set.manual })
   assert.equal(r.set, null)
+  // 「全体表示」で見え方が戻っても、寄せ直さない
+  assert.equal(stepApproach(r.state, { ...base, manual: prev }).set, null)
   r = stepApproach(r.state, { ...base, active: false, manual: { x: 0, y: 0, ppm: 1 } })
   assert.deepEqual(r.set, { manual: prev, follow: null })
   assert.equal(stepApproach(r.state, { ...base, active: false }).set, null)
@@ -311,7 +313,8 @@ test('やり直したあとに届いた古い返事は捨てる', () => {
   const sending = send(observe(TWO_POINT_INIT), 1)
   const after = observe(sending, { registering: false })
   assert.equal(after.phase, 'first')
-  assert.equal(twoPointReduce(after, { type: 'result', seq: sending.seq, res: P1 }), after)
+  const again = send(observe(after), 1)
+  assert.equal(twoPointReduce(again, { type: 'result', seq: sending.seq, res: P1 }), again)
 })
 
 test('同じ知らせを何度見ても状態は変わらない（フックが描き直し続けない）', () => {
