@@ -12,6 +12,8 @@
   1. `map→odom` TF のスタンプと値（x, y, yaw）を集める
      （非ブロッキング。route_recorder.py と同じ流儀）
   2. 推定ノードの有無を `get_node_names()` で照合する（connectivity_checker.py と同じ流儀）
+  2b. slam_control の /slam_control/estimator_crashes（推定が計画なしに落ちた
+     回数）が増えたら、しばらく ok=false・reason=restarted にする（D）
   3. 比較周期（jump_window_ms）ごとに `evaluate()`＋`detect_jump()` を呼び、
      結果を publish する。publish 周期と比較周期は同一（B′ の定義どおり）
   4. ok/reason の変化をログへ出す（あとから「いつ見失ったか」を追えるようにする）
@@ -32,7 +34,7 @@ from rclpy.parameter import Parameter
 from rclpy.qos import (QoSProfile, QoSReliabilityPolicy, QoSDurabilityPolicy,
                      QoSHistoryPolicy)
 
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, UInt32
 
 from th_system_msgs.msg import LocalizationHealth, SystemState
 
@@ -41,11 +43,13 @@ from th_state.localization_health_core import (
     REASON_JUMP,
     Params,
     TransformSample,
+    apply_unplanned_restart,
     check_explore_hold,
     check_planned_restart,
     detect_jump,
     evaluate,
     is_localization_in_use,
+    track_crash_count,
 )
 
 
@@ -80,7 +84,13 @@ class LocalizationHealthNode(Node):
         self.declare_parameter('localization_restart_max_ms', Parameter.Type.INTEGER)
         self.declare_parameter('localization_post_restart_grace_ms', Parameter.Type.INTEGER)
 
+        self.declare_parameter('localization_unplanned_restart_hold_ms',
+                               Parameter.Type.INTEGER)
+
         self._boot_ms = self._now_ms()
+        # D: 受けた落ちた回数の基準と、増えたのを受けた時刻（自分の時計）。
+        self._crash_base = None
+        self._crashed_at_ms = None
         self._last_transform_ms = None
         # B′ の比較対象（前 tick の値）。None の間は jump を出さない
         # （初回・TF 不連続の直後。brief-SAFE-05B「誤発火させないための条件」）。
@@ -137,6 +147,11 @@ class LocalizationHealthNode(Node):
         # した場合に要る）。
         self.create_subscription(
             Bool, '/replay_runner/localizing', self._on_exploring,
+            restart_qos)
+
+        # D: 発行側（slam_control）の QoS は上と同じ。
+        self.create_subscription(
+            UInt32, '/slam_control/estimator_crashes', self._on_crashes,
             restart_qos)
 
         # WP-SAFE-05修正: 使っていない間は監視しない（Spec-safety.md §3.5.0）。
@@ -204,6 +219,12 @@ class LocalizationHealthNode(Node):
         if value and self._explore_last is not True:
             self._explore_true_ms = now_ms    # False→True（初回 True 含む）
         self._explore_last = value
+
+    def _on_crashes(self, msg: UInt32) -> None:
+        self._crash_base, increased = track_crash_count(
+            self._crash_base, int(msg.data))
+        if increased:
+            self._crashed_at_ms = self._now_ms()
 
     def _on_system_state(self, msg: SystemState) -> None:
         """WP-SAFE-05修正: /system/state の mode/state を保持するだけ。
@@ -280,6 +301,11 @@ class LocalizationHealthNode(Node):
                 #  anchor を取り直す。stale 側の aging は _last_transform_ms が
                 # 担う（ここでは触らない）。
                 self._prev_sample = None
+
+        # D: 保留より後に掛ける（計画的な再起動・探索の保留より優先する）。
+        actual_ok, actual_reason = apply_unplanned_restart(
+            actual_ok, actual_reason, now_ms, self._crashed_at_ms,
+            self.get_parameter('localization_unplanned_restart_hold_ms').value)
 
         # WP-SAFE-05修正: 使っていない間は ok=true・reason=inactive を配信する
         # （Spec-safety.md §3.5.0）。判定（evaluate・再起動・B′・前回値の更新）は

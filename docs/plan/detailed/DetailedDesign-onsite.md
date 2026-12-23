@@ -360,9 +360,23 @@ slam_toolbox ─(/map を /map_live へ remap)→ map_freezer ─→ /map ─→
 | 凍結する | 地図を開いて localization にしている（`opened` または `saved` のあと）かつ地図更新 OFF かつ上に当たらない |
 | 写しが無いのに凍結が要る | 生の地図を通し、警告ログ（`PASS_NO_COPY`）。止めるより現状どおり通す方を選んだ |
 | 写しを取る契機 | `opening`〜`opened` の間に届いた最後の `/map_live`（無ければ `opened` のあと最初の 1 枚）。`opening` で直前の地図を捨てるので、開く前の PREP の地図は掴まない。`saving` 時点の最新の `/map_live` を `saved` で写しにする（保存せず OFF に戻すと写しは変わらない）。`unloaded` で写しを捨てる |
-| slam_toolbox だけが再起動 | `slam_control` が `unloaded` を出す（`_check_slam_restart`）。契機なしに届いた `/map_live` では写しを上書きしない |
+| slam_toolbox だけが再起動 | `slam_control` が `unloaded` を出す（`_handle_estimator_replaced`。§3.7.3.0b）。契機なしに届いた `/map_live` では写しを上書きしない |
 | 関連トピック | `/map_live`・`/map`・`/map_session/freeze_anchor`（[names](DetailedDesign-names.md) §6.4）。`/map_metadata`・`dynamic_map` は remap の対象外で、機体内に購読者は無い |
 | 試験 | `test_map_freezer_core.py`（ホスト）・`test_map_freezer_node.py`・`test_map_freeze_anchor_node.py`（ROS2 要） |
+
+#### 3.7.3.0b slam_toolbox が作り直されたときの扱い（`slam_control`）
+
+`Spec-onsite.md` §4.0.3（地図を開き直すまで自律移動しない）のための扱い。起き直りが速いとサービスの途切れは見えないので、気づくのはプロセスの見張り（[safety](DetailedDesign-safety.md) §5.3.1）。
+
+| 項目 | 内容 |
+| --- | --- |
+| 気づく時点 | 見張りが落ちを数えた時点。地図の破棄は kill した時点。見張りが一度もプロセスを見ていないときだけ、サービスの消失→再出現 |
+| すぐすること | `instance_id` を新しくする・会場地図を未読込にする・`dirty` を下ろす・経路地図の書き足し保存先を消す（開き直すまで `commit_map_patch` は「開いている地図が無い」で拒否）・`freeze_anchor` に `unloaded`・`/map_session/status` を出す |
+| モードの再適用 | 後継のプロセスが居てサービスが使えるようになってから。応答が無ければ呼び直す。`estimator_restarting` も後継が居るまで下ろさない |
+| 回数 | 1 回の作り直しで 1 回。あとから見えたサービスの途切れでは扱い直さない |
+| 計画的な読み直し・作り直し | ここは通らない。成功したら持ち越した再適用は捨てる（読み直しがモードを入れている） |
+| 読み直しの最中の落ち | 読み直し（会場・経路・「続きから再開」）を失敗にする。開いたことにせず、書き足しの保存先にもしない |
+| 試験 | `test_estimator_crash_node.py`（ROS2 要） |
 
 #### 3.7.3.1 追加が必要な遷移行（**4 行。無いと段 B が成立しない**）
 

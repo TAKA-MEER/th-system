@@ -16,6 +16,8 @@ WebUI / route_recorder / replay_runner からの地図操作要求を仲介す�
   - 地図操作を slam_toolbox のサービス呼び出しへ転送する（下表）
   - /slam_control/mapping_active (std_msgs/Bool, transient_local) に
     現在のマッピング状態を publish する
+  - slam_toolbox のプロセスが計画なしに居なくなった回数を
+    /slam_control/estimator_crashes (std_msgs/UInt32, transient_local) に出す
 
 提供する操作:
 
@@ -157,6 +159,11 @@ RESPAWN_WAIT_SEC           = 45.0   # WS-9S: reload のたび slam_toolbox を S
                                      # コメント参照）になる実績があるため長めに取る
 STATUS_PUBLISH_PERIOD_SEC   = 0.5
 VENUE_PICTURE_MAX_PX        = 400    # D159: 会場地図の小さな絵の長い辺
+ESTIMATOR_WATCH_PERIOD_SEC  = 0.25   # Spec-safety §3.5.0 D: 推定のプロセスの見張り
+                                     # （落ちた推定が起き直る前に数える。0.5 秒以下）
+ESTIMATOR_UNSEEN_SCAN_SEC   = 1.0    # まだ一度も推定を見ていない間の /proc 全走査の間隔
+CRASHED_WHILE_OPENING = ('地図を開いている間に slam_toolbox が落ちました。'
+                         'もう一度開いてください')
 
 import array
 import json
@@ -173,7 +180,7 @@ from rclpy.node import Node
 from rclpy.qos import (QoSHistoryPolicy, QoSProfile, QoSDurabilityPolicy,
                        QoSReliabilityPolicy)
 
-from std_msgs.msg import Bool, Float32, String
+from std_msgs.msg import Bool, Float32, String, UInt32
 from std_srvs.srv import SetBool, Trigger
 from slam_toolbox.srv import (DeserializePoseGraph, SaveMap,
                               SerializePoseGraph)
@@ -182,6 +189,7 @@ from th_system_msgs.msg import (MapPicture, MapSessionStatus, PinList, StateEffe
                                 StateEvent, SystemState, VenueMapInfo)
 from th_system_msgs.srv import OpenMapSession
 
+from th_config_manager.estimator_watch_core import EstimatorWatch
 from th_config_manager.map_freezer_core import make_anchor
 from th_config_manager.map_picture_core import make_picture
 from th_config_manager.venue_map_info_core import (
@@ -242,6 +250,35 @@ def _find_slam_toolbox_pids():
         if SLAM_EXECUTABLE in cmdline:
             found.append(pid)
     return found
+
+
+def _estimator_identity(pid: int):
+    """pid が推定のプロセスなら (pid, 起動時刻)。違う・居ない・終了済みは None。
+
+    見張りは grep などを推定と数えないよう、argv[0] の名前で確かめる
+    （終了して回収待ちのプロセスはコマンドラインが空なので None）。
+    """
+    try:
+        with open(f'/proc/{pid}/cmdline', 'rb') as f:
+            argv0 = f.read().split(b'\0', 1)[0].decode('utf-8', 'replace')
+        if os.path.basename(argv0) != SLAM_EXECUTABLE:
+            return None
+        with open(f'/proc/{pid}/stat', 'rb') as f:
+            stat = f.read()
+    except OSError:
+        return None
+    # 2 番目の欄（comm）は空白や括弧を含むので、最後の ')' より後ろを数える。
+    # 起動時刻は stat の 22 番目の欄。
+    return (pid, int(stat.rsplit(b')', 1)[1].split()[19]))
+
+
+def _scan_estimators():
+    found = (_estimator_identity(pid) for pid in _find_slam_toolbox_pids())
+    return [i for i in found if i is not None]
+
+
+def _estimator_alive(identity) -> bool:
+    return _estimator_identity(identity[0]) == identity
 
 
 class SlamControl(Node):
@@ -316,6 +353,7 @@ class SlamControl(Node):
         # いない。ロックが取れない周期は次周期で試す。_slam_ready を戻して
         # 「再起動」を数え直すと、1 回の再起動で再適用が何度も走る。
         self._restart_pending = False
+        self._resume_mark = 0   # 「続きから再開」を始めた時点の落ちの回数
         # WS-9S: 再生の地図読み直しは意図的に slam_toolbox を respawn する。その間
         # _check_slam_restart にモード再適用を走らせない（reload 側が最後まで面倒を見る）。
         self._reload_in_progress = False
@@ -325,6 +363,14 @@ class SlamControl(Node):
         # 押下により slam_toolbox 側とこちらのローカル状態が不整合になる事象を
         # 確認したため）
         self._lock = threading.Lock()
+
+        # Spec-safety §3.5.0 D: 推定が落ちて起き直った回数。localization_health が
+        # 増えたのを見て LOCALIZATION_LOST にする。見張りと自分の kill は
+        # 別々のスレッドで走るので、専用のロックで順番を守る（self._lock は
+        # 長いサービス呼び出しの間ずっと持たれるので使わない）。
+        self._estimator_watch = EstimatorWatch()
+        self._watch_lock = threading.Lock()
+        self._unseen_scan_at = 0.0
 
         cbg = ReentrantCallbackGroup()
         state_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
@@ -392,6 +438,9 @@ class SlamControl(Node):
         # 起動時に一度 false を publish する（変化のたびに即 publish し、
         # 周期任せにしない。TRANSIENT_LOCAL なので後から来た購読者にも届く）。
         self._pub_restarting.publish(Bool(data=False))
+        self._pub_crashes = self.create_publisher(
+            UInt32, '/slam_control/estimator_crashes', status_qos)
+        self._pub_crashes.publish(UInt32(data=0))
         # #81: 地図を開く段（restarting/loading/空文字）。変化したときだけ出す。
         self._open_stage = ''
         self._pub_open_stage = self.create_publisher(
@@ -455,6 +504,8 @@ class SlamControl(Node):
         # (rosbridge 経由の遅延購読が変化直後の一度きりの publish を
         #  取りこぼし、WebUI の表示が古いまま固まるのを防ぐため)
         self.create_timer(STATUS_PUBLISH_PERIOD_SEC, self._publish_timer_cb,
+                           callback_group=cbg)
+        self.create_timer(ESTIMATOR_WATCH_PERIOD_SEC, self._watch_estimator,
                            callback_group=cbg)
 
         self.get_logger().info('slam_control 起動')
@@ -556,13 +607,16 @@ class SlamControl(Node):
         self._check_slam_restart()
 
     def _check_slam_restart(self):
-        """slam_toolbox の再起動を検知して、こちらの状態を再適用する。
+        """slam_toolbox の再起動を扱い、こちらの状態を再適用する。
 
         slam_toolbox は SIGSEGV で落ちることが実機で確認されており
         (2026-08-07)、bringup では respawn=True で自動再起動する。再起動した
         ノードは mapping モードで立ち上がるため、こちらが「停止中」と表示して
-        いても実際には地図が更新され続けることになる。サービスの消失→再出現を
-        再起動とみなし、望みのモードを入れ直す。
+        いても実際には地図が更新され続けることになるので、望みのモードを入れ直す。
+
+        再起動に気づくのはプロセスの見張り（_observe_estimator）。サービスの
+        消失→再出現は、起き直りが速いと見えないことがある。見張りが一度も
+        プロセスを見ていないときだけ、サービスの出入りで気づく。
 
         空ポーズグラフも取り直す。再起動でグラフは空に戻っており、この瞬間が
         最も「空」に近いスナップショットを取れるタイミングであるため。
@@ -581,23 +635,20 @@ class SlamControl(Node):
                     'slam_toolbox が応答しなくなりました (クラッシュの可能性)。'
                     ' 自己位置補正が止まります。respawn による再起動を待ちます')
                 self._report('NG: slam_toolbox が停止しました (再起動待ち)')
-                self._restart_pending = False   # 再び落ちた。復帰を数え直す
+                if not self._estimator_watch.seen:
+                    self._restart_pending = False   # 再び落ちた。復帰を数え直す
                 return
-            # 復帰を 1 回だけ数える。再適用が済むまで _restart_pending で持ち越す
-            # （_slam_ready を戻して数え直すと、1 回の再起動が何度も「再起動」になる）。
-            self.get_logger().warn('slam_toolbox の再起動を検知しました。状態を再適用します')
-            # WS-9AL: reload 経由でない再起動（クラッシュ復帰・地図破棄）はまっさらな
-            # 地図作成を始めるので、生存世代を切り替える。reload 経由（_reload_in_progress
-            # で上のガードに掛かる）はここに来ない ─ _handle_map_reload の成功後に
-            # 読み込んだ地図の instance_id を継承する側で別途扱う。
-            self._instance_id = self._new_instance_id()
-            self._venue_dirty = False   # 1b-6 SG-B6: まっさらな地図。未保存の中身は無い
-            self._venue_loaded = False   # 再起動でグラフは空。読み直し直すまで未読込
-            self._graph_replaced = False   # 新しい世代（空の地図）
-            self._publish_anchor('unloaded')
-            self._publish_venue_status()
-            self._restart_pending = True
+            # 見張りがプロセスを追えていれば、そちらで扱い済み（2 重にしない）。
+            if not self._estimator_watch.seen:
+                # 復帰を 1 回だけ数える。再適用が済むまで _restart_pending で持ち越す
+                # （_slam_ready を戻して数え直すと、1 回の再起動が何度も「再起動」になる）。
+                with self._watch_lock:
+                    self._handle_estimator_replaced()
         if not self._restart_pending or not ready:
+            return
+        if (self._estimator_watch.seen
+                and not self._estimator_watch.running(_estimator_alive)):
+            # 後継がまだ居ない。居なくなった側のサービスが見えているだけなので待つ。
             return
         if not self._lock.acquire(blocking=False):
             return   # 次周期で再適用だけやり直す（再起動は数え直さない）
@@ -619,6 +670,63 @@ class SlamControl(Node):
         finally:
             self._lock.release()
 
+    def _watch_estimator(self):
+        """推定のプロセスが居なくなった・入れ替わったことを数えて知らせる。"""
+        with self._watch_lock:
+            self._observe_estimator(
+                self._reload_in_progress or self._discard_deadline is not None)
+
+    def _observe_estimator(self, planned: bool) -> None:
+        """呼び出し側が self._watch_lock を持つこと。"""
+        if not self._estimator_watch.seen:
+            now = time.monotonic()
+            if now - self._unseen_scan_at < ESTIMATOR_UNSEEN_SCAN_SEC:
+                return
+            self._unseen_scan_at = now
+        if self._estimator_watch.observe(
+                _scan_estimators, _estimator_alive, planned):
+            self._pub_crashes.publish(
+                UInt32(data=self._estimator_watch.count))
+            self.get_logger().error(
+                'slam_toolbox が計画なしに終了しました'
+                f'（{self._estimator_watch.count} 回目）')
+            self._report('NG: slam_toolbox が停止しました (再起動待ち)')
+            self._handle_estimator_replaced()
+
+    def _handle_estimator_replaced(self) -> None:
+        """推定が作り直される（落ち・破棄）ことに気づいた時点の扱い。
+
+        起き直りは待たない。モードの再適用は _restart_pending を見て
+        _check_slam_restart が後継に行う。reload 経由の作り直しはここに来ない
+        （読み込んだ地図の instance_id を継承する側で扱う）。
+        呼び出し側が self._watch_lock を持つこと（self._lock は取らない。長い
+        読み直しの間もここは走る）。
+        """
+        self.get_logger().warn('slam_toolbox の再起動を検知しました。状態を再適用します')
+        # WS-9AL: まっさらな地図作成が始まるので、生存世代を切り替える。
+        self._instance_id = self._new_instance_id()
+        self._venue_dirty = False   # 1b-6 SG-B6: まっさらな地図。未保存の中身は無い
+        self._venue_loaded = False   # 再起動でグラフは空。読み直すまで未読込
+        self._graph_replaced = False   # 新しい世代（空の地図）
+        # 空の地図を経路の地図へ書き足し保存しない（開き直すまで保存先なし）。
+        self._open_route_base = ''
+        self._publish_anchor('unloaded')
+        self._publish_venue_status()
+        self._restart_pending = True
+
+    def _crash_mark(self) -> int:
+        """いままでに数えた落ちの回数（後で _crashed_since に渡す）。"""
+        self._watch_estimator()
+        return self._estimator_watch.count
+
+    def _crashed_since(self, mark: int) -> bool:
+        """mark の後に推定が落ちたか。呼び出し側が self._watch_lock を持つこと。
+
+        持ったまま地図の状態を書けば、見張りの扱いが間に挟まらない。
+        """
+        self._observe_estimator(planned=False)
+        return self._estimator_watch.count != mark
+
     def _report(self, text: str):
         self._pub_last_result.publish(String(data=text))
 
@@ -638,7 +746,10 @@ class SlamControl(Node):
         「死んだものとして扱う」こと（_cb_discard_map）。
         """
         if service_ready is None:
-            service_ready = self._cli_localization.service_is_ready()
+            service_ready = (
+                self._cli_localization.service_is_ready()
+                and (not self._estimator_watch.seen
+                     or self._estimator_watch.running(_estimator_alive)))
         value = estimator_restarting(
             self._reload_in_progress, self._discard_deadline,
             time.monotonic(), service_ready)
@@ -941,6 +1052,7 @@ class SlamControl(Node):
             if rejected:
                 return rejected
             with self._lock:
+                self._resume_mark = self._crash_mark()
                 return self._handle_venue_resume(
                     response, self._map_session_base('VENUE', request.session_id),
                     request)
@@ -1000,37 +1112,47 @@ class SlamControl(Node):
                 request.initial_x = x
                 request.initial_y = y
                 request.initial_yaw = yaw
+                mark = self._crash_mark()
                 result = self._handle_map_reload(response, base, request)
                 if result.success:
-                    self._venue_dirty = False   # 1b-6 SG-B6: 保存済みを読み直した
-                    # 読み込んだ地図の instance_id は _venue_loaded を立てる前に
-                    # 入れる（開いている値は、その地図の id で出す。D126）。
-                    if map_iid:
-                        self._instance_id = map_iid
-                    else:
-                        # id の付く前に保存した地図: いまの id を地図に付けておく。
-                        # 付けないと開くたびに別の地図に見える（着いた印が消える）。
-                        self._write_venue_instance_id(base, self._instance_id)
-                        self._publish_venue_map_info()
-                    self._venue_loaded = True
-                    self._graph_replaced = False
-                    # D118: 読み直した会場地図に保存済みの向きを読み直す
-                    # （別の PC で回した向きもここで反映される）。
-                    self._venue_view_rotation_deg = read_venue_view_rotation(base)
-                    # 最後に開いた地図は会場地図。前に開いた経路地図へ書き足し保存を
-                    # 向けない（向けると会場地図のグラフで経路地図のファイルを上書きする）
-                    self._open_route_base = ''
-                    self._publish_venue_status()
-                    if not pins_match and self._home_pose is not None:
-                        result.message += (
-                            '（注意: ピンの登録時と保存済み地図が一致していない'
-                            '可能性があります。自己位置がズレていないか'
-                            '確認してください）')
+                    with self._watch_lock:
+                        # 長い読み直しの間の落ちは、ここで数え終えてから立てる。
+                        if self._crashed_since(mark):
+                            return self._finish(
+                                response, CRASHED_WHILE_OPENING, '')
+                        self._venue_dirty = False   # 1b-6 SG-B6: 保存済みを読み直した
+                        # 読み込んだ地図の instance_id は _venue_loaded を立てる前に
+                        # 入れる（開いている値は、その地図の id で出す。D126）。
+                        if map_iid:
+                            self._instance_id = map_iid
+                        else:
+                            # id の付く前に保存した地図: いまの id を地図に付けておく。
+                            # 付けないと開くたびに別の地図に見える（着いた印が消える）。
+                            self._write_venue_instance_id(base, self._instance_id)
+                            self._publish_venue_map_info()
+                        self._venue_loaded = True
+                        self._graph_replaced = False
+                        # D118: 読み直した会場地図に保存済みの向きを読み直す
+                        # （別の PC で回した向きもここで反映される）。
+                        self._venue_view_rotation_deg = read_venue_view_rotation(base)
+                        # 最後に開いた地図は会場地図。前に開いた経路地図へ書き足し保存を
+                        # 向けない（向けると会場地図のグラフで経路地図のファイルを上書きする）
+                        self._open_route_base = ''
+                        self._publish_venue_status()
+                        if not pins_match and self._home_pose is not None:
+                            result.message += (
+                                '（注意: ピンの登録時と保存済み地図が一致していない'
+                                '可能性があります。自己位置がズレていないか'
+                                '確認してください）')
                 return result
             # reload は ROUTE のみここに到達する（VENUE は上で return 済み）。
+            mark = self._crash_mark()
             reloaded = self._handle_map_reload(response, base, request)
             if reloaded.success:
-                self._open_route_base = base
+                with self._watch_lock:
+                    if self._crashed_since(mark):
+                        return self._finish(response, CRASHED_WHILE_OPENING, '')
+                    self._open_route_base = base
             return reloaded
 
     def _handle_venue_resume(self, response, base: str, request):
@@ -1067,15 +1189,20 @@ class SlamControl(Node):
                 response, base, request, continue_mapping=True)
             if not result.success:
                 return result
-            self._instance_id = saved_iid
-            self._graph_replaced = False
             message = '前回の会場地図を開いて、地図作成を続けます'
-        self._venue_dirty = True   # 終了のときに保存の確認を出す
-        self._venue_loaded = False   # 作成中は読み込んだ地図ではない
-        self._open_route_base = ''
-        self._venue_view_rotation_deg = read_venue_view_rotation(base)
-        self._publish_anchor('unloaded')
-        self._publish_venue_status()
+        with self._watch_lock:
+            if self._crashed_since(self._resume_mark):
+                self._set_active(False)   # 空の地図で続きを始めない（再適用が止める）
+                return self._finish(response, CRASHED_WHILE_OPENING, '')
+            if plan != 'continue':
+                self._instance_id = saved_iid
+                self._graph_replaced = False
+            self._venue_dirty = True   # 終了のときに保存の確認を出す
+            self._venue_loaded = False   # 作成中は読み込んだ地図ではない
+            self._open_route_base = ''
+            self._venue_view_rotation_deg = read_venue_view_rotation(base)
+            self._publish_anchor('unloaded')
+            self._publish_venue_status()
         return self._finish(response, None, message)
 
     def _verify_graph_loaded(self, base: str) -> "str | None":
@@ -1185,6 +1312,8 @@ class SlamControl(Node):
                 self.get_logger().warn(f'commit_map_patch を拒否: {rejected}')
                 return
             with self._lock:
+                # 見張りの周期より前の落ちを、保存先を決める前に数える。
+                self._watch_estimator()
                 target = map_patch_target(self._open_route_base, self._venue_loaded)
                 if target is None:
                     err, where = '開いている地図が無い', ''
@@ -1360,15 +1489,23 @@ class SlamControl(Node):
 
         launch の `respawn=True` が作り直す。`_cb_discard_map` と共用。
         """
-        pids = _find_slam_toolbox_pids()
-        for pid in pids:
-            try:
-                os.kill(pid, signal.SIGTERM)
-                self.get_logger().warn(
-                    f'slam_toolbox (pid {pid}) を終了させました。'
-                    ' respawn による再起動を待ちます')
-            except OSError as e:
-                self.get_logger().warn(f'slam_toolbox (pid {pid}) を終了できません: {e}')
+        with self._watch_lock:
+            # 直前に落ちていた分は、計画の kill の前に数える。
+            self._observe_estimator(planned=False)
+            pids = _find_slam_toolbox_pids()
+            # kill より先に伝える（終了の途中のプロセスを後継と取り違えない）。
+            self._estimator_watch.planned_kill(
+                i for i in (_estimator_identity(p) for p in pids)
+                if i is not None)
+            for pid in pids:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                    self.get_logger().warn(
+                        f'slam_toolbox (pid {pid}) を終了させました。'
+                        ' respawn による再起動を待ちます')
+                except OSError as e:
+                    self.get_logger().warn(
+                        f'slam_toolbox (pid {pid}) を終了できません: {e}')
         return pids
 
     def _wait_for_slam_restart(self, old_pids, timeout_s: float) -> "str | None":
@@ -1385,6 +1522,8 @@ class SlamControl(Node):
             time.sleep(0.5)
         else:
             return 'slam_toolbox が再起動しませんでした（respawn 待ちタイムアウト）'
+        # 後継をここで覚える（見張りの周期より先に落ちても数えられるように）。
+        self._watch_estimator()
         # 2. 新ノードのサービスが出そろうのを待つ。
         remaining = max(1.0, deadline - time.monotonic())
         if not self._cli_deserialize.wait_for_service(timeout_sec=remaining):
@@ -1537,6 +1676,7 @@ class SlamControl(Node):
             # サービス復帰は確認済み。次周期の _check_slam_restart に
             # 「再起動を検知」させて余計なモード再適用を走らせない。
             self._slam_ready = True
+            self._restart_pending = False   # モードはこの読み直しが後継へ入れた
             reload_ok = True
             self._publish_anchor('opened')
         finally:
@@ -1546,6 +1686,8 @@ class SlamControl(Node):
                 self._publish_anchor('unloaded')
                 if continue_mapping:
                     self._freeze_blank_map()
+            # 印を下ろす前に後継を覚える（直後に落ちたら数えるため）。
+            self._watch_estimator()
             self._reload_in_progress = False
             # O-e3: finally で必ず下ろす（例外・タイムアウトでも true のままにしない）。
             self._sync_estimator_restarting()
@@ -1593,6 +1735,7 @@ class SlamControl(Node):
                 return f'mapping モード切替失敗: {err}'
             self._set_active(True)
             self._slam_ready = True
+            self._restart_pending = False   # モードはここで後継へ入れた
             self._open_route_base = ''   # 前の経路の地図への書き足し保存を向けない
             self._instance_id = self._new_instance_id()
             self._graph_replaced = False
@@ -1604,6 +1747,7 @@ class SlamControl(Node):
             self._set_open_stage('')
             # 途中で失敗しても、kill した時点で前の地図は無い
             self._publish_anchor('unloaded')
+            self._watch_estimator()   # 印を下ろす前に後継を覚える
             self._reload_in_progress = False
             self._sync_estimator_restarting()
 
@@ -1624,8 +1768,8 @@ class SlamControl(Node):
         想定されていないと判断し廃止した。
 
         代わりにプロセスごと終了させ、`bringup.launch.py` の `respawn=True` で
-        真っさらに立ち上げ直す。再起動の検知とモードの再適用は
-        _check_slam_restart() が行うため、ここでは終了させるだけでよい。
+        真っさらに立ち上げ直す。モードの再適用は後継が立ってから
+        _check_slam_restart() が行うため、ここでは起き直りを待たない。
         """
         rejected = self._reject_if_mode_disallows(response)
         if rejected:
@@ -1646,6 +1790,11 @@ class SlamControl(Node):
             # _handle_map_reload と違い、ここは respawn を待たない。再起動の検知と
             # モード再適用は _check_slam_restart() に任せる（従来どおり即返す）。
             self._kill_slam_toolbox()
+            # 起き直りが速いとサービスの途切れが見えないので、ここで扱う。
+            # 見張りがプロセスを追えていないときはサービスの出入りに任せる。
+            with self._watch_lock:
+                if self._estimator_watch.seen:
+                    self._handle_estimator_replaced()
             # O-e3: kill で true。下ろすのは「サービスが戻ったのを
             # _check_slam_restart が検知したとき」または「RESPAWN_WAIT_SEC 経過」
             # の早い方（_sync_estimator_restarting が締切で下ろす）。

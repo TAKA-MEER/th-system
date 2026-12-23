@@ -265,6 +265,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_localization_health_core
     test/test_localization_health_core.py
     TIMEOUT 60)
+  # Spec-safety §3.5.0 D: 推定のプロセスの落ちを数える純コア。ROS2 不要
+  ament_add_pytest_test(test_estimator_watch_core
+    test/test_estimator_watch_core.py
+    TIMEOUT 30)
   ament_add_pytest_test(test_localization_health_launch
     test/test_localization_health_launch.py
     TIMEOUT 60)
@@ -848,6 +852,11 @@ if(BUILD_TESTING)
     TIMEOUT 180)
   # 計画的な再起動の保留の Docker launch テスト（O-e3 §完了条件3。
   # 知らせ無しで検知・通知中は保留・上限超過で故障・publisher 死亡でも超過で故障）
+  # 推定が落ちてすぐ起き直った場合（Spec-safety §3.5.0 D）。本物の slam_control・
+  # localization_health・safety_monitor・state_manager ＋推定の代役のプロセス
+  ament_add_pytest_test(test_estimator_crash_node
+    test/test_estimator_crash_node.py
+    TIMEOUT 180)
   ament_add_pytest_test(test_planned_restart_node
     test/test_planned_restart_node.py
     TIMEOUT 180)

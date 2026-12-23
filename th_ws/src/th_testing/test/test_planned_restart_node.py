@@ -102,6 +102,7 @@ def generate_test_description():
             'jump_rotation_rad': 0.5,
             'localization_restart_max_ms': RESTART_MAX_MS,
             'localization_post_restart_grace_ms': POST_RESTART_GRACE_MS,
+            'localization_unplanned_restart_hold_ms': 3000,
         }],
         output='screen',
     )
@@ -122,6 +123,7 @@ def generate_test_description():
             'jump_rotation_rad': 0.5,
             'localization_restart_max_ms': RESTART_MAX_MS,
             'localization_post_restart_grace_ms': POST_RESTART_GRACE_MS,
+            'localization_unplanned_restart_hold_ms': 3000,
         }],
         remappings=[('/safety/localization_health', '/safety/localization_health_tf')],
         output='screen',
