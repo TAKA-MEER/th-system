@@ -3,7 +3,7 @@ case_13_localization_loss.py — 故障注入 13「自己位置喪失（SIGKILL�
 （ctest 登録名: fault_injection_13）
 ==========================================================================
 `DetailedDesign-safety.md` §10 #13: `slam_toolbox` の推定プロセス
-（`async_slam_toolbox_node`）を SIGKILL し、重大フォルト `LOCALIZATION_LOST`
+（`map_and_localization_slam_toolbox_node`）を SIGKILL し、重大フォルト `LOCALIZATION_LOST`
 → `ESTOP` となることを確認する（WP-SAFE-05。自動化: Gazebo）。
 
 ────────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@ LOCALIZATION_LOST が立たなかった）。これに対し、kill **前**に
 REPLAY 側の主試験だけでは**検出できない**（主試験は「推定ありで監視が効く」
 ことしか見ない）。`test_fault_injection_13_localization_loss_idle_contrast` は
 
-  - IDLE のまま `async_slam_toolbox_node` を SIGKILL しても
+  - IDLE のまま `map_and_localization_slam_toolbox_node` を SIGKILL しても
     `LOCALIZATION_LOST` が **active にならない**こと、
   - ただし health は kill 後も `ok=true / reason=='inactive'` を出し続けた
     （＝監視が生きており、モードゲートで off になっていた「証拠」）こと
@@ -118,10 +118,10 @@ _SRC_ROOT = os.path.abspath(os.path.join(
 # SIGKILL を使うため後始末で /dev/shm の idle 分を掃除する（case_11 と同じ）。
 _SIM_STACK_PARAM = {'cleanup_dds_shm': True}
 
-# slam_toolbox の online_async_launch.py が起動する実行ファイルのベース名。
-# gazebo.launch.py の SLAM 分岐は this include 経由なので、この名前で
+# gazebo.launch.py の SLAM 分岐が起動する実行ファイルのベース名（実機の bringup と同じ）。
+# respawn=True なので kill の約 2 秒後に起き直る。この名前で
 # プロセスを特定できる（test_ekf_config.py:128 / prelaunch_guard.py:41 で確認）。
-_SLAM_BASENAME = 'async_slam_toolbox_node'
+_SLAM_BASENAME = 'map_and_localization_slam_toolbox_node'
 
 # REPLAY（教示再生）は S-14・自己位置監視対象モード（Spec-safety.md §3.5.0
 # の A/C/B′ 監視対象、Spec-webui.md の S-14 行）。mode_entry.yaml で IDLE から
@@ -326,7 +326,7 @@ def test_fault_injection_13_localization_loss(
         # ── 3) slam_toolbox の推定プロセスを一意に特定して SIGKILL ──
         pids = find_pids_by_exe_basename(_SLAM_BASENAME)
         assert len(pids) == 1, (
-            f"async_slam_toolbox_node の PID が一意に特定できない: {pids} "
+            f"map_and_localization_slam_toolbox_node の PID が一意に特定できない: {pids} "
             "(0件=SLAMが起動していない、複数件=多重起動の可能性)")
         kill_time = time.monotonic()
         os.kill(pids[0], signal.SIGKILL)
@@ -337,7 +337,7 @@ def test_fault_injection_13_localization_loss(
             lambda: not _pid_alive(pids[0]),
             time.monotonic() + _SLAM_DEATH_TIMEOUT_SEC)
         assert slam_dead, (
-            f"SIGKILL 後も async_slam_toolbox_node (pid={pids[0]}) が生存している")
+            f"SIGKILL 後も map_and_localization_slam_toolbox_node (pid={pids[0]}) が生存している")
 
         # ── 4) health が ng（ok=false）を出すことを先に確認 ──
         #        LOCALIZATION_LOST はこの ng 入力の継続でしか立たないため、
@@ -414,7 +414,7 @@ def test_fault_injection_13_localization_loss_idle_contrast(sim_stack, ros_node,
 
         pids = find_pids_by_exe_basename(_SLAM_BASENAME)
         assert len(pids) == 1, (
-            f"async_slam_toolbox_node の PID が一意に特定できない: {pids}")
+            f"map_and_localization_slam_toolbox_node の PID が一意に特定できない: {pids}")
         kill_time = time.monotonic()
         os.kill(pids[0], signal.SIGKILL)
 

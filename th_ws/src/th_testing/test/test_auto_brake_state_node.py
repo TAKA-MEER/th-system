@@ -7,12 +7,13 @@ test_auto_brake_state_node.py
 純関数（test_auto_brake.py）が固くても、モード遷移でのリセット・set_flag の受理条件・
 ゾーン途絶時の ON 化は state_manager の呼び出し側の数行で壊れうる。
 
-  a. 手動走行（MANUAL）・場外（S-11）→ 既定 OFF
+  a. 手動走行（MANUAL）・場外（S-11）→ 既定 ON（2026-11-23 D75）。鍵は掛からず OFF にできる
   b. 手動走行・場内の画面（S-21）→ 既定 ON
-  c. 切替要求: 場外で ON にできる／場内の画面でも要求は通る
+  c. 切替要求: 場外で OFF にでき、ON に戻せて、もう一度 OFF にできる
   d. 手動走行から出て入り直すと既定へ戻る（要求を引きずらない）
   e. 自律系・待機（IDLE）では切替を拒否（auto_brake_locked）し、ON のまま
-  f. 画面の申告が途絶（interacting=false）→ ゾーン NA で ON（安全側）。戻ると既定へ
+  f. 場外で OFF を要求 → 画面の申告が途絶（interacting=false）→ ゾーン NA で ON（安全側）
+     → 復帰すると要求どおり OFF
   g. 場内で OFF を要求 → 画面途絶で ON → 復帰すると要求どおり OFF
   h. 手動走行を出た先の自律系に OFF の要求が残らない
 """
@@ -148,11 +149,15 @@ class TestAutoBrakeState(unittest.TestCase):
         assert self._wait(lambda s: s.mode == 'MANUAL')
 
     # ── 試験 ──────────────────────────────────────────────
-    def test_a_manual_out_default_off(self):
+    def test_a_manual_out_default_on(self):
         self._enter_manual()
         s = self._latest()
         assert s.zone == 'OUT', s.zone
-        assert s.auto_brake is False, '場外の手動走行は既定 OFF のはず'
+        assert s.auto_brake is True, '場外の手動走行は既定 ON のはず'
+        # 「固定の ON」ではなく「既定が ON」: 試験員は OFF にできる。
+        res = self._set_auto_brake(False)
+        assert res.accepted, res.reject_reason_key
+        assert self._wait(lambda s: s.auto_brake is False), '場外で OFF にできない'
 
     def test_b_manual_in_default_on(self):
         self.screen_id = 'S-21'
@@ -161,23 +166,25 @@ class TestAutoBrakeState(unittest.TestCase):
         assert s.zone == 'IN', s.zone
         assert s.auto_brake is True, '場内の手動は既定 ON のはず'
 
-    def test_c_toggle_on_in_out_zone(self):
+    def test_c_toggle_in_out_zone(self):
         self._enter_manual()
-        assert self._latest().auto_brake is False
+        assert self._latest().auto_brake is True
+        res = self._set_auto_brake(False)
+        assert res.accepted, res.reject_reason_key
+        assert self._wait(lambda s: s.auto_brake is False), '場外で OFF にできない'
         res = self._set_auto_brake(True)
         assert res.accepted, res.reject_reason_key
-        assert self._wait(lambda s: s.auto_brake is True), '場外で ON にできない'
-        res = self._set_auto_brake(False)
-        assert res.accepted
-        assert self._wait(lambda s: s.auto_brake is False), 'ON から OFF に戻せない'
+        assert self._wait(lambda s: s.auto_brake is True), 'OFF から ON に戻せない'
+        assert self._set_auto_brake(False).accepted
+        assert self._wait(lambda s: s.auto_brake is False), '二度目の OFF が効かない'
 
     def test_d_reentering_manual_restores_default(self):
         self._enter_manual()
-        assert self._set_auto_brake(True).accepted
-        assert self._wait(lambda s: s.auto_brake is True)
+        assert self._set_auto_brake(False).accepted
+        assert self._wait(lambda s: s.auto_brake is False)
         self._to_idle()
         self._enter_manual()
-        assert self._latest().auto_brake is False, '入り直しても前回の要求を引きずった'
+        assert self._latest().auto_brake is True, '入り直しても前回の要求を引きずった'
 
     def test_e_locked_mode_rejects_toggle(self):
         s = self._latest()
@@ -189,13 +196,14 @@ class TestAutoBrakeState(unittest.TestCase):
 
     def test_f_presence_loss_forces_on(self):
         self._enter_manual()
-        assert self._latest().auto_brake is False
+        assert self._set_auto_brake(False).accepted
+        assert self._wait(lambda s: s.auto_brake is False), '場外で OFF にできない'
         self.interacting = False
         assert self._wait(lambda s: s.zone == 'NA', 3.0), '画面の途絶で NA にならない'
         assert self._latest().auto_brake is True, '画面途絶でも OFF のままだった'
         self.interacting = True
         assert self._wait(lambda s: s.zone == 'OUT', 3.0)
-        assert self._wait(lambda s: s.auto_brake is False, 3.0), '復帰後に既定へ戻らない'
+        assert self._wait(lambda s: s.auto_brake is False, 3.0), '要求した OFF が復帰後に失われた'
 
     def test_g_explicit_off_in_zone_survives_presence_loss(self):
         self.screen_id = 'S-21'

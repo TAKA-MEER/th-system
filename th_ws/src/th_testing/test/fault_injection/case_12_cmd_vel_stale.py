@@ -333,7 +333,7 @@ class _WsMockEsp32:
                     if peek_type(data) == WHEEL_CMD:
                         left, right = unpack_wheel_cmd(data)
                         with self._lock:
-                            self.frames.append((time.time(), left, right))
+                            self.frames.append((time.monotonic(), left, right))
             except Exception:
                 pass  # stop() での明示的な close 等。想定内。
 
