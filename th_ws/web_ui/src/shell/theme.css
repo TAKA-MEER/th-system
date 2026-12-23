@@ -149,34 +149,79 @@ table{border-collapse:collapse;width:100%}
 /* 状態の帯（D123。Spec-webui §1.0.1。見本 docs/plan/spec/img/state-band-*.png）。
    平らに塗る（影・グラデーション・角丸のボタン風にしない＝非常停止と見分ける）。
    段の数・名前の字の大きさ・省く「次にすること」は shell/bandFit.js が幅を測って決める。 */
-#stateBand{flex:1 1 0;min-width:0;min-height:0;display:flex;align-items:stretch;align-content:flex-start;
-  flex-wrap:nowrap;overflow:hidden}
-#stateBand:not([data-rows="1"]){flex-wrap:wrap}
+#stateBand{flex:1 1 0;min-width:0;min-height:0}
+/* .band-fit は bandFit.js が収める箱（ふだんは帯そのもの。塞がれの知らせがあるときは残りの箱） */
+#faultBox .band-fit{display:flex;align-items:stretch;align-content:flex-start;flex-wrap:nowrap;overflow:hidden}
+#faultBox .band-fit:not([data-rows="1"]){flex-wrap:wrap}
 #stateBand .bi{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:0 14px;overflow:hidden;
   border-right:2px solid #161b22;border-bottom:1px solid transparent;height:var(--bi-h,auto)}
-#stateBand:not([data-rows="1"]) .bi{flex-grow:1;gap:8px;padding:0 10px;border-bottom-color:#161b22}
-#stateBand:not([data-rows="1"]) .bi.lead{flex-basis:100%}
+#faultBox .band-fit:not([data-rows="1"]) .bi{flex-grow:1;gap:8px;padding:0 10px;border-bottom-color:#161b22}
+#faultBox .band-fit:not([data-rows="1"]) .bi.lead{flex-basis:100%}
 #stateBand .bi[data-tone="red"]{background:var(--fault);color:var(--fault-on);border-right-color:#fff}
 #stateBand .bi[data-tone="yellow"]{background:var(--jis-y);color:#161b22}
 #stateBand .bi[data-tone="white"]{background:#fff;color:#161b22}
 /* 両方切れたときの共通の元は太枠 */
 #stateBand .bi.lead{box-shadow:inset 0 0 0 4px #fff}
 /* 3 段以上は 1 段が低いので、枠を細くして名前に重ねない */
-#stateBand[data-rows="3"] .bi.lead,#stateBand[data-rows="4"] .bi.lead{box-shadow:inset 0 0 0 2px #fff}
+#faultBox .band-fit[data-rows="3"] .bi.lead,#faultBox .band-fit[data-rows="4"] .bi.lead{box-shadow:inset 0 0 0 2px #fff}
 #stateBand .bi-mark{font-size:14px;margin-right:4px}
-#stateBand:not([data-rows="1"]) .bi-mark{display:none}
+#faultBox .band-fit:not([data-rows="1"]) .bi-mark{display:none}
 #stateBand .bi-ic{width:28px;height:28px;flex:none}
-#stateBand:not([data-rows="1"]) .bi-ic{width:18px;height:18px}
+#faultBox .band-fit:not([data-rows="1"]) .bi-ic{width:18px;height:18px}
 #stateBand .bi-text{display:flex;flex-direction:column;gap:2px}
-#stateBand:not([data-rows="1"]) .bi-text{flex-direction:row;align-items:baseline;gap:10px}
+#faultBox .band-fit:not([data-rows="1"]) .bi-text{flex-direction:row;align-items:baseline;gap:10px}
 #stateBand .bi-name{font-size:var(--band-fs,20px);font-weight:800;line-height:1.15;white-space:nowrap}
 #stateBand .bi-next,#stateBand .bi-alt{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap}
 #stateBand .bi-alt,#stateBand .bi[data-short] .bi-next{display:none}
 #stateBand .bi[data-short] .bi-alt{display:inline}
 #stateBand .bi[data-nonext] .bi-next,#stateBand .bi[data-nonext] .bi-alt{display:none}
-#stateBand[data-wrap] .bi{flex-shrink:1;min-width:0}
-#stateBand[data-wrap] .bi-text{min-width:0}
-#stateBand[data-wrap] .bi-name{white-space:normal;overflow-wrap:anywhere;min-width:0}
+#faultBox .band-fit[data-wrap] .bi{flex-shrink:1;min-width:0}
+#faultBox .band-fit[data-wrap] .bi-text{min-width:0}
+#faultBox .band-fit[data-wrap] .bi-name{white-space:normal;overflow-wrap:anywhere;min-width:0}
+/* 経路が塞がれている（D136。見本 docs/plan/spec/img/blocked-band-and-near.png）。
+   知らせ・「別の道を探す」・残り の 3 列で、知らせとボタンの幅は固定＝時間の桁や重なりでボタンが動かない。
+   縦長はボタンが左端、残りは知らせの下の段。 */
+#stateBand.blocked{--bk-text-w:400px;--bk-btn-w:188px;display:grid;overflow:visible;
+  grid-template-columns:var(--bk-text-w) var(--bk-btn-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#stateBand.blocked.no-btn{grid-template-columns:var(--bk-text-w) minmax(0,1fr)}
+#stateBand.blocked .bk{grid-column:1;grid-row:1;min-width:0;min-height:0;height:auto;border-right:0}
+/* 残りの箱は狭いので、余白と印を詰める。3 段以上は 1 段が 20px 前後 */
+#stateBand.blocked .band-rest .bi{gap:5px;padding:0 6px}
+#stateBand.blocked .band-rest[data-rows="3"] .bi-ic,#stateBand.blocked .band-rest[data-rows="4"] .bi-ic{width:15px;height:15px}
+#stateBand.blocked .band-rest[data-rows="3"] .bi-name,#stateBand.blocked .band-rest[data-rows="4"] .bi-name{line-height:1.05;overflow:hidden}
+#stateBand.blocked .band-rest[data-rows="3"] .bi.lead,#stateBand.blocked .band-rest[data-rows="4"] .bi.lead{box-shadow:inset 0 0 0 1px #fff}
+#stateBand.blocked .bk-act{grid-column:2;grid-row:1;display:flex;align-items:center;padding:0 12px;
+  background:var(--jis-y);border-right:2px solid #161b22}
+#stateBand.blocked .band-rest{grid-column:-2/-1;grid-row:1;min-width:0;min-height:0}
+#stateBand.blocked .bk .bi-text{flex:1 1 auto;min-width:0;flex-direction:column;align-items:stretch;gap:3px}
+#stateBand .bk-head{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:14px}
+#stateBand .bk .bi-name{font-size:20px}
+/* 幅を決めておく: 桁が増えても折り返し方が替わらない */
+#stateBand .bk-time{width:5.8em;font-size:20px;font-weight:800;line-height:1.15;white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+/* 折り返すときは全角の空きで分ける（語の途中で切らない） */
+#stateBand .bk .bi-next,#stateBand .bk .bi-alt{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#stateBand .bk-act .help-wrap{display:flex;width:100%}
+#stateBand .bk-btn{width:100%;height:64px;padding:0;border-radius:6px;border:2px solid #161b22;
+  border-bottom-width:5px;background:#fff;color:#161b22;font-size:19px;font-weight:800;white-space:nowrap;cursor:pointer}
+#stateBand .bk-btn:disabled{background:#eceff3;color:#4b5563;border-bottom-width:5px;cursor:default}
+#stage[data-orientation="portrait"] #stateBand.blocked{--bk-btn-w:156px;
+  grid-template-columns:var(--bk-btn-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#stage[data-orientation="portrait"] #stateBand.blocked.no-btn{grid-template-columns:minmax(0,1fr)}
+#stage[data-orientation="portrait"] #stateBand.blocked .bk{grid-column:-2/-1}
+#stage[data-orientation="portrait"] #stateBand.blocked .bk-act{grid-column:1;grid-row:1/-1;padding:0 8px}
+#stage[data-orientation="portrait"] #stateBand.blocked .bk{gap:8px;padding:0 8px}
+#stage[data-orientation="portrait"] #stateBand.blocked .bk .bi-ic{width:22px;height:22px}
+#stage[data-orientation="portrait"] #stateBand.blocked .bk .bi-name,
+#stage[data-orientation="portrait"] #stateBand .bk-time{font-size:18px}
+/* 縦長でほかの知らせがあるとき: 上の段は名前と時間だけ、下の段にほかの知らせ */
+#stage[data-orientation="portrait"] #stateBand.blocked.has-rest{grid-template-rows:max-content minmax(0,1fr)}
+#stage[data-orientation="portrait"] #stateBand .bk-head{column-gap:8px}
+#stage[data-orientation="portrait"] #stateBand.blocked.has-rest .bk{padding-top:2px;padding-bottom:2px}
+#stage[data-orientation="portrait"] #stateBand.blocked.has-rest .band-rest .bi.lead{flex-basis:auto}
+#stage[data-orientation="portrait"] #stateBand.blocked.has-rest .bk .bi-next,
+#stage[data-orientation="portrait"] #stateBand.blocked.has-rest .bk .bi-alt{display:none}
+#stage[data-orientation="portrait"] #stateBand.blocked.has-rest .band-rest{grid-row:2;border-top:2px solid #161b22}
 /* 直近の異常（モックアップ .al.past）。ほかの知らせが無いときだけ。押すと履歴 */
 #recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);flex:0 1 auto;min-width:0;text-align:left}
 /* 自動ブレーキなし（D74）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま。縮めない */
@@ -237,7 +282,7 @@ table{border-collapse:collapse;width:100%}
   /* 一般タブは区画を 1 つずつ全幅で出す（区画の切替は .s50-sections）。 */
   #s50 .tabpane.on.s50-general{grid-template-columns:1fr}
   /* 開発モード: 左＝有効化・現在の状態、右＝項目（ボタン｜説明の行）。 */
-  #s50 .tabpane.on.s50-dev{grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto minmax(0,1fr)}
+  #s50 .tabpane.on.s50-dev{grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:max-content minmax(0,1fr)}
   #s50 .s50-dev > .card:nth-child(1){grid-column:1;grid-row:1}
   #s50 .s50-dev > .card:nth-child(2){grid-column:2;grid-row:1 / span 2}
   #s50 .s50-dev > .s50-dev-stack{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:10px}
@@ -310,7 +355,6 @@ table{border-collapse:collapse;width:100%}
 .btn.danger{background:var(--panel);border:2px solid var(--jis-y);color:var(--tx);font-weight:700}
 .btn.wide{width:100%}
 /* S-21 BLOCKED 帯のボタン: タップしやすい大きさ（最小 44px） */
-.s21-blocked .btn{min-height:44px}
 /* §3.3.3: 押せないボタンは塗りを外し枠と語を残す。半透明にしない。 */
 .btn[disabled],.btn.dis{background:transparent;border:1px solid var(--bd-hi);color:var(--dim);opacity:1;cursor:not-allowed}
 .btn.sm{padding:7px 10px;font-size:calc(var(--fs) * .95);min-height:56px}
@@ -743,7 +787,7 @@ table.lst td.r{text-align:right}
    縮まず、結局はみ出す。溢れる分は .tabpane.on だけを overflow-y:auto にして
    区画内へ吸収する（#body 自体はスクロールしない＝要件どおり）。 */
 .screen#s20,.screen#s21{height:100%;min-height:0}
-.screen#s20.two-col,.screen#s21.two-col{grid-template-rows:auto minmax(0,1fr)}
+.screen#s20.two-col,.screen#s21.two-col{grid-template-rows:max-content minmax(0,1fr)}
 .screen#s20.two-col > div,.screen#s21.two-col > div{min-height:0}
 .screen#s20.two-col > div.left-col,.screen#s21.two-col > div.left-col{display:flex;flex-direction:column}
 .screen#s20.two-col > div.left-col .tabpane.on,.screen#s21.two-col > div.left-col .tabpane.on{
@@ -808,7 +852,6 @@ table.lst td.r{text-align:right}
   .screen#s21.two-col > div:last-child > .s21-state-row{grid-column:2;grid-row:1;margin-top:0;
     flex-wrap:wrap}
   .screen#s21.two-col > div:last-child > .card.ops{grid-column:1 / -1;grid-row:2}
-  .screen#s21.two-col > div:last-child > .s21-blocked{grid-column:1 / -1;grid-row:3}
   .screen#s21.two-col > div:last-child > .subtabs{grid-column:1 / -1;grid-row:4;min-height:0}
   .screen#s21.two-col > .stepbar-cell{margin-bottom:0}
   .screen#s21 .subtabs > .tabs{margin-bottom:5px}
@@ -1076,7 +1119,7 @@ table.lst td.r{text-align:right}
 .rm-ng{background:var(--fault);color:var(--fault-on);border-radius:4px}
 .rm-unknown{border:2px solid var(--bd-hi);color:var(--dim)}
 @container app (max-width:759px){
-  .content.g-list{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .content.g-list{grid-template-columns:1fr;grid-template-rows:max-content minmax(0,1fr)}
   .g-list .lst{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .g-list .lst .lhd{grid-column:1/-1}
   .csteps{grid-column:1/-1}
@@ -1289,7 +1332,7 @@ table.lst td.r{text-align:right}
 .g-list .pfoot .btn{min-width:200px;min-height:64px;font-size:20px}
 .g-list .pfoot .grow{flex:1}
 .g-list .pfoot .when{font-size:15px;color:var(--mut);padding:4px 10px;border:1px solid var(--bd-hi);border-radius:999px;white-space:nowrap}
-#stage[data-orientation="portrait"] .content.g-list{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#stage[data-orientation="portrait"] .content.g-list{grid-template-columns:minmax(0,1fr);grid-template-rows:max-content minmax(0,1fr)}
 #stage[data-orientation="portrait"] .g-list > .lst{display:grid;grid-template-columns:1fr 1fr}
 #stage[data-orientation="portrait"] .g-list > .lst .lhd{grid-column:1/-1}
 #stage[data-orientation="portrait"] .g-list > .lst.sec7{grid-template-columns:1fr 1fr 1fr 1fr}

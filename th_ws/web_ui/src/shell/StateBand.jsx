@@ -1,9 +1,11 @@
 // shell/StateBand.jsx — ヘッダ下段の「状態の帯」（Spec-webui.md §1.0.1。D123）。
 // 何を出すかは stateBand.js、収め方は bandFit.js。ここは一覧を描くだけ。
 import { useLayoutEffect, useRef } from 'react'
-import { fitBand } from './bandFit.js'
+import { fitBand, fitBlocked } from './bandFit.js'
+import { formatBlockedElapsed } from './blockedBand.js'
+import HelpTip from '../parts/HelpTip.jsx'
 import { hasNotices } from './stateBand.js'
-import { BAND_GROUP_MARK } from '../i18n/band.js'
+import { BAND_GROUP_MARK, BAND_REROUTE, BAND_REROUTE_BUSY } from '../i18n/band.js'
 
 // 赤は ×、黄は !、終わった白は ✓（待てばよい白と非常停止は印なし）
 const ICON_PATHS = {
@@ -22,51 +24,108 @@ function BandIcon({ name }) {
   )
 }
 
-export default function StateBand({ items, recentText, onRecentClick }) {
+// 測り直す。塞がれの知らせがあるときは、ほかの知らせの箱だけを収める（塞がれの列は幅が固定）
+function fitAll(root) {
+  if (!root) return
+  const blocked = root.querySelector('.bk')
+  if (!blocked) { fitBand(root); return }
+  // 向きや幅で収まり方が替わるので、毎回すべて出した形から測る
+  delete root.dataset.rows
+  delete root.dataset.wrap
+  root.style.removeProperty('--band-fs')
+  root.style.removeProperty('--bi-h')
+  fitBlocked(blocked)
+  const rest = root.querySelector('.band-rest')
+  if (rest) fitBand(rest, { stacked: false })
+}
+
+export default function StateBand({ items, recentText, onRecentClick, blockedElapsedMs = 0, onReroute }) {
   const ref = useRef(null)
   const showRecent = !!recentText && !hasNotices(items)
   const signature = JSON.stringify([items, showRecent ? recentText : null])
+  const blocked = items.find((it) => it.blocked)
+  const others = items.filter((it) => !it.blocked)
 
-  // 中身が変わったら描く前に測り直す
-  useLayoutEffect(() => { fitBand(ref.current) }, [signature])
+  // 中身が変わったら描く前に測り直す（塞がれの時間は signature に入れない）
+  useLayoutEffect(() => { fitAll(ref.current) }, [signature])
   // 帯の幅（向き・「再表示」の出入り）が変わったときも測り直す
   useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !ref.current) return undefined
-    const ro = new ResizeObserver(() => fitBand(ref.current))
+    const ro = new ResizeObserver(() => fitAll(ref.current))
     ro.observe(ref.current)
     return () => ro.disconnect()
   }, [])
 
   let grouped = false
+  const renderItem = (it) => {
+    const mark = it.group === 'link' && !grouped
+    if (mark) grouped = true
+    return (
+      <div
+        key={it.key}
+        id={it.key === 'auto_brake_off' ? 'autoBrakeOff' : undefined}
+        className={`bi${it.lead ? ' lead' : ''}`}
+        data-testid="band-item"
+        data-key={it.key}
+        data-tone={it.tone}
+      >
+        {mark && <span className="bi-mark" aria-hidden="true">{BAND_GROUP_MARK}</span>}
+        <BandIcon name={it.icon} />
+        <span className="bi-text">
+          <span className="bi-name">{it.name}</span>
+          {it.next && <span className="bi-next">{it.next}</span>}
+          {it.nextShort && <span className="bi-alt">{it.nextShort}</span>}
+        </span>
+      </div>
+    )
+  }
+  const recent = showRecent && (
+    <button type="button" id="recentFault" data-testid="recent-fault" onClick={onRecentClick}>
+      {recentText}
+    </button>
+  )
+  const className = blocked
+    ? `blocked${blocked.blocked.button ? '' : ' no-btn'}${others.length ? ' has-rest' : ''}`
+    : 'band-fit'
   return (
     // aria-atomic=false: 増えた知らせ・変わった文だけを読み、出ているものを繰り返し読まない
-    <div id="stateBand" data-testid="state-band" ref={ref} role="status" aria-live="polite" aria-atomic="false">
-      {items.map((it) => {
-        const mark = it.group === 'link' && !grouped
-        if (mark) grouped = true
-        return (
-          <div
-            key={it.key}
-            id={it.key === 'auto_brake_off' ? 'autoBrakeOff' : undefined}
-            className={`bi${it.lead ? ' lead' : ''}`}
-            data-testid="band-item"
-            data-key={it.key}
-            data-tone={it.tone}
-          >
-            {mark && <span className="bi-mark" aria-hidden="true">{BAND_GROUP_MARK}</span>}
-            <BandIcon name={it.icon} />
+    <div id="stateBand" data-testid="state-band" ref={ref} className={className}
+      role="status" aria-live="polite" aria-atomic="false">
+      {blocked ? (
+        <>
+          {/* 塞がれの知らせは並び順に関係なく先頭に固定する（ボタンを動かさない） */}
+          <div key={blocked.key} className="bi bk" data-testid="band-item" data-key={blocked.key} data-tone={blocked.tone}>
+            <BandIcon name={blocked.icon} />
             <span className="bi-text">
-              <span className="bi-name">{it.name}</span>
-              {it.next && <span className="bi-next">{it.next}</span>}
-              {it.nextShort && <span className="bi-alt">{it.nextShort}</span>}
+              <span className="bk-head">
+                <span className="bi-name">{blocked.name}</span>
+                {/* 毎秒替わるので読み上げない */}
+                <span className="bk-time" data-testid="band-blocked-time" aria-hidden="true">
+                  {formatBlockedElapsed(blockedElapsedMs)}
+                </span>
+              </span>
+              <span className="bi-next">{blocked.next}</span>
+              {blocked.nextShort && <span className="bi-alt">{blocked.nextShort}</span>}
             </span>
           </div>
-        )
-      })}
-      {showRecent && (
-        <button type="button" id="recentFault" data-testid="recent-fault" onClick={onRecentClick}>
-          {recentText}
-        </button>
+          {blocked.blocked.button && (
+            <div className="bk-act">
+              <HelpTip helpKey="reroute">
+                <button type="button" className="bk-btn" data-testid="band-reroute"
+                  disabled={!blocked.blocked.enabled} aria-busy={blocked.blocked.searching}
+                  onClick={onReroute}>
+                  {blocked.blocked.searching ? BAND_REROUTE_BUSY : BAND_REROUTE}
+                </button>
+              </HelpTip>
+            </div>
+          )}
+          {others.length > 0 && <div className="band-rest band-fit">{others.map(renderItem)}</div>}
+        </>
+      ) : (
+        <>
+          {others.map(renderItem)}
+          {recent}
+        </>
       )}
     </div>
   )

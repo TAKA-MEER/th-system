@@ -39,6 +39,7 @@ import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
 import { useOnsiteCostmap } from '../ros/useCostmap.js'
 import { usePlannedPath } from '../ros/usePlannedPath.js'
 import { useRoutePose } from '../ros/useRoutePose.js'
+import { useNewDestination } from '../shell/blockedDest.js'
 import { useJogPanel } from '../shell/jogPanel.js'
 import { venueOpenAllowed } from '../modes/stopOnlyGuard.js'
 import { isWorkingActive } from '../shell/limits.js'
@@ -79,7 +80,7 @@ import {
   S21_UNSTOP_TITLE, S21_UNSTOP_BODY, S21_UNSTOP_YES, S21_UNSTOP_NO,
   S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
   S21_ABORT_NONE, S21_RECORD, S21_NO_TARGET,
-  S21_BLOCKED_TITLE, S21_BLOCKED_BODY, S21_BLOCKED_REROUTE, S21_BLOCKED_ABORT,
+  S21_ABORT,
   S21_WHERE_REMAIN, S21_WHERE_AT_PANEL, S21_WHERE_TO, S21_WHERE_MIDWAY, S21_SUMMON_POS,
   S21_WIZ_STEP1, S21_WIZ_STEP2,
   S21_WAIT_TITLE, S21_WAIT_DIST, S21_WAIT_CLEARING, S21_WAIT_CANCEL,
@@ -147,6 +148,7 @@ export default function S21Test({ onExit }) {
   const wait = useWaitClearStatus(ros)
   const { twoPoint, selectPin, openVenueMap } = useOnsiteService()
   const jogPanel = useJogPanel()
+  const newDestination = useNewDestination()
   const confirmWindow = useConfirmWindow()
   const measurePort = useMeasureUiPort(ros)
   const [measureErr, setMeasureErr] = useState(null)
@@ -238,6 +240,31 @@ export default function S21Test({ onExit }) {
     sendTrigger(trigger, arg)
   }
 
+  // 出発を送る。destId は表示の行き先（undefined は替えない）。
+  // 経路が塞がれている間（D136）は機体の返事を待ち、拒否なら理由を出して表示を替えない。
+  // same は今の行き先を選び直したとき（機体は「別の道を探す」と同じに扱うので、待ち時間を続ける）。
+  async function goto(arg, destId, same = false) {
+    if (stateName !== 'BLOCKED') {
+      if (destId !== undefined) setDestPinId(destId)
+      fire('ui.goto', arg)
+      return
+    }
+    jogPanel.close()
+    let res = null
+    try {
+      res = await sendTrigger('ui.goto', arg)
+    } catch { /* 下で理由を出す */ }
+    if (!res?.accepted) {
+      setGoErr(reasonLabel(res?.reject_reason_key) ?? UNKNOWN_REASON_LABEL)
+      return
+    }
+    if (destId !== undefined) setDestPinId(destId)
+    if (!same) newDestination()
+  }
+
+  const sameHome = () => mode === 'HOME_NAV'
+  const samePanel = (id) => mode === 'PANEL_NAV' && pathDestPin?.id === id
+
   // ピンの吹き出し「行き先にする」→ そのまま出発。
   async function handlePinGo(pin) {
     setGoErr(null)
@@ -246,16 +273,15 @@ export default function S21Test({ onExit }) {
       return
     }
     if (pin.kind === 'HOME') {
-      setDestPinId(pin.id)
       setSelectedPinId(null)
-      fire('ui.goto', { kind: 'HOME' })
+      await goto({ kind: 'HOME' }, pin.id, sameHome())
       return
     }
+    const same = samePanel(pin.id)
     const res = await selectPin({ panel_id: pin.id })
     if (res?.success) {
-      setDestPinId(pin.id)
       setSelectedPinId(null)
-      fire('ui.goto', { kind: 'PANEL' })
+      await goto({ kind: 'PANEL' }, pin.id, same)
     } else {
       setGoErr(res?.message ?? null)
     }
@@ -276,10 +302,10 @@ export default function S21Test({ onExit }) {
       return
     }
     const next = dest.pin
+    const same = samePanel(next.id)
     const res = await selectPin({ panel_id: next.id })
     if (res?.success) {
-      setDestPinId(next.id)
-      fire('ui.goto', { kind: 'PANEL' })
+      await goto({ kind: 'PANEL' }, next.id, same)
     } else {
       setGoErr(res?.message ?? null)
     }
@@ -287,16 +313,14 @@ export default function S21Test({ onExit }) {
 
   function gotoDest(kind) {
     setSelectedPinId(null)
-    if (kind === 'HOME') {
-      const home = pins.find((p) => p?.kind === 'HOME')
-      if (home) setDestPinId(home.id)
-    }
-    fire('ui.goto', { kind })
+    setGoErr(null)
+    const home = kind === 'HOME' ? pins.find((p) => p?.kind === 'HOME') : null
+    goto({ kind }, home?.id, sameHome())
   }
 
   function startSummon() {
-    setDestPinId(null)
-    fire('ui.goto', { kind: 'SUMMON' })
+    setGoErr(null)
+    goto({ kind: 'SUMMON' }, null)
   }
 
   async function handleWizPress() {
@@ -408,20 +432,6 @@ export default function S21Test({ onExit }) {
     closeUnstop()
     sendTrigger('ui.working', { on: false })
   }
-
-  // W-5（経路が塞がれた）は本文の中央に出す（§4・D53）。共通の窓の部品で、
-  // ヘッダ以外を幕で暗くする（#overlay の幕。confirmWindow の mountNode へ portal）。
-  const blockedOpen = isNavMode && stateName === 'BLOCKED'
-  const blockedOwnedRef = useRef(false)
-  useEffect(() => {
-    if (blockedOpen) {
-      blockedOwnedRef.current = true
-      confirmWindow.open()
-    } else if (blockedOwnedRef.current) {
-      blockedOwnedRef.current = false
-      confirmWindow.close()
-    }
-  }, [blockedOpen])
 
   // 保存した会場地図を開く（/map_session/open, slot:VENUE / mode:reload）。
   // 停止中以外は送らない（サーバ側も拒否する。二重の守り）。
@@ -717,41 +727,6 @@ export default function S21Test({ onExit }) {
           )}
         </div>
       )}
-
-      {/* W-5（経路が塞がれた）は #overlay に portal して本文の中央に出す（§4・D53）。 */}
-      {blockedOpen && confirmWindow.isOpen && confirmWindow.mountNode && createPortal(
-        <>
-          <header className="s21-win-head" data-testid="s21-blocked">{S21_BLOCKED_TITLE}</header>
-          <div className="bodyw">
-            <p className="wl mut" data-testid="s21-blocked-msg">
-              {destPin ? `${S21_WHERE_TO(destPin.name || destPin.id)}　` : ''}{S21_BLOCKED_BODY}
-            </p>
-          </div>
-          <footer>
-            <HelpTip helpKey="reroute">
-              <button
-                type="button"
-                className="btn"
-                data-testid="s21-blocked-reroute"
-                onClick={() => fire('ui.reroute')}
-              >
-                {S21_BLOCKED_REROUTE}
-              </button>
-            </HelpTip>
-            <HelpTip helpKey="abort">
-              <button
-                type="button"
-                className="btn danger abort"
-                data-testid="s21-blocked-abort"
-                onClick={() => fire('ui.abort')}
-              >
-                {S21_BLOCKED_ABORT}
-              </button>
-            </HelpTip>
-          </footer>
-        </>,
-        confirmWindow.mountNode,
-      )}
     </>
   )
 
@@ -817,7 +792,7 @@ export default function S21Test({ onExit }) {
           reasonTestId="s21-abort-reason"
           onClick={() => fire('ui.abort')}
         >
-          <span>{S21_BLOCKED_ABORT}</span>
+          <span>{S21_ABORT}</span>
         </ReasonButton>
       </HelpTip>
     </div>

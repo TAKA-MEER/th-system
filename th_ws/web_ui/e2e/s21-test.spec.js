@@ -194,20 +194,14 @@ test('停止│走行: 走行中は停止するが押せて ui.stop', async ({ p
   expect((await triggers(page)).some((c) => c.trigger === 'ui.stop'), '停止が ui.stop を送っていない').toBe(true)
 })
 
-// W-5: BLOCKED は窓（再検索／中断）で出す。帯ではない。
-test('W-5: PANEL_NAV/BLOCKED で窓が出て「再検索」→ui.reroute、「中断」→ui.abort', async ({ page }) => {
+// D136: BLOCKED で窓は出さない。帯に出し、右列の「中断」がそのまま押せる（帯の試験は blocked-band.spec.js）。
+test('PANEL_NAV/BLOCKED は窓を出さず、右列の「中断」→ui.abort', async ({ page }) => {
   await goto21(page, { mode: 'PANEL_NAV', state: 'BLOCKED' })
-  await expect(page.locator('[data-testid="s21-blocked"]')).toBeVisible()
-  await expect(page.locator('[data-testid="s21-blocked"]')).toContainText('経路が塞がれています')
-  await page.locator('[data-testid="s21-blocked-reroute"]').click()
-  expect((await triggers(page)).some((c) => c.trigger === 'ui.reroute'),
-    '再検索が ui.reroute を送っていない').toBe(true)
-  await page.locator('[data-testid="s21-blocked-abort"]').click()
+  await expect(page.locator('[data-key="path_blocked"]')).toContainText('経路が塞がれています')
+  await expect(page.locator('#overlay.show')).toHaveCount(0)
+  await page.locator('[data-testid="s21-abort"]').click()
   expect((await triggers(page)).some((c) => c.trigger === 'ui.abort'),
     '中断が ui.abort を送っていない').toBe(true)
-
-  await goto21(page, { mode: 'PANEL_NAV', state: 'NAV' })
-  await expect(page.locator('[data-testid="s21-blocked"]')).toBeHidden()
 })
 
 // D12: 中断は走行中（NAV・ALIGN）も出す。
