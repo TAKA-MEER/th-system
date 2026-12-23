@@ -77,7 +77,7 @@ function startWorld(init) {
   }
 }
 
-export async function openWorld(page, screen, { world = {}, state = {}, seeds = {}, font = 'normal', pins = PINS } = {}) {
+export async function openWorld(page, screen, { world = {}, state = {}, seeds = {}, font = 'normal', pins = PINS, map = MAP } = {}) {
   await page.addInitScript(([f, v, s, sd]) => {
     localStorage.setItem('th.fontScale', f)
     localStorage.setItem('th.prepGuide', JSON.stringify({ shown: false }))
@@ -90,7 +90,7 @@ export async function openWorld(page, screen, { world = {}, state = {}, seeds = 
     mode: screen === 'S20' ? 'PREP' : 'SUMMON', state: screen === 'S20' ? 'MAPPING' : 'POINT',
     tracker_enabled: true, auto_brake: true, ...state,
   }, {
-    pins, routeMap: MAP, mappingActive: true, openVenueMap: { success: true, message: '' },
+    pins, routeMap: map, mappingActive: true, openVenueMap: { success: true, message: '' },
   })
   await page.locator(`[data-testid="${screen.toLowerCase()}-map-raster"]`).waitFor()
 }

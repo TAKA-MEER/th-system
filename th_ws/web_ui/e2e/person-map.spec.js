@@ -3,6 +3,7 @@
 // いちばん守ること: 押した人と、機体が選ぶ人が同じ。
 import { test, expect } from '@playwright/test'
 import { onsiteServiceCalls, setTestState } from './helpers.js'
+import { MAP } from './helpPlaceCases.js'
 import { openWorld, setWorld, world } from './personWorld.js'
 import { angleDiff, center, drag, finger, geometry, mouse, tap } from './mapTouch.js'
 
@@ -53,6 +54,18 @@ for (const s of ['s20', 's21']) {
           await expect.poll(() => world(page, 'picked')).toEqual([p.id])
         }
         for (const a of await picks(page)) expect(Object.keys(a)).toEqual(['index'])
+      })
+
+      test('押してから離すまでに並びが変わっても、押した人の今の番号を送る', async ({ page }) => {
+        await open(page, s)
+        const g = await geometry(page, s)
+        const d = await make(page)
+        await d.down(g.toScreen(A.x, A.y))
+        await setWorld(page, { people: [C, B, A] })
+        await page.waitForTimeout(300)
+        await d.up()
+        await expect.poll(() => picks(page)).toEqual([{ index: 2 }])
+        expect(await world(page, 'picked')).toEqual(['a'])
       })
 
       test('人の上から始めたドラッグは地図の移動で、選ばない', async ({ page }) => {
@@ -261,6 +274,22 @@ for (const s of ['s20', 's21']) {
   }
 }
 
+// 向きの線の先（画面の px）
+const aimTip = (page) => at(page, 's20-map-aim-line').locator('path').first().evaluate((el) => {
+  const m = el.getScreenCTM(); const q = el.getPointAtLength(el.getTotalLength())
+  return { x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }
+})
+
+test('地図の原点が回っていても、人の位置と向きの線が合う', async ({ page }) => {
+  const origin = { ...MAP.info.origin, orientation: { x: 0, y: 0, z: Math.sin(0.2), w: Math.cos(0.2) } }
+  await ready(page, 's20', { map: { ...MAP, info: { ...MAP.info, origin } } })
+  await at(page, 's20-wiz-press').click()
+  await walk(page, 3.8, 2.6)
+  const g = await geometry(page)
+  near(await center(at(page, 's20-map-person-0').locator('.rv-hit')), g.toScreen(3.8, 2.6), 3)
+  near(await aimTip(page), g.toScreen(3.8, 2.6), 3)
+})
+
 test('地図を 45°・90° 回しても、人は人の所に出て押せる。向きも合う', async ({ page }) => {
   await open(page, 's20')
   for (const n of [3, 3]) {
@@ -279,12 +308,7 @@ test('地図を 45°・90° 回しても、人は人の所に出て押せる。�
   await walk(page, 3.8, 2.6)
   const g = await geometry(page)
   near(await center(at(page, 's20-map-aim-robot')), g.toScreen(A.x, A.y))
-  // 線の先は人のいる所
-  const line = await at(page, 's20-map-aim-line').locator('path').first().evaluate((el) => {
-    const m = el.getScreenCTM(); const q = el.getPointAtLength(el.getTotalLength())
-    return { x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }
-  })
-  near(line, g.toScreen(3.8, 2.6), 3)
+  near(await aimTip(page), g.toScreen(3.8, 2.6), 3) // 線の先は人のいる所
 })
 
 test('2 本の指で人の上から広げても選ばない', async ({ browser }) => {
@@ -354,6 +378,17 @@ test('登録の途中に別の人を押しても送らず、替え方を出す',
   expect(await picks(page)).toEqual([])
 })
 
+test('断られたあと「やめる」で抜けたら、次の登録に前の理由を残さない', async ({ page }) => {
+  await ready(page, 's20')
+  await page.evaluate(() => { window.__world.answer = () => ({ accepted: false, reject_reason_key: 'low_confidence' }) })
+  await at(page, 's20-wiz-press').click()
+  await expect(errOf(page, 's20')).toBeVisible()
+  await at(page, 's20-wiz-cancel').click()
+  await at(page, 's20-reg-panel').click()
+  await expect(at(page, 's20-wiz-msg')).toBeVisible()
+  await expect(errOf(page, 's20')).toHaveCount(0)
+})
+
 test('2 人以上いて選んでいなければ、登録を始めない', async ({ page }) => {
   await open(page, 's20')
   await at(page, 's20-reg-panel').click({ force: true })
@@ -391,7 +426,7 @@ test('壁の警告の間は仮のピンを残す。離してもまだ近けれ�
     return Math.hypot(c.x - q.x, c.y - q.y)
   }).toBeLessThan(2)
   await page.evaluate(() => window.__thSetTestPinWarning({ active: false }))
-  await expect(at(page, 's20-map-aim')).toHaveCount(0)
+  await expect(at(page, 's20-map-aim')).toHaveCount(0, { timeout: 500 }) // 機体が登録の状態を抜けるのを待たない
 })
 
 test('順番決め・ほかの方式・地図をタップしての間は、候補を出さない（対象だけ見せる）', async ({ page }) => {
