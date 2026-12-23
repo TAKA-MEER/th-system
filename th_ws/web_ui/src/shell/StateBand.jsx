@@ -1,10 +1,11 @@
 // shell/StateBand.jsx — ヘッダ下段の「状態の帯」（Spec-webui.md §1.0.1。D123）。
 // 何を出すかは stateBand.js、収め方は bandFit.js。ここは一覧を描くだけ。
 import { useLayoutEffect, useRef } from 'react'
-import { fitBand, fitBlocked } from './bandFit.js'
+import { fitHint, fitWithGuide } from './bandFit.js'
 import { formatBlockedElapsed } from './blockedBand.js'
 import HelpTip from '../parts/HelpTip.jsx'
 import { hasNotices } from './stateBand.js'
+import GuideBand from './GuideBand.jsx'
 import { BAND_GROUP_MARK, BAND_REROUTE, BAND_REROUTE_BUSY } from '../i18n/band.js'
 
 // 赤は ×、黄は !、終わった白は ✓（待てばよい白と非常停止は印なし）
@@ -24,37 +25,39 @@ function BandIcon({ name }) {
   )
 }
 
-// 測り直す。塞がれの知らせがあるときは、ほかの知らせの箱だけを収める（塞がれの列は幅が固定）
-function fitAll(root) {
+// 測り直す。手順の案内を出している間は「？」の一言は出ない（「？」が「×」になる）
+function fitAll(root, onHintFit) {
   if (!root) return
-  const blocked = root.querySelector('.bk')
-  if (!blocked) { fitBand(root); return }
-  // 向きや幅で収まり方が替わるので、毎回すべて出した形から測る
-  delete root.dataset.rows
-  delete root.dataset.wrap
-  root.style.removeProperty('--band-fs')
-  root.style.removeProperty('--bi-h')
-  fitBlocked(blocked)
-  const rest = root.querySelector('.band-rest')
-  if (rest) fitBand(rest, { stacked: false })
+  const box = root.parentElement
+  if (box.querySelector(':scope > .pg')) {
+    fitWithGuide(box, root)
+    return
+  }
+  delete box.dataset.guide
+  onHintFit?.(fitHint(root))
 }
 
-export default function StateBand({ items, recentText, onRecentClick, blockedElapsedMs = 0, onReroute }) {
+// guide: 試験準備の手順の案内（GuideBand.jsx）。onHintFit(ok): 「？」の一言が帯に入ったか
+export default function StateBand({
+  items, recentText, onRecentClick, blockedElapsedMs = 0, onReroute, guide = null, onHintFit,
+}) {
   const ref = useRef(null)
-  const showRecent = !!recentText && !hasNotices(items)
-  const signature = JSON.stringify([items, showRecent ? recentText : null])
+  const showRecent = !!recentText && !hasNotices(items) && !guide
+  const signature = JSON.stringify([items, showRecent ? recentText : null, guide])
   const blocked = items.find((it) => it.blocked)
   const others = items.filter((it) => !it.blocked)
 
   // 中身が変わったら描く前に測り直す（塞がれの時間は signature に入れない）
-  useLayoutEffect(() => { fitAll(ref.current) }, [signature])
+  useLayoutEffect(() => { fitAll(ref.current, onHintFit) }, [signature, onHintFit])
   // 帯の幅（向き・「再表示」の出入り）が変わったときも測り直す
   useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !ref.current) return undefined
-    const ro = new ResizeObserver(() => fitAll(ref.current))
+    const ro = new ResizeObserver(() => fitAll(ref.current, onHintFit))
     ro.observe(ref.current)
+    // 案内だけのときは帯が場所を持たないので、入れ物も見る
+    ro.observe(ref.current.parentElement)
     return () => ro.disconnect()
-  }, [])
+  }, [onHintFit])
 
   let grouped = false
   const renderItem = (it) => {
@@ -85,10 +88,11 @@ export default function StateBand({ items, recentText, onRecentClick, blockedEla
     </button>
   )
   const className = blocked
-    ? `blocked${blocked.blocked.button ? '' : ' no-btn'}${others.length ? ' has-rest' : ''}`
+    ? `blocked${blocked.blocked.button ? '' : ' no-btn'}${others.length || guide ? ' has-rest' : ''}`
     : 'band-fit'
   return (
-    // aria-atomic=false: 増えた知らせ・変わった文だけを読み、出ているものを繰り返し読まない
+    <>
+    {/* aria-atomic=false: 増えた知らせ・変わった文だけを読み、出ているものを繰り返し読まない */}
     <div id="stateBand" data-testid="state-band" ref={ref} className={className}
       role="status" aria-live="polite" aria-atomic="false">
       {blocked ? (
@@ -128,5 +132,7 @@ export default function StateBand({ items, recentText, onRecentClick, blockedEla
         </>
       )}
     </div>
+    {guide && <GuideBand guide={guide} />}
+    </>
   )
 }

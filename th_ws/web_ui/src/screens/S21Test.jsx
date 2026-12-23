@@ -780,7 +780,8 @@ export default function S21Test({ onExit }) {
           <span>{OP_LABELS.manual}</span>
         </ReasonButton>
       </HelpTip>
-      <HelpTip helpKey="abort">
+      {/* 中断は止める操作なので、説明の対象外（§3.3.6） */}
+      <HelpTip>
         <ReasonButton
           className="danger abort"
           data-testid="s21-abort"
@@ -860,6 +861,7 @@ export default function S21Test({ onExit }) {
               <span>{S21_UNSTOP}</span>
             </ReasonButton>
           </HelpTip>
+          <HelpTip helpKey="measure-open" flat>
           <button
             type="button"
             className="btn"
@@ -869,6 +871,7 @@ export default function S21Test({ onExit }) {
           >
             {S21_OPEN_MEASURE}
           </button>
+          </HelpTip>
           </>
         ) : (
           <HelpTip helpKey="measure">
