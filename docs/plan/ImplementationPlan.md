@@ -71,6 +71,8 @@
 
 **どのエージェントに投げるか**（2026-10-26 ユーザー決定、2026-11-19 に DeepAI Code を間に追加）: **まず codex。枠切れなら DeepAI Code。それも使えなければ opencode。**
 
+**UI 改善のうち、デザインの感覚が要る部分（絵・動き・配置・見た目・説明の文）は Opus に任せる**（2026-12-23 ユーザー決定。D143）。判定・通信・保存・試験などの残りは上の順のまま。1 つの改善を「見た目」と「それ以外」のパケットに分け、間の取り決め（部品の口・渡す値）を先に 1 枚書いてから投げる。
+
 DeepAI Code（Muse Ember などクレジットを消費しないモデル）は orca／herdr ではなく MCP サーバ `deepai-code` から投げる。手順・癖・任せられる規模の目安は Claude のスキル `deepai-code-dispatch` に置く（worktree は `~/.deepai-code/worktrees/` に作られ、gitignore 済みの `.briefs/` は無いので、ブリーフは本体リポジトリの `.briefs/` を絶対パスで渡す）。
 
 | 項目 | codex | opencode |
