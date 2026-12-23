@@ -49,7 +49,7 @@ function startWorld(init) {
     if (!w.noPose) { window.__thSetTestRoutePose?.(m.pose); window.__thSetTestOdomPose?.(m.pose) }
     if (!w.silent) { window.__thSetTestPersonTargets?.(m.targets); window.__thSetTestPersonStatus?.(m.status) }
   }
-  setInterval(w.send, 100)
+  setInterval(() => { w.beforeSend?.(); w.send() }, 100)
   const state = (patch) => setTimeout(() => window.__thSetTestState({ ...patch, tracker_enabled: true }), 30)
   window.__thTestTrigger = {
     'ui.select_target': (_t, { index }) => {
@@ -97,3 +97,27 @@ export async function openWorld(page, screen, { world = {}, state = {}, seeds = 
 
 export const setWorld = (page, patch) => page.evaluate((p) => { Object.assign(window.__world, p) }, patch)
 export const world = (page, key) => page.evaluate((k) => window.__world[k], key)
+
+// 決まった候補（機体基準）を、機体の位置と一緒に 100 ms ごとに送り続ける。呼び直すと中身が替わる。
+// 対象（/person/status）は候補の選ばれている人から作る。
+export async function feedTargets(page, targets, pose = { x: 0, y: 0, yaw: 0 }) {
+  await page.evaluate(([t, p]) => {
+    const running = !!window.__feed
+    const send = () => {
+      const s = Date.now() / 1000
+      const header = { stamp: { sec: Math.floor(s), nanosec: Math.round((s % 1) * 1e9) } }
+      const { t: tg, p: ps } = window.__feed
+      const c = tg.is_lost ? null : tg.candidates[tg.selected_index]
+      window.__thSetTestRoutePose?.({ ...ps, frame: 'map', t: s })
+      window.__thSetTestPersonTargets?.({ ...tg, header })
+      window.__thSetTestPersonStatus?.({
+        header, position: c ? { x: c.x, y: c.y, z: 0 } : { x: 0, y: 0, z: 0 }, confidence: tg.confidence, is_lost: !c, lost_reason: tg.lost_reason,
+      })
+    }
+    window.__feed = { t, p }
+    if (!running) setInterval(send, 100)
+    send()
+  }, [targets, pose])
+}
+// ②の判定に使う機体の値（画面を開く前に呼ぶ）
+export const seedPinParams = (page) => page.addInitScript((v) => { window.__thTunableStubs = { pin_registrar: { values: v } } }, PARAMS)

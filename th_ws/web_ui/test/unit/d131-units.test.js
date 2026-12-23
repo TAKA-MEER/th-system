@@ -39,5 +39,5 @@ test('画面の文', () => {
   assert.equal(S.S11_GAUGE_ROT_UNIT, '°/s')
   assert.equal(S.S50_PRESET_PERCENT(30, '0.17'), '30 %（手動走行で約 0.17 m/s）')
   assert.equal(S.S50_PRESET_PERCENT(30, null), '30 %')
-  assert.equal(S.RADAR_CONFIDENCE(87), '信頼度 87%')
+  assert.equal(S.S10_RADAR_CAP(1, 87), '対象: 1 番（信頼度 87%）')
 })

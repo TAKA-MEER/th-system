@@ -5,6 +5,7 @@ import {
   gotoScreenWithOnsite, onsiteServiceCalls, setTestDevMode, setTestOnsitePins, setTestState,
 } from './helpers.js'
 import { MAP, PINS } from './helpPlaceCases.js'
+import { angleDiff, center, drag, finger, geometry, mouse, tap } from './mapTouch.js'
 
 const PREP = { mode: 'PREP', state: 'MAPPING', tracker_enabled: true, auto_brake: true }
 const PARAMS = {
@@ -17,38 +18,11 @@ const id = (page, name) => page.getByTestId(name)
 const placed = (page) => id(page, 's20-map-place')
 const band = (page) => id(page, 's20-place-msg')
 
-async function center(locator) {
-  const r = await locator.boundingBox()
-  return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-}
 const pinAt = (page) => center(id(page, 's20-map-place-robot')) // 実寸の四角の中心＝ピンの中心
 const handleAt = (page) => center(id(page, 's20-map-place-handle').locator('circle'))
 
-// map 座標 ⇔ 画面。登録済みのピン 3 つの画面の位置から一次式を作る（回していても使える）
-async function geometry(page) {
-  const world = ['h1', 'p1', 'p3'].map((k) => PINS.find((p) => p.id === k).pose.position)
-  const scr = []
-  for (const k of ['h1', 'p1', 'p3']) scr.push(await center(page.locator(`[data-testid="s20-map-pin-${k}"] circle`).first()))
-  const [a, b, c] = world, [A, B, C] = scr
-  const D = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
-  const toScreen = (x, y) => {
-    const s = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / D
-    const t = ((y - a.y) * (b.x - a.x) - (x - a.x) * (b.y - a.y)) / D
-    return { x: A.x + s * (B.x - A.x) + t * (C.x - A.x), y: A.y + s * (B.y - A.y) + t * (C.y - A.y) }
-  }
-  const o = toScreen(0, 0), ex = toScreen(1, 0), ey = toScreen(0, 1)
-  const u = [ex.x - o.x, ex.y - o.y], v = [ey.x - o.x, ey.y - o.y], E = u[0] * v[1] - v[0] * u[1]
-  const vec = (dx, dy) => [(dx * v[1] - dy * v[0]) / E, (dy * u[0] - dx * u[1]) / E]
-  return {
-    toScreen, scale: Math.hypot(...u),
-    toWorld: (p) => { const [x, y] = vec(p.x - o.x, p.y - o.y); return { x, y } },
-    // 画面の a から b への向き（map の yaw）
-    yaw: (p, q) => { const [x, y] = vec(q.x - p.x, q.y - p.y); return Math.atan2(y, x) },
-  }
-}
 // 印の向き（丸は地図の端やボタンの近くで、向きの先からずれる）
 const shapeDeg = async (page) => Number(/rotate\((-?[\d.]+)/.exec(await id(page, 's20-map-place-shape').getAttribute('transform'))[1])
-const angleDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
 
 async function open(page, { kind = 'panel', rot = 0, font = 'normal', seeds = {}, state = PREP, start = true } = {}) {
   await page.addInitScript(([f, v, s, sd, ok]) => {
@@ -71,34 +45,6 @@ async function open(page, { kind = 'panel', rot = 0, font = 'normal', seeds = {}
   return g
 }
 
-// マウスと指で同じ操作をする
-async function mouse(page) {
-  return {
-    down: async (p) => { await page.mouse.move(p.x, p.y); await page.mouse.down() },
-    move: (p) => page.mouse.move(p.x, p.y, { steps: 6 }),
-    up: () => page.mouse.up(),
-  }
-}
-async function finger(page) {
-  const cdp = await page.context().newCDPSession(page)
-  let at = null
-  const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
-  return {
-    down: async (p) => { at = p; await send('touchStart', [p]) },
-    move: async (p) => {
-      // 人の速さで動かす（一瞬で動かして離すと、ブラウザがはじいた扱いにして次のタップを捨てる）
-      for (let i = 1; i <= 6; i += 1) {
-        await send('touchMove', [{ x: at.x + ((p.x - at.x) * i) / 6, y: at.y + ((p.y - at.y) * i) / 6 }])
-        await page.waitForTimeout(25)
-      }
-      at = p
-    },
-    up: () => send('touchEnd', []),
-    many: send,
-  }
-}
-const tap = async (d, p) => { await d.down(p); await d.up() }
-const drag = async (d, a, b) => { await d.down(a); await d.move(b); await d.up() }
 const near = (a, b, tol = 1.5) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(tol)
 const lastCall = async (page) => (await onsiteServiceCalls(page)).at(-1)
 const regCalls = async (page) => (await onsiteServiceCalls(page)).filter((c) => /register_pin|edit_pin/.test(c.service))

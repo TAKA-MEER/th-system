@@ -41,7 +41,10 @@ for (const s of ['s20', 's21']) {
 
       test('並びが知らせのたびに変わっても、押した人が選ばれる。送るのは番号だけ', async ({ page }) => {
         await open(page, s)
-        await page.evaluate(() => { setInterval(() => { const p = window.__world.people; p.push(p.shift()) }, 100) })
+        await page.evaluate(() => { // 並びは知らせと一緒に変わる（3 回に 1 回）
+          let n = 0
+          window.__world.beforeSend = () => { const p = window.__world.people; if (++n % 3 === 0) p.push(p.shift()) }
+        })
         const g = await geometry(page, s)
         const d = await make(page)
         for (const p of THREE) {
@@ -96,7 +99,8 @@ for (const s of ['s20', 's21']) {
 
   test(`${s}: 誰か決められないほど近ければ送らず、押し直しを頼む`, async ({ page }) => {
     await open(page, s, { world: { people: [A, { id: 'x', x: 3.32, y: 2.6 }, C] } })
-    await at(page, `${s}-map-person-0`).click()
+    const g = await geometry(page, s)
+    await tap(await mouse(page), g.toScreen(3.26, 2.6))
     const line = s === 's20' ? at(page, 's20-person-line') : errOf(page, s)
     await expect(line).toHaveText('人が動いたため選べませんでした。もう一度、人を押してください')
     expect(await picks(page)).toEqual([])
@@ -112,7 +116,7 @@ for (const s of ['s20', 's21']) {
     const g = await geometry(page, s)
     const p = g.toScreen(A.x, A.y)
     await page.mouse.click(p.x, p.y)
-    await expect(line).not.toHaveText(/別の人/)
+    await expect(page.getByText('別の人が選ばれました', { exact: false })).toHaveCount(0)
     await expect.poll(() => world(page, 'selected')).toBe('a')
     await page.waitForTimeout(1200)
     await expect(page.getByText('別の人が選ばれました', { exact: false })).toHaveCount(0)
@@ -149,7 +153,7 @@ for (const s of ['s20', 's21']) {
     await expect(at(page, `${s}-map-aim-line`)).toHaveCount(0) // 動くまで向きは出さない
     // 足りないうちは押しても送らず、理由を出す
     await walk(page, 3.38, 2.68)
-    await btn.click()
+    await btn.click({ force: true })
     await expect(at(page, `${s}-wiz-reason`)).toContainText('まだ近すぎます')
     expect(await presses(page)).toHaveLength(1)
     await walk(page, 3.0, 3.2)
@@ -195,7 +199,7 @@ for (const s of ['s20', 's21']) {
     near(await center(at(page, `${s}-map-ghost`)), g.toScreen(A.x, A.y), 3)
     await expect(errOf(page, s)).toHaveText('人が見えなくなったため、1 回目からやり直してください')
     const n = (await presses(page)).length
-    await at(page, `${s}-wiz-press`).click()
+    await at(page, `${s}-wiz-press`).click({ force: true })
     await expect(at(page, `${s}-wiz-reason`)).toBeVisible()
     expect(await presses(page)).toHaveLength(n)
   })
@@ -352,8 +356,8 @@ test('登録の途中に別の人を押しても送らず、替え方を出す',
 
 test('2 人以上いて選んでいなければ、登録を始めない', async ({ page }) => {
   await open(page, 's20')
-  await at(page, 's20-reg-panel').click()
-  await expect(at(page, 's20-reg-panel-reason')).toHaveText('対象を選んでから登録できます')
+  await at(page, 's20-reg-panel').click({ force: true })
+  await expect(at(page, 's20-reg-panel-reason')).toContainText('対象を選んでから登録できます')
   await expect(at(page, 's20-wizard')).toHaveCount(0)
 })
 

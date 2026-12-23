@@ -12,9 +12,10 @@
 import { test, expect } from '@playwright/test'
 import {
   gotoScreenWithOnsite, onsiteServiceCalls, setTestState,
-  setTestPersonTargets, setTestWaitClear, unlockOnsiteVenueMap,
+  setTestWaitClear, unlockOnsiteVenueMap,
   panelProgress, setTestPanelProgress,
 } from './helpers.js'
+import { feedTargets, seedPinParams } from './personWorld.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
 function pin(id, name, kind, x, y, yawDeg = 90) {
@@ -500,13 +501,15 @@ test('次の行き先: 待機場所→ui.goto{HOME}、呼び寄せ→ui.goto{SUM
   expect(gotos[1].argJson).toMatchObject({ kind: 'SUMMON' })
 })
 
-test('呼び寄せ: SUMMON/POINT は主表示に帯とレーダーが出て 2 点指示が purpose=SUMMON で index 1→2', async ({ page }) => {
-  await goto21(page, IDLE, { twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, openVenueMap: { success: true, message: '' } })
+test('呼び寄せ: SUMMON/POINT は主表示に帯と人の候補が出て 2 点指示が purpose=SUMMON で index 1→2', async ({ page }) => {
+  await seedPinParams(page)
+  await goto21(page, IDLE, { twoPoint: { accepted: true, reject_reason_key: null, yaw: 0, has_point: true, x: 1.2, y: 0.4 }, openVenueMap: { success: true, message: '' } })
   await unlockOnsiteVenueMap(page)
   await page.locator('[data-testid="s21-dest-summon-here"]').click()
   await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
+  await feedTargets(page, TARGETS)
   await expect(page.locator('[data-testid="s21-summon-band"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s21-map-person-0"]')).toBeVisible()
   await expect(page.locator('[data-testid="s21-wizard"]')).toBeVisible()
 
   await page.locator('[data-testid="s21-wiz-press"]').click()
@@ -516,6 +519,8 @@ test('呼び寄せ: SUMMON/POINT は主表示に帯とレーダーが出て 2 �
   expect(summon[0].request).toMatchObject({ purpose: 'SUMMON', index: 1 })
 
   await page.evaluate(() => { window.__thTestTwoPoint = { accepted: true, reject_reason_key: null, yaw: Math.PI / 2 } })
+  await feedTargets(page, { ...TARGETS, candidates: [{ x: 1.2, y: 1.4 }, TARGETS.candidates[1]] }) // 一歩進む
+  await expect(page.locator('[data-testid="s21-wiz-press"]')).toBeEnabled()
   await page.locator('[data-testid="s21-wiz-press"]').click()
   calls = await onsiteServiceCalls(page)
   expect(calls.filter((c) => c.service === '/onsite/two_point')).toHaveLength(2)
@@ -523,59 +528,45 @@ test('呼び寄せ: SUMMON/POINT は主表示に帯とレーダーが出て 2 �
   await expect(page.locator('[data-testid="s21-wiz-done"]')).toHaveText('向き 90°')
 })
 
-// H4-2: 呼び寄せのレーダーは地図に重ねる（Spec-webui.md §3.11「押すと主表示に
-// レーダーを重ねて 2 点指示へ」）。レーダーの有無で地図の幅（左右の位置）を
-// 変えず、レーダーは地図の bounding box の内側・右上にある。地図の高さは
-// 呼び寄せの帯の分だけモックアップ（withflow）と合わせる下の空きに寄る
-// （帯が常設の S-20 と違う点。レーダーの分ではない）。
+// H4-2: 呼び寄せでも地図の幅（左右の位置）は変えない。地図の高さは呼び寄せの帯の分だけ
+// 縮む（帯が常設の S-20 と違う点）。人の候補は地図の枠の中に出て、小窓は出ない（D155）。
 for (const [name, viewport] of [["横長", { width: 1280, height: 720 }], ["縦長", { width: 768, height: 1024 }]]) {
-  test(`H4-2-${name}: 呼び寄せでも地図の幅は変わらずレーダーは右上に重なる`, async ({ page }) => {
+  test(`H4-2-${name}: 呼び寄せでも地図の幅は変わらず、人の候補は地図の枠の中に出る`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await goto21(page, IDLE, { twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, openVenueMap: { success: true, message: '' } })
+    await goto21(page, IDLE, { openVenueMap: { success: true, message: '' } })
     await unlockOnsiteVenueMap(page)
     const map = page.locator('[data-testid="s21-map"]')
     await expect(map).toBeVisible()
-    await expect(page.locator('[data-testid="radar"]')).toHaveCount(0)
     const before = await map.boundingBox()
     await page.locator('[data-testid="s21-dest-summon-here"]').click()
     await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
-    const radar = page.locator('[data-testid="radar"]')
-    await expect(radar).toBeVisible()
+    await feedTargets(page, TARGETS)
+    await expect(page.locator('[data-testid="s21-map-person-0"]')).toBeVisible()
     const after = await map.boundingBox()
     // 地図の横方向（左・幅・右端）は±1pxで変わらない（帯は縦方向だけ）。
     expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1)
-    expect(Math.abs((after.x + after.width) - (before.x + before.width))).toBeLessThanOrEqual(1)
-    // レーダーは地図の bounding box の内側（右上）にある。
-    const rb = await radar.boundingBox()
-    expect(rb.x).toBeGreaterThanOrEqual(after.x - 1)
-    expect(rb.y).toBeGreaterThanOrEqual(after.y - 1)
-    expect(rb.x + rb.width).toBeLessThanOrEqual(after.x + after.width + 1)
-    expect(rb.y + rb.height).toBeLessThanOrEqual(after.y + after.height + 1)
-    expect(rb.x + rb.width).toBeGreaterThan(after.x + after.width - 40) // 右端に寄っている
-    expect(rb.y).toBeLessThan(after.y + 40) // 上端に寄っている
-    // 地図の道具（右下）と重ならない。
-    const overlaps = async (a, b) => {
-      const inter = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
-        * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
-      return inter > 0
+    for (const i of [0, 1]) {
+      const c = await page.getByTestId(`s21-map-person-${i}`).locator('circle').first().boundingBox()
+      expect(c.x + c.width / 2).toBeGreaterThan(after.x)
+      expect(c.x + c.width / 2).toBeLessThan(after.x + after.width)
+      expect(c.y + c.height / 2).toBeGreaterThan(after.y)
+      expect(c.y + c.height / 2).toBeLessThan(after.y + after.height)
     }
-    const tools = page.locator('[data-testid="s21-map-tools"]')
-    if (await tools.count()) {
-      expect(await overlaps(rb, await tools.boundingBox())).toBe(false)
-    }
+    await expect(page.getByTestId('radar')).toHaveCount(0)
   })
 }
 
 test('呼び寄せ: 対象を選ばなければ記録は押せない（対象が見えないまま実行させない）', async ({ page }) => {
   await goto21(page, { mode: 'SUMMON', state: 'POINT' }, { targets: { ...TARGETS, selected_index: -1 }, twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 } })
+  await feedTargets(page, { ...TARGETS, selected_index: -1 })
   const btn = page.locator('[data-testid="s21-wiz-press"]')
   await expectUnpressable(btn)
   await btn.click({ force: true })
   await expect(page.locator('[data-testid="s21-wiz-reason"]')).toContainText('対象を選んでから')
   expect((await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/two_point'),
     '対象無しで two_point が呼ばれている').toHaveLength(0)
-  await setTestPersonTargets(page, TARGETS)
+  await feedTargets(page, TARGETS)
   await expect(btn).toBeEnabled()
 })
 
@@ -665,33 +656,34 @@ test('「停止を解く」は停止命令の間だけ出て、W-4 の確認の�
   expect(w, '停止を解くが ui.working を送っていない').toHaveLength(1)
 })
 
-test('対象選択レーダー: SUMMON/POINT は主表示に出て ui.select_target を送る', async ({ page }) => {
+test('人の候補: SUMMON/POINT は地図の上に出て ui.select_target を送る', async ({ page }) => {
   await goto21(page, IDLE, { openVenueMap: { success: true, message: '' } })
   await unlockOnsiteVenueMap(page)
   await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
-  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
-  await page.locator('[data-testid="radar-cand-1"]').click()
+  await feedTargets(page, TARGETS)
+  await expect(page.locator('[data-testid="s21-map-person-0"]')).toBeVisible()
+  await page.locator('[data-testid="s21-map-person-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
-  expect(sel, 'SUMMON のレーダーが ui.select_target を送っていない').toBeTruthy()
+  expect(sel, 'SUMMON の人の丸が ui.select_target を送っていない').toBeTruthy()
   expect(sel.argJson).toMatchObject({ index: 1 })
 })
 
-test('レーダーの空表示と見失い表示', async ({ page }) => {
+test('人が 0 人のときと見失ったときの表示', async ({ page }) => {
   await goto21(page, IDLE, { openVenueMap: { success: true, message: '' } })
   await unlockOnsiteVenueMap(page)
   await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
-  await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
-  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+  await feedTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
+  await expect(page.locator('[data-testid="s21-wiz-msg"]')).toHaveText('試験員が検出されていません')
 
-  await setTestPersonTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
-  // D135: 見失いの文はレーダーに出さず、状態の帯の 1 か所だけ
+  await feedTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
+  // D135: 見失いの文は地図の上にも下の帯にも出さず、状態の帯の 1 か所だけ
   await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
-  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
+  await expect(page.locator('#s21 [data-pos="main"]')).not.toContainText('見失')
+  await expect(page.locator('[data-testid="s21-map-person-0"]')).toBeVisible()
 
-  await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
+  await feedTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
+  await expect(page.locator('[data-testid="s21-wiz-msg"]')).toHaveText('試験員が検出されていません')
+  await expect(page.locator('#s21 [data-pos="main"]')).not.toContainText('見失')
   await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toHaveCount(1)
 })
 
@@ -699,8 +691,9 @@ test('見失った状態でも候補をタップして選び直せる（SUMMON/P
   await goto21(page, IDLE, { openVenueMap: { success: true, message: '' }, targets: { ...TARGETS, is_lost: true } })
   await unlockOnsiteVenueMap(page)
   await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
-  await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
-  await page.locator('[data-testid="radar-cand-1"]').click()
+  await feedTargets(page, { ...TARGETS, is_lost: true })
+  await expect(page.locator('[data-testid="s21-map-person-1"]')).toBeVisible()
+  await page.locator('[data-testid="s21-map-person-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
   expect(sel, '見失い中のタップが ui.select_target を送っていない').toBeTruthy()
   expect(sel.argJson).toMatchObject({ index: 1 })
