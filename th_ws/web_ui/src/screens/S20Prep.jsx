@@ -47,7 +47,7 @@ import { useOnsitePins } from '../ros/useOnsitePins.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
-import { scanToPoints } from '../parts/scanToPoints.js'
+import { useScanOnMap } from '../ros/useScanOnMap.js'
 import { useOnsiteService } from '../ros/useOnsiteService.js'
 import { usePinWarning } from '../ros/usePinWarning.js'
 import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
@@ -277,13 +277,7 @@ export default function S20Prep() {
   }
 
   // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を map 座標へ。
-  let scanPoints = null
-  if (routePose && scan) {
-    scanPoints = scanToPoints(scan).map(({ x, y }) => {
-      const [wx, wy] = baseToWorld(x, y, routePose)
-      return { x: wx, y: wy }
-    })
-  }
+  const scanPoints = useScanOnMap(scan, routePose)
 
   // REGISTER を離れたら（成功・拒否・ロストで MAPPING へ戻る）ウィザードを初期化。
   useEffect(() => {

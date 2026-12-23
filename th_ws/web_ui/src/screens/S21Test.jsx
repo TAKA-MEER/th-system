@@ -56,7 +56,7 @@ import AutoBrakeDevCard from '../parts/AutoBrakeDevCard.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import LoadingNote from '../parts/LoadingNote.jsx'
-import { scanToPoints } from '../parts/scanToPoints.js'
+import { useScanOnMap } from '../ros/useScanOnMap.js'
 import attributes from '../generated/attributes.json'
 import {
   NAV_MODES, atHomeHeading, destArrived, showsRemaining, measureOpenableFor, onsiteReasons, abortAvailable,
@@ -178,13 +178,7 @@ export default function S21Test({ onExit }) {
     personPose = { x: wx, y: wy }
   }
 
-  let scanPoints = null
-  if (routePose && scan) {
-    scanPoints = scanToPoints(scan).map(({ x, y }) => {
-      const [wx, wy] = baseToWorld(x, y, routePose)
-      return { x: wx, y: wy }
-    })
-  }
+  const scanPoints = useScanOnMap(scan, routePose)
 
   // 吹き出し（ピン選択）と行き先（右列 ①の「どこへ」）。
   const [selectedPinId, setSelectedPinId] = useState(null)
