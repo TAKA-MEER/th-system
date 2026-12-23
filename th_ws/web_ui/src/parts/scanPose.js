@@ -92,7 +92,8 @@ export const SCAN_PLACE_INIT = { last: null, pending: [], shown: null, frame: nu
 
 // 点と位置が届くたびに呼ぶ 1 歩。位置が遅れて届く点は pending で待ち、合う位置が
 // 来たら 1 回だけ変換する。変換した点は次の変換まで動かさない。
-export function stepScanPlace(state, scan, buf) {
+// place は点の置き方（parts/scanNow.js が /follow/hold の点にも同じ決まりを使う）。
+export function stepScanPlace(state, scan, buf, place = placeScan) {
   if (!scan) return SCAN_PLACE_INIT
   let { pending, shown } = state
   const frame = buf.length ? buf[buf.length - 1].frame : null
@@ -102,7 +103,7 @@ export function stepScanPlace(state, scan, buf) {
     const t = stampSec(pending[i].header)
     const pose = poseAt(buf, t)
     if (pose) {
-      shown = { t, points: placeScan(pending[i], pose) }
+      shown = { t, points: place(pending[i], pose) }
       pending = pending.slice(i + 1)
       break
     }
