@@ -118,13 +118,17 @@ test('機体が待機場所の真上にいても名前が読め、ピンを押�
 })
 
 test('回した地図でも、画面で見た重なりで側を選び、名前は正立する', async ({ page }) => {
-  await open21(page, pose(4, 3))
+  await open21(page, pose(4, 3), { pins: [pin('a', 'A', 7, 4)] })
   await page.evaluate(() => window.__thSetTestMapSession(
     { slot: 'VENUE', session_id: 'v', mode: 'LOCALIZING', dirty: false, instance_id: 'i', view_rotation_deg: 90 }))
   const label = page.getByTestId('s21-map-pin-label-a')
   await expect(label).toHaveAttribute('data-side', 'below')
-  // 時計回りに 90° 回した地図では、map の +x が画面の下
-  await setPose(page, pose(7.45, 4))
+  // 時計回りに 90° 回した地図では、map の +x が画面の下、-y が画面の左。
+  // 左に並んでいる間は重ならない（回さずに数えると、下の名前に重なる位置）
+  await setPose(page, pose(7, 3.5))
+  await page.waitForTimeout(100)
+  await expect(label).toHaveAttribute('data-side', 'below')
+  await setPose(page, pose(7.5, 4))
   await expect(label).not.toHaveAttribute('data-side', 'below')
   expect(hit(await rect(label), await rect(page.getByTestId('s21-map-robot-footprint')))).toBe(false)
   const m = await label.evaluate((el) => { const c = el.getScreenCTM(); return [c.b, c.c] })
