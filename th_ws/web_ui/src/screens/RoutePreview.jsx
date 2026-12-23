@@ -19,10 +19,12 @@
 // otherwise use (useRosbridge.js subscribes it the same raw-name way). In
 // TEST_MODE a seeded window.__thTestRouteScan can stand in for the wire.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSystemState } from '../ros/useSystemState.js'
 import { ROUTE_PREVIEW_EMPTY } from '../i18n/screens.js'
 import { fitTransform, ROUTE_PREVIEW_PAD, centeredTransform, ROUTE_PREVIEW_HALF_SPAN_M, scanToPoints, SCAN_FALLBACK_MAX_M, mapDestRect, smoothPose, occupancyGridToPixels } from './routePreviewGeom.js'
-import { MAP_GO, MAP_SCAN, MAP_NEAR, MAP_UNKNOWN, SLOWDOWN_DISTANCE_M, ROBOT_HALF_M } from '../parts/mapColors.js'
+import { MAP_GO, MAP_UNKNOWN, ROBOT_HALF_M } from '../parts/mapColors.js'
+import { stopFromEdge, outlineDistanceFromPose, pointFill } from '../parts/nearEdge.js'
+import { useSystemState } from '../ros/useSystemState.js'
+import { useStopDistance } from '../ros/useStopDistance.js'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 const SCAN_TOPIC = '/scan_filtered'
@@ -41,6 +43,7 @@ const spanFor = (sz) => (sz.w === W && sz.h === H ? ROUTE_PREVIEW_HALF_SPAN_M : 
 
 export default function RoutePreview({ preview, pose, targetIndex, mapData, loadingText = null }) {
   const { ros } = useSystemState()
+  const stopM = stopFromEdge(useStopDistance(ros))
   const canvasRef = useRef(null)
   const offscreenRef = useRef(null)
   const [scanData, setScanData] = useState(null)
@@ -138,12 +141,12 @@ export default function RoutePreview({ preview, pose, targetIndex, mapData, load
   // だったため、/system/state の 10Hz 再レンダーのたびに中身が変わっていなくても
   // フル再描画していた（地図 blit ＋ 数百 fillRect）。
   const latestRef = useRef(null)
-  latestRef.current = { preview, scanData, targetIndex, mapData, pose, size }
+  latestRef.current = { preview, scanData, targetIndex, mapData, pose, size, stopM }
 
   const drawFrame = useCallback((dpose) => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const { preview, scanData, targetIndex, mapData, size: sz } = latestRef.current
+    const { preview, scanData, targetIndex, mapData, size: sz, stopM } = latestRef.current
     const pose = dpose
     const pts = []
     if (preview) pts.push(...preview)
@@ -226,9 +229,9 @@ export default function RoutePreview({ preview, pose, targetIndex, mapData, load
     if (scanPts.length) {
       for (const wp of scanPts) {
         const cx = px(wp), cy = py(wp)
-        // 減速が始まる距離（仮値 0.6 m）より近い点は注意の黄、それ以外は濃い灰（§6.1）
-        const dist = pose ? Math.hypot(wp.x - pose.x, wp.y - pose.y) : Infinity
-        ctx.fillStyle = dist <= SLOWDOWN_DISTANCE_M ? MAP_NEAR : MAP_SCAN
+        // 外形から止める距離の 2 倍より近い点は注意の黄、それ以外は濃い灰（§6.1・D137）
+        const dist = pose ? outlineDistanceFromPose(wp, pose) : Infinity
+        ctx.fillStyle = pointFill(dist, stopM)
         ctx.fillRect(cx - 1, cy - 1, 2, 2)
         scanDrawn++
       }
@@ -292,7 +295,7 @@ export default function RoutePreview({ preview, pose, targetIndex, mapData, load
     if (!TEST_MODE) return
     smoothRef.current = pose ? { ...pose } : null
     drawFrame(smoothRef.current)
-  }, [drawFrame, pose, preview, scanData, targetIndex, mapData, size])
+  }, [drawFrame, pose, preview, scanData, targetIndex, mapData, size, stopM])
 
   // WS-6.4: the canvas is ALWAYS mounted (so a zero-frame gap never swaps the
   // DOM, further reducing #4 flicker). With no drawable data the placeholder

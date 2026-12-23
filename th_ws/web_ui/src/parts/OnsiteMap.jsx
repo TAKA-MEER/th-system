@@ -44,13 +44,16 @@ import {
   ZOOM_IN_MIN_SPAN_M,
 } from '../mapExtent.js'
 import { useMapTrail } from './useMapTrail.js'
+import { stopFromEdge, outlineDistanceFromPose, pointFill } from './nearEdge.js'
+import { useSystemState } from '../ros/useSystemState.js'
+import { useStopDistance } from '../ros/useStopDistance.js'
 import ReasonButton from './ReasonButton.jsx'
 import { JogPanelContext } from '../shell/jogPanel.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
 import {
-  MAP_GO, MAP_SCAN, MAP_NEAR, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN,
-  SLOWDOWN_DISTANCE_M, ROBOT_HALF_M,
+  MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN,
+  ROBOT_HALF_M,
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
 import RouteArrows from './RouteArrows.jsx'
@@ -333,6 +336,9 @@ export default function OnsiteMap({
       setJogView(null)
     }
   }, [mapKey])
+  // 点の色の基準（止める距離）は機体から読む。点群を描く画面だけ読みに行く（D137）
+  const { ros } = useSystemState()
+  const stopM = stopFromEdge(useStopDistance(ros, Array.isArray(scanPoints) && scanPoints.length > 0))
   const trail = useMapTrail(trailId, robotPose)
   const panRef = useRef(null)
   // 実機確認（2026-09-15）: 同時に押されているポインタ（タッチ）を pointerId ごとに
@@ -925,15 +931,14 @@ export default function OnsiteMap({
       {Array.isArray(scanPoints) && scanPoints.length > 0 ? (
         // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を
         // baseToWorld() で map 座標に変換した点群。壁より濃い灰で描き、
-        // 減速が始まる距離（仮値 0.6 m）より近い点は注意の黄（§6.1）。
+        // 外形から止める距離の 2 倍より近い点は注意の黄（§6.1・D137）。
         // 各点を個別 <circle> にする素朴な実装でよい（360 点程度なら SVG でも軽い）。
         <g data-testid={`${testId}-map-scan`}>
           {scanPoints.map((p, i) => {
             const [px, py] = t.toPx(p.x, p.y)
-            const dist = robotPose
-              ? Math.hypot(p.x - robotPose.x, p.y - robotPose.y)
-              : Infinity
-            const fill = dist <= SLOWDOWN_DISTANCE_M ? MAP_NEAR : MAP_SCAN
+            // 機体の向きを使い、外形の一番近い面からの距離で塗る（D137）
+            const dist = robotPose ? outlineDistanceFromPose(p, robotPose) : Infinity
+            const fill = pointFill(dist, stopM)
             return <circle key={i} cx={px} cy={py} r={1.2} fill={fill} />
           })}
         </g>
