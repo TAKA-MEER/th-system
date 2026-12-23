@@ -106,6 +106,9 @@ def _load_progress(path, logger):
         return None
 
 
+# この間は 2 点指示の判断待ちを残す（「はい」で REGISTER へ戻る）
+INTERRUPT_MODES = ('ESTOP', 'CARRY')
+NOT_IN_REGISTER_MESSAGE = '非常停止・手押しの間は登録できません。解除して戻ってから選んでください'
 ON_WALL_MESSAGE = '壁の上には登録できません。壁の無い所へ動かしてください'
 
 
@@ -178,6 +181,9 @@ class PinRegistrar(Node):
         # reregister（D152）はさらに 'pin_id'・'new_name' を持つ。
         self._pending_warn = None
         self._mode = None                # 直近の /system/state の mode
+        self._state = None               # 同じく state
+        # 地図の世代が変わって捨てた 2 点指示を、FSM に断り切れていない（_flush_rejection）
+        self._reject_owed = False
         # /onsite/two_point の押下は service コールバック上で受ける（再入）。
         # 直近の対象 (/person/status) を保持して押下時点で変換する。
         self._person = None              # 直近 PersonStatus
@@ -428,9 +434,24 @@ class PinRegistrar(Node):
 
     def _on_state(self, msg: SystemState):
         self._mode = msg.mode
+        self._state = msg.state
         pw = self._pending_warn
-        if pw is not None and pw['mode'] not in (None, msg.mode):
+        if pw is not None and pw['via'] == 'two_point':
+            # 非常停止・手押しは「はい」で REGISTER に戻るので残す。それ以外へ出たら
+            # もう戻らない（REGISTER へ入るのは新しい登録だけ）。
+            # _p1・_yaw は消さない。2 回目の押し直しが通ると、この知らせが
+            # place_pin より先に届くことがある。
+            if not self._in_register() and msg.mode not in INTERRUPT_MODES:
+                self.get_logger().info(
+                    f'pin_warning を取り下げた（{msg.mode}/{msg.state} に変わった）')
+                self._clear_pin_warning()
+        elif pw is not None and pw['mode'] not in (None, msg.mode):
             self._drop_superseded_warning(f'モードが {msg.mode} に変わった')
+        if self._reject_owed:
+            if self._in_register():
+                self._flush_rejection()
+            elif msg.mode not in INTERRUPT_MODES:
+                self._reject_owed = False
         with self._progress_lock:
             self._progress.on_mode(msg.mode, msg.state)
             self._sync_progress()
@@ -455,6 +476,7 @@ class PinRegistrar(Node):
             self._kind = args.get('kind', 'PANEL')
             self._p1 = None
             self._yaw = None
+            self._reject_owed = False
             self._clear_pin_warning()
             self.get_logger().info(
                 f'begin_two_point 受付中開始 (kind={self._kind})')
@@ -464,6 +486,7 @@ class PinRegistrar(Node):
             self._accepting = False
             self._p1 = None
             self._yaw = None
+            self._reject_owed = False
             self._clear_pin_warning()
             self.get_logger().info('reject_register: 受付中状態を破棄 (副作用なし)')
 
@@ -511,7 +534,10 @@ class PinRegistrar(Node):
         self._map_instance_id = msg.instance_id   # 次にピンを保存するときの世代
         pw = self._pending_warn
         if pw is not None and pw['map_instance_id'] != msg.instance_id:
-            self._drop_superseded_warning('地図の世代が変わった')
+            if pw['via'] == 'two_point':
+                self._abort_two_point('地図の世代が変わった')
+            else:
+                self._drop_superseded_warning('地図の世代が変わった')
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
     def _min_clearance_for(self, kind):
@@ -606,10 +632,31 @@ class PinRegistrar(Node):
         self._pending_warn = None
         self._publish_pin_warning(None)
 
+    def _in_register(self):
+        """FSM が登録の受付中か。/system/state が未受信なら True（止めない）。"""
+        return self._mode is None or (self._mode, self._state) == ('PREP', 'REGISTER')
+
+    def _abort_two_point(self, why):
+        """2 点指示の判断待ちを登録ごと打ち切り、FSM も REGISTER から出す。"""
+        self.get_logger().warn(f'2 点指示の登録を打ち切った（{why}）')
+        self._accepting = False
+        self._p1 = None
+        self._yaw = None
+        self._clear_pin_warning()
+        self._reject_owed = True
+        self._flush_rejection()
+
+    def _flush_rejection(self):
+        """非常停止・手押しの間は FSM が受けないので、REGISTER に戻るまで持っておく。"""
+        if self._in_register():
+            self._emit_event('evt.register_rejected',
+                             json.dumps({'reason': 'venue_not_loaded'}))
+
     def _drop_superseded_warning(self, why):
         """別の登録・登録し直しや割り込みで、判断待ちを捨てる。
 
-        two_point の判断待ちは FSM が REGISTER で待っているので残す。
+        two_point の判断待ちは FSM が REGISTER で待っているので、ここでは捨てない
+        （_on_state と _on_map_session_status が扱う）。
         """
         pw = self._pending_warn
         if pw is None or pw['via'] == 'two_point':
@@ -628,6 +675,11 @@ class PinRegistrar(Node):
         if pw is None:
             response.success = False
             response.message = '処理待ちのピン警告がありません'
+            return response
+        if pw['via'] == 'two_point' and not self._in_register():
+            # FSM が REGISTER でない間の register_ok・rejected は捨てられる
+            response.success = False
+            response.message = NOT_IN_REGISTER_MESSAGE
             return response
         action = request.action
         rereg = pw['via'] == 'reregister'
