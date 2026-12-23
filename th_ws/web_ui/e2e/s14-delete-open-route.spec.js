@@ -54,12 +54,9 @@ async function stubRouteCloseAccepts(page, delayMs) {
   }, delayMs)
 }
 
-async function armAndConfirmDelete(page, routeId) {
+async function pickAndDelete(page, routeId) {
   await page.getByTestId(`s14-select-${routeId}`).click()
-  const del = page.getByTestId('s14-delete')
-  await del.click()
-  await expect(del).toContainText('もう一度押すと削除')
-  await del.click()
+  await page.getByTestId('s14-delete').click() // D158: 1 回押し
 }
 
 test('(a) 終点の PAUSE で開いている経路を消す: route_close の後に削除が 1 回', async ({ page }) => {
@@ -67,7 +64,7 @@ test('(a) 終点の PAUSE で開いている経路を消す: route_close の後�
   await stubRouteCloseAccepts(page, 1200)
   await page.evaluate(() => { window.__thTestDeleteRoute = { success: true, message: '' } })
 
-  await armAndConfirmDelete(page, 'route_r1')
+  await pickAndDelete(page, 'route_r1')
 
   // route_close は送られたが、ROUTE_SEL になる前は削除しない。処理中は押せない。
   await expect.poll(() => routeCloseCalls(page)).toHaveLength(1)
@@ -84,9 +81,9 @@ test('(a) 終点の PAUSE で開いている経路を消す: route_close の後�
   ]))
   await expect(page.getByTestId('s14-select-route_r1')).toHaveCount(0)
   await expect(page.getByTestId('s14-select-card')).toBeVisible()
-  // #80: 削除で 2→1 件になったら残りが自動で選ばれる
-  await expect(page.getByTestId('s14-select-route_r2')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('s14-delete')).toBeEnabled()
+  // D158: 残りが 1 件でも、自動では選ばない（続けて押しても次の経路が消えない）
+  await expect(page.getByTestId('s14-select-route_r2')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('s14-delete')).toBeDisabled()
 })
 
 test('(b) 途中の PAUSE でも開いている経路の削除の前に route_close を送る', async ({ page }) => {
@@ -94,7 +91,7 @@ test('(b) 途中の PAUSE でも開いている経路の削除の前に route_cl
   await stubRouteCloseAccepts(page, 300)
   await page.evaluate(() => { window.__thTestDeleteRoute = { success: true, message: '' } })
 
-  await armAndConfirmDelete(page, 'route_r1')
+  await pickAndDelete(page, 'route_r1')
 
   await expect.poll(() => deleteCalls(page)).toEqual([{ id: 'route_r1' }])
   expect(await routeCloseCalls(page)).toHaveLength(1)
@@ -106,7 +103,7 @@ test('(c) 別の経路を消すときは route_close を送らない', async ({ 
   await openPaused(page, { arrived: false })
   await page.evaluate(() => { window.__thTestDeleteRoute = { success: true, message: '' } })
 
-  await armAndConfirmDelete(page, 'route_r2')
+  await pickAndDelete(page, 'route_r2')
 
   await expect.poll(() => deleteCalls(page)).toEqual([{ id: 'route_r2' }])
   expect(await routeCloseCalls(page)).toEqual([])
@@ -122,7 +119,7 @@ test('(d) route_close が断られたら削除を呼ばず理由を出す', asyn
   })
 
   const started = Date.now()
-  await armAndConfirmDelete(page, 'route_r1')
+  await pickAndDelete(page, 'route_r1')
 
   await expect(page.getByTestId('s14-delete-msg')).toContainText('削除できませんでした')
   // 断られたら ROUTE_SEL の待ち（上限 3 秒）に入らず、すぐ理由を出す。
@@ -145,7 +142,7 @@ test('(e) 1 回目が使われていますで断られても呼び直して成�
     }
   })
 
-  await armAndConfirmDelete(page, 'route_r1')
+  await pickAndDelete(page, 'route_r1')
 
   await expect.poll(() => deleteCalls(page)).toEqual([{ id: 'route_r1' }, { id: 'route_r1' }])
   await expect(page.getByTestId('s14-delete-msg')).toHaveCount(0)
@@ -162,7 +159,7 @@ test('(f) ROUTE_SEL で消すときは従来どおり（route_close は送らな
   await expect(page.getByTestId('s14-select-card')).toBeVisible()
   await page.evaluate(() => { window.__thTestDeleteRoute = { success: true, message: '' } })
 
-  await armAndConfirmDelete(page, 'route_r1')
+  await pickAndDelete(page, 'route_r1')
 
   await expect.poll(() => deleteCalls(page)).toEqual([{ id: 'route_r1' }])
   expect(await routeCloseCalls(page)).toEqual([])

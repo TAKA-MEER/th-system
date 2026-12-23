@@ -11,23 +11,18 @@ import { TOPICS, MSG_TYPES } from './topics'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 
-// 一覧だけ要る画面用
-export function useOnsitePins(ros) {
-  return useOnsitePinsState(ros).pins
-}
-
-// { pins, received }。received は一覧を 1 通でも受け取ったか（空の一覧と、まだ届いていないのを分ける）
+// { pins, received, mapId }。mapId はピンを登録した地図（PinList.map_instance_id）。received は一覧を 1 通でも受け取ったか（空の一覧と、まだ届いていないのを分ける）
 export function useOnsitePinsState(ros) {
   const topicRef = useRef(null)
   const [state, setState] = useState(() => {
     const seed = TEST_MODE ? window.__thTestOnsitePins : undefined
-    return { pins: seed ?? [], received: seed !== undefined }
+    return { pins: seed ?? [], received: seed !== undefined, mapId: (TEST_MODE && window.__thTestOnsitePinsMapId) || '' }
   })
 
   // TEST_MODE: let e2e mutate the seeded pins after mount.
   useEffect(() => {
     if (!TEST_MODE) return undefined
-    window.__thSetTestOnsitePins = (v) => setState({ pins: v, received: true })
+    window.__thSetTestOnsitePins = (v) => setState((s) => ({ ...s, pins: v, received: true }))
     return () => { delete window.__thSetTestOnsitePins }
   }, [])
 
@@ -42,7 +37,9 @@ export function useOnsitePinsState(ros) {
       messageType: MSG_TYPES.PIN_LIST,
       queue_length: 1,   // 最新のみ
     })
-    topicRef.current.subscribe((msg) => setState({ pins: msg?.pins ?? [], received: true }))
+    topicRef.current.subscribe((msg) => setState({
+      pins: msg?.pins ?? [], received: true, mapId: msg?.map_instance_id ?? '',
+    }))
     return () => {
       topicRef.current?.unsubscribe()
       topicRef.current = null

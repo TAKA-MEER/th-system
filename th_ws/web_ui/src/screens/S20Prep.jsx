@@ -44,6 +44,8 @@ import { useSetFlag, TRACKER_FLAG } from '../ros/useSetFlag.js'
 import { trackerStopAllowed } from '../modes/trackerControlPolicy.js'
 import { mapOrParamOpAllowed } from '../modes/stopOnlyGuard.js'
 import { useOnsitePinsState } from '../ros/useOnsitePins.js'
+import { useVenueMapInfo } from '../ros/useVenueMapInfo.js'
+import VenueMapCard from '../parts/VenueMapCard.jsx'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
@@ -155,7 +157,8 @@ export default function S20Prep() {
       setTrackerErr(UNKNOWN_REASON_LABEL)
     }
   }
-  const { pins, received: pinsReceived } = useOnsitePinsState(ros)
+  const { pins, received: pinsReceived, mapId: pinsMapId } = useOnsitePinsState(ros)
+  const venueMap = useVenueMapInfo(ros)
   const personTargets = usePersonTargets(ros)
   const personStatus = usePersonStatus(ros)
   const scan = useScan(ros)
@@ -703,8 +706,10 @@ export default function S20Prep() {
   const entry = !showMap ? (
     <div className="card s20-entry">
       {pins.length > 0 ? (
-        <>
-          <div className="note" data-testid="s20-map-gate-msg">{S20_ENTRY_REMAINING(pins.length)}</div>
+        <VenueMapCard info={venueMap} pins={pins} pinsMapId={pinsMapId}>
+          {!venueMap?.exists && (
+            <div className="note" data-testid="s20-map-gate-msg">{S20_ENTRY_REMAINING(pins.length)}</div>
+          )}
           <div className="note" data-testid="s20-map-gate-hint">{S20_RESUME_HINT}</div>
           {entryBusy ? (
             <LoadingNote active stage={openStage} stale={stale} testId="s20-map-gate-busy" />
@@ -741,7 +746,7 @@ export default function S20Prep() {
               {resetErr && <div className="note err mt" data-testid="s20-reset-err">{resetErr}</div>}
             </div>
           )}
-        </>
+        </VenueMapCard>
       ) : (
         <>
           <div className="note" data-testid="s20-map-gate-msg">{S20_MAP_GATE_MSG}</div>

@@ -132,8 +132,8 @@ for (const size of SIZES) {
     await last.click()
     await expect(last).toHaveAttribute('aria-checked', 'true')
 
-    // 固定の「削除」も選んだ（最後の）経路に効く（1 段目では送らない）
+    // 固定の「削除」も選んだ（最後の）経路に効く（D158: 1 回押し）
     await page.getByTestId('s14-delete').click()
-    await expect(page.getByTestId('s14-delete')).toContainText('もう一度押すと削除')
+    expect(await page.evaluate(() => window.__thRouteDeleteCalls)).toEqual([{ id: 'route_r29' }])
   })
 }

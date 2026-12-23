@@ -214,4 +214,11 @@ export const PREP = {
       <A c="tr" x={210} o={[115, 100]}><Row x={40} y={82} on><Trace v={1} color={PAPER} /></Row></A>
     </>
   ),
+  routeRestore: () => (
+    <>
+      <Row x={40} y={32}><Trace v={0} /></Row><rect x="40" y="82" width="150" height="36" rx="5" fill="none" stroke={SOFT} strokeWidth="3" strokeDasharray="8 6" />
+      <Row x={40} y={132}><Trace v={2} /></Row><Trash x={325} y={100} />
+      <A c="op" x={210} o={[115, 100]}><Row x={40} y={82} on><Trace v={1} color={PAPER} /></Row></A>
+    </>
+  ),
 }

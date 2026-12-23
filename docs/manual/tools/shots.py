@@ -90,17 +90,17 @@ SHOTS = [
     S("brake-lock", "st('manual','idle')", [(1, "#dev .opbar .lockb", "r")], clip="#dev .opbar", pad=0),
     S("brake-armed", "st('manual','idle'); act1('bkUnlock','manual')", [(1, "#dev .opbar .lockb", "r")], clip="#dev .opbar", pad=0),
     S("brake-unlocked", "st('manual','idle'); act1('bkUnlock','manual'); act1('bkUnlock','manual')", [(1, "#dev .opbar .brk", "r")], clip="#dev .opbar", pad=0),
-    S("s12-entry", "st('follow','entry',{teach:true})", [(1, "#dev .card.wide .rt:first-child", "tl"), (2, "#dev .card.wide .rt::録り直す", "bl"), (3, "#dev .radar", "tr")]),
+    S("s12-entry", "st('follow','entry',{teach:true})", [(1, "#dev .card.wide .rt:first-child", "tl"), (2, "#dev .card.wide .rthd", "l"), (3, "#dev .radar", "tr")]),
     S("s12-rec", "st('follow','run',{teach:true})", [
         (1, "#dev .hdr .mst", "bl"), (2, "#dev .minimap", "tl"), (3, "#dev .rcol .where", "l"), (4, "#dev .rcol .rrow .save, #dev .rcol .rrow .b::保存", "l"),
     ]),
-    S("s13-entry", "st('manual','entry',{teach:true})", [(1, "#dev .card.wide .rt:first-child", "tl"), (2, "#dev .card.wide .rt::録り直す", "bl")]),
+    S("s13-entry", "st('manual','entry',{teach:true})", [(1, "#dev .card.wide .rt:first-child", "tl"), (2, "#dev .card.wide .rthd", "l")]),
     S("s13-rec", "st('manual','drive',{teach:true})", [
         (1, "#dev .hdr .mst", "bl"), (2, "#dev .mainv", "tl"), (3, "#dev .rcol .where", "l"), (4, "#dev .rcol .stopone", "l"), (5, "#dev .rcol .b::保存", "l"),
     ]),
     S("s13-saved", "st('manual','saved',{teach:true})", [(1, "#dev .hdr .mst", "l"), (2, "#dev .rcol .b::保存", "l")]),
     S("s14-select", "st('replay','select')", [
-        (1, "#dev .rtl", "tl"), (2, "#dev .rt::地図の画像なし", "r"), (3, "#dev .b.fwd::この経路で進む", "l"),
+        (1, "#dev .rtl", "tl"), (2, "#dev .rmap", "tr"), (3, "#dev .b.fwd::この経路で進む", "r"), (4, "#dev .b::削除", "l"),
     ]),
     S("s14-loading", "st('replay','loading')", [(1, "#dev .mainv", "tl")]),
     S("s14-search", "st('replay','search')", [
@@ -120,7 +120,7 @@ SHOTS = [
 
     # ---------------- 4 試験場 ----------------
     S("s20-entry", "st('prep','entry')", [
-        (1, "#dev .card .b.fwd", "tl"), (2, "#dev .card .b.caution", "bl"), (3, "#dev .opbar", "bl"),
+        (1, "#dev .card .b.fwd", "tl"), (2, "#dev .card .b.caution", "bl"), (3, "#dev .opbar", "bl"), (4, "#dev .vmc .vmm", "tl"),
     ]),
     S("s20-mapping", "st('prep','mapping')", [
         (1, "#dev .opbar", "bl"), (2, "#dev .mainv", "b"), (3, "#dev .mapctl", "tl"),

@@ -27,6 +27,8 @@ export const TOPICS = {
   // UNLOADED）。RELIABLE＋TRANSIENT_LOCAL・depth 1。**TOPICS に置くこと**（購読が
   // undefined にならないよう topics-defined.test.js で縛る）。S-21 の「会場地図を開いた」の正本。
   MAP_SESSION_STATUS: '/map_session/status',
+  // D159: 保存した会場地図の絵・日時・ピンの件数（VenueMapInfo。transient_local）。
+  VENUE_MAP: '/map_session/venue_map',
   // WP-UI-03 (DetailedDesign-wp3.md §3.1): the two topics useJogLease
   // publishes. /ui/jog_lease carries this client's id (not a /system/trigger
   // call -- a synchronous rosbridge round-trip 5x/s would stall on WiFi
@@ -48,6 +50,8 @@ export const TOPICS = {
   // 記録状況。route_recorder（教示中）/ replay_runner（再生中）が publish する。
   ROUTE_CATALOG: '/route/catalog',
   ROUTE_STATUS: '/route/status',
+  // D158: 消して、まだ元に戻せる経路（RouteList。新しく消した順。transient_local）。
+  ROUTE_TRASH: '/route/trash',
   // WS-3 / demo-teach-replay: 教示・再生の経路プレビュー（nav_msgs/Path、odom フレーム、
   // reliable depth1 2Hz）。route_recorder / replay_runner が publish する。
   // /odom と /scan_filtered は辞書に載るが、useRosbridge.js が /scan_filtered を
@@ -111,6 +115,9 @@ export const SERVICES = {
   ONSITE_TWO_POINT: '/onsite/two_point',
   // 2026-11-30 D114: 経路の削除（names.json の endpoints に既にある）。
   ROUTE_DELETE: '/route/delete',
+  // D158: 消した経路を元に戻す。D157: 選んだ 1 件の経路と地図の絵（同じ名前のトピックとは別）。
+  ROUTE_RESTORE: '/route/restore',
+  ROUTE_PREVIEW: '/route/preview',
   ONSITE_EDIT_PIN: '/onsite/edit_pin',
   // brief-onsite-register-fix REG-2: 機体姿勢での直接登録（/onsite/register_pin,
   // RegisterPin.srv, method=ROBOT_POSE）。names.json の endpoints に既にあるので
@@ -155,6 +162,7 @@ export const MSG_TYPES = {
   ACTIVE_FAULTS: 'th_system_msgs/ActiveFaults',
   FAULT_HISTORY: 'th_system_msgs/FaultHistory',
   MAP_SESSION_STATUS: 'th_system_msgs/MapSessionStatus',
+  VENUE_MAP_INFO: 'th_system_msgs/VenueMapInfo',
   PANEL_PROGRESS: 'th_system_msgs/PanelProgress',
   // WP-UI-03: geometry_msgs/Twist (roslib shorthand "geometry_msgs/Twist")
   // and std_msgs/String are both built into roslib, no custom message.
@@ -218,6 +226,8 @@ export const SRV_TYPES = {
   // 2026-11-30 D114: 教示経路の削除（/route/delete。route_recorder が受ける）。
   // サービス名は names.json の endpoints に既にあるので辞書ゲートを通る。
   ROUTE_DELETE: 'th_system_msgs/DeleteRoute',
+  ROUTE_RESTORE: 'th_system_msgs/RestoreRoute',
+  ROUTE_PREVIEW: 'th_system_msgs/GetRoutePreview',
   // WP-MAINT-03: S-40 の直接サービス 3 つ。
   CALIB_SUBMIT: 'th_system_msgs/SubmitCalib',
   CALIB_START: 'th_system_msgs/StartCalib',

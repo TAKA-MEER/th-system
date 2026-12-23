@@ -40,6 +40,7 @@ web_ui/src/
 │   ├── MapCanvas.jsx            ← 既存 WorldCanvas.jsx の projector を土台に
 │   ├── TwoPointWizard.jsx       新規（S-15 / S-20 / S-21 で共通）
 │   ├── SpeedPreset.jsx  ArmedButton.jsx  HoldButton.jsx  StepIndicator.jsx
+│   ├── RouteRow.jsx  RoutePane.jsx  VenueMapCard.jsx   経路の行・選んだ経路の地図・会場地図の入口（§8.4.2）
 │   └── WheelSpeedView.jsx       ← 既存をそのまま
 ├── ros/
 │   ├── useSystemState.js        /system/state の購読
@@ -470,6 +471,18 @@ z-index も解除バー 70 > W-6 60）。
 | 「完全グローバルで探す」ボタン | `REPLAY/LOCALIZE` のときだけ出す。押すと `ui.localize_global`（既存の `ui.*` 送信の仕組み）。`searching` の間は押せない。READY・RUN・PAUSE では出さない（FSM が拒否するため。`transitions.yaml` T-REPLAY-03） | spec |
 | 60 秒注記 | `searching` の間は既存の 60 秒「長引いている」注記を出さない（探索＋地図の読み直しで 60 秒を超えうる） | 設計 |
 | 「経路を選び直す」 | ボタンは作らない。既存の「終了」（`ui.finish` → IDLE。`C-08` の `can_finish` は REPLAY で真）で抜けて選び直す。LOCALIZE から `ui.route_select` を受ける行は無い（`T-REPLAY-01` は ROUTE_SEL から、`T-REPLAY-11` は PAUSE から）ため、新しい FSM の行は要らない | 設計（既存遷移の流用） |
+
+### 8.4.2 経路の一覧・選んだ経路の地図・会場地図の入口（D157〜D159）
+
+| 項目 | 仕様 |
+| --- | --- |
+| 一覧の行 | `parts/RouteRow.jsx`（S-12・S-13 は `RouteEntryCard`、S-14 は画面本体から使う）。形は `/route/catalog` の `preview_x`・`preview_y`。並べ替えは画面でする（`parts/routeList.js` の `sortRoutes`。`recorded_at` の新しい順、同じ・無いものは名前） |
+| 地図の画像なし | 一覧の印（S-12・S-13・S-14）も、S-14 の「始点の印に置いて再生する…」の 1 行も、`RouteInfo.has_picture` が `false` のときだけ出す。`/route/preview` の返事は待たない。値が無い（古い機体）ときは出さない |
+| 選んだ経路 | **並び順の番号でなく id で持ち、いまの一覧から引く。**表示・`/route/preview`・`ui.route_select`・`/route/delete` は、必ずこの 1 つの値を使う。一覧から消えたら選んでいない扱い |
+| 選んだ経路の地図 | サービス `/route/preview` を、選んだときに 1 件だけ呼ぶ（`ros/useSelectedRouteMap.js`。同じ名前のトピック〈開いた経路の点列〉とは別）。返事は id・`generation`・`recorded_at` を鍵にしまうので、遅れて来た前の経路の返事は出ない。5 秒で返事が無い・失敗は、一覧の形で線だけを描く |
+| 地図の絵 | png（0＝壁・128＝分からない・255＝空き）をそのまま出さず、`mapColors.js` の色に直す（`parts/mapPicture.js`・`useMapPicture.js`）。分かっている範囲を枠に収める |
+| 削除・元に戻す | `/route/delete`・`/route/restore`（`ros/useRouteDelete.js`）。「元に戻す」は `/route/trash` の先頭で出し、画面では覚えない。削除・復元の処理中は「削除」「元に戻す」「この経路で進む」を押せない。初めから選ぶのは、画面を開いたときに経路が 1 件で `/route/trash` が空のときだけ |
+| 会場地図の入口 | `parts/VenueMapCard.jsx`（S-20・S-21）。`/map_session/venue_map` の絵・日時・件数・表示の向き。ピンは `/onsite/pins` の `map_instance_id` が `instance_id` と同じときだけ描く。届いていない・`exists` が false のときは従来の語とボタンだけ |
 
 ### 8.5 開発モード
 

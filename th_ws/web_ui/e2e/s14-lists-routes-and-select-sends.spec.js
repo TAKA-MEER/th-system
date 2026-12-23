@@ -65,19 +65,16 @@ test('#80 経路が2件で選んでいなければ理由が出て何も送らな
 })
 
 // 画面の削除を通さず、一覧（/route/catalog）がほかの端末の削除で 2 件 → 1 件に変わり、
-// 選んでいた経路が消えたとき、残りの 1 件が選ばれてその id が送られる。
-test('#80 ほかの端末の削除で選んでいた経路が消えたら残りが選ばれ、その id を送る', async ({ page }) => {
+// 選んでいた経路が消えたら、選択を外す。残りの 1 件は自動で選ばない（D158。#80 の「残りを選ぶ」を改めた）。
+test('ほかの端末の削除で選んでいた経路が消えたら選択を外し、消した id も残りの id も送らない', async ({ page }) => {
   await gotoScreenWithRouteCatalog(page, 'S14', { mode: 'REPLAY', state: 'ROUTE_SEL' }, ROUTES)
   await page.locator('#s14').waitFor()
   await page.getByTestId('s14-select-route_r2').click()
   await expect(page.getByTestId('s14-select-route_r2')).toHaveAttribute('aria-checked', 'true')
-  // ほかの端末が route_r2 を消したことにする（一覧の差し替えだけ。画面の削除操作は通さない）
   await page.evaluate((r) => window.__thSetTestRouteCatalog(r), [ROUTES[0]])
   await expect(page.locator('[data-testid^="s14-select-route_"]')).toHaveCount(1)
-  await expect(page.getByTestId('s14-select-route_r1')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('s14-proceed')).not.toHaveAttribute('aria-disabled', 'true')
-  await page.getByTestId('s14-proceed').click()
+  await expect(page.getByTestId('s14-select-route_r1')).toHaveAttribute('aria-checked', 'false')
+  await page.getByTestId('s14-proceed').click({ force: true })
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
-  const sel = calls.find((c) => c.trigger === 'ui.route_select')
-  expect(sel?.argJson?.id).toBe('route_r1')
+  expect(calls.filter((c) => c.trigger === 'ui.route_select')).toEqual([])
 })

@@ -12,7 +12,7 @@ export const HELP_ART = {
   venueOpen: 'openMap', pinGo: 'goPin', nextPanel: 'nextPanel', destHome: 'ret', summon: 'summon', record: 'record',
   abort: 'abort', reroute: 'reroute', measure: 'measure', 'measure-open': 'measureOpen', unstop: 'unstop', camera: 'camera',
 
-  's14-proceed': 'proceed', 's14-delete': 'routeDelete', 's14-dir': 'direction', 's14-global': 'locate',
+  's14-proceed': 'proceed', 's14-delete': 'routeDelete', 's14-undo': 'routeRestore', 's14-dir': 'direction', 's14-global': 'locate',
   's14-speed': 'speed3', 's14-reselect': 'reselect',
 
   's20-start-map': 'startMap', 's20-resume': 'resume', 's20-reset': 'resetAll', 's20-method': 'method',

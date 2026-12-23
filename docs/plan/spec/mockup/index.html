@@ -689,8 +689,39 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .rtl .rt small,.center .card>.rt small{font-size:15px;color:var(--mut);font-weight:400}
 .rtl .rt.on{background:var(--sel-bg);color:var(--sel-tx)}
 .rtl .rt.on small{color:inherit}
-/* */
-.rtl .rt.armed{background:var(--jis-y,#ffd100);color:#161b22;border-color:#a88a00}
+/* D157: 経路の一覧の行（形の小さな絵・名前・日時・長さ）。S-12・S-13・S-14 で共通 */
+.rtl .rt.rr{flex:none;height:76px;min-height:0;box-sizing:border-box;padding:0 10px;overflow:hidden}
+.rtl .rt.armed{border:2px solid var(--jis-y,#ffd100);padding:0 9px}
+.rr .rrt{flex:none;background:#fff;border:1px solid var(--bd);border-radius:4px;box-sizing:border-box}
+.rtl .rt.rr>span{min-width:0;line-height:1.35}
+.rr .nm{display:flex;align-items:center;gap:8px}
+.rr .nm b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rr .nm .tagx{flex:none;font-size:13px;padding:0 7px;background:#fff}
+.rtl .rt.rr small{display:block;white-space:nowrap;color:inherit}
+.rr .arm{flex:none;background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px;padding:8px 10px;font-size:16px;font-weight:700}
+.rthd{font-size:17px;font-weight:700;text-align:left;margin-bottom:-6px}
+/* D157・D158: S-14 の入口（左に一覧と削除・元に戻す、右に地図と進む） */
+.center .card.rsel{display:grid;grid-template-columns:minmax(0,372fr) minmax(0,388fr);grid-template-rows:minmax(0,1fr) 64px;gap:12px 18px;box-sizing:border-box;width:min(816px,calc(100% - 16px));max-width:none;height:min(436px,calc(100% - 12px));padding:18px}
+.rsel .rmap .mapfit{display:none}
+.rsel .rmap{position:relative;overflow:hidden;border-radius:6px;background:var(--map-unk,#dde2e8);display:flex;align-items:center;justify-content:center;font-size:19px}
+.rsel .rmap svg{width:100%;height:100%}
+.rsel .rmap .oneline{position:absolute;left:8px;right:8px;bottom:8px;padding:8px 10px;font-size:14px;font-weight:700;background:var(--jis-y,#ffd100);color:#5b4600;border-radius:6px}
+.rsel .rmap.noimg image{display:none}
+/* 上に寄せて、右下の「凡例」と重ねない。入口では「全体表示」「機体を追う」を出さない */
+.center:has(>.rsel){align-items:flex-start;padding-top:6px}
+.mainv:has(.rsel) .mapfit{display:none}
+.rsel .rdel{display:flex;align-items:center;gap:12px;min-width:0}
+.rsel .rdel .b{flex:none;width:auto;min-height:56px;margin:0;padding:0 20px}
+.rsel .rdel .said{flex:1;min-width:0;font-size:15px;line-height:1.3;text-align:left}
+.rsel .rdel .said span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsel>.b{width:100%;height:64px;margin:0}
+/* D159: 会場地図の入口（S-20・S-21） */
+.vmc{display:flex;align-items:center;gap:18px;text-align:left;width:718px;max-width:100%}
+.vmc .vmm{position:relative;flex:none;width:350px;height:240px;border-radius:6px;overflow:hidden;background:var(--map-unk,#dde2e8)}
+.vmc .vmm svg{width:100%;height:100%}
+.vmc .vmb{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.vmc .vmb .b{white-space:normal}
+.vmc .vmh b{display:block;font-size:20px}
 .tagx{font-size:14px;padding:2px 8px;border:1px solid var(--warn);color:var(--warn-tx);border-radius:999px;font-weight:700}
 .xtrack{position:absolute;left:8px;top:8px;z-index:2;pointer-events:none;font-size:13px;font-weight:700;padding:4px 10px;background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px}
 .maplab{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:24px;font-weight:800;padding:14px 22px;background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;z-index:2}
@@ -1193,7 +1224,7 @@ function dayView(){
   const robot = ROBOT[d.robot]
   const path = (s==='moving'||s==='paused'||s==='blocked') ? [C(175,176),C(172,120),C(172,76),C(130,70),C(102,58),C(96,49)] : null
   if (s==='unloaded'){
-    mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">離れているときは、この画面の「手動」で動かすか、手で押して移します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}</div></div>`
+    mainInner = `<div class="center" style="background:var(--inset)"><div class="card">${venueCard(PINS.length, `<p>機体を待機場所に置いてから押します</p><p class="note">離れているときは、この画面の「手動」で動かすか、手で押して移します</p>${btn('openMap','会場地図を開く',{icon:'field',cls:'fwd'})}`)}</div></div>`
   } else if (s==='unloaded_loading'){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
   } else {
@@ -1333,9 +1364,9 @@ function prepView(){
   mainInner += `<div class="mapctl">${btn('rotL','左へ回す',{icon:'rotL',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('rotR','右へ回す',{icon:'rotR',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('ordStart','順番を決める',{dis:!mapping||!!p.ordering,why:'地図作成中に決められます'})}</div>`
   if ((s==='mapping'||s==='reg') && p.method==='person' && S.tracker && !p.warn && !p.ordering) mainInner += peopleMap(C(150,66), s==='reg' ? p.regStep : 0, 'home')   // D155: 人の候補は地図の上（§3.10・§6.1）
   if (p.note) mainInner += `<div class="s20-notes" data-btn data-act="noteClose">${p.note}<div style="text-align:right"><span style="font-weight:800">閉じる</span></div></div>`   // #75: 登録の結果は上部中央（道具・窓・吹き出し・帯と重ならない）
-  if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p>機体を待機場所に置いてから押してください</p>
+  if (s==='entry') mainInner += `<div class="center"><div class="card">${venueCard(p.pins, `<p>機体を待機場所に置いてから押してください</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
-      ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}</div></div>`
+      ${btn('fresh','新しい試験日として開始（前回を消す）',{icon:'close',cls:'caution'})}`)}</div></div>`
   if (s==='entry_loading') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
 
   // ---- 登録の帯（地図の下。D62・D66）。手順と警告はこの帯に重ねて出し、地図の大きさを変えない。出すのは 1 つだけ: 壁に近い ＞ 順番 ＞ 地図タップ ＞ 人の位置で登録 ＞ 登録（ふだん） ----
@@ -1709,7 +1740,8 @@ const HELP = {
   next:['次の地点','番号の順で次の地点へ移動します。飛ばした地点には戻りません。押すとそのまま出発します。'],
   summon:['呼び寄せ','選んでいる人のいる位置へ機体を呼びます。位置と向きを記録すると出発します。'],
   measure:['測定機能へ','測定機能の画面を開きます。測定中は機体が動きません。'],
-  delroute:['削除','選んだ経路（記録と地図の画像）をまとめて消します。1 回目で「もう一度押すと削除」に変わり、2 回目で機体へ送ります。'],
+  delroute:['削除','選んだ経路を一覧から消します。教示再生を終えるまでは「元に戻す」で戻せます。'],
+  undoroute:['元に戻す','最後に消した経路を、地図の画像ごと一覧へ戻します。'],
   cam:['カメラ','カメラの画面を開きます。機体の状態は変わりません。'],
   exit:['終了','試験を終えてメインメニューへ戻ります。'],
   tracker:['人検出','人の検出を動かす／止めるを切り替えます。呼び寄せに使います。'],
@@ -1723,7 +1755,7 @@ Object.assign(S, {
   connect:{sub:'lidar'},
   follow:{sub:'pick', teach:false, conf:'b', saved:false},
   manual:{sub:'idle', teach:false, blind:'fig', tpos:'left'},
-  replay:{sub:'select', route:'C2', dir:'fwd', speed:'mid', devab:false, delArm:false},
+  replay:{sub:'select', route:'C2', dir:'fwd', speed:'mid', devab:false, gone:[]},
   check:{sub:'list', sel:'motor', pushed:false, released:false, motorDone:{}, rep:{}},
   calib:{sub:'list', quit:'やめる', quitAt:'foot', commit:false},
   settings:{sub:'run', voice:true, spk:true, spkManual:true, vol:60, ori:'auto', font:'normal', cost:true, dev:false, devItems:{link:true}},
@@ -1927,7 +1959,8 @@ function followView(){
   if (T && s!=='entry') main += `<div class="minimap" data-act="toast:押すと地図とレーダーの大きさを入れ替える（案）"><span class="cap">地図と経路</span>${mapSVG({robot:C(150,90,-90), path:[C(175,176),C(172,120),C(150,90)], pins:[], scan:false, costmap:false, kit:false})}</div>`
   if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
       <div class="rt fwd" data-mc="entry-new" data-act="startRec"><span>新しい経路を記録する</span><small>名前　経路 4</small></div>
-      <div class="rtl" data-mc="entry-list">${S.many ? manyReRecs() : reRec('R','廊下の往復','12.3 m')+reRec('C2','試験ブロックC2','5.1 m')}</div></div></div>`
+      <div class="rthd">録り直す</div>
+      <div class="rtl" data-mc="entry-list">${reRecs()}</div></div></div>`
   const st = {entry:'', pick:'対象選択中', ready:'', run:T?'記録中':'追従中', paused:'一時停止中'}[s]
   const stCls = T && s==='run' ? ' rec-'+S.rec.col : s==='run' ? ' run' : undefined
   return drvView({title: T?'教示（追従）':'追従走行', state:st, stCls, opbar:exitBtn(), main, where, toggle, ops,
@@ -1935,10 +1968,19 @@ function followView(){
 }
 
 // 録り直す（既存の経路の上書き）は二段階: 1 回目で黄にして「もう一度押すと上書き」、2 回目で記録を始める
-function reRec(id, name, len){ const armed = S.reArm===id
-  return `<div class="rt${armed?' armed':''}" data-act="reRec" data-id="${id}"><span>${armed?'もう一度押すと上書き　':'録り直す　'}${name}</span><small>${len}</small></div>` }
+function reRec(q){ const armed = S.reArm===q.id
+  return `<div class="rt rr${armed?' armed':''}" data-act="reRec" data-id="${q.id}">${routeRow(q)}${armed?'<span class="arm" style="flex:none">もう一度押すと上書き</span>':''}</div>` }
 // 経路が多い状態（D120: 一覧だけをスクロールすることの確認用。mockcompare の *-many が S.many を立てる）
-function manyReRecs(){ return Array.from({length:30},(_,i)=>reRec('M'+i,'経路 '+i,(3+i*0.1).toFixed(1)+' m')).join('') }
+function reRecs(){ return (S.many ? manyRoutes() : ROUTES).map(reRec).join('') }
+// D157: 経路の行の中身（S-12・S-13・S-14 で共通）。形は地図の升目の点列で、丸が始点
+function routeRow(q){
+  const xs=q.pts.map(c=>c[0]), ys=q.pts.map(c=>c[1]), x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys)
+  const k=Math.min(52/Math.max(x1-x0,10), 40/Math.max(y1-y0,10))
+  const p=q.pts.map(([x,y])=>[36+(x-(x0+x1)/2)*k, 30+(y-(y0+y1)/2)*k])
+  return `<svg class="rrt" width="72" height="60" viewBox="0 0 72 60"><polyline points="${p.map(a=>a.map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="#4caf50" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${p[0][0]}" cy="${p[0][1]}" r="5.5" fill="#fff" stroke="#1a1a1a" stroke-width="3"/></svg>
+    <span><span class="nm"><b>${q.name}</b>${q.noimg?'<span class="tagx">地図の画像なし</span>':''}</span><small>${[q.at,q.len].filter(Boolean).join('　')}</small></span>` }
+// D159: 会場地図の入口（S-20・S-21）。左に保存した会場地図の絵、右に日時・件数と語・ボタン
+function venueCard(n, body){ return `<div class="vmc"><div class="vmm">${mapSVG({scan:false, costmap:false, kit:false})}</div><div class="vmb"><div class="vmh"><b>前回の会場地図</b>12/21 11:30 に保存　ピン ${n} 件</div>${body}</div></div>` }
 /* ---------- S-11／S-13 手動系（型: 走らせる） ---------- */
 // 手動走行（S-11）だけの計器（2026-11-26 ユーザー指示 D81）: 速さ・モーター出力・エンコーダからの入力を図で出す。
 // 色は使わない（灰の濃淡）。指令と実際の差が大きいときと、自動ブレーキで削られたときだけ注意の黄
@@ -2004,7 +2046,8 @@ function manualView(){
   else main = surroundSVG({near:s==='near', blind:m.blind, moving, motion: moving ? {v:(TELEM[s]||TELEM.idle).act, w:(TELEM[s]||TELEM.idle).w, blocked:s==='near'} : null}) + (T ? '' : telemHTML(s))   // 計器は手動走行だけ（D81）
   if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
       <div class="rt fwd" data-mc="entry-new" data-act="startRec"><span>新しい経路を記録する</span><small>名前　経路 4</small></div>
-      <div class="rtl" data-mc="entry-list">${S.many ? manyReRecs() : reRec('R','廊下の往復','12.3 m')}</div></div></div>`
+      <div class="rthd">録り直す</div>
+      <div class="rtl" data-mc="entry-list">${reRecs()}</div></div></div>`
   const st = {entry:'', idle:T?'記録中':'', drive:T?'記録中':'走行中', back:T?'記録中':'走行中', spin:T?'記録中':'走行中', near:T?'記録中':'走行中', paused:'一時停止中', saved:'保存済み'}[s]
   const stCls = T && (s==='idle'||moving) ? ' rec-'+S.rec.col : moving ? ' run' : undefined
   return drvView({title: T?'教示（手動）':'手動走行', state:st, stCls,
@@ -2013,22 +2056,24 @@ function manualView(){
 }
 
 /* ---------- S-14 教示再生（型: 走らせる） ---------- */
-const ROUTES = [{id:'C2', name:'試験ブロックC2', len:'5.1 m'}, {id:'R', name:'廊下の往復', len:'12.3 m'}, {id:'C', name:'試験ブロックC', len:'4.8 m', noimg:true}]
+// 新しく記録した順（D157）。at: 記録した日時、pts: 形（地図の升目）
+const ROUTES = [{id:'C2', name:'試験ブロックC2', at:'12/21 10:42', len:'5.1 m', pts:[[175,176],[172,120],[172,76],[130,70],[102,58]]}, {id:'R', name:'廊下の往復', at:'12/18 15:07', len:'12.3 m', pts:[[60,176],[120,174],[230,176]]}, {id:'C', name:'試験ブロックC', at:'12/16 16:30', len:'4.8 m', noimg:true, pts:[[175,176],[172,110],[120,72]]}]
 // 経路が多い状態（D120。mockcompare の S14-select-many が S.many を立てる。先頭 3 件は ROUTES と揃える）
-function manyRoutes(){ return [...ROUTES, ...Array.from({length:27},(_,i)=>({id:'M'+i, name:'経路 '+(i+3), len:(3+(i+3)*0.1).toFixed(1)+' m'}))] }
+function manyRoutes(){ return [...ROUTES, ...Array.from({length:27},(_,i)=>({id:'M'+i, name:'経路 '+(i+3), at:'11/'+(28-i)+' 9:00', len:(3+(i+3)*0.1).toFixed(1)+' m', pts:[[100,170],[140,120+i],[200,90]]}))] }
 function replayView(){
   const r=S.replay, s=r.sub
-  const route = ROUTES.find(q=>q.id===r.route)
+  const routes = (S.many ? manyRoutes() : ROUTES).filter(q=>!r.gone.includes(q.id))
+  const route = routes.find(q=>q.id===r.route)
+  const undo = r.gone.length ? (S.many ? manyRoutes() : ROUTES).find(q=>q.id===r.gone[0]) : null
   const path = [C(175,176),C(172,120),C(172,76),C(130,70),C(102,58)]
   const robot = {select:null, loading:null, search:C(174,170,-90), notfound:C(174,170,-90), far:C(230,150,0), ready:C(175,176,-90), run:C(172,110,-90), paused:C(172,110,-90), end:C(102,58,-150)}[s]
   const ends = [{id:'S',name:'始点',kind:'home',c:[175,176],yaw:-90},{id:'E',name:'終点',kind:'panel',c:[102,58],yaw:-150}].map(p=>({...p, x:C(...p.c)[0], y:C(...p.c)[1]}))
   let main = mapSVG({robot, path: s==='select'?null:path, pins: s==='select'?[]:ends, scan: !!robot})
-  const routes = S.many ? manyRoutes() : ROUTES
-  if (s==='select') main += `<div class="center"><div class="card wide" data-mc="entry-card"><div class="rtl" data-mc="entry-list">${routes.map(q=>`<div class="rt ${q.id===r.route?'on':''}" data-act="route" data-id="${q.id}"><span>${q.name}</span>${q.noimg?'<span class="tagx">地図の画像なし</span>':''}<small>${q.len}</small></div>`).join('')}</div>
-      <div class="entry-fixed" data-mc="entry-fixed">
-      ${route.noimg?`<div class="oneline" style="text-align:left">始点の印に置いて再生する（途中からの再開はできない）</div>`:''}
-      ${btn('proceed','この経路で進む',{cls:'fwd'})}
-      ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div></div>`
+  if (s==='select') main += `<div class="center"><div class="card rsel" data-mc="entry-card"><div class="rtl" data-mc="entry-list">${routes.map(q=>`<div class="rt rr ${q===route?'on':''}" data-act="route" data-id="${q.id}">${routeRow(q)}</div>`).join('')}</div>
+      <div class="rmap${route?.noimg?' noimg':''}" data-mc="entry-map">${route ? mapSVG({path:route.pts.map(c=>C(...c)), pins:[{id:'S',name:'始点',kind:'home',x:C(...route.pts[0])[0],y:C(...route.pts[0])[1],yaw:-90},{id:'E',name:'終点',kind:'panel',x:C(...route.pts.at(-1))[0],y:C(...route.pts.at(-1))[1],yaw:0}], scan:false, costmap:false, kit:false}) : '経路を選んでください'}
+      ${route?.noimg?`<div class="oneline" style="text-align:left">始点の印に置いて再生する（途中からの再開はできない）</div>`:''}</div>
+      <div class="rdel" data-mc="entry-fixed">${btn('delRoute','削除',{dis:!route, why:'経路を選んでください', help:'delroute'})}${undo?`<div class="said"><span>「${undo.name}」を</span>削除しました</div>${btn('undoRoute','元に戻す',{help:'undoroute'})}`:''}</div>
+      ${btn('proceed','この経路で進む',{cls:'fwd', dis:!route, why:'経路を選んでください'})}</div></div>`
   if (s==='run'||s==='paused'||s==='end') main += `<div class="xtrack">ずれ ${s==='end'?'0.02':'0.08'} m　最大 0.21 m</div>`
   if (s==='loading') main += `<div class="maplab">地図を読み込んでいます 0 秒</div>`
   const Q = {search:['warn','探しています'], notfound:['ng','見つかりません'], far:['ng','経路から離れています'], ready:['ok','位置が決まりました']}
@@ -2309,9 +2354,10 @@ function extAct(a, id){
     return true }
   if (S.scr==='replay'){ const r=S.replay
     switch(a){
-      case 'route': r.route=id; r.delArm=false; break
+      case 'route': r.route=id; break
       case 'dir': r.dir=id; break
-      case 'delRoute': if (r.delArm){ r.delArm=false; toast('削除した') } else { r.delArm=true; clearTimeout(S.delT); S.delT=setTimeout(()=>{ if (r.delArm){ r.delArm=false; render() } },3000) } break
+      case 'delRoute': r.gone=[r.route, ...r.gone]; r.route=null; break
+      case 'undoRoute': r.route=r.gone[0]; r.gone=r.gone.slice(1); break
       case 'proceed': r.sub='loading'; setTimeout(()=>{ if (r.sub==='loading'){ r.sub= r.route==='C' ? 'ready' : 'search'; render() } },1200); break
       case 'global': r.sub='ready'; break
       case 'run': r.sub='run'; break
