@@ -250,9 +250,11 @@ export default function S21Test({ onExit }) {
       return
     }
     jogPanel.close()
+    // 盤は id も載せる。載せないと、機体は select_pin が期限切れのとき前の盤へ引き直す
+    const sendArg = arg.kind === 'PANEL' ? { ...arg, panel_id: destId } : arg
     let res = null
     try {
-      res = await sendTrigger('ui.goto', arg)
+      res = await sendTrigger('ui.goto', sendArg)
     } catch { /* 下で理由を出す */ }
     if (!res?.accepted) {
       setGoErr(reasonLabel(res?.reject_reason_key) ?? UNKNOWN_REASON_LABEL)

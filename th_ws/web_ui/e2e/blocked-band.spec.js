@@ -319,13 +319,22 @@ test('次の配電盤: select_pin → ui.goto の順で送り、ui.abort は送�
   await accept(page, ['ui.goto'])
   await page.getByTestId('s21-dest-next-panel').click()
   await expect.poll(async () => (await sent(page, 'ui.goto')).length).toBe(1)
-  expect((await sent(page, 'ui.goto'))[0].argJson).toEqual({ kind: 'PANEL' })
+  expect((await sent(page, 'ui.goto'))[0].argJson).toEqual({ kind: 'PANEL', panel_id: 'p2' })
   expect((await onsiteServiceCalls(page)).map((c) => c.request)).toEqual([{ panel_id: 'p2' }])
   expect(await sent(page, 'ui.abort')).toHaveLength(0)
   await expect(page.getByTestId('s21-where')).toContainText('盤 A-2')
   // 別の行き先へ出発したので、塞がれの知らせは引きずらない
   await setTestState(page, { state: 'NAV' })
   await expect(band(page)).toHaveCount(0, { timeout: 500 })
+})
+
+test('地図の吹き出しから盤を選んでも ui.goto に panel_id を載せる', async ({ page }) => {
+  await open21(page, blocked(5))
+  await accept(page, ['ui.goto'])
+  await page.getByTestId('s21-map-pin-p1').click()
+  await page.getByTestId('s21-pin-go').click()
+  await expect.poll(async () => (await sent(page, 'ui.goto')).length).toBe(1)
+  expect((await sent(page, 'ui.goto'))[0].argJson).toEqual({ kind: 'PANEL', panel_id: 'p1' })
 })
 
 test('select_pin が失敗したら ui.goto を送らず、理由を出す', async ({ page }) => {

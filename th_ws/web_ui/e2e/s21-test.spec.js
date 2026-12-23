@@ -244,7 +244,7 @@ test('地図の吹き出し: ピン→「行き先にする」→ select_pin + u
   expect(calls[0].request).toMatchObject({ panel_id: 'p1' })
   const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
   expect(gotos).toHaveLength(1)
-  expect(gotos[0].argJson).toMatchObject({ kind: 'PANEL' })
+  expect(gotos[0].argJson).toEqual({ kind: 'PANEL' })
   // 出発したら吹き出しは消える。
   await expect(page.locator('[data-testid="s21-pin-bubble"]')).toHaveCount(0)
 })
@@ -381,7 +381,7 @@ test('次の配電盤: 機体が決めた盤の名前を出し、押すとその
   expect(calls[0].request).toMatchObject({ panel_id: 'p1' })
   const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
   expect(gotos).toHaveLength(1)
-  expect(gotos[0].argJson).toMatchObject({ kind: 'PANEL' })
+  expect(gotos[0].argJson).toEqual({ kind: 'PANEL' })
 })
 
 test('次の配電盤: 押す直前に機体の値が変わっても、表示していた名前と送る id が一致する', async ({ page }) => {
