@@ -3,9 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  placeCandidates, resolveTap, verifySelection, ghostOnMap, samePersonRadius,
+  placeCandidates, resolveTap, sampleSelection, ghostOnMap, samePersonRadius,
   PERSON_STALE_MS, SAME_PERSON_MAX_M,
 } from '../../src/parts/personPlace.js'
+import { startSelection, stepSelection, VERIFY_MS } from '../../src/parts/selectionCheck.js'
 import {
   offscreenMarkers, stepApproach, approachCamera, worldToViewBox, APPROACH_INIT,
 } from '../../src/parts/personView.js'
@@ -127,15 +128,71 @@ test('最新の知らせに合う位置がまだ無ければ、時刻の近い�
   assert.equal(at(10.3).reason, 'pose_unmatched')
 })
 
-test('送ったあと、選ばれた人が押した人かを確かめる', () => {
-  const sent = { index: 0, x: 2, y: 0, t: 10 }
-  const v = (cands, extra) => verifySelection({
-    sent, latest: msg(10.2, cands, extra), buf: buf(pose(10), pose(10.2)), pose: pose(10.2),
+test('機体へ送る位置は、押した時点の最新の候補の機体基準の座標そのまま', () => {
+  const person = placeCandidates(msg(10, [A, B]), pose(10, 1, 1, 90 * D))[0]
+  const b = buf(pose(10, 1, 1, 90 * D), pose(10.2, 1, 1, 90 * D))
+  const r = resolveTap({
+    person, latest: msg(10.2, [B, [2.05, 0.02]]), ageMs: 10, buf: b, pose: pose(10.2, 1, 1, 90 * D),
   })
-  assert.equal(v([A, B], { selected_index: 0 }), 'ok')
-  assert.equal(v([A, B], { selected_index: 1 }), 'other')
-  assert.equal(v([A, B], {}), 'pending')
-  assert.equal(v([A, B], { selected_index: 0, is_lost: true }), 'pending')
+  assert.equal(r.index, 1)
+  assert.deepEqual(r.base, { x: 2.05, y: 0.02 })
+})
+
+test('確かめに渡す候補は地図の座標。見失い中は誰も選んでいない。位置が無ければ渡さない', () => {
+  const at = (extra, p = pose(10, 1, 0)) => sampleSelection({ latest: msg(10, [A], extra), buf: buf(p), pose: p })
+  assert.deepEqual([at({ selected_index: 0 }).points[0].x, at({ selected_index: 0 }).selected], [3, 0])
+  assert.equal(at({ selected_index: 0, is_lost: true }).selected, -1)
+  assert.equal(at({}, { t: 10, x: 0, y: 0, yaw: 0, frame: 'odom' }), null)
+})
+
+// 知らせを順に見せて、最後の verdict を返す。frames = [[ms, [[x,y]...], selected]]
+function judge(prev, frames) {
+  let s = startSelection({ x: 2, y: 0 }, prev)
+  for (const [ms, cands, selected] of frames) {
+    s = stepSelection(s, cands && { msg: {}, points: cands.map(([x, y]) => ({ x, y })), selected }, ms)
+  }
+  return s.verdict
+}
+const PREV = { x: 2, y: 1.4 }
+const P = [2, 1.4], Q = [0.5, 0]
+
+test('押した人が選ばれたら何も言わない。並びが変わっても、歩いても同じ人を追う', () => {
+  assert.equal(judge(PREV, [[100, [P, A], 1], [VERIFY_MS, [A, P], 0]]), null)
+  const walk = [0, 1, 2, 3, 4].map((i) => [100 + i * 200, [[2 + 0.3 * i, 0], P], i < 4 ? 1 : 0])
+  assert.equal(judge(PREV, walk), null)
+})
+
+test('前の人のまま・誰も選ばれない・見失いは、1 秒たってから「選べなかった」', () => {
+  for (const sel of [1, -1]) {
+    assert.equal(judge(PREV, [[100, [A, P], sel], [VERIFY_MS - 1, [A, P], sel]]), null)
+    assert.equal(judge(PREV, [[100, [A, P], sel], [VERIFY_MS, [A, P], sel]]), 'failed')
+  }
+  assert.equal(judge(null, [[100, [A], -1], [VERIFY_MS, [A], -1]]), 'failed')
+})
+
+test('前の人でも押した人でもない人が選ばれたら「別の人」', () => {
+  assert.equal(judge(PREV, [[100, [A, P, Q], 2]]), 'other')
+  assert.equal(judge(null, [[100, [A, Q], 1]]), 'other')
+})
+
+test('押した人のすぐ隣（歩いた範囲）でも、別の人は押した人とみなさない', () => {
+  assert.equal(judge(null, [[900, [A, [2, 0.5]], 1]]), 'other')
+})
+
+test('押した人がいなくなって、近く（0.5 m）の別の人が選ばれても、押した人とみなさない', () => {
+  assert.equal(judge(null, [[900, [[2, 0.5]], 0]]), 'other')
+})
+
+test('文を出した後に押した人が選ばれたら消える', () => {
+  assert.equal(judge(PREV, [[VERIFY_MS, [A, P], 1], [1500, [A, P], 0]]), null)
+})
+
+test('一度選ばれたあとに見失っても「選べなかった」にはしない', () => {
+  assert.equal(judge(PREV, [[200, [A, P], 0], [VERIFY_MS, [A, P], -1]]), null)
+})
+
+test('知らせを 1 通も確かめられなければ何も言わない', () => {
+  assert.equal(judge(PREV, [[VERIFY_MS, null]]), null)
 })
 
 test('見失った位置は、いまの機体の位置と向きで地図に置く', () => {

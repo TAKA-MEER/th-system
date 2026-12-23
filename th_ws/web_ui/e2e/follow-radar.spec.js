@@ -209,7 +209,7 @@ test('縁と黄の点の下にいる候補も押せる', async ({ page }) => {
   const b = await edge(page, 'front').boundingBox()
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
-  expect(calls.find((c) => c.trigger === 'ui.select_target')?.argJson).toEqual({ index: 0 })
+  expect(calls.find((c) => c.trigger === 'ui.select_target')?.argJson).toEqual({ index: 0, x: 0.4, y: 0 })
 })
 
 test('止まっている間の姿勢の揺れ（1 mm）と経路の受信では、点を描き直さない', async ({ page }) => {

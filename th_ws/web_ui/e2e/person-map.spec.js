@@ -40,7 +40,7 @@ for (const s of ['s20', 's21']) {
     test.describe(`${s} ${device}`, () => {
       test.use({ hasTouch: device === '指' })
 
-      test('並びが知らせのたびに変わっても、押した人が選ばれる。送るのは番号だけ', async ({ page }) => {
+      test('並びが知らせのたびに変わっても、押した人が選ばれる。番号と位置を送る', async ({ page }) => {
         await open(page, s)
         await page.evaluate(() => { // 並びは知らせと一緒に変わる（3 回に 1 回）
           let n = 0
@@ -53,7 +53,13 @@ for (const s of ['s20', 's21']) {
           await tap(d, g.toScreen(p.x, p.y))
           await expect.poll(() => world(page, 'picked')).toEqual([p.id])
         }
-        for (const a of await picks(page)) expect(Object.keys(a)).toEqual(['index'])
+        const sent = await picks(page) // 位置は機体基準（機体は (2,2)、向き 0）
+        expect(sent).toHaveLength(THREE.length)
+        sent.forEach((a, i) => {
+          expect(Object.keys(a)).toEqual(['index', 'x', 'y'])
+          expect(a.x).toBeCloseTo(THREE[i].x - 2)
+          expect(a.y).toBeCloseTo(THREE[i].y - 2)
+        })
       })
 
       test('押してから離すまでに並びが変わっても、押した人の今の番号を送る', async ({ page }) => {
@@ -64,7 +70,8 @@ for (const s of ['s20', 's21']) {
         await setWorld(page, { people: [C, B, A] })
         await page.waitForTimeout(300)
         await d.up()
-        await expect.poll(() => picks(page)).toEqual([{ index: 2 }])
+        await expect.poll(async () => (await picks(page)).map((a) => [a.index, a.x.toFixed(2), a.y.toFixed(2)]))
+          .toEqual([[2, '1.20', '0.60']])
         expect(await world(page, 'picked')).toEqual(['a'])
       })
 
@@ -96,7 +103,7 @@ for (const s of ['s20', 's21']) {
   })
 
   test(`${s}: 見えている範囲の外の人は端の三角。押すとその人が選ばれる`, async ({ page }) => {
-    await open(page, s, { world: { people: [A, { id: 'far', x: 12, y: 2.2 }, { id: 'far2', x: 12, y: 1.9 }] } })
+    await open(page, s, { world: { people: [A, { id: 'far', x: 12, y: 2.2 }, { id: 'far2', x: 12, y: 1.7 }] } })
     const main = await at(page, `${s}-map-raster`).locator('xpath=ancestor::*[local-name()="svg"][1]').boundingBox()
     for (const [i, id] of [[1, 'far'], [2, 'far2']]) {
       const m = at(page, `${s}-map-person-${i}`)
@@ -119,13 +126,61 @@ for (const s of ['s20', 's21']) {
     expect(await picks(page)).toEqual([])
   })
 
-  test(`${s}: 送ってから機体が選ぶまでに並びが変わり別の人が選ばれたら、知らせる`, async ({ page }) => {
+  test(`${s}: 送ってから機体が選ぶまでに並びが変わっても、位置で押した人が選ばれ、何も出ない`, async ({ page }) => {
     await open(page, s, { world: { selected: 'c' } })
-    await page.evaluate(() => { window.__world.beforeSelect = () => { window.__world.people.reverse(); window.__world.beforeSelect = null } })
+    await page.evaluate(() => { window.__world.beforeSelect = () => { window.__world.people.reverse() } })
+    await at(page, `${s}-map-person-0`).click()
+    await expect.poll(() => world(page, 'selected')).toBe('a')
+    await page.waitForTimeout(1400)
+    await expect(page.getByText(/選べません|別の人が選ばれました/)).toHaveCount(0)
+  })
+
+  // 前の人（b）と押した人（a）は 1.4 m。歩く速さぶん広げた範囲で見ると同じ人に見える距離
+  for (const [label, selected] of [['前の人のまま', 'b'], ['誰も選ばれていない', null]]) {
+    test(`${s}: 機体が選ばない（${label}）と、約 1 秒で「選べませんでした」。次に押すと消える`, async ({ page }) => {
+      await open(page, s, { world: { selected, ignoreSelect: true } })
+      const line = s === 's20' ? at(page, 's20-person-line') : errOf(page, s)
+      await at(page, `${s}-map-person-0`).click()
+      await page.waitForTimeout(600)
+      await expect(page.getByText(/選べません|別の人が選ばれました/)).toHaveCount(0)
+      await expect(line).toHaveText('選べませんでした。もう一度押してください')
+      await setWorld(page, { ignoreSelect: false })
+      await at(page, `${s}-map-person-0`).click()
+      await expect(page.getByText(/選べません|別の人が選ばれました/)).toHaveCount(0)
+      await page.waitForTimeout(1400)
+      await expect(page.getByText(/選べません|別の人が選ばれました/)).toHaveCount(0)
+    })
+  }
+
+  test(`${s}: 「選べませんでした」は、遅れて選ばれたら消える`, async ({ page }) => {
+    await open(page, s, { world: { selected: 'b', ignoreSelect: true } })
+    await at(page, `${s}-map-person-0`).click()
+    await expect(page.getByText('選べませんでした', { exact: false })).toBeVisible()
+    await setWorld(page, { selected: 'a' })
+    await expect(page.getByText(/選べません|別の人が選ばれました/)).toHaveCount(0)
+  })
+
+  test(`${s}: 選ぶ状態を抜けたら「選べませんでした」を残さない`, async ({ page }) => {
+    await open(page, s, { world: { selected: 'b', ignoreSelect: true } })
+    await at(page, `${s}-map-person-0`).click()
+    await expect(page.getByText('選べませんでした', { exact: false })).toBeVisible()
+    if (s === 's20') await at(page, 's20-method-tap').click()
+    else await setTestState(page, { mode: 'SUMMON', state: 'WAIT_CLEAR' })
+    await page.waitForTimeout(300)
+    if (s === 's20') await at(page, 's20-method-person').click()
+    else await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
+    await expect(persons(page, s).first()).toBeVisible()
+    await page.waitForTimeout(300)
+    await expect(page.getByText('選べませんでした', { exact: false })).toHaveCount(0)
+  })
+
+  test(`${s}: 前の人でも押した人でもない人が選ばれたら、知らせる`, async ({ page }) => {
+    await open(page, s, { world: { selected: 'c', forcePick: 'b' } })
     await at(page, `${s}-map-person-0`).click()
     const line = s === 's20' ? at(page, 's20-person-line') : errOf(page, s)
     await expect(line).toHaveText('別の人が選ばれました。もう一度、人を押してください')
     // 押し直して合えば消える
+    await setWorld(page, { forcePick: null })
     const g = await geometry(page, s)
     const p = g.toScreen(A.x, A.y)
     await page.mouse.click(p.x, p.y)
@@ -256,6 +311,12 @@ for (const s of ['s20', 's21']) {
             expect(cut).toEqual([])
           }
           await check()
+          // 選べなかったときの文も切れない
+          await setWorld(page, { ignoreSelect: true })
+          await at(page, `${s}-map-person-0`).click()
+          await expect(page.getByText('選べませんでした。もう一度押してください')).toBeVisible()
+          await check()
+          await setWorld(page, { ignoreSelect: false })
           await at(page, `${s}-map-person-0`).click()
           await expect(at(page, `${s}-person-line`)).toContainText('対象')
           await check()

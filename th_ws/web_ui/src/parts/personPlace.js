@@ -4,9 +4,8 @@
 // 候補（/person/targets）は機体基準。点群と同じく、測ったときの機体の位置と向きで
 // 地図に置く（parts/scanPose.js）。
 //
-// 送るのは番号（ui.select_target {index}）で、機体の追跡器はそれを「届いた時点の
-// 最新の候補の一覧」の番号として解く。一覧の並びは検出のたびに決まり直すので、
-// 画面に出していた番号はそのまま送らず、resolveTap で今の番号を決め直す。
+// 送るのは番号と押した人の機体基準の位置（ui.select_target {index, x, y}）。機体は
+// 位置で選ぶ。押した時点の最新の知らせで、どの人かを resolveTap で決め直す。
 import { baseToWorld } from '../mapGeometry.js'
 import { poseAt, stampSec, LEAD_SEC } from './scanPose.js'
 
@@ -50,7 +49,8 @@ function latestPose(msg, buf, pose) {
 // 地図の上の人（person = placeCandidates の 1 件）を押したとき、何を送るか。
 // latest は押した時点でいちばん新しい知らせ、ageMs はそれを受け取ってからの時間、
 // buf / pose は機体の位置の記録と最新。
-// 戻り値 { send: true, index, x, y, t } か { send: false, reason }。
+// 戻り値 { send: true, index, x, y, base } か { send: false, reason }。x・y は地図の座標、
+// base は機体へ送る候補の座標（base_link）そのまま。
 // reason: 'stale'（知らせが止まった）/ 'disabled'（人検出が切）/ 'no_pose' /
 //         'pose_unmatched'（位置がまだ合わない）/ 'old'（出していた人が古い）/
 //         'gone'（その場所にもういない）/ 'ambiguous'（近くに別の人がいて決められない）
@@ -72,21 +72,21 @@ export function resolveTap({ person, latest, ageMs, buf, pose }) {
   const near = placeCandidates(latest, at).filter((p) => dist(p) <= r)
   if (near.length === 0) return no('gone')
   if (near.length > 1 || crowded) return no('ambiguous')
-  return { send: true, index: near[0].index, x: near[0].x, y: near[0].y, t }
+  const { index, x, y } = near[0]
+  const c = latest.candidates[index]
+  return { send: true, index, x, y, base: { x: c.x, y: c.y } }
 }
 
-// 送ったあと、機体が選んだ人が押した人かを確かめる（番号を送ってから機体が解くまでの
-// 間に並びが変わると、画面からは防げないため）。sent は resolveTap の戻り値。
-// 'ok' / 'other'（別の人が選ばれた）/ 'pending'（まだ選ばれていない）/ 'unknown'
-export function verifySelection({ sent, latest, buf, pose }) {
-  if (!latest || !usablePose(pose)) return 'unknown'
-  const i = latest.selected_index ?? -1
-  if (i < 0 || latest.is_lost || !latest.candidates?.[i]) return 'pending'
+// 送ったあとの確かめ（parts/selectionCheck.js）に渡す、地図の上の今の候補。
+// 位置が合わない間は null。
+export function sampleSelection({ latest, buf, pose }) {
+  if (!latest || !usablePose(pose)) return null
   const at = latestPose(latest, buf, pose)
-  if (!at) return 'unknown'
-  const p = placeCandidates(latest, at)[i]
-  const r = SAME_PERSON_MAX_M + WALK_MPS * Math.max(0, stampSec(latest.header) - sent.t)
-  return Math.hypot(p.x - sent.x, p.y - sent.y) <= r ? 'ok' : 'other'
+  if (!at) return null
+  return {
+    msg: latest, points: placeCandidates(latest, at),
+    selected: latest.is_lost ? -1 : latest.selected_index ?? -1,
+  }
 }
 
 // 見失った位置（shell/targetGhost.js。いまの機体基準）を地図の座標にする。

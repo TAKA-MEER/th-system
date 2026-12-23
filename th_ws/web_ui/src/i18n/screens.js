@@ -577,6 +577,8 @@ export const PERSON_NO_DATA = '人の位置が届いていません'
 export const PERSON_UNMATCHED = '人の位置を地図に合わせています'
 export const PERSON_RETAP = '人が動いたため選べませんでした。もう一度、人を押してください'
 export const PERSON_OTHER = '別の人が選ばれました。もう一度、人を押してください'
+// 送ったあと、押した人が選ばれなかった（レーダーと地図で同じ文。Spec-modes §9.1）
+export const PERSON_FAILED = '選べませんでした。もう一度押してください'
 export const PERSON_KEEP = '人を替えるときは「やめる」を押してから選んでください'
 export const PERSON_SENDING = '機体の返事を待っています'
 // ②を押せない理由（parts/twoPointPin.js の blocked。無いものは i18n/reasons.js）

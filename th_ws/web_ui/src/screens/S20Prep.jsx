@@ -294,13 +294,13 @@ export default function S20Prep() {
 
   // 人の位置で登録（D155・D156）。人を選べるのは、方式が「人の位置で」の間と登録の途中
   const trackerEnabled = state?.tracker_enabled === true
+  const picking = showMap && !(state?.mode != null && state.mode !== 'PREP') && !returning && ordering == null
+    && (method === 'person' || isRegister)
   const placingPerson = usePersonPlacing({
-    registering: isRegister, keepTarget: true, purpose: registerKind,
+    registering: isRegister, picking, keepTarget: true, purpose: registerKind,
     targets: personTargets, status: personStatus, pose: routePose, mapId, params: pinParams,
     trackerEnabled, warnActive: pinWarn.active, twoPoint, sendTrigger,
   })
-  const picking = showMap && !(state?.mode != null && state.mode !== 'PREP') && !returning && ordering == null
-    && (method === 'person' || isRegister)
   // 登録が 1 つ終わったら元の見え方に戻し、次の登録を始めるまで寄せない
   const [personDone, setPersonDone] = useState(false)
   useLayoutEffect(() => {
