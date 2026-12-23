@@ -24,9 +24,9 @@ const P3 = { id: 'p3', name: 'P3', kind: 'PANEL', pose: { position: { x: 3, y: 0
 const BASE = {
   showMap: true,
   pins: [],
+  pinsReceived: true,
   unsaved: false,
   returning: false,
-  mapId: 'map-1',
   saved: false,
   orderSent: false,
 }
@@ -401,7 +401,7 @@ test('localStorage が壊れていても読めなくても落ちない', () => {
   const wrong = memStorage({
     [PREP_GUIDE_STORAGE_KEY]: JSON.stringify({
       shown: 'yes', step: 9, step2Done: 1, step3Done: null, savedOk: 'x',
-      savedSig: 3, resumedSaved: 1, mapId: 5,
+      savedSig: 3, resumedSaved: 1, hadPins: 'yes', lastDone: [true, false],
     }),
   })
   const parsed = readPrepGuide(wrong)
@@ -412,7 +412,8 @@ test('localStorage が壊れていても読めなくても落ちない', () => {
   assert.equal(parsed.savedOk, false)
   assert.equal(parsed.savedSig, null)
   assert.equal(parsed.resumedSaved, false)
-  assert.equal(parsed.mapId, '')
+  assert.equal(parsed.hadPins, false)
+  assert.equal(parsed.lastDone, null)
 
   const throwing = {
     getItem() { throw new Error('blocked') },
@@ -425,68 +426,164 @@ test('localStorage が壊れていても読めなくても落ちない', () => {
   assert.deepEqual(parsePrepGuide([]), createPrepGuideState())
 })
 
-test('新しい試験日（地図の世代が変わった）ら進みを初めに戻す', () => {
-  const input = { ...BASE, pins: [HOME, P1, P2], unsaved: true }
-  let { state: s } = started(input)
-  s = updatePrepGuide(s, input)
-  s = advancePrepGuide(s, input)
-  s = advancePrepGuide(s, input)
-  const saved = { ...input, saved: true, unsaved: false }
-  s = updatePrepGuide(s, saved)
-  assert.equal(derivePrepGuide(s, saved).phase, 'finished')
+test('hadPins が無い旧保存データは、進んだ印があればピンがあったとみなす', () => {
+  const old = memStorage({
+    [PREP_GUIDE_STORAGE_KEY]: JSON.stringify({
+      shown: true, step: 2, step2Done: true, step3Done: true,
+    }),
+  })
+  const parsed = readPrepGuide(old)
+  assert.equal(parsed.hadPins, true)
 
-  // 同じ世代・未受信（空文字）では戻さない
-  const noMapId = { ...saved, mapId: '' }
-  assert.equal(derivePrepGuide(updatePrepGuide(s, noMapId), noMapId).phase, 'finished')
-  assert.equal(derivePrepGuide(updatePrepGuide(s, saved), saved).phase, 'finished')
-
-  const newDay = { ...saved, mapId: 'map-2', pins: [] }
-  const reset = updatePrepGuide(s, newDay)
-  const g = derivePrepGuide(reset, newDay)
-  assert.equal(g.phase, 'steps')
-  assert.equal(g.step, 1)
-  assert.deepEqual(g.done, [false, false, true, false])
-  assert.equal(g.panelCount, 0)
+  const empty = { ...BASE, pins: [], pinsReceived: true }
+  const reset = updatePrepGuide(parsed, empty)
+  assert.equal(reset.hadPins, false)
+  assert.equal(reset.step2Done, false)
+  assert.equal(reset.step3Done, false)
 })
 
-test('新しい試験日（ピンがあった→空）でも戻し、まだ受け取っていない空では戻さない', () => {
-  // 未受信の空: 前回の「2 を押した」を忘れない
-  const persisted = parsePrepGuide(JSON.stringify({
-    v: 1, shown: true, step: 2, step2Done: true, step3Done: false, mapId: 'map-1',
-  }))
-  const unreceived = { ...BASE, pins: [], mapId: 'map-1' }
-  const kept = updatePrepGuide(persisted, unreceived)
-  const gKept = derivePrepGuide(kept, unreceived)
-  assert.equal(gKept.done[1], true)
-  assert.equal(gKept.step, 2)
+test('制御系を起動し直して入口→再開しても、手順 1〜3 の済みを消さない', () => {
+  // 旧実装が地図の世代に使っていた値。いまは入力に無く、渡されても無視する。
+  const prev = { ...BASE, pins: [HOME, P1, P2, P3], unsaved: false, saved: true, mapId: 'gen-A' }
+  let { state: s } = started(prev)
+  s = updatePrepGuide(s, prev)
+  s = advancePrepGuide(s, prev)
+  s = advancePrepGuide(s, prev)
+  assert.equal(derivePrepGuide(s, prev).phase, 'finished')
 
-  // 一度届いたあとの空は新しい試験日
+  // 起動し直しで新しい世代の入口（ピンは前回のものがまだ届いている）
+  const entry = { ...prev, showMap: false, mapId: 'gen-B' }
+  s = updatePrepGuide(s, entry)
+  assert.equal(derivePrepGuide(s, entry).phase, 'entry')
+
+  // 続きから再開で保存済みの地図へ（未保存あり）
+  const resumed = { ...prev, showMap: true, unsaved: true, mapId: 'gen-A' }
+  s = updatePrepGuide(s, resumed)
+  const g = derivePrepGuide(s, resumed)
+  assert.deepEqual(g.done, [true, true, true, false])
+  assert.equal(g.phase, 'steps')
+  assert.equal(g.step, 4)
+  assert.equal(g.panelCount, 3)
+})
+
+test('受け取る前の空では何も変えず、受け取った空で新しい試験日として初めに戻す', () => {
   const input = { ...BASE, pins: [HOME, P1, P2] }
   let { state: s } = started(input)
   s = updatePrepGuide(s, input)
   s = advancePrepGuide(s, input)
-  assert.equal(derivePrepGuide(s, input).done[1], true)
+  s = advancePrepGuide(s, input)
+  const before = derivePrepGuide(s, input)
+  assert.deepEqual(before.done, [true, true, true, false])
+  assert.equal(before.step, 4)
 
-  const empty = { ...input, pins: [] }
-  s = updatePrepGuide(s, empty)
-  const g = derivePrepGuide(s, empty)
+  // 画面を閉じている間に別端末が新しい試験日にした想定で、保存から読み直す
+  const st = memStorage()
+  writePrepGuide(s, st)
+  const loaded = readPrepGuide(st)
+  assert.equal(loaded.hadPins, true)
+
+  // 未受信の空: 済みの印も手順も動かさない
+  const unreceived = { ...BASE, pins: [], pinsReceived: false }
+  const kept = updatePrepGuide(loaded, unreceived)
+  const gKept = derivePrepGuide(kept, unreceived)
+  assert.deepEqual(gKept.done, before.done)
+  assert.equal(gKept.step, 4)
+  assert.equal(kept.step2Done, true)
+  assert.equal(kept.step3Done, true)
+  assert.equal(kept.hadPins, true)
+
+  // 受け取った空: 初めに戻す（手順 3 は 2 件未満で済みのまま）
+  const receivedEmpty = { ...unreceived, pinsReceived: true }
+  const reset = updatePrepGuide(kept, receivedEmpty)
+  const g = derivePrepGuide(reset, receivedEmpty)
   assert.deepEqual(g.done, [false, false, true, false])
   assert.equal(g.step, 1)
-
-  // 空が続いても落ちない
-  const stillEmpty = updatePrepGuide(s, empty)
-  assert.equal(derivePrepGuide(stillEmpty, empty).step, 1)
+  assert.equal(reset.step2Done, false)
+  assert.equal(reset.step3Done, false)
+  assert.equal(reset.hadPins, false)
+  assert.equal(reset.savedOk, false)
 })
 
-test('別端末から新しい試験日を始めた場合も、世代かピンの変化で戻す', () => {
-  const persisted = parsePrepGuide(JSON.stringify({
-    v: 1, shown: true, step: 4, step2Done: true, step3Done: true, mapId: 'old-map',
-  }))
-  const newMap = { ...BASE, pins: [], mapId: 'new-map' }
-  const reset = updatePrepGuide(persisted, newMap)
-  const g = derivePrepGuide(reset, newMap)
+test('画面を閉じている間に新しい試験日になった場合も、開き直して空を受け取ったら戻す', () => {
+  const input = { ...BASE, pins: [HOME, P1, P2] }
+  let { state: s } = started(input)
+  s = updatePrepGuide(s, input)
+  s = advancePrepGuide(s, input)
+  s = advancePrepGuide(s, input)
+  s = stopPrepGuide(s, input)
+
+  const st = memStorage()
+  writePrepGuide(s, st)
+  const loaded = readPrepGuide(st)
+  const empty = { ...BASE, pins: [], pinsReceived: true }
+  const reset = updatePrepGuide(loaded, empty)
+  assert.equal(reset.step2Done, false)
+  assert.equal(reset.step3Done, false)
+  assert.equal(reset.hadPins, false)
+  assert.equal(reset.step, null)
+
+  const restarted = startPrepGuide(reset, empty)
+  const g = derivePrepGuide(restarted, empty)
+  assert.equal(g.phase, 'steps')
   assert.equal(g.step, 1)
   assert.deepEqual(g.done, [false, false, true, false])
+})
+
+test('配電盤が 0 件なら「全て登録した」を押していても手順 2 は済みにしない', () => {
+  const one = { ...BASE, pins: [HOME, P1] }
+  let { state: s } = started(one)
+  s = updatePrepGuide(s, one)
+  s = advancePrepGuide(s, one)
+  assert.equal(s.step2Done, true)
+
+  const zero = { ...one, pins: [HOME] }
+  s = updatePrepGuide(s, zero)
+  let g = derivePrepGuide(s, zero)
+  assert.equal(g.panelCount, 0)
+  assert.equal(g.done[1], false)
+  assert.equal(g.done[2], true)
+
+  // 0 件で「全て登録した」を押しても済みにならず、盤を足しただけでも済みにしない
+  const empty = { ...BASE, pins: [HOME] }
+  let { state: s2 } = started(empty)
+  s2 = updatePrepGuide(s2, empty)
+  assert.equal(derivePrepGuide(s2, empty).step, 2)
+  s2 = advancePrepGuide(s2, empty)
+  assert.equal(s2.step2Done, false)
+  assert.equal(derivePrepGuide(s2, empty).step, 2)
+
+  const added = { ...empty, pins: [HOME, P1] }
+  s2 = updatePrepGuide(s2, added)
+  g = derivePrepGuide(s2, added)
+  assert.equal(g.done[1], false)
+  assert.equal(g.step, 2)
+})
+
+test('手順 3 を先に済ませたら、残っている手順 1 へ進む', () => {
+  const input = { ...BASE, pins: [P1, P2] }
+  let { state: s } = started(input)
+  assert.equal(derivePrepGuide(s, input).step, 1)
+
+  s = goToPrepGuideStep(s, input, 3)
+  const sent = { ...input, orderSent: true }
+  s = updatePrepGuide(s, sent)
+  const g = derivePrepGuide(s, sent)
+  assert.deepEqual(g.done, [false, false, true, false])
+  assert.equal(g.step, 1)
+})
+
+test('手順 4 を先に済ませたら、残っている手順 1 へ進む', () => {
+  const input = { ...BASE, pins: [], unsaved: true }
+  let { state: s } = started(input)
+  assert.equal(derivePrepGuide(s, input).step, 1)
+
+  s = goToPrepGuideStep(s, input, 4)
+  assert.equal(derivePrepGuide(s, input).step, 4)
+  const saved = { ...input, saved: true, unsaved: false }
+  s = updatePrepGuide(s, saved)
+  const g = derivePrepGuide(s, saved)
+  assert.deepEqual(g.done, [false, false, true, true])
+  assert.equal(g.step, 1)
 })
 
 test('保存後に読み込み直しても、ピンが変わっていなければ finished のまま', () => {

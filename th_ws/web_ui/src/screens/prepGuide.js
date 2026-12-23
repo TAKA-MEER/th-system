@@ -4,9 +4,10 @@
 // 入力（S20Prep.jsx で手に入るもの）:
 //   showMap      ← showMap（入口カード中は false）
 //   pins         ← pins（useOnsitePins。{id, name, kind, pose} の配列）
+//   pinsReceived ← ピンの一覧を受け取ったか（真偽。つなぐ側が渡す。現状 useOnsitePins は
+//                  返さないため④が用意する。空を「未受信」と区別する）
 //   unsaved      ← unsaved（state?.unsaved が空でない）
 //   returning    ← returning（stateName === 'RETURN'。自分で走っている間）
-//   mapId        ← mapSession?.instance_id ?? ''（地図の世代）
 //   saved        ← stateName === 'SAVED'（保存成功の目印）
 //   saveSeq      ← 保存成功のたびに増える番号（任意。現状 S20Prep に無い。
 //                  ピン変更後の再保存は SAVED→SAVED の自己遷移で stateName が
@@ -15,10 +16,10 @@
 //                  結果を見ていない。④が success のとき true を渡す）
 //   orderSeq     ← 順番送信成功のたびに増える番号（任意）
 //
-// ピン一覧の「まだ受け取っていない空」と「受け取った空（新しい試験日）」は、
-// この端末で一度でもピンが届いたか（seenPins）で分ける。通信断の間、
-// useOnsitePins は最後に届いた配列を保持するので、空に戻るのは reset_pins の
-// 通知が届いたときだけ。
+// ピン一覧の「まだ受け取っていない空」と「受け取った空（新しい試験日）」は pinsReceived で分ける。
+// 新しい試験日の判定は「ピンを受け取っていて、前にピンがあった（hadPins）のに空になった」だけ。
+// 地図の世代（map_session の instance_id）は制御系の再起動で変わり、再開で戻るので使わない。
+// hadPins は保存する。受信前の空では済みの印も手順も動かさない。
 
 const STEP_COUNT = 4
 export const PREP_GUIDE_STORAGE_KEY = 'th.prepGuide'
@@ -36,8 +37,7 @@ export function createPrepGuideState() {
     savedOk: false,
     savedSig: null,
     resumedSaved: false,
-    mapId: '',
-    seenPins: false,
+    hadPins: false,
     entryPinsSeen: false,
     lastSaved: null,
     lastUnsaved: null,
@@ -58,6 +58,8 @@ export function parsePrepGuide(raw) {
     return base
   }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return base
+  const hadProgress = obj.step2Done === true || obj.step3Done === true
+    || obj.savedOk === true || obj.resumedSaved === true
   return {
     ...base,
     shown: obj.shown === true,
@@ -67,7 +69,9 @@ export function parsePrepGuide(raw) {
     savedOk: obj.savedOk === true,
     savedSig: typeof obj.savedSig === 'string' ? obj.savedSig : null,
     resumedSaved: obj.resumedSaved === true,
-    mapId: typeof obj.mapId === 'string' ? obj.mapId : '',
+    hadPins: obj.hadPins === true || (obj.hadPins === undefined && hadProgress),
+    lastDone: Array.isArray(obj.lastDone) && obj.lastDone.length === STEP_COUNT
+      ? obj.lastDone.map((x) => x === true) : null,
   }
 }
 
@@ -82,7 +86,9 @@ export function serializePrepGuide(state) {
     savedOk: s.savedOk === true,
     savedSig: typeof s.savedSig === 'string' ? s.savedSig : null,
     resumedSaved: s.resumedSaved === true,
-    mapId: typeof s.mapId === 'string' ? s.mapId : '',
+    hadPins: s.hadPins === true,
+    lastDone: Array.isArray(s.lastDone) && s.lastDone.length === STEP_COUNT
+      ? s.lastDone.map((x) => x === true) : null,
   }
 }
 
@@ -146,12 +152,12 @@ function normalizeInput(input) {
   return {
     showMap: src.showMap === true,
     pinsNonEmpty: pins.length > 0,
+    pinsReceived: src.pinsReceived === true,
     pinsSig: prepPinsSignature(pins),
     homeExists,
     panelCount,
     unsaved: src.unsaved === true,
     returning: src.returning === true,
-    mapId: typeof src.mapId === 'string' ? src.mapId : '',
     saved: src.saved === true,
     saveSeq: Number.isFinite(src.saveSeq) ? src.saveSeq : null,
     orderSent: src.orderSent === true,
@@ -159,14 +165,34 @@ function normalizeInput(input) {
   }
 }
 
+function pinsKnown(n) {
+  return n.pinsReceived || n.pinsNonEmpty
+}
+
 function computeDone(s, n) {
   const step1 = n.homeExists
-  const step2 = s.step2Done === true
-    || (s.resumedSaved === true && n.panelCount >= 1)
+  const step2 = n.panelCount >= 1
+    && (s.step2Done === true || s.resumedSaved === true)
   const step3 = s.step3Done === true || n.panelCount < 2 || s.resumedSaved === true
   const step4 = s.savedOk === true && !n.unsaved
     && (s.savedSig == null || !n.pinsNonEmpty || s.savedSig === n.pinsSig)
   return [step1, step2, step3, step4]
+}
+
+function effectiveDone(s, n) {
+  if (!pinsKnown(n)) {
+    if (Array.isArray(s.lastDone) && s.lastDone.length === STEP_COUNT) {
+      return s.lastDone.map((x) => x === true)
+    }
+    // 受信前で直前の済みも残っていないときは、分かる印だけを保つ。
+    return [
+      false,
+      s.step2Done === true || s.resumedSaved === true,
+      s.step3Done === true || s.resumedSaved === true,
+      s.savedOk === true && !n.unsaved,
+    ]
+  }
+  return computeDone(s, n)
 }
 
 function firstUndone(done) {
@@ -187,7 +213,7 @@ function targetsForStep(step) {
 export function derivePrepGuide(state, input) {
   if (!state || state.shown !== true) return null
   const n = normalizeInput(input)
-  const done = computeDone(state, n)
+  const done = effectiveDone(state, n)
   const panelCount = n.panelCount
   if (!n.showMap) {
     return {
@@ -251,22 +277,19 @@ export function updatePrepGuide(prevState, input) {
   const s = { ...createPrepGuideState(), ...prev }
   if (Array.isArray(prev.lastDone)) s.lastDone = prev.lastDone.slice()
   const n = normalizeInput(input)
+  // 受け取る前の空では何も変えない（済みの印も手順も動かさない）。
+  if (!pinsKnown(n)) return prev
   const prevDone = Array.isArray(s.lastDone) ? s.lastDone.slice() : computeDone(s, n)
   let reset = false
 
-  // 地図の世代が変わったら新しい試験日。
-  if (n.mapId) {
-    if (s.mapId && n.mapId !== s.mapId) reset = true
-    s.mapId = n.mapId
-  }
-  // ピンが「あった → 空」になったら新しい試験日（reset_pins）。
-  // まだ一度も届いていない空（seenPins=false）では戻さない。
+  // ピンが「あった → 受け取った空」になったら新しい試験日（reset_pins）。
+  // 受信前の空（pinsReceived=false）では戻さない。
   if (n.pinsNonEmpty) {
-    s.seenPins = true
-    if (!n.showMap && !reset) s.entryPinsSeen = true
-  } else if (s.seenPins === true) {
+    s.hadPins = true
+    if (!n.showMap) s.entryPinsSeen = true
+  } else if (n.pinsReceived && s.hadPins === true) {
     reset = true
-    s.seenPins = false
+    s.hadPins = false
   }
   if (reset) {
     s.step2Done = false
@@ -349,14 +372,8 @@ export function updatePrepGuide(prevState, input) {
       if (cur == null) {
         s.step = firstUndone(nextDone)
       } else if (!prevDone[cur - 1] && nextDone[cur - 1]) {
-        let next = null
-        for (let i = cur; i < STEP_COUNT; i += 1) {
-          if (!nextDone[i]) {
-            next = i + 1
-            break
-          }
-        }
-        if (next != null) s.step = next
+        // 済んだ手順の行き先は、済んでいない最初の手順。
+        s.step = firstUndone(nextDone)
       }
     }
   } else if (allDone) {
@@ -370,7 +387,7 @@ export function updatePrepGuide(prevState, input) {
 export function startPrepGuide(prevState, input) {
   const s = updatePrepGuide(prevState, input)
   const n = normalizeInput(input)
-  const done = computeDone(s, n)
+  const done = effectiveDone(s, n)
   const next = { ...s, shown: true }
   if (!n.showMap) {
     next.step = null
@@ -403,13 +420,15 @@ export function advancePrepGuide(prevState, input) {
     return { ...s, shown: false, step: null }
   }
   if (g.phase !== 'steps') return s
+  const pinsAvailable = pinsKnown(normalizeInput(input))
   let next = s
   let changed = false
-  if (g.action === 'all_registered' && s.step2Done !== true) {
+  if (g.action === 'all_registered' && s.step2Done !== true
+      && pinsAvailable && g.panelCount >= 1) {
     next = { ...next, step2Done: true }
     changed = true
   }
-  if (g.action === 'order_ok' && s.step3Done !== true) {
+  if (g.action === 'order_ok' && s.step3Done !== true && pinsAvailable) {
     next = { ...next, step3Done: true }
     changed = true
   }
