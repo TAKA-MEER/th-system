@@ -135,16 +135,20 @@ for (const [screen, conf] of Object.entries(SCREENS)) {
           .filter((n) => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0).length)
         expect(clipped, '凡例の語が切れている').toBe(0)
 
-        // 語が閉じるボタンに重ならない・接しない
-        const gap = await legend.evaluate((el) => {
-          const x = el.querySelector('button').getBoundingClientRect()
-          return Math.min(...[...el.querySelectorAll('li > span:last-child')].flatMap((s) => {
+        // 語が閉じるボタンの押せる範囲に入らず、× の絵からも離れている
+        const clear = await legend.evaluate((el) => {
+          const words = [...el.querySelectorAll('li > span:last-child')].flatMap((w) => {
             const r = document.createRange()
-            r.selectNodeContents(s)
-            return [...r.getClientRects()].map((t) => Math.max(x.left - t.right, t.left - x.right, t.top - x.bottom, x.top - t.bottom))
-          }))
+            r.selectNodeContents(w)
+            return [...r.getClientRects()]
+          })
+          return ['button', 'button > svg'].map((q) => {
+            const x = el.querySelector(q).getBoundingClientRect()
+            return Math.min(...words.map((t) => Math.max(x.left - t.right, t.left - x.right, t.top - x.bottom, x.top - t.bottom)))
+          })
         })
-        expect(gap, '凡例の語と閉じるボタンの間').toBeGreaterThan(1)
+        expect(clear[0], '凡例の語と閉じるボタンの間').toBeGreaterThan(0)
+        expect(clear[1], '凡例の語と × の絵の間').toBeGreaterThan(4)
       })
     }
   }
