@@ -6,6 +6,12 @@ import { gotoScreenWithRouteRobot } from './helpers.js'
 
 const ROUTES = [{ id: 'r1', name: '試験ブロックC2', length_m: 10, point_count: 3 }]
 const PREVIEW = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]
+// 地図があると「全体表示」などの地図の道具が出る。
+const MAP = {
+  info: { width: 40, height: 40, resolution: 0.1,
+    origin: { position: { x: -1, y: -2, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } } },
+  data: Array.from({ length: 1600 }, () => 0),
+}
 const STATUS = {
   current: { id: 'r1', name: '試験ブロックC2' }, points: 3, localize_quality: 'high',
   direction_decided: true, reverse: false, arrived: false, has_map: true,
@@ -116,7 +122,7 @@ for (const [w, h] of [[1280, 720], [960, 1280], [800, 1280]]) {
       await page.setViewportSize({ width: w, height: h })
       await page.addInitScript((f) => window.localStorage.setItem('th.fontScale', f), font)
       await gotoScreenWithRouteRobot(page, 'S14', { mode: 'REPLAY', state: 'PAUSE' },
-        { routes: ROUTES, preview: PREVIEW, status: { ...STATUS, direction_note: 'ambiguous' } })
+        { routes: ROUTES, preview: PREVIEW, status: { ...STATUS, direction_note: 'ambiguous' }, map: MAP })
       await page.locator('#s14').waitFor()
       const boxOf = (sel) => page.locator(sel).first().boundingBox()
       const hit = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5
@@ -129,6 +135,11 @@ for (const [w, h] of [[1280, 720], [960, 1280], [800, 1280]]) {
       expect(await xtrack(page).evaluate((e) => e.scrollWidth <= e.clientWidth
         && e.scrollHeight <= e.clientHeight)).toBe(true)
       expect(hit(badge, await boxOf('#s14 .s14-atend-band'))).toBe(false)
+      // 字は実寸（舞台の倍率込み）で地図の「全体表示」のボタンより小さくしない
+      const realFontPx = (loc) => loc.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)
+        * (e.getBoundingClientRect().width / e.offsetWidth))
+      const buttonFont = await realFontPx(page.locator('#s14 .mapWrap button', { hasText: '全体表示' }))
+      expect(await realFontPx(xtrack(page))).toBeGreaterThanOrEqual(buttonFont - 0.2) // 倍率は整数の幅から出すので丸めの分
       const tools = await page.locator('#s14 .mapWrap button').all()
       expect(tools.length).toBeGreaterThan(0)
       for (const t of tools) expect(hit(badge, await t.boundingBox())).toBe(false)

@@ -75,7 +75,7 @@
   display:flex;flex-direction:column;gap:6px}
 #s14 .s14-xtrack{align-self:flex-start;max-width:100%;background:var(--panel);color:var(--tx);
   border:1px solid var(--bd-hi);border-radius:6px;padding:4px 10px;
-  font-size:calc(var(--fs) * .75);font-weight:700;font-variant-numeric:tabular-nums}
+  font-size:calc(var(--fs) * .95);font-weight:700;font-variant-numeric:tabular-nums} /* 地図の「全体表示」のボタン（.btn.sm）と同じ字の大きさ。小さくしない */
 /* #52: 終わりの端の文は地図の上の帯（地図の大きさ・ボタン位置は変えない） */
 #s14 .s14-atend-band{align-self:center;max-width:min(100%,640px);pointer-events:auto;background:var(--panel);color:var(--tx);border:2px solid var(--jis-y);
   border-radius:8px;padding:8px 12px;font-weight:700;font-size:calc(var(--fs) * .95);text-align:center}
