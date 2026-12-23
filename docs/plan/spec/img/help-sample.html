@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8"><title>ヘルプの見本</title>
+<style>
+body{margin:0;background:#8b93a0;color:#161b22}*{box-sizing:border-box;font-family:"Noto Sans JP","Yu Gothic UI",sans-serif}
+.bar{display:flex;gap:12px;padding:10px 16px;background:#fff;align-items:center;font-size:16px}.bar button{font-size:16px;font-weight:700;padding:8px 16px;border:2px solid #5a6675;border-radius:6px;background:#fff;cursor:pointer}
+#scr{position:relative;width:1280px;height:720px;margin:12px auto;background:url(help-sample-base.png) 0 0/1280px 720px;overflow:hidden;user-select:none;touch-action:none}
+#q{position:absolute;left:1210px;top:140px;width:56px;height:56px;border-radius:50%;border:1.5px solid #b8c0cc;background:#fff;font-size:32px;font-weight:800;cursor:pointer;z-index:6}.on #q{background:#5a6675;color:#fff}
+.t{position:absolute;z-index:4;border-radius:8px;cursor:pointer}.t.lit{outline:4px solid #161b22;outline-offset:3px}
+.ring{position:absolute;border-radius:12px;border:6px solid #1f7a35;pointer-events:none;z-index:4;animation:br 2.4s ease-in-out infinite}@keyframes br{50%{opacity:.25}}
+#tip{position:absolute;width:330px;background:#fff;border:3px solid #161b22;border-radius:10px;padding:10px 12px;z-index:7;box-shadow:0 8px 26px #0005}#tip.m{pointer-events:none}
+#tip b{font-size:20px}#tip p{margin:6px 0 0;font-size:17px;font-weight:600;line-height:1.4}#tip svg.sc{display:block;width:300px;height:149px;background:#dde2ea;border-radius:6px;margin-top:6px}
+#tip .x{position:absolute;right:6px;top:6px;width:36px;height:36px;font-size:22px;border:1.5px solid #b8c0cc;border-radius:6px;background:#fff}#tip i{position:absolute;width:22px;height:22px;background:#fff;border:solid #161b22;border-width:0 3px 3px 0}
+.band{position:absolute;left:0;top:48px;display:flex;z-index:6;height:84px;background:#d1d7e0}
+.nt{background:#ffd100;display:flex;flex-direction:column;justify-content:center;padding:0 16px;white-space:nowrap;border-right:2px solid #161b22}.nt b{font-size:21px}.nt span{font-size:16px}
+.gd{flex:1;min-width:0;background:#fff;border:4px solid #1f7a35;display:flex;align-items:center;gap:12px;padding:0 20px 0 6px}.gd svg.sc{width:135px;height:67px;background:#dde2ea;border-radius:6px;flex:none}.mid{flex:1;min-width:0;white-space:nowrap}
+.r1{display:flex;align-items:center;gap:6px}.r1 button{height:40px;width:52px;border-radius:20px;border:2px solid #8a94a3;background:#fff;font-size:18px;font-weight:800;padding:0;cursor:pointer;color:#161b22;flex:none}.r1 .ok{border-color:#1f7a35;color:#1f7a35}.r1 .now{background:#161b22;border-color:#161b22;color:#fff}.r1 b{font-size:21px;margin-left:10px}
+.tx{font-size:18px;font-weight:600;margin-top:3px}.nx{height:60px;width:140px;font-size:18px;font-weight:800;border:2.5px solid #161b22;border-radius:6px;background:#fff;cursor:pointer;flex:none;box-shadow:0 2px 0 #161b22}
+.por .gd{padding:0 14px 0 4px;gap:8px}.por .gd svg.sc{width:84px;height:62px}.por .r1{gap:4px}.por .r1 button{width:46px;font-size:17px}.por .nx{width:112px;font-size:16px}.por .tx{font-size:17px;font-weight:800}
+.por.two{flex-direction:column}.por.two .nt{height:40px;justify-content:center;border-right:0;border-bottom:2px solid #161b22}.por.two .nt b{font-size:18px}.por.two .gd{border-width:2px}.por.two .nx{height:36px;box-shadow:none}.por.two .r1 button{height:34px}.por.two .r1 b{font-size:16px;margin-left:4px}
+#por{position:relative;width:960px;margin:0 auto 24px;height:132px;background:#1f4f96}#por h4{margin:0;color:#fff;font-size:26px;padding:4px 14px}#por .es{position:absolute;left:498px;top:48px;width:462px;height:84px;background:#c62828;border:6px solid #ffd100;color:#fff;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center}.lab{width:960px;margin:0 auto 6px;font-weight:700;color:#fff;font-size:17px}
+/* 絵: 4秒で1回。動き出しと止まりはなめらかに、終わりの約1.3秒は結果を見せる。戻るときは飛ばずに薄れて切り替わる */
+.an{animation:4s ease-in-out infinite;will-change:transform,opacity}
+@keyframes go{0%{transform:translate(var(--x,-190px),var(--y,0));opacity:0}5%,10%{transform:translate(var(--x,-190px),var(--y,0));opacity:1}56%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+@keyframes s1{0%,16%{opacity:0}21%,94%{opacity:1}100%{opacity:0}}@keyframes s2{0%,36%{opacity:0}41%,94%{opacity:1}100%{opacity:0}}@keyframes s3{0%,57%{opacity:0}62%,94%{opacity:1}100%{opacity:0}}
+@keyframes rt{0%,12%,100%{transform:none}45%,82%{transform:rotate(-15deg)}}@keyframes rr{0%,12%,100%{transform:none}45%,82%{transform:rotate(15deg)}}@keyframes zo{0%,12%,100%{transform:scale(1.9)}50%,82%{transform:none}}
+@keyframes sv{0%{transform:none;opacity:0}5%,12%{transform:none;opacity:1}52%,94%{transform:translate(170px,0) scale(.62);opacity:1}100%{transform:translate(170px,0) scale(.62);opacity:0}}
+@keyframes ml{0%{transform:none}100%{transform:translate(-120px,0)}}
+@keyframes sl{0%{transform:translate(-120px,0);opacity:0}5%,10%{transform:translate(-120px,0);opacity:1}94%{transform:translate(50px,0);opacity:1}100%{transform:translate(50px,0);opacity:0}}@keyframes fa{0%{transform:translate(-120px,0);opacity:0}5%,10%{transform:translate(-120px,0);opacity:1}55%,94%{transform:translate(150px,0);opacity:1}100%{transform:translate(150px,0);opacity:0}}
+.go{animation-name:go}.s1{animation-name:s1}.s2{animation-name:s2}.s3{animation-name:s3}.rt{animation-name:rt;transform-origin:201px 100px}.rr{animation-name:rr;transform-origin:201px 100px}.zo{animation-name:zo;transform-origin:120px 100px}.sv{animation-name:sv;transform-origin:130px 100px}.ml{animation-name:ml;animation-timing-function:linear}.sl{animation-name:sl}.fa{animation-name:fa}
+@media(prefers-reduced-motion:reduce){.an{animation:none}.ring{animation:none}}
+</style>
+<div class="bar"><b>見本</b><button id="ntb">知らせを重ねる</button><span>「配電盤を登録」以外のボタンに、カーソルを 2 秒重ねる（タブレットは 2 秒長押し）と説明が出る</span></div>
+<div id="scr"></div><div class="lab">縦長のときのヘッダ</div><div id="por"></div>
+<script>
+const R=(x,y,r=0,k=1)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})"><rect x="-22" y="-22" width="44" height="44" rx="4" fill="#cfe3d4" stroke="#1f7a35" stroke-width="3"/><path d="M-10 -12L15 0L-10 12Z" fill="#1f7a35"/></g>`
+const A=(c,b,st='')=>`<g class="an ${c}" style="${st}">${b}</g>`
+const W='<rect x="20" y="18" width="362" height="164" fill="#fff" stroke="#7c8694" stroke-width="7"/>'
+const P=(x,y,n='')=>`<rect x="${x-17}" y="${y-17}" width="34" height="34" rx="4" fill="#5a6675" stroke="#161b22" stroke-width="2.5"/>`+(n?`<text x="${x}" y="${y+8}" font-size="23" font-weight="800" fill="#fff" text-anchor="middle">${n}</text>`:'')
+const H=(x,y)=>`<path d="M${x-17} ${y+17}V${y-3}L${x} ${y-22}L${x+17} ${y-3}V${y+17}Z" fill="#5a6675" stroke="#161b22" stroke-width="2.5"/>`
+const B=(x,y)=>`<rect x="${x}" y="${y}" width="30" height="70" fill="#b9c1cc" stroke="#161b22" stroke-width="2.5"/><path d="M${x+18} ${y+16}L${x+9} ${y+38}H${x+17}L${x+12} ${y+56}L${x+23} ${y+31}H${x+15}Z" fill="#161b22"/>`
+const X=(x,y,t,f=19)=>`<text x="${x}" y="${y}" font-size="${f}" font-weight="700" text-anchor="middle">${t}</text>`
+const M='<circle cx="0" cy="-22" r="14" fill="#161b22"/><path d="M-25 32q25 -52 50 0Z" fill="#161b22"/>',MAP='<path d="M90 45H230V80H312V155H90Z" fill="#fff" stroke="#7c8694" stroke-width="7"/>'
+const OK='<circle cx="365" cy="60" r="24" fill="#1f7a35"/><path d="M353 60l9 10l16 -19" stroke="#fff" stroke-width="6" fill="none"/>'
+const sc={
+home:W+R(110,106,0,1.5)+A('s2',H(110,107))+X(255,112,'試験を始める場所'),
+panel:W+B(346,66)+X(270,46,'配電盤')+A('go',R(270,106,0,1.5))+A('s3',P(270,106,'1')),
+order:W+P(80,130)+P(200,65)+P(320,130)+A('s1',P(80,130,'1'))+A('s2','<path d="M100 118L178 77" stroke="#1f7a35" stroke-width="5"/>'+P(200,65,'2'))+A('s3','<path d="M222 77L300 118" stroke="#1f7a35" stroke-width="5"/>'+P(320,130,'3')),
+save:'<path d="M240 70h50l14 16h78v90H240Z" fill="#b9c1cc" stroke="#161b22" stroke-width="3"/>'+A('sv','<rect x="60" y="50" width="140" height="100" fill="#fff" stroke="#7c8694" stroke-width="6"/>'+H(95,115)+P(160,85,'1'))+A('s3',OK),
+ret:W+H(75,100)+'<path d="M100 100H320" stroke="#1f7a35" stroke-width="5" stroke-dasharray="10 7"/>'+A('go',R(125,100,180),'--x:190px'),
+brake:W+'<rect x="310" y="60" width="46" height="80" fill="#7c8694"/>'+A('go',R(215,100),'--x:-140px')+A('s3','<path d="M244 100H304" stroke="#161b22" stroke-width="3"/>'+X(275,88,'止まる',18)),
+person:W+R(100,100)+`<g transform="translate(290 105)">${M}</g>`+A('s2','<circle cx="290" cy="100" r="54" fill="none" stroke="#1f7a35" stroke-width="5"/>'),
+method:R(75,60)+P(75,118)+X(75,170,'機体の場所',17)+`<g transform="translate(200 62) scale(.8)">${M}</g>`+P(200,118)+X(200,170,'人の立つ場所',17)+'<rect x="290" y="40" width="84" height="96" fill="#fff" stroke="#7c8694" stroke-width="5"/>'+P(332,90)+X(332,170,'地図を押す',17),
+inh:W+'<path d="M24 22H378V178H24ZM62 60V140H340V60Z" fill="#cdd1d7" fill-rule="evenodd"/>'+R(200,100)+X(120,50,'機体が通れない',17),
+rotl:A('rt',MAP),rotr:A('rr',MAP),
+all:A('zo',MAP+H(120,125)+P(285,115,'1')),
+follow:'<rect x="146" y="36" width="110" height="128" fill="none" stroke="#161b22" stroke-width="4"/>'+A('ml','<path d="M-20 60H540M-20 140H540" stroke="#7c8694" stroke-width="7"/><path d="M10 60V30M130 60V30M250 60V30M370 60V30M490 60V30" stroke="#7c8694" stroke-width="7"/>')+R(201,100),
+legend:'<rect x="60" y="24" width="282" height="152" rx="8" fill="#fff" stroke="#161b22" stroke-width="3"/>'+H(100,68)+P(100,130,'1')+'<text x="140" y="74" font-size="21" font-weight="700">待機場所</text><text x="140" y="137" font-size="21" font-weight="700">配電盤</text>',
+end:'<rect x="40" y="40" width="130" height="120" fill="#fff" stroke="#161b22" stroke-width="3"/>'+X(105,107,'試験準備')+'<path d="M185 100H225M212 87L228 100L212 113" stroke="#161b22" stroke-width="5" fill="none"/><rect x="240" y="40" width="130" height="120" fill="#fff" stroke="#161b22" stroke-width="3"/>'+[0,1,2,3].map(i=>`<rect x="${256+(i%2)*52}" y="${56+(i>>1)*48}" width="44" height="38" fill="#b9c1cc"/>`).join(''),
+speed:'<path d="M20 100H382" stroke="#b9c1cc" stroke-width="3"/>'+X(45,35,'低速',18)+X(45,125,'中速',18)+A('sl',R(200,65))+A('fa',R(200,155))}
+const T=[['home',351,622,236,62,1,'待機場所を登録','試験を始める場所に機体を置いて、緑の枠のボタンを押す'],['panel',593,622,237,62,2,'配電盤を登録','盤の前まで動かして、盤に向け、緑の枠のボタンを押す'],['order',151,223,134,60,3,'順番を決める','配電盤のピンを、回る順に押す'],['save',864,340,200,60,4,'保存','地図と登録した場所を残す'],
+['ret',1068,340,200,60,0,'待機場所に戻る','機体が自分で走って、待機場所へ戻る'],['brake',560,138,204,60,0,'自動ブレーキ','物に近づくと自動で止まる。鍵を2回押すと切れる'],['person',166,136,264,64,0,'人検出','まわりの人を見つける。「人の位置で」登録するときに使う'],['method',38,622,307,62,0,'登録のしかた','どこを登録するかを、3つから選ぶ'],['inh',717,543,66,60,0,'入れない所','壁や物に近くて機体が通れない所を、灰色で出す'],
+['rotl',23,223,60,60,0,'左へ回す','地図の見た目を左へ回す。機体は動かない'],['rotr',87,223,60,60,0,'右へ回す','地図の見た目を右へ回す。機体は動かない'],['all',23,543,86,60,0,'全体表示','ピンと機体が全部入る大きさにする'],['follow',111,543,100,60,0,'機体を追う','機体がいつも真ん中に来るように、地図を動かす'],['legend',785,543,60,60,0,'凡例','地図の色と印の意味を見る'],['end',12,138,72,60,0,'終了','試験準備を終えて、メニューへ戻る'],['speed',1180,436,88,274,0,'速さの切り替え','スティックで動かすときの、いちばん速い速さを選ぶ']]
+const S=document.getElementById('scr'),st=T.slice(0,4),BT=['','全て登録した','この順でよい',''];let on=1,g=1,ok=[1,0,0,0],n=5,nt=0,tip=null,tm=0,held=0
+const svg=k=>`<svg class="sc" viewBox="0 0 402 200">${sc[k]}</svg>`
+function band(p){const s=st[g],nm=s?s[6]+(g==1?`　${n} 件`:''):'準備ができました'
+ const nums=st.map((t,i)=>`<button data-g="${i}" class="${i==g?'now':ok[i]?'ok':''}">${ok[i]?'✓':''}${i+1}</button>`).join('')
+ return `<div class="band ${p?'por':''} ${nt?'two':''}" style="width:${p?498:935}px">${nt?`<div class="nt"><b>前に障害物があります</b>${p?'':'<span>どけるか、向きを変える</span>'}</div>`:''}<div class="gd">${s&&!nt?svg(s[0]):''}<div class="mid"><div class="r1">${nums}${p&&!nt?'':`<b>${nm}</b>`}</div>${nt?'':`<div class="tx">${p?nm:s?s[7]:'当日は「試験」から始める'}</div>`}</div>${s?(BT[g]?`<button class="nx">${BT[g]}</button>`:''):'<button class="nx cl">閉じる</button>'}</div></div>`}
+function next(){const i=ok.findIndex(v=>!v);g=i<0?4:i}
+function draw(){S.className=on?'on':'';let h=`<button id="q">${on?'×':'？'}</button>`+T.map((t,i)=>`<div class="t" data-i="${i}" style="left:${t[1]}px;top:${t[2]}px;width:${t[3]}px;height:${t[4]}px"></div>`).join('')
+ if(on){h+=band(0);const s=st[g];if(s)for(const q of g==1?[s,[0,864,434,404,276]]:[s])h+=`<div class="ring" style="left:${q[1]-5}px;top:${q[2]-5}px;width:${q[3]+10}px;height:${q[4]+10}px"></div>`}
+ S.innerHTML=h;document.getElementById('por').innerHTML='<h4>試験準備</h4>'+(on?band(1):'')+'<div class="es">非常停止</div>'
+ const all=(q,f)=>document.querySelectorAll(q).forEach(e=>e.onclick=()=>f(e))
+ all('#q',()=>{on=1-on;if(on)next();draw()});all('.nx:not(.cl)',()=>{ok[g]=1;next();draw()});all('.cl',()=>{on=0;draw()});all('[data-g]',e=>{g=+e.dataset.g;draw()})
+ S.querySelectorAll('.t').forEach(e=>{const t=T[e.dataset.i]
+  e.onpointerenter=v=>{if(v.pointerType=='mouse'){clearTimeout(tm);tm=setTimeout(()=>show(e,t,1),2000)}};e.onpointerleave=v=>{clearTimeout(tm);if(v.pointerType=='mouse')hide()}
+  e.onpointerdown=v=>{clearTimeout(tm);hide();held=0;if(v.pointerType!='mouse')tm=setTimeout(()=>{held=1;show(e,t,0)},2000)};e.onpointerup=()=>clearTimeout(tm);e.oncontextmenu=v=>v.preventDefault()
+  e.onclick=()=>{if(held){held=0;return}const i=t[5]-1;if(on&&i>=0&&i<=3){if(i==1){n++;ok[3]=0}else{ok[i]=1;if(i<3)ok[3]=0;next()}draw()}}})}
+function hide(){document.getElementById('tip')?.remove();document.getElementById('ln')?.remove();document.querySelectorAll('.lit').forEach(e=>e.classList.remove('lit'))}
+function show(e,t,m){hide();e.classList.add('lit');const[k,x,y,w,h]=t,d=document.createElement('div');d.id='tip';d.className=m?'m':'';d.innerHTML=`<b>${t[6]}</b>${m?'':'<button class="x">×</button>'}${svg(k)}<p>${t[7].replace('緑の枠のボタンを押す','押す')}</p><i></i>`;S.append(d);const D=d.offsetHeight,a=d.querySelector('i').style;let X0,Y0
+ if(x>850){X0=516;const top=k=='speed',cy=top?y-8:y+h+5,ey=top?y-4:y+h+3;Y0=Math.max(290,Math.min(cy-D/2,606-D));a.display='none'
+  S.insertAdjacentHTML('beforeend',`<svg id="ln" width="1280" height="720" style="position:absolute;left:0;top:0;pointer-events:none;z-index:7"><path d="M846 ${cy}H${x+w/2}V${ey}" fill="none" stroke="#161b22" stroke-width="4"/><circle cx="${x+w/2}" cy="${ey}" r="7" fill="#161b22"/></svg>`)}
+ else{X0=Math.max(20,Math.min(x+w/2-165,520));a.left=x+w/2-X0-14+'px';if(y>400){Y0=y-D-22;a.bottom='-13px';a.transform='rotate(45deg)'}else{Y0=y+h+22;a.top='-13px';a.transform='rotate(225deg)'}}
+ d.style.left=X0+'px';d.style.top=Y0+'px';const c=d.querySelector('.x');if(c)c.onclick=hide}
+S.addEventListener('pointerdown',v=>{if(!v.target.closest('#tip'))hide()},true)
+document.getElementById('ntb').onclick=()=>{nt=1-nt;draw()};draw()
+</script>
