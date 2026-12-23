@@ -412,6 +412,7 @@ export function goToPrepGuideStep(prevState, input, step) {
   return { ...s, step }
 }
 
+// 帯の進むボタン。済んだ手順に番号で戻って押したときも、済んでいない最初の手順へ進む。
 export function advancePrepGuide(prevState, input) {
   const s = updatePrepGuide(prevState, input)
   const g = derivePrepGuide(s, input)
@@ -419,19 +420,12 @@ export function advancePrepGuide(prevState, input) {
   if (g.phase === 'finished') {
     return { ...s, shown: false, step: null }
   }
-  if (g.phase !== 'steps') return s
-  const pinsAvailable = pinsKnown(normalizeInput(input))
-  let next = s
-  let changed = false
-  if (g.action === 'all_registered' && s.step2Done !== true
-      && pinsAvailable && g.panelCount >= 1) {
-    next = { ...next, step2Done: true }
-    changed = true
-  }
-  if (g.action === 'order_ok' && s.step3Done !== true && pinsAvailable) {
-    next = { ...next, step3Done: true }
-    changed = true
-  }
-  if (!changed) return s
-  return updatePrepGuide(next, input)
+  if (g.phase !== 'steps' || !g.action) return s
+  const n = normalizeInput(input)
+  if (!pinsKnown(n)) return s
+  if (g.action === 'all_registered' && g.panelCount < 1) return s
+  const flag = g.action === 'all_registered' ? 'step2Done' : 'step3Done'
+  const next = updatePrepGuide({ ...s, [flag]: true }, input)
+  const step = firstUndone(computeDone(next, n)) // 全部済みなら null（finished）
+  return next.step === step ? next : { ...next, step }
 }

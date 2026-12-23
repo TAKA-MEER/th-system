@@ -310,20 +310,93 @@ test('番号でどの手順にも移れる。移っても済みは変わらず�
   assert.equal(derivePrepGuide(s, withHome).step, 1)
 })
 
-test('済んだ手順に移って「全て登録した」を押しても次へ飛ばない', () => {
+test('済んだ手順 2 に戻って「全て登録した」を押すと、済んでいない最初の手順へ進む', () => {
   const input = { ...BASE, pins: [HOME, P1, P2] }
   let { state: s } = started(input)
-  s = updatePrepGuide(s, input)
   s = advancePrepGuide(s, input)
   assert.equal(derivePrepGuide(s, input).step, 3)
 
   s = goToPrepGuideStep(s, input, 2)
+  s = updatePrepGuide(s, input)
+  // 移っただけ・入力が来ただけでは飛ばない
   assert.equal(derivePrepGuide(s, input).step, 2)
   s = advancePrepGuide(s, input)
+  assert.equal(derivePrepGuide(s, input).step, 3)
+
+  // 先に残っている手順があれば、次の番号ではなくそこへ
+  const noHome = { ...input, pins: [P1, P2] }
+  s = goToPrepGuideStep(s, noHome, 2)
+  s = advancePrepGuide(s, noHome)
+  assert.equal(derivePrepGuide(s, noHome).step, 1)
+})
+
+test('済んだ手順 3 に戻って「この順でよい」を押すと、済んでいない最初の手順へ進む', () => {
+  const input = { ...BASE, pins: [HOME, P1, P2] }
+  let { state: s } = started(input)
+  s = advancePrepGuide(s, input)
+  s = advancePrepGuide(s, input)
+  assert.equal(derivePrepGuide(s, input).step, 4)
+
+  s = goToPrepGuideStep(s, input, 3)
+  s = updatePrepGuide(s, input)
+  assert.equal(derivePrepGuide(s, input).step, 3)
+  s = advancePrepGuide(s, input)
+  assert.equal(derivePrepGuide(s, input).step, 4)
+
+  // 配電盤 1 件で初めから済みの手順 3 でも進む
+  const one = { ...BASE, pins: [HOME, P1] }
+  let { state: s1 } = started(one)
+  s1 = goToPrepGuideStep(s1, one, 3)
+  s1 = advancePrepGuide(s1, one)
+  assert.equal(derivePrepGuide(s1, one).step, 2)
+})
+
+test('全部済んでいるとき、番号で戻って押すと finished（出したまま）', () => {
+  // 続きから開いた地図は 2・3 が初めから済み。保存もできている
+  const entry = { ...BASE, showMap: false, pins: [HOME, P1, P2] }
+  let s = startPrepGuide(createPrepGuideState(), entry)
+  const input = { ...entry, showMap: true, saved: true }
+  s = updatePrepGuide(s, input)
+  assert.equal(derivePrepGuide(s, input).phase, 'finished')
+
+  for (const step of [2, 3]) {
+    s = goToPrepGuideStep(s, input, step)
+    assert.equal(derivePrepGuide(s, input).phase, 'finished')
+    assert.equal(derivePrepGuide(s, input).action, 'close')
+  }
+})
+
+test('残っていた手順 2 を「全て登録した」で済ませて全部そろうと finished', () => {
+  const input = { ...BASE, pins: [HOME, P1], saved: true }
+  let { state: s } = started(input)
+  s = goToPrepGuideStep(s, input, 2)
+  s = advancePrepGuide(s, input)
   const g = derivePrepGuide(s, input)
-  assert.equal(g.step, 2)
-  assert.equal(g.done[1], true)
-  assert.equal(g.done[2], false)
+  assert.equal(g.phase, 'finished')
+  assert.equal(s.shown, true)
+  assert.equal(s.step, null)
+})
+
+test('ピンを受け取る前は、押しても進まない', () => {
+  const input = { ...BASE, pins: [HOME, P1, P2] }
+  let { state: s } = started(input)
+  s = advancePrepGuide(s, input)
+  const before = { ...BASE, pins: [], pinsReceived: false }
+  for (const step of [2, 3]) {
+    s = goToPrepGuideStep(s, input, step)
+    const after = advancePrepGuide(s, before)
+    assert.equal(after.step, step)
+    assert.equal(after.step3Done, false)
+  }
+})
+
+test('配電盤が 0 件の手順 2 は、先の手順が残っていても押して移らない', () => {
+  const none = { ...BASE, pins: [] }
+  let { state: s } = started(none)
+  s = goToPrepGuideStep(s, none, 2)
+  s = advancePrepGuide(s, none)
+  assert.equal(derivePrepGuide(s, none).step, 2)
+  assert.equal(s.step2Done, false)
 })
 
 test('今の手順が未完了→完了に変わったときだけ次へ進む', () => {
