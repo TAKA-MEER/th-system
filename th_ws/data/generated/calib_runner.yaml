@@ -9,6 +9,7 @@ calib_runner:
     - -125.4
     - -55.0
     - -39.0
+    blind_max_range_m: 0.7
     blind_max_sector_deg: 30.0
     blind_max_sectors: 8
     blind_max_total_deg: 90.0
