@@ -239,6 +239,7 @@ class TestReplayRouteCloseDeleteNode(unittest.TestCase):
             lambda s: s.current.id == '' and s.points == 0 and not s.arrived,
             what='手放したあとの空の status')
         assert st.current.id == ''
+        assert st.remaining_m < 0.0, f'手放した経路の残りが出ている: {st.remaining_m}'
         self._spin(1.0)
         nonzero = [c for c in self._cmds
                    if abs(c.linear.x) > 1e-9 or abs(c.angular.z) > 1e-9]

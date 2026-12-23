@@ -279,7 +279,7 @@ def derive_limits(screens, now_ms, p):
 | `W-2` | 手押しウィンドウ |
 | `W-3` | 案内ウィンドウ |
 | `W-4` | 確認ウィンドウ |
-| `W-5` | 経路ブロックウィンドウ |
+| ~~`W-5`~~ | ~~経路ブロックウィンドウ~~（2026-12-23 D136 で廃止。番号は使い回さない） |
 | `W-6` | 手動操作パネル |
 
 案内キー（`guide{key}` の引数）: `estop_held_at_boot` / `route_end` / `home_arrived` /
@@ -312,7 +312,7 @@ def derive_limits(screens, now_ms, p):
 | **`Pin.msg`** | `string id` / `string name` / `string kind`（`HOME`/`PANEL`） / `geometry_msgs/Pose pose` / `builtin_interfaces/Time registered_at` | 待機場所ピンと配電盤ピン |
 | **`PinList.msg`** | `Header header` / `Pin[] pins` / `string map_instance_id`（`MapSessionStatus.instance_id` と同じ意味。ピン登録時点の地図の生存世代。`WS-9AL` で追加） | transient_local |
 | **`RouteInfo.msg`** | `string id` / `string name` / `uint32 generation` / `float32 length_m` / `uint32 point_count` / `float32 start_yaw` / `builtin_interfaces/Time recorded_at` | 教示経路のメタ |
-| **`RouteStatus.msg`** | `Header header` / `string state` / `RouteInfo current` / `float32 recorded_m` / `float32 elapsed_sec`（記録側のみ。数えた経過時間 [s]。数えるのは記録が開いていて教示系の `REC` の間だけ。一時停止・`FINISH`・保存中・非常停止などは進めず値を保ち、`REC` に戻るとそこから足す。新しい記録は 0 から。記録を開いていないときは 0。#54） / `uint32 points` / `int32 target_index`（再生中の pure-pursuit 目標点の添字。記録中・未走行は -1。`demo-teach-replay` で追加） / `float32 start_yaw`（記録側のみ。記録開始時の向き [rad]。記録を開いていないときは 0。S-13 表示用。1b-7 S-13 で追加） / `bool saved`（記録側のみ。`finalize_route_file` 成功時だけ true。FSM の `SAVED` とは無関係。WS-9K-E2 で追加） / `bool arrived`（再生側のみ。経路の終端まで走り切ったときだけ true。`PAUSE` の原因が終端到達かフォルト/ジョグ/停止ボタンかを UI が区別するのに使う。WS-9P で追加） / `float32 cross_track_m`（再生側のみ。現在位置の経路からの横ずれ [m]。S-14 表示用） / `float32 cross_track_max_m`（再生側のみ。この再生での横ずれの最大値 [m]。停止しても残し `load_route` で 0 に戻す） / `string localize_quality`（再生側のみ。全域ローカライズの確度。`''` 未評価／`searching` 探索中／`high` 成立／`low_margin` 成立したが `m` 低／`failed` 不成立／`unknown` pgm 無しの旧経路。W-01 P2） / `float32 localize_score`（再生側のみ。最後の探索の `s`。W-01 P2） / `float32 localize_margin`（再生側のみ。最後の探索の `m`。W-01 P2） / `bool has_map`（再生側のみ。読み込んだ経路に保存地図があるか。1b-11 SG-B14） / `bool map_save_failed`（記録側のみ。保存時に地図の画像＝pgm/yaml が揃わなかったら true。S-13 の「保存しました」に警告を添える。A-21 で追加） / `bool at_end`（再生側のみ。読み込んでからまだ走り始めていない再生で、機体が走る向きの先の端にいる＝そのままでは再生できないとき true。記録側は常に false。#52・D130） / `bool reverse`（再生側のみ。いまの向き。true＝始点へ（逆再生）／false＝終点へ。`direction_decided` が false の間は意味を持たない。記録側は常に false。#52・D130） / `bool direction_decided`（再生側のみ。向きが決まったか。位置を探している間は false） / `string robot_end`（再生側のみ。走り始める前に端にいると判定しているとき `start`／`end`。それ以外は `""`） / `string arrived_end`（再生側のみ。`arrived` のとき、着いた端 `start`／`end`。向きを切り替えても変わらない） / `string direction_note`（再生側のみ。`""`／`ambiguous`＝始点側か終点側か確かめる／`opposite_failed`＝反対の端では位置が合わなかった）。D130 の 4 つは末尾に追加 | S-12/S-13/S-14 の表示源 |
+| **`RouteStatus.msg`** | `Header header` / `string state` / `RouteInfo current` / `float32 recorded_m` / `float32 elapsed_sec`（記録側のみ。数えた経過時間 [s]。数えるのは記録が開いていて教示系の `REC` の間だけ。一時停止・`FINISH`・保存中・非常停止などは進めず値を保ち、`REC` に戻るとそこから足す。新しい記録は 0 から。記録を開いていないときは 0。#54） / `uint32 points` / `int32 target_index`（再生中の pure-pursuit 目標点の添字。記録中・未走行は -1。`demo-teach-replay` で追加） / `float32 start_yaw`（記録側のみ。記録開始時の向き [rad]。記録を開いていないときは 0。S-13 表示用。1b-7 S-13 で追加） / `bool saved`（記録側のみ。`finalize_route_file` 成功時だけ true。FSM の `SAVED` とは無関係。WS-9K-E2 で追加） / `bool arrived`（再生側のみ。経路の終端まで走り切ったときだけ true。`PAUSE` の原因が終端到達かフォルト/ジョグ/停止ボタンかを UI が区別するのに使う。WS-9P で追加） / `float32 cross_track_m`（再生側のみ。現在位置の経路からの横ずれ [m]。S-14 表示用） / `float32 cross_track_max_m`（再生側のみ。この再生での横ずれの最大値 [m]。停止しても残し `load_route` で 0 に戻す） / `string localize_quality`（再生側のみ。全域ローカライズの確度。`''` 未評価／`searching` 探索中／`high` 成立／`low_margin` 成立したが `m` 低／`failed` 不成立／`unknown` pgm 無しの旧経路。W-01 P2） / `float32 localize_score`（再生側のみ。最後の探索の `s`。W-01 P2） / `float32 localize_margin`（再生側のみ。最後の探索の `m`。W-01 P2） / `bool has_map`（再生側のみ。読み込んだ経路に保存地図があるか。1b-11 SG-B14） / `bool map_save_failed`（記録側のみ。保存時に地図の画像＝pgm/yaml が揃わなかったら true。S-13 の「保存しました」に警告を添える。A-21 で追加） / `bool at_end`（再生側のみ。読み込んでからまだ走り始めていない再生で、機体が走る向きの先の端にいる＝そのままでは再生できないとき true。記録側は常に false。#52・D130） / `bool reverse`（再生側のみ。いまの向き。true＝始点へ（逆再生）／false＝終点へ。`direction_decided` が false の間は意味を持たない。記録側は常に false。#52・D130） / `bool direction_decided`（再生側のみ。向きが決まったか。位置を探している間は false） / `string robot_end`（再生側のみ。走り始める前に端にいると判定しているとき `start`／`end`。それ以外は `""`） / `string arrived_end`（再生側のみ。`arrived` のとき、着いた端 `start`／`end`。向きを切り替えても変わらない） / `string direction_note`（再生側のみ。`""`／`ambiguous`＝始点側か終点側か確かめる／`opposite_failed`＝反対の端では位置が合わなかった）。D130 の 4 つは末尾に追加 / `float32 remaining_m`（再生側のみ。向かう端まで経路に沿った残り [m]。分からない間は負。着いたら 0。記録側は常に 0。D139 で末尾に追加） | S-12/S-13/S-14 の表示源 |
 | **`MapSessionStatus.msg`** | `Header header` / `string slot`（`VENUE`/`ROUTE`） / `string session_id` / `string mode`（`UNLOADED`/`MAPPING`/`LOCALIZING`） / `bool dirty` / `string instance_id`（地図の生存世代を表す乱数トークン。まっさらな地図作成を始めるたび新規発行、読み直しに成功したら読み込んだ地図のものを継承。`WS-9AL` で追加） / `float32 view_rotation_deg`（会場地図の表示の向き。15° 刻み・度・[0, 360）。試験準備の「回す」で回した向きを会場地図と一緒に保存し、試験（当日）・再開した試験準備で出す（D118。slot:VENUE のときだけ有効）） | §6.4 |
 | **`CheckStatus.msg`** | `Header header` / `string item` / `string result`（`OK`/`WARN`/`NG`/`UNKNOWN`） / `string detail` / `string next_screen` / `string basis_json`（判定の根拠。JSON 配列 `{key,value,threshold,unit,cmp,ok}`。最終判定のときだけ。ラベルは WebUI の i18n） | 始業点検 4 項目 |
 | **`CalibStatus.msg`** | `Header header` / `string item` / `string step` / `string result` / `string preview_before` / `string preview_after` / `string detail` | 校正ウィザード |
@@ -460,6 +460,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/scan_filtered` | `sensor_msgs/LaserScan` | 死角マスク済み。costmap・人物追跡用（SLAM は `/scan_slam`。8-g P11） |
 | `/scan_slam` | `sensor_msgs/LaserScan` | 地図作り専用（`slam_toolbox` の入力）。死角マスク済みで、**自律測定（AUTO_MEASURE）の間だけ**跳ね返りの無い光線（inf・NaN・`range_max` 超え。死角を除く）を `no_return_free_range_m` に置き換えたもの。発行者は `lidar_filter`（8-g P11。DetailedDesign-measure §6.9） |
 | `/person/targets` | `PersonTargets` | 候補一覧＋選択中を 1 本に |
+| **`/follow/trail`** | `nav_msgs/Path`（`odom`） | 追従で人の通った軌跡のうち機体の添字から先。発行者 `follow_runner`。reliable, depth 1, 5 Hz（DetailedDesign-transit §1.4.2。2026-12-18） |
+| **`/follow/path`** | `nav_msgs/Path`（`base_link`） | 追従で機体がたどる経路（帯の中でずらした道を含む）。発行者 `follow_runner`。レーダーの描画用。reliable, depth 1, 5 Hz（同上） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 
@@ -563,7 +565,12 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `person_position_sigma_m` | m | **(c)**（`O-c3`） |
 | `blocked_lookahead_m` | m | (b) |
 | **`follow_lookahead_m`** | m | (b) | **軌跡に沿った先読み距離**（WP-TRANSIT-03。暫定値・実機未確認） |
-| **`follow_decel_mps2`** | m/s² | (b) | **残り距離から速度を決める減速度**（リミッタの通常ランプより小さく取る。WP-TRANSIT-03。暫定値・実機未確認） |
+| ~~`follow_decel_mps2`~~ | m/s² | (b) | **廃止**（2026-12-18。減速度は `follow_slow_from_front_m` と `follow_stop_from_front_m` の差から導く。DetailedDesign-transit §1.4） |
+| **`follow_stop_from_front_m`** | m | (b) | **追従の停止距離（機体の前面から対象まで）**。1.0（2026-12-18 ユーザー決定）。中心どうしは `body_half_length_m` を足す。`follow_stop_distance_m` を下回らない（A2c） |
+| **`follow_slow_from_front_m`** | m | (b) | **追従の減速を始める距離（機体の前面から対象まで）**。1.5（2026-12-18 ユーザー決定）。`follow_stop_from_front_m` より大きい |
+| **`follow_band_margin_m`** | m | (b) | **帯の中で避けるときの中心の横ずれの上限（片側）**。0.1（2026-12-18 ユーザー決定。Spec-transit §0.3） |
+| **`follow_avoid_clearance_m`** | m | (b) | **帯の中で避けるとき機体の形から空ける距離**。0.05（2026-12-18 ユーザー決定） |
+| **`follow_band_step_m`** | m | (b) | **帯の中で避ける横ずれの候補の刻み・形を置く間隔**。0.02（暫定値） |
 | **`follow_linear_accel_mps2`** | m/s² | (b) | **追従の前進ランプ**（WP-TRANSIT-03。暫定値・実機未確認） |
 | **`follow_angular_accel_rps2`** | rad/s² | (b) | **追従の旋回ランプ**（WP-TRANSIT-03。暫定値・実機未確認） |
 | **`follow_yaw_gain`** | 1/s | (b) | **方位差への角速度ゲイン**（WP-TRANSIT-03。暫定値・実機未確認） |
@@ -816,7 +823,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.check_item` | S-30 | 点検項目の選択。`{"item": "..."}`。実行中に押すと今の項目を中断して切り替える（T-OPC-10） |
 | `ui.calib_item` | S-40 | 校正項目の「開始」。`{"item": "..."}` |
 | `ui.calib_next` | S-40 | ウィザードの次へ |
-| `ui.reroute` | W-5 | 「再検索する」 |
+| `ui.reroute` | S-21 の状態の帯 | 「別の道を探す」 |
 | `ui.localize_global` | S-14 | 「完全グローバルで探す」 |
 | `ui.screen` | 全画面 | 画面遷移の宣言（ゾーン導出用。遷移は起こさない） |
 | **`ui.carry_resume`** | W-2 | **「再開」**（押下前のモードの §6 復帰先へ戻る。走行中なら一時停止） |

@@ -13,12 +13,14 @@
 
 rclpy・numpy・scipy 要＝ホスト除外（CLAUDE.md の ROS 試験一覧に載せる）。
 """
+import importlib.util
 import json
 import math
 import os
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -29,6 +31,7 @@ import launch_ros.actions
 import launch_testing
 import launch_testing.actions
 
+from ament_index_python.packages import get_package_prefix
 from geometry_msgs.msg import TransformStamped, Twist
 from nav_msgs.msg import Odometry
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
@@ -36,7 +39,8 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
 from sensor_msgs.msg import LaserScan
 from tf2_msgs.msg import TFMessage
 
-from th_system_msgs.msg import RouteList, RouteStatus, StateEvent, SystemState
+from th_system_msgs.msg import (RouteList, RouteStatus, StateEffect,
+                                StateEvent, SystemState)
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 _RES = 0.05
@@ -208,6 +212,10 @@ class TestReplayDirectionNode(unittest.TestCase):
             self._trigger('ui.finish')
             self._spin(0.5)
         self.node.destroy_node()
+        # D139: 向きが未定の status には残りを載せない（受け取った全部で）。
+        bad = [s for s in self.statuses
+               if not s.direction_decided and s.remaining_m >= 0.0]
+        assert not bad, f'向きが未定なのに残りがある: {bad[0]}'
 
     # ── 代役 ──────────────────────────────────────────────
     def _on_status(self, msg):
@@ -361,12 +369,58 @@ class TestReplayDirectionNode(unittest.TestCase):
         self._wait_state('REPLAY', 'PAUSE', 60.0)
 
     # ── 本体 ──────────────────────────────────────────────
+    def test_05_status_in_the_middle_of_load_route_has_no_remaining(self):
+        """経路の読み込みの途中（点列は新しく、向きは未定）の status。
+
+        状態のタイマは読み込み（effect）と別のスレッドで動くので、この瞬間に
+        割り込める。受信を待つ形では踏めないので、読み込みの途中で status を
+        出させる。ノードはこの場で作り、spin しない（配信は控えへ向ける）。
+        """
+        path = os.path.join(get_package_prefix('th_planning'),
+                            'lib', 'th_planning', 'replay_runner.py')
+        spec = importlib.util.spec_from_file_location('replay_runner_probe', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        routes = tempfile.mkdtemp(prefix='replay_probe_')
+        with open(os.path.join(routes, 'probe.json'), 'w', encoding='utf-8') as f:
+            json.dump({'id': 'probe', 'name': 'probe', 'generation': 1,
+                       'length_m': 1.0, 'point_count': 2, 'start_yaw': 0.0,
+                       'recorded_at_ms': 0, 'frame_id': 'odom',
+                       'map_session_id': '',
+                       'points': [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]}, f)
+        node = mod.ReplayRunner()
+        try:
+            seen = []
+            for name in ('_pub_status', '_pub_preview', '_pub_event',
+                         '_pub_localizing'):
+                setattr(node, name, SimpleNamespace(publish=lambda m: None))
+            node._pub_status = SimpleNamespace(publish=seen.append)
+            node._routes_dir = routes
+            node._mode, node._state = 'REPLAY', 'LOCALIZE'
+            node._raw_sample = ((0.0, 0.0, 0.0), node._now_ms())
+            # load_route の途中（向きを決める前）で呼ばれる所へ割り込む。
+            node._set_localizing = lambda value: node._status_timer()
+            effect = StateEffect()
+            effect.name = 'load_route'
+            effect.args_json = json.dumps({'route_id': 'probe'})
+            node._on_effect(effect)
+            middle = [s for s in seen if not s.direction_decided]
+            assert middle and middle[0].points == 2, f'途中を踏めていない: {seen}'
+            assert all(s.remaining_m < 0.0 for s in middle), middle[0]
+            # 読み込み終わりの status には残りが載る（割り込みの形が正しい）。
+            assert seen[-1].direction_decided and seen[-1].remaining_m > 0.5, seen[-1]
+        finally:
+            node.destroy_node()
+
     def test_10_at_end_selects_start_and_arrival_flips_without_moving(self):
         st = self._ready('dir-a', _END, math.pi)
         assert st.reverse and st.robot_end == 'end' and st.direction_note == '', st
         assert not st.at_end
         assert len(self.opens) == 1, self.opens
         self._assert_near(self.opens[0], _END, 0.3, '読み直しの姿勢')
+        # D139: 残りは向かう端まで（終点にいて始点へ＝経路の全長）。
+        self._wait_status(lambda s: abs(s.remaining_m - (_END[0] - _START[0])) < 0.3,
+                          '始点まで全長の残り')
 
         self._run_to_arrival()
         self._assert_near(self.true, _START, 0.4, '始点に着く')
@@ -374,6 +428,7 @@ class TestReplayDirectionNode(unittest.TestCase):
                                '着いたら「終点へ」')
         assert not st.at_end and st.robot_end == ''
         assert st.arrived_end == 'start', st
+        assert st.remaining_m == 0.0, st
         self._assert_still(2.0)
 
         # 着いた端へ向かう向きを選び直すと再生は断る。
@@ -453,9 +508,16 @@ class TestReplayDirectionNode(unittest.TestCase):
         self._ok('ui.stop')
         self._wait_state('REPLAY', 'PAUSE')
         self._spin(1.5)
+        self._wait_status(
+            lambda s: abs(s.remaining_m - (_END[0] - self.true[0])) < 0.3,
+            '一時停止中の終点までの残り')
         self._ok('ui.replay_direction', {'reverse': True})
         assert self._state() == ('REPLAY', 'PAUSE')
         self._wait_status(lambda s: s.reverse, '始点へ')
+        self._wait_status(
+            lambda s: s.reverse
+            and abs(s.remaining_m - (self.true[0] - _START[0])) < 0.3,
+            '向きを変えたあとの始点までの残り')
         self._assert_still(1.5)
         assert len(self.opens) == 1, '途中の切り替えは位置を探し直さない'
 
@@ -474,6 +536,9 @@ class TestReplayDirectionNode(unittest.TestCase):
         self._wait_state('REPLAY', 'PAUSE')
         self._spin(1.0)
         assert self.status.reverse, '再開で古い向きに戻った'
+        self._wait_status(
+            lambda s: abs(s.remaining_m - (self.true[0] - _START[0])) < 0.4,
+            '再開の読み込み直しのあとの残り')
         self._run_to_arrival()
         self._assert_near(self.true, _START, 0.4, '引き返して始点に着く')
 
@@ -498,6 +563,10 @@ class TestReplayDirectionNode(unittest.TestCase):
         #   始点側と決め直して逆向きになる）。
         self._ok('ui.replay_direction', {'reverse': False})
         self._wait_state('REPLAY', 'LOCALIZE')
+        self._wait_status(lambda s: s.localize_quality != 'searching'
+                          or s.remaining_m < 0.0, '探す間の残り')
+        assert not (self.status.localize_quality == 'searching'
+                    and self.status.remaining_m >= 0.0), self.status
         self._ok('ui.estop.press')
         self._spin(0.3)
         self._ok('ui.estop.release')

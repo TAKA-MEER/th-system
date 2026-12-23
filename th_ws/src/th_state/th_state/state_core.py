@@ -263,6 +263,10 @@ ESTOP_PREV_MODES: Dict[str, Set[str]] = {
     "carry_resume_prev": set(MODES) - {"ESTOP", "CARRY"},
 }
 
+# SM-3.1.2-164: 行き先の入れ替え（change_goal）と引き直し（replan）を持つ試験場内の
+# 移動モード。
+ONSITE_NAV_MODES = frozenset({"PANEL_NAV", "SUMMON", "HOME_NAV"})
+
 # DetailedDesign-state.md §3-5 — ui.goto の kind → モード写像。
 GOTO_KIND_MAP: Dict[str, str] = {
     "PANEL": "PANEL_NAV",
@@ -323,6 +327,7 @@ EFFECT_ARG_SPECS: Dict[str, Dict[str, str]] = {
     "cancel_follow_path": {},
     "resume_follow_path": {},
     "replan": {},
+    "change_goal": {"kind": _STR, "panel_id": _STR},
     "start_monitor": {"item": _STR},
     "offer_calib": {"item": _STR},
     "offer_opcheck": {"item": _STR},

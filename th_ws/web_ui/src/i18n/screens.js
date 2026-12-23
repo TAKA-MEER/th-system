@@ -456,9 +456,10 @@ export const S14_POINTS = '点数'
 export const S14_SPEED_TITLE = '再生速度'
 // 経路からのずれ（Spec-webui.md §3.7 / Spec-transit.md §4.4）。
 // 走行中、現在位置が経路から横にどれだけ外れているか [m] とこの再生での最大値。
+// 地図の左上に小さく出し続ける（着いても消さない。D139）。
 export const S14_XTRACK_TITLE = 'ずれ'   // モックアップの ① と同じ語（値と 1 行に収める）
 export const S14_XTRACK_EMPTY = '--'
-export const S14_XTRACK_VALUE = (nowM, maxM) => `いま ${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
+export const S14_XTRACK_VALUE = (nowM, maxM) => `${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
 // 初期姿勢の確度（W-01 P3 / DetailedDesign-transit-localize-options.md §4）。
 // /route/status（RouteStatus）の localize_quality を数値なしの 2 値＋目安文に写す。
 // 数値を出さないのは設計判断（数値の意味を試験員に説明できないため）。
@@ -674,6 +675,10 @@ export const RADAR_SELECTED = '対象'
 export const RADAR_CONFIDENCE = (c) => `信頼度 ${c}%`
 // brief-onsite-fix F-2: レーダー機体マークの「前」ラベル。
 export const RADAR_HEADING = '前'
+// 表示範囲（2026-12-18 決定）。スライダのラベルと、輪・スライダ横の距離の数字（m）。
+export const RADAR_RANGE_LABEL = '表示範囲'
+export const RADAR_METERS = (v) => `${v} m`
+export const RADAR_RANGE_ARIA = 'レーダーの表示範囲'
 
 // ---------------------------------------------------------------- 人検出の開始/停止
 // brief-tracker-default-off §3.4: S-20/S-21 の対象選択タブに出す共通 UI

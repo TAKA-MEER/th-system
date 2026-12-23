@@ -32,6 +32,26 @@ def test_20261110_braking_values_keep_autonomous_floor_ordering(registry_rows):
     assert v_max_stop > values["obstacle_floor_distance_m"]
 
 
+def test_a2c_follow_front_distances_is_enforced_by_export(registry_rows):
+    resolved = export.resolve_registry(registry_rows)
+    rows = [dict(row) for row in registry_rows]
+    bad = [dict(row) for row in rows]
+    for row in bad:
+        if row.get("name") == "follow_stop_from_front_m":
+            row["value"] = 0.3
+    bad_resolved = export.resolve_registry(bad)
+    errors, _ = export.run_assertions(bad, bad_resolved, stage=0, nodes=None)
+    assert any("A2c" in error and "follow_stop_distance_m" in error for error in errors)
+
+    bad = [dict(row) for row in rows]
+    for row in bad:
+        if row.get("name") == "follow_slow_from_front_m":
+            row["value"] = 1.0
+    bad_resolved = export.resolve_registry(bad)
+    errors, _ = export.run_assertions(bad, bad_resolved, stage=0, nodes=None)
+    assert any("A2c" in error and "follow_slow_from_front_m" in error for error in errors)
+
+
 def test_adjust_turn_tolerance_is_separate_from_align(registry_rows):
     """2026-12-09: `ADJUST` の旋回の終わりの許容差は `adjust_turn_tolerance_rad`
     （0.02）で、試験場内の向き合わせ `align_tolerance_rad`（0.09）とは別。

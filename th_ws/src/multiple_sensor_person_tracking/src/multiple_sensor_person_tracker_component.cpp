@@ -167,7 +167,7 @@ namespace multiple_sensor_person_tracking {
             // Undo the robot's own movement since the previous detection, so that the
             // association gate and the constant-velocity prediction see only the
             // person's motion. Called once per detection frame.
-            void compensateEgoMotion();
+            void compensateEgoMotion(const rclcpp::Time& detection_time);
 
             void scan_callback (
                 const sensor_msgs::msg::LaserScan::ConstSharedPtr &scan_msg );
@@ -510,7 +510,8 @@ geometry_msgs::msg::PointStamped multiple_sensor_person_tracking::PersonTracker:
     return pt_transformed;
 }
 
-void multiple_sensor_person_tracking::PersonTracker::compensateEgoMotion() {
+void multiple_sensor_person_tracking::PersonTracker::compensateEgoMotion(
+    const rclcpp::Time& detection_time) {
     // Every piece of tracking state -- the Kalman filter's position and velocity,
     // previous_target_, the position/velocity recorded at loss (Methods A/C/D) and the
     // operator-seeded cold-acquire point -- is expressed in target_frame_, which is
@@ -532,19 +533,24 @@ void multiple_sensor_person_tracking::PersonTracker::compensateEgoMotion() {
     // seen on the real robot (docs/architecture.md (person tracking)).
     geometry_msgs::msg::TransformStamped tf_msg;
     try {
-        // odom <- target_frame (current). Latest-available TF, consistent with the rest
-        // of this node; the delta only needs to be self-consistent between frames.
+        // odom <- target_frame at the scan/detection observation time. If that transform
+        // has left the TF cache, use the latest pose as a bounded fallback.
         tf_msg = tfBuffer_.lookupTransform(
-            odom_frame_name_, target_frame_, tf2::TimePointZero );
+            odom_frame_name_, target_frame_, detection_time );
     } catch ( const tf2::TransformException& ex ) {
-        // No odom yet (startup) or the chain broke. Drop the reference so the next
-        // frame starts fresh -- never apply a delta measured across an interval we
-        // did not actually observe.
         RCLCPP_WARN_THROTTLE( this->get_logger(), *this->get_clock(), 2000,
-            "Ego-motion compensation skipped ('%s' -> '%s' unavailable): %s",
-            odom_frame_name_.c_str(), target_frame_.c_str(), ex.what() );
-        has_previous_tracking_pose_ = false;
-        return;
+            "Ego-motion compensation at detection stamp unavailable; falling back to latest TF: %s",
+            ex.what() );
+        try {
+            tf_msg = tfBuffer_.lookupTransform(
+                odom_frame_name_, target_frame_, tf2::TimePointZero );
+        } catch ( const tf2::TransformException& latest_ex ) {
+            RCLCPP_WARN_THROTTLE( this->get_logger(), *this->get_clock(), 2000,
+                "Ego-motion compensation skipped ('%s' -> '%s' unavailable): %s",
+                odom_frame_name_.c_str(), target_frame_.c_str(), latest_ex.what() );
+            has_previous_tracking_pose_ = false;
+            return;
+        }
     }
 
     tf2::Transform current_pose;
@@ -772,6 +778,13 @@ void multiple_sensor_person_tracking::PersonTracker::callbackPoseArray ( const v
     Eigen::Vector4f estimated_value( 0.0, 0.0, 0.0, 0.0 );
 
     rclcpp::Time current_time = this->get_clock()->now();
+    rclcpp::Time observation_time(dr_spaam_msg_->header.stamp, this->get_clock()->get_clock_type());
+    if (observation_time.nanoseconds() == 0) {
+        observation_time = rclcpp::Time(scan_msg_ ? scan_msg_->header.stamp : body_msg->header.stamp,
+                                        this->get_clock()->get_clock_type());
+    }
+    if (observation_time.nanoseconds() == 0) observation_time = current_time;
+    following_position_->header.stamp = observation_time;
     double dt = (current_time - previous_time_).seconds();
     previous_time_ = current_time;
 
@@ -779,7 +792,7 @@ void multiple_sensor_person_tracking::PersonTracker::callbackPoseArray ( const v
     // Done up front and unconditionally so that the stored reference pose and the state
     // always advance together -- an early return below must not leave the state
     // expressed in one frame and the reference in another.
-    compensateEgoMotion();
+    compensateEgoMotion(observation_time);
 
     const bool use_leg_detection = detection_mode_ != DetectionMode::BODY;
     const bool use_body_detection = detection_mode_ != DetectionMode::LEG;
@@ -846,7 +859,7 @@ void multiple_sensor_person_tracking::PersonTracker::callbackPoseArray ( const v
     // spontaneous cold-acquire.
     if ( pub_candidates_ ) {
         multiple_sensor_person_tracking::msg::PersonCandidates candidates_msg;
-        candidates_msg.header.stamp = current_time;
+        candidates_msg.header.stamp = observation_time;
         candidates_msg.header.frame_id = target_frame_;
         candidates_msg.positions.reserve( leg_detections_in_target.size() );
         for ( const auto & pose : leg_detections_in_target ) {
@@ -1029,7 +1042,6 @@ void multiple_sensor_person_tracking::PersonTracker::callbackPoseArray ( const v
     // following_position_ : header :
     if ( can_pub_obstacles ){
         pub_obstacles_->publish( obstacles );
-        following_position_->header.stamp = this->get_clock()->now();
         publishFollowing();
         pub_target_odom_->publish( transformPoint( target_frame_, odom_frame_name_, following_position_->pose.position ) );
     } 

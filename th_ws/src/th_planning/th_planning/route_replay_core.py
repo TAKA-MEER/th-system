@@ -420,6 +420,105 @@ def _remaining_length(points: Sequence[Pose2D], from_index: int) -> float:
     return total
 
 
+# ──────────────────────────────────────────────────────────────────
+# 向かう端までの残り（D139。Spec-webui.md §3.7）
+# ──────────────────────────────────────────────────────────────────
+# 走行の添字の前後この長さ [m] の区間だけから、機体の位置を見つける。
+_REMAIN_WINDOW_M = 0.5
+
+
+def cumulative_lengths(points: Sequence[Pose2D]) -> List[float]:
+    """始点から各点までの経路に沿った長さ [m]。周期ごとに数え直さないための表。"""
+    out: List[float] = []
+    total = 0.0
+    for i, (x, y, _yaw) in enumerate(points):
+        if i:
+            total += math.hypot(x - points[i - 1][0], y - points[i - 1][1])
+        out.append(total)
+    return out
+
+
+def remaining_distance(
+    robot: Pose2D,
+    points: Sequence[Pose2D],
+    cumulative: Sequence[float],
+    from_index: int,
+) -> Optional[float]:
+    """機体の位置から最後の点まで、経路に沿った残り [m]。測れないときは None。
+
+    cumulative は cumulative_lengths(points)、from_index は走行が使っている
+    添字（advance_index）。位置は添字の前後 _REMAIN_WINDOW_M の区間への射影で
+    決め、折り返しの先端（_is_fold）の向こうは見ない。経路全体の最寄りで
+    決めると、行って戻る経路・交わる経路で行きと帰りを取り違える。手で経路の
+    外へ動かしても、添字の近くから離れない。
+    """
+    n = len(points)
+    if n == 0:
+        return None
+    if n == 1:
+        return 0.0
+    rx, ry, ryaw = robot
+    idx = max(0, min(from_index, n - 1))
+    total = cumulative[-1]
+
+    # 走行の添字は、機体が折り返しの先端へ着く少し手前で帰りの区間へ進む
+    # （advance_index の「次の点が近い」）。重なった帰りの区間へ射影すると短く
+    # 出るので、添字のすぐ後ろ（か添字の所）に先端があり、機体がまだ行きの
+    # 向きのままなら、先端まで残っている分を足して数える。行き過ぎた分は
+    # 足さない（先端で残りが増えて見えるため）。
+    fold = idx
+    while fold > 0 and cumulative[idx] - cumulative[fold] <= _REMAIN_WINDOW_M:
+        if _is_fold(points, fold):
+            # 点がばらつくと先端の隣も折り返しに見える。続いている分のうち、
+            # 行きの向きに一番先の点を先端にする。
+            first = fold
+            while _is_fold(points, first - 1):
+                first -= 1
+            j = first - 1
+            while j > 0 and cumulative[first] - cumulative[j] < 0.10:
+                j -= 1
+            ix = points[first][0] - points[j][0]
+            iy = points[first][1] - points[j][1]
+            length = math.hypot(ix, iy)
+            if length > 0.0 and ix * math.cos(ryaw) + iy * math.sin(ryaw) > 0.0:
+                tip = max(range(first, fold + 1),
+                          key=lambda k: points[k][0] * ix + points[k][1] * iy)
+                short = ((points[tip][0] - rx) * ix
+                         + (points[tip][1] - ry) * iy) / length
+                if short <= _REMAIN_WINDOW_M:
+                    left = max(0.0, short) + total - cumulative[tip]
+                    return left if math.isfinite(left) else None
+            break
+        fold -= 1
+
+    lo = idx
+    while (lo > 0 and not _is_fold(points, lo)
+           and cumulative[idx] - cumulative[lo - 1] <= _REMAIN_WINDOW_M):
+        lo -= 1
+    hi = min(idx + 1, n - 1)
+    while (hi < n - 1 and not _is_fold(points, hi)
+           and cumulative[hi + 1] - cumulative[idx] <= _REMAIN_WINDOW_M):
+        hi += 1
+    lo = min(lo, hi - 1)   # idx が最後の点でも区間を 1 つは見る
+
+    best_d = math.inf
+    left = None
+    for i in range(lo, hi):
+        px, py, _ = points[i]
+        sx, sy = points[i + 1][0] - px, points[i + 1][1] - py
+        seg_sq = sx * sx + sy * sy
+        t = 0.0
+        if seg_sq > 1e-12:
+            t = max(0.0, min(1.0, ((rx - px) * sx + (ry - py) * sy) / seg_sq))
+        d = math.hypot(rx - px - t * sx, ry - py - t * sy)
+        if d < best_d:   # 同じ距離なら手前の区間（残りが長い側）
+            best_d = d
+            left = total - cumulative[i] - t * math.sqrt(seg_sq)
+    if left is None or not math.isfinite(left):
+        return None
+    return max(0.0, left)
+
+
 def already_at_end(pose, points: Sequence[Pose2D], from_index: int,
                    params: ReplayParams, slack_m: float) -> bool:
     """いま再生を始めたらすぐ到着になり、かつ残りの道のりが短いか（#52）。

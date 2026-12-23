@@ -16,6 +16,9 @@ import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { useTrackerBooting } from '../ros/useTrackerBooting.js'
+import { useScan } from '../ros/useScan.js'
+import { useFollowPath } from '../ros/useFollowPath.js'
+import { scanToPoints } from '../parts/scanToPoints.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
@@ -38,6 +41,10 @@ export default function S10Follow({ onFinish }) {
   const personTargets = usePersonTargets(ros)
   // 「起動中…」は人検出を入にしてから最初の検出が届くまでだけ（Spec-webui §3.5）。
   const booting = useTrackerBooting(state?.tracker_enabled, personTargets)
+  // 追従系レーダーの LiDAR 点（/scan_filtered）と、たどる経路（/follow/path）
+  const scan = useScan(ros)
+  const followPath = useFollowPath(ros)
+  const scanPoints = scan ? scanToPoints(scan) : []
   const disabledAll = stale || state?.mode == null
 
   const stateName = state?.state ?? null
@@ -117,6 +124,9 @@ export default function S10Follow({ onFinish }) {
                 booting={booting}
                 onSelect={handleSelectTarget}
                 pad={30}
+                storageKey="s10"
+                scanPoints={scanPoints}
+                pathPoints={followPath}
               />
               </HelpTip>
             </div>

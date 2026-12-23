@@ -2,17 +2,24 @@ follow_runner:
   ros__parameters:
     blocked_hold_ms: 500
     blocked_lookahead_m: 1.0
+    body_half_length_m: 0.275
+    body_length_m: 0.55
+    body_width_m: 0.55
     brake_accel_mps2: 1.0
     follow_angular_accel_rps2: 1.5
+    follow_avoid_clearance_m: 0.05
+    follow_band_margin_m: 0.1
+    follow_band_step_m: 0.02
     follow_control_period_ms: 50
     follow_cruise_mps: 0.45
-    follow_decel_mps2: 0.3
     follow_face_tolerance_rad: 0.1
     follow_linear_accel_mps2: 0.5
     follow_lookahead_m: 0.6
     follow_record_stale_ms: 1500
     follow_resume_band_m: 0.3
+    follow_slow_from_front_m: 1.5
     follow_stop_distance_m: 0.674912
+    follow_stop_from_front_m: 1.0
     follow_target_stale_ms: 1500
     follow_trail_sample_interval_m: 0.05
     follow_yaw_gain: 2.0

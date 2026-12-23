@@ -1198,6 +1198,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_venue_nav_goto_while_nav_node
     test/test_venue_nav_goto_while_nav_node.py
     TIMEOUT 400)
+  # 塞がれている間に別の行き先を選ぶ（SM-3.1.2-164。別の道が無いときの案内。launch_testing）
+  ament_add_pytest_test(test_venue_nav_blocked_goto_node
+    test/test_venue_nav_blocked_goto_node.py
+    TIMEOUT 600)
   # 盤へ（PANEL_NAV）で選んだ行き先を /onsite/panel_goal で出す（F-67。launch_testing）
   ament_add_pytest_test(test_venue_nav_panel_goal_node
     test/test_venue_nav_panel_goal_node.py
