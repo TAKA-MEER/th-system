@@ -120,7 +120,7 @@ SHOTS = [
 
     # ---------------- 4 試験場 ----------------
     S("s20-entry", "st('prep','entry')", [
-        (1, "#dev .card .b.fwd", "tl"), (2, "#dev .card .b.caution", "bl"), (3, "#dev .opbar", "bl"), (4, "#dev .vmc .vmm", "tl"),
+        (1, "#dev .card .b.fwd", "r"), (2, "#dev .card .b.caution", "r"), (3, "#dev .opbar", "bl"), (4, "#dev .vmc .vmm", "tl"),
     ]),
     S("s20-mapping", "st('prep','mapping')", [
         (1, "#dev .opbar", "bl"), (2, "#dev .mainv", "b"), (3, "#dev .mapctl", "tl"),
