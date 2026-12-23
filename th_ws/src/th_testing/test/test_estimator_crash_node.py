@@ -19,6 +19,8 @@ slam_control 自身の扱い（サービスは試験が持つので、止めな�
   g. サービスの途切れが見える普通の落ちでも、扱いは 1 回だけ
   h. 読み直しの最中の落ちは、読み直しを失敗にする（開いたことにしない）
   i. 破棄の起き直りが速くても、再適用が後継へ 1 回届く
+  j. 経路地図を開いたまま落ちたあとの「保存」は、経路地図を書き換えない
+  k. 破棄のあとも同じ。開き直せばまた保存できる
 
 注意: slam_control の計画的な kill は名前の一致するプロセスを全部落とすため、
 本物の推定が動いている場所では試験を始めない（下の setUpClass）。
@@ -45,12 +47,13 @@ import launch_testing.actions
 from geometry_msgs.msg import TransformStamped
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
-from slam_toolbox.srv import DeserializePoseGraph
-from std_msgs.msg import Bool, UInt32
+from slam_toolbox.srv import (DeserializePoseGraph, SaveMap,
+                              SerializePoseGraph)
+from std_msgs.msg import Bool, String, UInt32
 from std_srvs.srv import SetBool, Trigger
 from th_system_msgs.msg import (FaultStatus, LocalizationHealth,
                                 MapSessionStatus, RouteInfo, RouteList,
-                                StateEvent, SystemState)
+                                StateEffect, StateEvent, SystemState)
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 SLAM_EXECUTABLE = 'map_and_localization_slam_toolbox_node'
@@ -226,6 +229,21 @@ class TestEstimatorCrashNode(unittest.TestCase):
         open_mode_service()
         node.create_service(
             DeserializePoseGraph, '/slam_toolbox/deserialize_map', deserialize)
+        cls.results = []
+        node.create_subscription(String, '/slam_control/last_result',
+                                 lambda m: cls.results.append(m.data), _LATCHED)
+        cls.pub_effect = node.create_publisher(StateEffect, '/system/effect', 10)
+
+        def serialize(req, res):
+            for ext in ('.posegraph', '.data'):
+                with open(req.filename + ext, 'w') as f:
+                    f.write(f'graph of {cls.estimator.proc.pid} {time.time()}')
+            return res
+
+        node.create_service(
+            SerializePoseGraph, '/slam_toolbox/serialize_map', serialize)
+        node.create_service(SaveMap, '/slam_toolbox/save_map',
+                            lambda req, res: res)
         os.makedirs(os.path.join(_TMP, 'venue'), exist_ok=True)
         for ext in ('.posegraph', '.data'):
             with open(os.path.join(_TMP, 'venue', 'map' + ext), 'w') as f:
@@ -521,3 +539,57 @@ class TestEstimatorCrashNode(unittest.TestCase):
         assert self._status().mode == 'UNLOADED'
         assert len(self._ids_since(mark, first)) == 2
         assert self._count() == before, '破棄を落ちと数えた'
+
+    # ── 落ちた・破棄したあとの「保存」────────────────────────
+    def _route_files(self):
+        found = {}
+        for name in sorted(os.listdir(_TMP)):
+            if name.startswith('r1'):
+                with open(os.path.join(_TMP, name), 'rb') as f:
+                    found[name] = f.read()
+        return found
+
+    def _commit_patch(self) -> str:
+        mark = len(self.results)
+        effect = StateEffect()
+        effect.dest, effect.name = 'map_session', 'commit_map_patch'
+        self.pub_effect.publish(effect)
+        found = lambda: [r for r in self.results[mark:]
+                         if 'commit_map_patch' in r]
+        self._wait(found, 10.0, 'commit_map_patch の結果')
+        return found()[0]
+
+    def _open_route(self):
+        if self._mode() != 'IDLE':
+            res = self._trigger('ui.finish')
+            assert res.accepted, f'IDLE へ戻れない: {res.reject_reason_key}'
+        self._wait(lambda: self._mode() == 'IDLE', 5.0, 'IDLE')
+        self.estimator.delay = 0.3
+        self._reload()
+        self._spin(1.0)
+
+    def _assert_route_map_survives(self, lose_estimator):
+        self._open_route()
+        before, calls = self._route_files(), len(self.mode_calls)
+        old = self.estimator.proc
+        lose_estimator()
+        self._wait(lambda: self.estimator.proc is not old, 10.0, '起き直り')
+        self._wait(lambda: len(self.mode_calls) > calls, 10.0, '再適用')
+        self._spin(1.0)
+        result = self._commit_patch()
+        assert result.startswith('NG') and '開いている地図が無い' in result, result
+        assert self._route_files() == before, '経路地図が書き換わった'
+        self._open_route()
+        result = self._commit_patch()
+        assert result.startswith('OK'), result
+        assert self._route_files()['r1.posegraph'] != before['r1.posegraph']
+
+    def test_j_patch_after_crash_keeps_route_map(self):
+        self._assert_route_map_survives(self.estimator.crash)
+
+    def test_k_patch_after_discard_keeps_route_map(self):
+        def discard():
+            res = self._call(self.cli_discard, Trigger.Request())
+            assert res.success, res.message
+
+        self._assert_route_map_survives(discard)

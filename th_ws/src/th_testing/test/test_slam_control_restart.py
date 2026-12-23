@@ -461,3 +461,24 @@ def test_successor_is_learned_as_soon_as_it_is_seen(
     slam._reload_in_progress = False
     slam._watch_estimator()
     assert slam._estimator_watch.count == 1
+
+
+def test_patch_right_after_crash_keeps_route_map(
+        slam, estimators, tmp_path, monkeypatch):
+    """見張りの周期より前に「保存」が来ても、経路地図に触らない。"""
+    proc = estimators()
+    slam._watch_estimator()
+    base = str(tmp_path / 'r1')
+    for ext in ('.posegraph', '.data'):
+        with open(base + ext, 'w') as f:
+            f.write('route')
+    slam._open_route_base = base
+    monkeypatch.setattr(slam, '_stop_only_reject_reason', lambda: None)
+    reports = []
+    monkeypatch.setattr(slam, '_report', reports.append)
+    _die(proc)
+    slam._on_effect(SimpleNamespace(dest='map_session', name='commit_map_patch'))
+    assert any(r.startswith('NG') and '開いている地図が無い' in r
+               for r in reports), reports
+    assert sorted(p.name for p in tmp_path.glob('r1*')) == ['r1.data',
+                                                          'r1.posegraph']

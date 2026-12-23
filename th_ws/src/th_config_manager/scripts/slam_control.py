@@ -691,6 +691,8 @@ class SlamControl(Node):
         self._venue_dirty = False   # 1b-6 SG-B6: まっさらな地図。未保存の中身は無い
         self._venue_loaded = False   # 再起動でグラフは空。読み直すまで未読込
         self._graph_replaced = False   # 新しい世代（空の地図）
+        # 空の地図を経路の地図へ書き足し保存しない（開き直すまで保存先なし）。
+        self._open_route_base = ''
         self._publish_anchor('unloaded')
         self._publish_venue_status()
         self._restart_pending = True
@@ -1216,6 +1218,8 @@ class SlamControl(Node):
                 self.get_logger().warn(f'commit_map_patch を拒否: {rejected}')
                 return
             with self._lock:
+                # 見張りの周期より前の落ちを、保存先を決める前に数える。
+                self._watch_estimator()
                 target = map_patch_target(self._open_route_base, self._venue_loaded)
                 if target is None:
                     err, where = '開いている地図が無い', ''
