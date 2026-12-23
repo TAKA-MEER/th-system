@@ -2,7 +2,7 @@
 // 画面の位置と大きさの期待値は、地図ラスタの矩形と地図の大きさから出す（実装の変換は使わない）。
 import { test, expect } from '@playwright/test'
 import {
-  gotoScreen, gotoScreenWithOnsite, gotoScreenWithRouteRobot, unlockOnsiteVenueMap,
+  gotoScreen, gotoScreenWithOnsite, gotoScreenWithRouteRobot, onsiteServiceCalls, unlockOnsiteVenueMap,
 } from './helpers.js'
 
 const GREEN = '#1f7a35'
@@ -262,4 +262,119 @@ test('S-30 のモーターの図の機体も同じ印', async ({ page }) => {
   const picts = page.getByTestId('robot-pict')
   await expect(picts).toHaveCount(2)
   for (let i = 0; i < 2; i += 1) expect(await markOf(picts.nth(i))).toEqual(MARK)
+})
+
+// ── 呼び出し側（OnsiteMap）が placeName に渡すもの ──
+const centerOf = async (loc) => { const r = await rect(loc); return [r.x + r.w / 2, r.y + r.h / 2] }
+const pinCenter = (page, id) => page.getByTestId(`s21-map-pin-${id}`).evaluate((el) => { const m = el.getScreenCTM(); return [m.e, m.f] })
+// 2 つのピンの画面の位置から、画面の点 → 地図の座標（回転・倍率・y の反転）
+async function screenToMap(page, [p, q]) {
+  const [a, b] = [await pinCenter(page, p.id), await pinCenter(page, q.id)]
+  const w = (n) => [n.pose.position.x, n.pose.position.y]
+  const [wa, wb] = [w(p), w(q)]
+  const [ux, uy] = [wb[0] - wa[0], wb[1] - wa[1]]
+  const [vx, vy] = [b[0] - a[0], -(b[1] - a[1])]
+  const d = vx * vx + vy * vy
+  const [c, s] = [(ux * vx + uy * vy) / d, (uy * vx - ux * vy) / d]
+  return ([x, y]) => {
+    const [dx, dy] = [x - a[0], -(y - a[1])]
+    return [wa[0] + c * dx - s * dy, wa[1] + s * dx + c * dy]
+  }
+}
+async function putRobot(page, toMap, at, deg = 0) {
+  await setPose(page, pose(...toMap(at), deg))
+  await expect.poll(async () => {
+    const c = await centerOf(page.getByTestId('s21-map-robot-footprint'))
+    return Math.hypot(c[0] - at[0], c[1] - at[1])
+  }).toBeLessThan(0.5)
+}
+const SMALL = {
+  info: { ...MAP.info, width: 50, height: 35 }, data: new Array(1750).fill(0),
+}
+
+test('斜めに回した地図では、機体も画面で見えている向きで名前との重なりを見る', async ({ page }) => {
+  const pins = [pin('h', 'H', 1, 1, 'HOME'), pin('a', 'A', 2.5, 2)]
+  await open21(page, pose(4, 1), { pins, routeMap: SMALL })
+  await page.evaluate(() => window.__thSetTestMapSession(
+    { slot: 'VENUE', session_id: 'v', mode: 'LOCALIZING', dirty: false, instance_id: 'i', view_rotation_deg: 45 }))
+  const label = page.getByTestId('s21-map-pin-label-a')
+  const foot = page.getByTestId('s21-map-robot-footprint')
+  // yaw 0 の機体が、画面ではひし形に見える
+  await expect.poll(() => foot.evaluate((el) => { const m = el.getScreenCTM(); return Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI) })).toBe(45)
+  await expect(label).toHaveAttribute('data-side', 'below')
+  const toMap = await screenToMap(page, pins)
+  const half = (await rect(foot)).w / 2 / Math.SQRT2
+  const l = await rect(label)
+  // 名前の右下の角の先。ひし形なら角に届かず、辺が水平・垂直の四角なら重なる
+  const at = [l.x + l.w + half * 0.8, l.y + l.h + half * 0.8]
+  await putRobot(page, toMap, at, 0)
+  await expect(label).toHaveAttribute('data-side', 'below')
+  await putRobot(page, toMap, at, 45)
+  await expect(label).not.toHaveAttribute('data-side', 'below')
+})
+
+test('境目で機体が小さく動いても、名前の側は行き来しない', async ({ page }) => {
+  await open21(page, pose(4, 3))
+  const label = page.getByTestId('s21-map-pin-label-a')
+  const toMap = await screenToMap(page, PINS)
+  const half = (await rect(page.getByTestId('s21-map-robot-footprint'))).h / 2
+  const l = await rect(label)
+  const x = l.x + l.w / 2
+  // 下から 1 px ずつ近づけて、名前が移る境目を探す
+  let y = l.y + l.h + half + 6
+  await putRobot(page, toMap, [x, y])
+  await expect(label).toHaveAttribute('data-side', 'below')
+  for (let i = 0; i < 16 && await label.getAttribute('data-side') === 'below'; i += 1) {
+    y -= 1
+    await putRobot(page, toMap, [x, y])
+  }
+  const side = await label.getAttribute('data-side')
+  expect(side).not.toBe('below')
+  const seen = []
+  for (const d of [3, 0, 4, 1, 3]) {
+    await putRobot(page, toMap, [x, y + d])
+    seen.push(await label.getAttribute('data-side'))
+  }
+  expect(seen).toEqual(seen.map(() => side))
+  // はっきり離れたら下へ戻る
+  await putRobot(page, toMap, [x, y + 16])
+  await expect(label).toHaveAttribute('data-side', 'below')
+})
+
+test('地図をタップして登録する間は、名前の上を押してもピンを選ばず、その場所を登録する', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true }, {
+    pins: PINS, targets: NO_TARGETS, routeMap: MAP, mappingActive: true, pose: pose(4, 5.5),
+  })
+  const label = page.getByTestId('s20-map-pin-label-a')
+  const balloon = page.getByTestId('s20-pin-balloon')
+  // ふだんは名前を押すとピンの吹き出しが出る
+  await label.click()
+  await expect(balloon).toBeVisible()
+  const m = await rect(page.getByTestId('s20-map'))
+  await page.mouse.click(m.x + m.w * 0.55, m.y + m.h * 0.75)
+  await expect(balloon).toHaveCount(0)
+
+  await page.evaluate(() => { window.__thTestRegisterPinMapTap = { success: true, pin: {}, message: '登録しました' } })
+  await page.getByTestId('s20-method-tap').click()
+  await page.getByTestId('s20-reg-panel').click()
+  const [x, y] = await centerOf(label)
+  const raster = await rect(page.getByTestId('s20-map-raster'))
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page.getByTestId('s20-maptap-confirm-card')).toBeVisible()
+  // ポインタを経ない click（支援技術など）でも選ばない
+  await label.dispatchEvent('click')
+  await expect(balloon).toHaveCount(0)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 120, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(balloon).toHaveCount(0)
+  await page.getByTestId('s20-maptap-confirm').click()
+  const { service, request } = (await onsiteServiceCalls(page)).at(-1)
+  expect(service).toBe('/onsite/register_pin')
+  expect(request.method).toBe('MAP_TAP')
+  expect(Math.abs(request.tap1_x - ((x - raster.x) / raster.w) * 10)).toBeLessThan(0.03)
+  expect(Math.abs(request.tap1_y - (1 - (y - raster.y) / raster.h) * 7)).toBeLessThan(0.03)
 })
