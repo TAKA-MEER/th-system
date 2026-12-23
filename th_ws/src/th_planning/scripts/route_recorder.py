@@ -1120,13 +1120,16 @@ class RouteRecorder(Node):
                         stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
                         cached = self._route_info_cache.get(path)
                         if cached is None or cached[0] != stamp:
-                            cached = (stamp, self._read_route_info(path))
+                            cached = (stamp, *self._read_route_info(path))
                     except Exception as e:   # noqa: BLE001
                         self.get_logger().warn(
                             f'経路 JSON を読み込めないため skip: {path}: {e}')
                         continue
                     cache[path] = cached
-                    infos.append(cached[1])
+                    _stamp, info, frame_id = cached
+                    # 地図の画像は JSON と別に増減するので、配るたびに有無を見る。
+                    info.has_picture = self._has_picture(path, frame_id)
+                    infos.append(info)
             self._route_info_cache = cache
             self._pub_routes.publish(RouteList(routes=infos))
         self.get_logger().debug(f'/route/catalog を publish: {len(infos)} 件')
@@ -1136,8 +1139,9 @@ class RouteRecorder(Node):
         infos = []
         for entry, route_id, _files in list_trash(self._routes_dir):
             try:
-                info = self._read_route_info(
-                    os.path.join(entry, _safe_id(route_id) + '.json'))
+                path = os.path.join(entry, _safe_id(route_id) + '.json')
+                info, frame_id = self._read_route_info(path)
+                info.has_picture = self._has_picture(path, frame_id)
             except Exception:   # noqa: BLE001
                 # 読めなくても順番は崩さない（戻すのは先頭の id）。
                 info = RouteInfo(name=route_id)
@@ -1145,7 +1149,14 @@ class RouteRecorder(Node):
             infos.append(info)
         self._pub_trash.publish(RouteList(routes=infos))
 
-    def _read_route_info(self, path) -> RouteInfo:
+    def _has_picture(self, json_path, frame_id) -> bool:
+        """経路 JSON と並ぶ地図の画像があるか（/route/preview が絵を返す条件と同じ）。"""
+        base = json_path[:-len('.json')]
+        return (frame_id == self._map_frame
+                and os.path.isfile(base + '.pgm') and os.path.isfile(base + '.yaml'))
+
+    def _read_route_info(self, path):
+        """経路 JSON から (RouteInfo, frame_id)。has_picture は呼び出し側が入れる。"""
         with open(path, encoding='utf-8') as f:
             route = route_from_dict(json.load(f))
         info = RouteInfo()
@@ -1159,7 +1170,7 @@ class RouteRecorder(Node):
         shape = decimate_polyline(route.points, CATALOG_PREVIEW_POINTS)
         info.preview_x = [float(p[0]) for p in shape]
         info.preview_y = [float(p[1]) for p in shape]
-        return info
+        return info, route.frame_id
 
     # ── ユーティリティ ────────────────────────────────────
     def _now_ms(self) -> int:

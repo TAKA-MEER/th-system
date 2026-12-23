@@ -26,7 +26,8 @@ import launch_testing.actions
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
 
-from th_system_msgs.msg import RouteList, RouteStatus, SystemState
+from th_system_msgs.msg import (RouteList, RouteStatus, StateEffect,
+                                SystemState)
 from th_system_msgs.srv import DeleteRoute, GetRoutePreview, RestoreRoute
 
 _ROUTES_DIR = tempfile.mkdtemp(prefix='route_delete_')
@@ -123,6 +124,8 @@ class TestRouteDeleteNode(unittest.TestCase):
         # recorder が使用中判定と完全に消す判定に読む /system/state（transient_local）。
         cls.pub_sysstate = cls.node.create_publisher(
             SystemState, '/system/state', _CATALOG_QOS)
+        cls.pub_effect = cls.node.create_publisher(
+            StateEffect, '/system/effect', 10)
         cls.cli = cls.node.create_client(DeleteRoute, '/route/delete')
         cls.cli_restore = cls.node.create_client(RestoreRoute, '/route/restore')
         cls.cli_preview = cls.node.create_client(GetRoutePreview, '/route/preview')
@@ -297,6 +300,50 @@ class TestRouteDeleteNode(unittest.TestCase):
         self._send_state('IDLE', 'NONE')
         self._wait_lists(trash=[])
         assert os.listdir(_TRASH) == []
+
+    def _has_picture(self, lists, route_id):
+        return next(r.has_picture for r in lists[-1].routes if r.id == route_id)
+
+    def _effect(self, name, **args):
+        self.pub_effect.publish(
+            StateEffect(name=name, args_json=json.dumps(args)))
+        self._spin(1.0)
+
+    def test_28_has_picture_follows_the_files(self):
+        """地図の画像の印は削除・元に戻す・録り直し・画像の増減に追う。"""
+        for name in ('pic', 'nopgm', 'noyaml', 'other'):
+            _write_route(name)
+        os.remove(_path('nopgm.pgm'))
+        os.remove(_path('noyaml.yaml'))
+        self._end_session()
+        self._send_state('REPLAY', 'ROUTE_SEL')
+        assert self._call('other').success   # 一覧を配り直させる
+        self._wait_lists(catalog_has=['pic', 'nopgm', 'noyaml'], trash=['other'])
+        assert self._has_picture(self.catalogs, 'pic') is True
+        assert self._has_picture(self.catalogs, 'nopgm') is False
+        assert self._has_picture(self.catalogs, 'noyaml') is False
+        assert self._has_picture(self.trashes, 'other') is True
+        assert self._call('pic').success
+        self._wait_lists(trash=['pic', 'other'])
+        assert self._has_picture(self.trashes, 'pic') is True
+        assert self._restore('pic').success
+        self._wait_lists(catalog_has=['pic'], trash=['other'])
+        assert self._has_picture(self.catalogs, 'pic') is True
+        # JSON が変わらなくても、画像が消えた・現れたら次の配り直しで追う。
+        os.remove(_path('pic.pgm'))
+        _write(_path('nopgm.pgm'), b'x')
+        assert self._call('nopgm').success   # nopgm は戻せる側で true になる
+        self._wait_lists(catalog_has=['pic'], trash=['nopgm', 'other'])
+        assert self._has_picture(self.catalogs, 'pic') is False
+        assert self._has_picture(self.trashes, 'nopgm') is True
+        # 録り直し（odom で記録＝地図を持たない経路になる）。
+        _write_route('redo')
+        self._send_state('TEACH_MANUAL', 'ROUTE_SEL')
+        self._effect('start_record', route_id='redo')
+        self._effect('finalize_route')
+        self._wait_lists(catalog_has=['redo'])
+        self._until(lambda: self._has_picture(self.catalogs, 'redo') is False,
+                    '録り直し後も地図の画像の印が残っている')
 
     def test_30_bad_ids_are_denied_and_outside_survives(self):
         outside = os.path.join(tempfile.gettempdir(), 'route_delete_outside.json')

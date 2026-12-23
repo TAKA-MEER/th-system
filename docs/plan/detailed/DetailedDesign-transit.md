@@ -360,7 +360,7 @@ S-13 の操作カードに「走行」は無い。
 
 | 口 | 中身 |
 | --- | --- |
-| `/route/catalog` | `RouteInfo.preview_x/y`＝形の絵（最大 40 点）。JSON は**変わったファイルだけ**読み直す（更新時刻・大きさ・inode） |
+| `/route/catalog` | `RouteInfo.preview_x/y`＝形の絵（最大 40 点）。`has_picture`＝地図の画像の有無（配るたびに見る）。JSON は**変わったファイルだけ**読み直す（更新時刻・大きさ・inode） |
 | `/route/preview`（サービス） | 選んだ 1 件の経路（最大 400 点）と地図の絵（`<id>.pgm`/`.yaml` から最大 600 px の PNG。`map_picture_core`）。ファイルを読むだけ。地図が無い・`map` フレームでない経路は `png` が空。専用の callback group で動かし、記録を止めない |
 
 ### 3.5.2 削除と元に戻す（D158。`route_trash_core`）
