@@ -32,6 +32,7 @@ import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
+import { recordStart } from './recordStart.js'
 import { S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING } from '../i18n/screens.js'
 import {
   S12_MAP_CAPTION, S12_MAP_SWAP, S12_RUN_DENY_ROUTE, S12_REC_M, S12_REC_TIME, S12_REC_LABEL,
@@ -131,6 +132,8 @@ export default function S12TeachFollow({ onFinish }) {
           pins={[]}
           robotPose={odomPose}
           plannedPath={routePreview ?? []}
+          routeEnds={recordStart(routePreview, routeStatus)}
+          destRing={false}
           extentPoints={routePreview}
           mapKey={routeStatus?.current?.id ?? ''}
           testId="s12-map"

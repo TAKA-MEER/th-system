@@ -5,9 +5,12 @@
 // base_link（+x 前方 / +y 左）を「前方＝上・左＝左」の見下ろし図に写す。
 // 画面 x は右が正なので左（+y）は -y、画面 y は下が正なので前方（+x）は -x。
 // 車のパーキングセンサ表示と同じ直感（brief-onsite-fix F-1）。
+import { ROBOT_HALF_M } from './mapColors.js'
+
 export const RADAR_PX_PER_M = 60
 export const RADAR_CX = 120
 export const RADAR_CY = 120
+const ROBOT_PX = ROBOT_HALF_M * RADAR_PX_PER_M
 
 export function radarToSvg(x, y) {
   return [RADAR_CX - y * RADAR_PX_PER_M, RADAR_CY - x * RADAR_PX_PER_M]
@@ -30,14 +33,14 @@ export function radarTextBox(x, y, anchor, text, fontSize) {
 }
 
 const LABEL_SLOTS = [
-  { name: 'below', dx: 0, dy: 26, anchor: 'middle' },
-  { name: 'right', dx: 18, dy: 4, anchor: 'start' },
-  { name: 'left', dx: -18, dy: 4, anchor: 'end' },
+  { name: 'below', dx: 0, dy: 28, anchor: 'middle' },
+  { name: 'right', dx: 19, dy: 4, anchor: 'start' },
+  { name: 'left', dx: -19, dy: 4, anchor: 'end' },
   { name: 'above', dx: 0, dy: -18, anchor: 'middle' },
-  { name: 'aboveRight', dx: 18, dy: -14, anchor: 'start' },
-  { name: 'aboveLeft', dx: -18, dy: -14, anchor: 'end' },
-  { name: 'belowRight', dx: 18, dy: 24, anchor: 'start' },
-  { name: 'belowLeft', dx: -18, dy: 24, anchor: 'end' },
+  { name: 'aboveRight', dx: 19, dy: -14, anchor: 'start' },
+  { name: 'aboveLeft', dx: -19, dy: -14, anchor: 'end' },
+  { name: 'belowRight', dx: 19, dy: 24, anchor: 'start' },
+  { name: 'belowLeft', dx: -19, dy: 24, anchor: 'end' },
   { name: 'belowFar', dx: 0, dy: 36, anchor: 'middle' },
   { name: 'aboveFar', dx: 0, dy: -28, anchor: 'middle' },
 ]
@@ -73,7 +76,7 @@ export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { s
   const [sx, sy] = sel
   const obstacles = [
     radarTextBox(RADAR_CX, RADAR_CY - 26, 'middle', '前', 11), // 「前」の文字
-    { x1: RADAR_CX - 14, y1: RADAR_CY - 24, x2: RADAR_CX + 14, y2: RADAR_CY + 12 }, // 機体マーク
+    { x1: RADAR_CX - ROBOT_PX, y1: RADAR_CY - ROBOT_PX, x2: RADAR_CX + ROBOT_PX, y2: RADAR_CY + ROBOT_PX }, // 機体（実寸）
     ...candidatesSvg.filter((_, i) => i !== selectedIndex)
       .map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 })),
   ]

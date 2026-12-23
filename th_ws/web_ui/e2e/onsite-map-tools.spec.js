@@ -318,8 +318,8 @@ test('H2-2: 地図を 90° 回してもピンチでズームできる', async ({
     svg.dispatchEvent(mk(1, cx - 60, cy, 'pointerup'))
     svg.dispatchEvent(mk(2, cx + 60, cy, 'pointerup'))
   })
-  const afterM = parseM(await page.locator('[data-testid="s20-map-scale"]').innerText())
-  expect(afterM).toBeLessThan(beforeM)
+  // 描き直しは次のコマなので、待って読む
+  await expect.poll(async () => parseM(await page.locator('[data-testid="s20-map-scale"]').innerText())).toBeLessThan(beforeM)
 })
 
 test('地図のピンの番号と名前は、ピンが横を向いていても地図を回しても正立（0°）', async ({ page }) => {

@@ -977,13 +977,14 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
   if (robot){ const [rx,ry,ra]=robot, a=ra*Math.PI/180, ca=Math.cos(a), sa=Math.sin(a)
     const L=(x,y)=>[rx+x*ca-y*sa, ry+x*sa+y*ca]
     const fp=[[-17.6,-17.6],[17.6,-17.6],[17.6,17.6],[-17.6,17.6]].map(q=>L(...q)), g=fp.map(q=>P(...q)), hz=hpx(0.35)
-    const tri=[[-9,-10],[13,0],[-9,10]].map(q=>L(...q)).map(q=>P(...q)).map(([x,y])=>[x,y-hz])
-    let body = poly(g, 'style="fill:var(--robot-fp,rgba(63,138,224,.3));stroke:var(--robot,#7fb4ee)" stroke-width="1.5" stroke-linejoin="round"')
-    // （機体・経路・行き先の輪は「機体が進むこと」の青。2026-11-17 案 §6.3 でもこの色のまま）
+    // 濃い緑の四角・白い縁・細い黒の線（外側までが実寸）・後ろに切れ込みのある白い三角（D146。比は parts/robotMark.js と同じ）
+    const sq=h=>[[-h,-h],[h,-h],[h,h],[-h,h]].map(q=>P(...L(...q)))
+    const tri=[[11.3,0],[-8.8,8.1],[-3.9,0],[-8.8,-8.1]].map(q=>L(...q)).map(q=>P(...q)).map(([x,y])=>[x,y-hz])
+    let body = poly(g,'fill="#1a1a1a"')+poly(sq(16.2),'fill="#fff"')+poly(sq(13.7),'fill="#1f7a35"')
     if (d3){ const t=g.map(([x,y])=>[x,y-hz]); let faces=[]
       for (let i=0;i<4;i++){ const j=(i+1)%4; faces.push([(g[i][1]+g[j][1])/2, poly([g[i],g[j],t[j],t[i]], 'fill="#2c5a93" stroke="#7fb4ee" stroke-width="1"')]) }
       body = faces.sort((a,b)=>a[0]-b[0]).map(f=>f[1]).join('') + poly(t, 'fill="#3f8ae0" stroke="#7fb4ee" stroke-width="1.5" stroke-linejoin="round"') }
-    items.push([depth(fp)+1, body + poly(tri, 'style="fill:var(--robot,#7fb4ee)" stroke="#fff" stroke-width="2" stroke-linejoin="round"')]) }
+    items.push([d3 ? depth(fp)+1 : 1e9, `<g pointer-events="none">${body}${poly(tri, 'fill="#fff"')}</g>`]) }
   const lift = d3 ? 30 : 0, mk={}; let labels=''
   // ピンの大きさ（viewBox の単位）。2026-11-17 案 §6.2: 地図は枠に合わせて 0.6〜0.9 倍で描かれ、タブレットでさらに 0.8 倍になる。
   // 当たり判定の直径 112（いちばん近い盤 B-1・B-2 でも重ならない。レーダーで地図が縮む地図作成中でも約 63 論理 px）・印 36・名前 24 にする
@@ -1032,7 +1033,7 @@ function mapKit(costmap=true){
     [box('#ffffff')+[12,20,28].map(x=>`<circle cx="${x}" cy="12" r="2.8" style="fill:var(--warn)"/>`).join(''), '近い物'],
     [`<circle cx="20" cy="12" r="9" style="fill:var(--jis-y,#ffd100)" fill-opacity=".45" stroke="#a88a00" stroke-width="2" stroke-dasharray="4 3"/>`, '経路を塞いでいる所'],
     [`<path d="M3 12H37" style="stroke:var(--route)" stroke-width="4" stroke-dasharray="8 5"/>`, '経路'],
-    [`<rect x="11" y="3" width="18" height="18" style="fill:var(--robot-fp);stroke:var(--robot)" stroke-width="1.5"/><path d="M15 7L26 12L15 17Z" style="fill:var(--robot)"/>`, '機体'],
+    [`<rect x="10" y="2" width="20" height="20" rx="2" fill="#1a1a1a"/><rect x="10.8" y="2.8" width="18.4" height="18.4" rx="1.5" fill="#fff"/><rect x="12.2" y="4.2" width="15.6" height="15.6" rx="1" fill="#1f7a35"/><path d="M26.4 12L15 16.6L17.8 12L15 7.4Z" fill="#fff"/>`, '機体'],
     [pinShape('home',16,12,0,{r:7,fill:'var(--pin-home,#4caf50)'}), '待機場所'],
     [pinShape('panel',16,12,0,{r:7,fill:'var(--pin-panel,#3f8ae0)'}), '配電盤'],
   ] : [[box('#ffffff'), 'この配色の凡例は「案」の地図だけ']]

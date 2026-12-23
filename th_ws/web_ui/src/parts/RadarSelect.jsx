@@ -18,7 +18,8 @@ import {
 import { useContext } from 'react'
 import { TargetGhostContext } from '../shell/targetGhost.js'
 import { RADAR_PX_PER_M, RADAR_CX, RADAR_CY, radarLabelPlacements, radarToSvg, radarViewBox } from './radarGeometry.js'
-import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
+import RobotMark from './RobotMark.jsx'
+import { MAP_PIN, ROBOT_FILL, ROBOT_HALF_M } from './mapColors.js'
 
 // 論理 viewBox は基準 240x240（radarGeometry はこの座標系が前提。変更禁止）。
 // 遠い候補のため広げるときは radarViewBox が決める（H1-4）。
@@ -26,6 +27,8 @@ import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 // （brief-onsite-ux UX-2-c: 固定 px で描かない）。
 const CX = RADAR_CX
 const CY = RADAR_CY
+// 候補が無いときの文は、機体の塗りに重ならないようすぐ下に出す
+const MSG_DY = 32
 
 export default function RadarSelect({
   candidates = [],
@@ -65,17 +68,12 @@ export default function RadarSelect({
         {/* 前方（機体 +x / 画面の上）の軸線を強調。F-2。 */}
         <line className="rv-axis rv-axis-fwd" x1={CX} y1={CY - ax} x2={CX} y2={CY} />
         <line className="rv-axis" x1={CX - ax} y1={CY} x2={CX + ax} y2={CY} />
-        {/* 機体マーク（中心の丸＋上向き三角。進むの色＝緑。候補より下のレイヤに描いて隠れないようにする。 */}
+        {/* 機体（実寸。上が前）。候補より下のレイヤに描いて、候補と番号を隠さない。 */}
         <g data-testid="radar-heading">
-          <polygon
-            points={`${CX},${CY - 20} ${CX - 10},${CY + 6} ${CX + 10},${CY + 6}`}
-            fill={MAP_GO}
-            stroke={MAP_PIN_EDGE}
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <circle cx={CX} cy={CY} r={6} fill={MAP_GO} stroke={MAP_PIN_EDGE} strokeWidth="1.5" />
-          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={MAP_GO} data-testid="radar-heading-text">
+          <g transform={`translate(${CX} ${CY}) rotate(-90)`}>
+            <RobotMark half={ROBOT_HALF_M * RADAR_PX_PER_M} footprintTestId="radar-robot-footprint" headTestId="radar-robot-head" />
+          </g>
+          <text x={CX} y={CY - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} data-testid="radar-heading-text">
             {RADAR_HEADING}
           </text>
         </g>
@@ -86,11 +84,11 @@ export default function RadarSelect({
         })()}
         {candidates.length === 0 ? (
           booting ? (
-            <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
+            <text x={CX} y={CY + MSG_DY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
               {TRACKER_BOOTING}
             </text>
           ) : (
-            <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-empty">
+            <text x={CX} y={CY + MSG_DY} textAnchor="middle" className="rv-msg" data-testid="radar-empty">
               {RADAR_EMPTY}
             </text>
           )
