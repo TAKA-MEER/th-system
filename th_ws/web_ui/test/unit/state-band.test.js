@@ -283,3 +283,22 @@ test('見失いの 2 種は、次にすることの短い形を持つ', () => {
   assert.equal(stateBandItems({ targetLost: true })[0].nextShort, '立ってほしい位置に立つ')
   assert.equal(stateBandItems({ activeFaultTypes: ['LIDAR_LOST'] })[0].nextShort, '')
 })
+
+test('「？」の一言は 5 秒だけ、機体からの知らせがあれば出さない（§3.3.6）', () => {
+  const hint = { shownAtMs: 1000, enabled: true }
+  const keys = (input) => stateBandItems(input).map((i) => i.key)
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint }), ['help_hint'])
+  assert.deepEqual(keys({ nowMs: 5999, helpHint: hint }), ['help_hint'])
+  assert.deepEqual(keys({ nowMs: 6000, helpHint: hint }), [])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, stopReasonKey: 'obstacle' }), ['obstacle'])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, activeFaultTypes: ['LIDAR_LOST'] }), ['LIDAR_LOST'])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, stale: true }), ['stale'])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, autoBrakeOff: true }), ['auto_brake_off', 'help_hint'])
+  assert.notEqual(stateBandItems({ nowMs: 1000, helpHint: { shownAtMs: 1000, enabled: false } })[0].name,
+    stateBandItems({ nowMs: 1000, helpHint: hint })[0].name)
+  // 直近の異常の表示を消さない・鳴らさない（白で ✓ なし）・時計で消える
+  const [only] = stateBandItems({ nowMs: 1000, helpHint: hint })
+  assert.equal(hasNotices([only]), false)
+  assert.deepEqual([only.tone, only.icon], ['white', ''])
+  assert.equal(nextBandExpiryMs({ nowMs: 1000, helpHint: hint }), 6000)
+})

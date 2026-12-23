@@ -911,7 +911,12 @@ table.lst td.r{text-align:right}
 .reason-badge{font-size:max(15px,calc(var(--fs) * .82))}
 /* ---------- W0a: ヘルプ・形（§3.3.6/§3.3.7） ---------- */
 .help-wrap{position:relative;display:inline-flex}
-.help-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:90;width:280px;max-width:82vw;background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;padding:10px 34px 10px 12px;box-shadow:0 8px 28px #00000033;display:flex;flex-direction:column;gap:4px}
+/* 長押しで OS のメニューや文字の選択を出さない（§3.3.6） */
+.help-wrap[data-help-key],.help-wrap[data-help-key] *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* 操作バーの右端の「？」（§3.3.6・§3.3.7） */
+.opbar .help-q{margin-left:auto;flex:none;width:52px;height:52px;border:2px solid var(--bd-hi);border-radius:8px;background:var(--ctrl);font-size:28px;font-weight:800;line-height:1}
+#s01 .opbar .help-q{margin-left:0}
+.help-pop{position:absolute;z-index:90;box-sizing:border-box;background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;padding:10px 34px 10px 12px;box-shadow:0 8px 28px #00000033;display:flex;flex-direction:column;gap:4px}
 /* マウスで出た吹き出しは下のボタンへポインタを通す */
 .help-pop.hover{pointer-events:none}
 .help-title{font-weight:800;font-size:max(15px,calc(var(--fs) * .95))}
@@ -1431,10 +1436,10 @@ table.lst td.r{text-align:right}
    ・走らせる型（S-10〜S-14・S-20・S-21）: 主表示の下端。S-20 の登録の帯（.s20-band）・S-21 の呼び寄せの帯
      （.s21-summon-band）と同じ場所（主表示の枠線 1 px の内側から 12 px・高さ 84）にちょうど重ねる。
    ・それ以外（S-00・S-01・S-30・S-31・S-40・S-50）: 操作バー（高さ 68。ヘッダ 134 の直下）の空いた所。
-     左端の「戻る」と S-01 右端の「接続確認」は避ける。高さは操作バーの中（最大 2 行、あふれは省略記号） ---- */
+     左端の「戻る」と右端の「？」・S-01 の「接続確認」は避ける。高さは操作バーの中（最大 2 行、あふれは省略記号） ---- */
 #winGuide{top:139px;height:58px;left:170px;right:260px;padding:0 12px}
 #winGuide .g-tx{font-size:15px}
-#stage[data-orientation="portrait"] #winGuide{right:130px}
+#stage[data-orientation="portrait"] #winGuide{right:200px}
 #app:has(.content.g-drv) #winGuide{top:auto;left:27px;right:439px;bottom:25px;height:84px;padding:12px 14px}
 #app:has(.content.g-drv) #winGuide .g-tx{font-size:16px}
 #stage[data-orientation="portrait"] #app:has(.content.g-drv) #winGuide{right:27px;bottom:367px}

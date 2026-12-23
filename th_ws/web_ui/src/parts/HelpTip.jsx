@@ -1,79 +1,109 @@
-// parts/HelpTip.jsx — ヘルプ表示（Spec-webui §3.3.6）。
+// parts/HelpTip.jsx — ボタンの説明の出し方（Spec-webui §3.3.6。D141）。
 //
-// マウスは重ねて約0.7秒、タッチ・ペンは長押し約0.6秒。止める操作・押している間だけ動く操作は
-// 対象外（helpKey を渡さない）。ヘッダと「停止する」は、ヘルプが出ていても1回で効く
-// （この部品はクリックを止めない。preventDefault・stopPropagation をしない）。
-// 次のボタンを押し損ねないために: マウスで出た吹き出しはポインタを通し（× も出さない。
-// ボタンから外すと消える）、包んだボタンを押したら待ち時間も吹き出しも消す。
-// 長押しで出た吹き出しは残り、× で閉じる。
-// 出す・出さないは端末ごと（parts/helpPrefs.js。読めないときは「出す」）。
-// 位置はボタンの下：ヘッダには絶対に重ねない。
-import { useEffect, useRef, useState } from 'react'
+// 2 秒の長押し（タッチ・ペン）か、マウスのカーソルを 2 秒重ねると parts/helpStore.js に
+// 開くだけ。描くのと消すのは parts/HelpLayer.jsx。
+// 2 秒より前に指を離せばふつうの押下。長押しで説明が出たあとの指を離した click は、
+// このボタンの分だけ捨てる（ほかのボタンの click には触れない）。
+// 止める操作・押している間だけ動く操作は対象外（helpKey を渡さない。包みもしない）。
+// data-help-key は説明を切っていても残す（手順の案内が枠を描く相手を探すのに使う）。
+import { useEffect, useRef } from 'react'
 import { helpText } from '../i18n/help.js'
 import { readHelpEnabled } from './helpPrefs.js'
+import { closeHelp, getHelp, openHelp } from './helpStore.js'
 
-const HOVER_MS = 700
-const LONG_PRESS_MS = 600
+export const HELP_DELAY_MS = 2000
+// これより指が動いたら、押しているのではなくスクロールしている
+export const HELP_MOVE_PX = 10
+// 指を離してから click が届くまで待つ時間
+const CLICK_WAIT_MS = 1000
+
+// 長押しで説明を出した指を離しても、そのボタンは押されない。次に押し始めたら解く。
+function swallowClick(anchor) {
+  let timer = null
+  const onClick = (e) => {
+    if (!anchor.contains(e.target)) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    disarm()
+  }
+  const onEnd = () => {
+    clearTimeout(timer)
+    timer = setTimeout(disarm, CLICK_WAIT_MS)
+  }
+  const events = [['click', onClick], ['pointerdown', disarm], ['pointerup', onEnd], ['pointercancel', onEnd]]
+  function disarm() {
+    clearTimeout(timer)
+    for (const [type, fn] of events) window.removeEventListener(type, fn, true)
+  }
+  for (const [type, fn] of events) window.addEventListener(type, fn, true)
+}
 
 export default function HelpTip({ helpKey, children }) {
-  const [shown, setShown] = useState(null) // null | 'mouse' | 'touch'
+  const ref = useRef(null)
   const timerRef = useRef(null)
-  const text = helpKey ? helpText(helpKey) : null
-  const [title, ...rest] = (text ?? '').split('\n')
-  const body = rest.join('\n')
+  const pressRef = useRef(null) // { x, y }（タッチ・ペンで押している間だけ）
+  const pointerTypeRef = useRef('mouse')
 
   function clearTimer() {
     clearTimeout(timerRef.current)
     timerRef.current = null
+    pressRef.current = null
   }
 
-  useEffect(() => () => clearTimer(), [])
+  useEffect(() => () => {
+    clearTimer()
+    if (getHelp()?.anchorEl === ref.current) closeHelp()
+  }, [])
 
-  if (!helpKey || !text || !readHelpEnabled()) {
-    return <span className="help-wrap">{children}</span>
+  if (!helpKey) return <span className="help-wrap">{children}</span>
+  if (!helpText(helpKey) || !readHelpEnabled()) {
+    return <span className="help-wrap" data-help-key={helpKey}>{children}</span>
+  }
+
+  const open = (via) => {
+    timerRef.current = null
+    openHelp({ key: helpKey, anchorEl: ref.current, via })
   }
 
   return (
     <span
+      ref={ref}
       className="help-wrap"
       data-help-key={helpKey}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'mouse') return
         clearTimer()
-        timerRef.current = setTimeout(() => setShown((v) => v ?? 'mouse'), HOVER_MS)
+        // 長押しで出したものは、カーソルが通っても置き換えない
+        timerRef.current = setTimeout(() => {
+          if (getHelp()?.anchorEl !== ref.current) open('mouse')
+        }, HELP_DELAY_MS)
       }}
-      onPointerLeave={() => {
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'mouse') return
         clearTimer()
-        setShown((v) => (v === 'mouse' ? null : v))
+        const help = getHelp()
+        if (help?.via === 'mouse' && help.anchorEl === ref.current) closeHelp()
       }}
       onPointerDownCapture={(e) => {
-        // 吹き出しの中（×）では消さない（消すと × の click が届かず、下の部品へ抜ける）
-        if (e.target.closest('.help-pop')) return
+        pointerTypeRef.current = e.pointerType
         clearTimer()
-        setShown(null)
-        if (e.pointerType === 'mouse') return
-        timerRef.current = setTimeout(() => setShown('touch'), LONG_PRESS_MS)
+        if (e.pointerType === 'mouse' || !e.isPrimary) return
+        pressRef.current = { x: e.clientX, y: e.clientY }
+        timerRef.current = setTimeout(() => {
+          swallowClick(ref.current)
+          open('touch')
+        }, HELP_DELAY_MS)
+      }}
+      onPointerMove={(e) => {
+        const p = pressRef.current
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HELP_MOVE_PX) clearTimer()
       }}
       onPointerUp={clearTimer}
       onPointerCancel={clearTimer}
+      // 長押しで OS のメニューを出さない（マウスの右クリックは触れない）
+      onContextMenu={(e) => { if (pointerTypeRef.current !== 'mouse') e.preventDefault() }}
     >
       {children}
-      {shown && (
-        <span className={`help-pop${shown === 'mouse' ? ' hover' : ''}`} role="tooltip" data-testid={`help-${helpKey}`}>
-          <span className="help-title">{title}</span>
-          {body && <span className="help-body">{body}</span>}
-          {shown === 'touch' && (
-            <button
-              type="button"
-              className="help-close"
-              aria-label="ヘルプを閉じる"
-              onClick={() => setShown(null)}
-            >
-              ×
-            </button>
-          )}
-        </span>
-      )}
     </span>
   )
 }

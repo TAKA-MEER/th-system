@@ -11,6 +11,9 @@ import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { TOPICS, MSG_TYPES } from '../ros/topics.js'
 import attributes from '../generated/attributes.json'
 import Header from './Header.jsx'
+import HelpLayer from '../parts/HelpLayer.jsx'
+import { readHelpEnabled } from '../parts/helpPrefs.js'
+import { HelpHintContext } from './helpHint.js'
 import { IconRelease } from '../parts/icons.jsx'
 import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
@@ -346,20 +349,28 @@ function AppShellInner({ screenName, screenId, children }) {
 
   if (!w1Active) w1FaultTypeRef.current = ''
 
+  // 「？」を押したときの一言（§3.3.6）。押し直すと出し直す。
+  const [helpHint, setHelpHint] = useState(null)
+  const showHelpHint = useCallback(() => {
+    setHelpHint({ shownAtMs: Date.now(), enabled: readHelpEnabled() })
+  }, [])
+  // 画面が変わったら消す
+  useEffect(() => setHelpHint(null), [screenId])
+
   // D123: ヘッダ下段の状態の帯。何を出すかは stateBand.js の 1 か所。
   const bandItems = stateBandItems({
     nowMs: Date.now(), stale, activeFaultTypes, fault, mode, blocked: blocked.band,
     estopUi, estopHw, estopFromUi: !!state?.estop_from_ui, w1Active, stopReasonKey,
     guides: bandGuides, registerLostShown: guideKey === 'register_target_lost',
     autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
-    arrivedEnd,
+    arrivedEnd, helpHint,
   })
   // D132: 帯に出たものをそのまま音と振動にする（鳴らす条件は bandSound.js）。
   useEffect(() => attachTabletSound(), [])
   useEffect(() => { updateTabletSound(bandItems, uiEngaged) })
   // 「保存しました」は次の受信を待たず、時計で消す。
   const [, setBandTick] = useState(0)
-  const bandExpiry = nextBandExpiryMs({ nowMs: Date.now(), save: bandSave })
+  const bandExpiry = nextBandExpiryMs({ nowMs: Date.now(), save: bandSave, helpHint })
   useEffect(() => {
     if (bandExpiry == null) return undefined
     const t = setTimeout(() => setBandTick((x) => x + 1), Math.max(0, bandExpiry - Date.now()) + 1)
@@ -473,7 +484,9 @@ function AppShellInner({ screenName, screenId, children }) {
             <main id="body" inert={frozen ? '' : undefined}>
               <TargetGhostContext.Provider value={targetMemory.ghost}>
                 <NewDestinationContext.Provider value={blocked.forget}>
-                  <BodyErrorBoundary>{children}</BodyErrorBoundary>
+                  <HelpHintContext.Provider value={showHelpHint}>
+                    <BodyErrorBoundary>{children}</BodyErrorBoundary>
+                  </HelpHintContext.Provider>
                 </NewDestinationContext.Provider>
               </TargetGhostContext.Provider>
             </main>
@@ -526,6 +539,7 @@ function AppShellInner({ screenName, screenId, children }) {
         onHistoryClose={() => setHistoryOpen(false)}
       />
       <EstopReleaseBar show={releaseShown} onRelease={handleRelease} />
+      <HelpLayer screenId={screenId} />
     </div>
   )
 }

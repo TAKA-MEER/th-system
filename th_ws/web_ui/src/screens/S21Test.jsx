@@ -785,7 +785,8 @@ export default function S21Test({ onExit }) {
           <span>{OP_LABELS.manual}</span>
         </ReasonButton>
       </HelpTip>
-      <HelpTip helpKey="abort">
+      {/* 中断は止める操作なので、説明の対象外（§3.3.6） */}
+      <HelpTip>
         <ReasonButton
           className="danger abort"
           data-testid="s21-abort"
