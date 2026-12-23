@@ -536,6 +536,8 @@ export default function S20Prep() {
       res = { success: false }
     }
     if (res?.success === false) {
+      // 取り下げとほぼ同時に届いた断りは、取り下げを描き終えてから出す（先に出すと一緒に消える）
+      await new Promise((done) => { setTimeout(done, 50) })
       warnAnswered.current = false
       setHereMsg({ ok: false, text: res?.message || S20_REG_FAILED_DEFAULT })
       // 押すのと入れ違いに、機体が警告を取り下げていた

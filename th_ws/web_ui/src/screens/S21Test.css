@@ -45,6 +45,7 @@
   gap:0;padding:0 104px 0 8px;line-height:1.2}
 #app:has(#jogWin.show) #s21 .s21-summon-band .stp{font-size:13px;white-space:normal}
 #app:has(#jogWin.show) #s21 .s21-summon-band .msg{flex:none;font-size:14px;white-space:normal;overflow:visible}
+#app:has(#jogWin.show) #s21 .s21-summon-band .msg.person-msg{line-height:1.25}
 #app:has(#jogWin.show) #s21 .s21-summon-band .note{font-size:13px;white-space:normal;padding:0 4px}
 #app:has(#jogWin.show) #s21 [data-testid="s21-wizard"] .stp{position:absolute;top:4px;right:8px;width:88px;text-align:center}
 #app:has(#jogWin.show) #s21 .s21-summon-band :is(.help-wrap,.btn:not(.adv,.fwd),[data-testid="s21-wiz-done"]){position:absolute;right:8px;bottom:4px;width:88px;

@@ -517,8 +517,8 @@ table.lst td.r{text-align:right}
 /* 地図の上の人（parts/MapPeople.jsx） */
 .rv-cand .map-person-label{fill:#1a1a1a;font-size:17px;font-weight:700;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
 /* 人の位置での登録・呼び寄せの帯の文（parts/PersonStepText.jsx。S-20・S-21）。長い文は折り返して全部見せ、帯の高さは変えない */
-#app .msg.person-msg.person-msg{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;
-  white-space:normal;text-overflow:clip;line-height:1.25}
+#app .msg.person-msg.person-msg{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;
+  white-space:normal;text-overflow:clip;line-height:1.4}
 .person-msg .alert{padding:2px 10px;border-radius:4px;background:var(--jis-y);color:#161b22;font-weight:700;font-size:16px}
 .person-msg small{font-size:14px;color:var(--mut)}
 /* 表示範囲（2026-12-18）: レーダーの区画の下端にスライダ。区画の大きさは画面の骨組みが決め、
