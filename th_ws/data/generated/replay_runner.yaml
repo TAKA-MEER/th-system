@@ -20,6 +20,8 @@ replay_runner:
     pose_period_ms: 100
     preview_heartbeat_ms: 5000
     replay_cruise_min_mps: 0.12
+    replay_end_margin: 0.1
+    replay_end_near_m: 1.0
     replay_lookahead_min_m: 0.4
     replay_speed_default_ratio: 0.6
     replay_yaw_min_rps: 0.4

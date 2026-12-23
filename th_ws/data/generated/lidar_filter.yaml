@@ -10,5 +10,6 @@ lidar_filter:
     - -55.0
     - -39.0
     blind_calibrated: true
+    blind_max_range_m: 0.7
     no_return_free_enabled: true
     no_return_free_range_m: 12.5
