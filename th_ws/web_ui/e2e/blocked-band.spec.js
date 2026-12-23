@@ -7,7 +7,7 @@
 import { test, expect } from '@playwright/test'
 import {
   gotoScreenWithLimiter, gotoScreenWithOnsite, setTestState, setTestEffect, setTestActiveFaults,
-  setTestStale, onsiteServiceCalls, panelProgress,
+  setTestStale, onsiteServiceCalls, panelProgress, setTestPanelProgress,
 } from './helpers.js'
 import { FONT_SCALES } from '../src/parts/fontScale.js'
 
@@ -349,3 +349,42 @@ for (const id of BUTTONS) {
     await expect(band(page)).toBeVisible()
   })
 }
+
+// ── 選び直した行き先が同じか違うかで、時間の数え方が替わる ──────────
+// 機体: 行き先を受けると NAV にして経路を引き、すぐ BLOCKED へ戻る（since は替わる）
+async function bounce(page, sinceSec, nowSec) {
+  await setTestState(page, { state: 'NAV', since: { sec: sinceSec - 1, nanosec: 0 }, ...stamp(sinceSec - 1 - SINCE) })
+  await setTestState(page, { state: 'BLOCKED', since: { sec: sinceSec, nanosec: 0 }, ...stamp(nowSec - SINCE) })
+}
+
+test('同じ盤を選び直して塞がれに戻ったら続きから、別の盤なら 0 から', async ({ page }) => {
+  await open21(page, blocked(5))
+  await accept(page, ['ui.goto'])
+  const next = page.getByTestId('s21-dest-next-panel')
+  // この端末の行き先を盤 A-2 にする
+  await next.click()
+  await expect(page.getByTestId('s21-where')).toContainText('盤 A-2')
+  await bounce(page, 1010, 1011)
+  await setTestState(page, stamp(80))
+  await expect(time(page)).toHaveText('1 分 10 秒')
+
+  await next.click()
+  await expect.poll(async () => (await sent(page, 'ui.goto')).length).toBe(2)
+  await bounce(page, 1082, 1083)
+  await expect(time(page)).toHaveText('1 分 13 秒')
+
+  await setTestPanelProgress(page, panelProgress('PANEL', 'p1'))
+  await next.click()
+  await expect(page.getByTestId('s21-where')).toContainText('盤 A-1')
+  await bounce(page, 1085, 1088)
+  await expect(time(page)).toHaveText('3 秒')
+})
+
+test('HOME_NAV で待機場所を選び直して塞がれに戻ったら続きから', async ({ page }) => {
+  await open21(page, blocked(80, { mode: 'HOME_NAV' }))
+  await accept(page, ['ui.goto'])
+  await page.getByTestId('s21-dest-home').click()
+  await expect.poll(async () => (await sent(page, 'ui.goto')).length).toBe(1)
+  await bounce(page, 1082, 1083)
+  await expect(time(page)).toHaveText('1 分 23 秒')
+})

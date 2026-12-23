@@ -31,7 +31,9 @@ test('遷移表から guide キーが読める (読み取り自体の壊れを�
   // T-TEACH-27／-27C／-28（戻り先が PAUSE と ROUTE_SEL で違う）。重複は文言があれば足りる。
   const counts = new Map()
   for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1)
-  const duplicated = [...counts.entries()].filter(([, n]) => n > 1).map(([k]) => k).sort()
+  // reroute_no_path（D136）は PANEL_NAV・SUMMON・HOME_NAV の行が同じ案内を出すので重複してよい
+  const duplicated = [...counts.entries()]
+    .filter(([k, n]) => n > 1 && k !== 'reroute_no_path').map(([k]) => k).sort()
   assert.deepEqual(duplicated, ['target_lost', 'teach_save_failed'],
     'guide キーの重複が増えている。行を足したなら理由を確かめる')
 })
