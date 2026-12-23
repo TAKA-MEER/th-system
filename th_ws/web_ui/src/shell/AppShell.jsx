@@ -14,6 +14,8 @@ import Header from './Header.jsx'
 import HelpLayer from '../parts/HelpLayer.jsx'
 import { readHelpEnabled } from '../parts/helpPrefs.js'
 import { HelpHintContext } from './helpHint.js'
+import { GuideBandContext } from './guideBand.js'
+import GuideFrames from '../parts/GuideFrames.jsx'
 import { IconRelease } from '../parts/icons.jsx'
 import Windows from './Windows.jsx'
 import { useGuideBanner } from './useGuideBanner.js'
@@ -356,6 +358,11 @@ function AppShellInner({ screenName, screenId, children }) {
   }, [])
   // 画面が変わったら消す
   useEffect(() => setHelpHint(null), [screenId])
+  // 帯に入ったか（StateBand が測る）。入らなければ「？」のそばに出す
+  const [hintFits, setHintFits] = useState(true)
+  // 試験準備の手順の案内（画面が shell/guideBand.js で渡す。D140）
+  // e2e 用の種: 塞がれの知らせ（D136）は試験準備では出ないので、重なりだけを確かめるときに使う
+  const [guideBand, setGuideBand] = useState(() => (window.__thTestState !== undefined ? window.__thTestGuideBand ?? null : null))
 
   // D123: ヘッダ下段の状態の帯。何を出すかは stateBand.js の 1 か所。
   const bandItems = stateBandItems({
@@ -365,6 +372,9 @@ function AppShellInner({ screenName, screenId, children }) {
     autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
     arrivedEnd, helpHint,
   })
+  const hintItem = bandItems.find((i) => i.key === 'help_hint')
+  const hintAside = hintItem && !hintFits ? hintItem.name : null
+  const helpHintApi = useMemo(() => ({ show: showHelpHint, aside: hintAside }), [showHelpHint, hintAside])
   // D132: 帯に出たものをそのまま音と振動にする（鳴らす条件は bandSound.js）。
   useEffect(() => attachTabletSound(), [])
   useEffect(() => { updateTabletSound(bandItems, uiEngaged) })
@@ -461,6 +471,8 @@ function AppShellInner({ screenName, screenId, children }) {
         bandItems={bandItems}
         blockedElapsedMs={blocked.elapsedMs}
         onReroute={blocked.reroute}
+        guide={guideBand}
+        onHintFit={setHintFits}
         chipOverride={chipOverride}
         obstacleWaiting={waitChip.shown}
       />
@@ -480,17 +492,19 @@ function AppShellInner({ screenName, screenId, children }) {
           {/* D107: 非常停止（ESTOP・CARRY）の間は押したときの画面を残す（main.jsx）。触れないよう inert にし、
               走行の指令を出す部品は ScreenFrozenContext で止める（parts/JogConsole.jsx）。 */}
           <HeaderChipContext.Provider value={setChipOverride}>
+          <GuideBandContext.Provider value={setGuideBand}>
           <ScreenFrozenContext.Provider value={frozen}>
             <main id="body" inert={frozen ? '' : undefined}>
               <TargetGhostContext.Provider value={targetMemory.ghost}>
                 <NewDestinationContext.Provider value={blocked.forget}>
-                  <HelpHintContext.Provider value={showHelpHint}>
+                  <HelpHintContext.Provider value={helpHintApi}>
                     <BodyErrorBoundary>{children}</BodyErrorBoundary>
                   </HelpHintContext.Provider>
                 </NewDestinationContext.Provider>
               </TargetGhostContext.Provider>
             </main>
           </ScreenFrozenContext.Provider>
+          </GuideBandContext.Provider>
           </HeaderChipContext.Provider>
         </JogPanelContext.Provider>
       </ConfirmWindowContext.Provider>
@@ -539,6 +553,7 @@ function AppShellInner({ screenName, screenId, children }) {
         onHistoryClose={() => setHistoryOpen(false)}
       />
       <EstopReleaseBar show={releaseShown} onRelease={handleRelease} />
+      {guideBand && <GuideFrames targets={guideBand.targets} />}
       <HelpLayer screenId={screenId} />
     </div>
   )

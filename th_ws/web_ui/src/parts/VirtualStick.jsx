@@ -84,7 +84,7 @@ export default function VirtualStick({ disabled = false, onChange, onRelease }) 
   }
 
   return (
-    <div className={`stick ${stick.active ? 'act' : ''} ${disabled ? 'off' : ''}`}>
+    <div className={`stick ${stick.active ? 'act' : ''} ${disabled ? 'off' : ''}`} data-guide-target="stick">
       <div className="jogBadge">{STICK_ACTIVE}</div>
       <svg
         ref={svgRef}

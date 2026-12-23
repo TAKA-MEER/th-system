@@ -227,6 +227,82 @@ table{border-collapse:collapse;width:100%}
 /* 自動ブレーキなし（D74）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま。縮めない */
 @media (prefers-reduced-motion:no-preference){#autoBrakeOff{animation:abBlink 1s steps(1,end) infinite}}
 @keyframes abBlink{50%{opacity:.15}}
+/* 試験準備の手順の案内（D140。shell/GuideBand.jsx）。知らせの赤・黄と混ざらないように白地に緑の枠。
+   番号の列は幅を決めておき、名前・件数・✓ で動かさない。形は #faultBox の data-guide（shell/bandFit.js） */
+.pg{display:grid;box-sizing:border-box;min-width:0;align-items:center;background:#fff;color:#161b22;border:4px solid var(--ok);overflow:hidden}
+#faultBox[data-guide="off"] .pg{display:none}
+#faultBox[data-guide="full"] #stateBand{flex:0 0 0;overflow:hidden}
+#faultBox[data-guide="full"] .pg{flex:1 1 auto;padding:0 14px 0 0;column-gap:14px;row-gap:0;
+  grid-template-columns:152px max-content minmax(0,1fr) auto;grid-template-rows:44px minmax(0,1fr);
+  grid-template-areas:"art nums name act" "art text text act"}
+.pg-art{grid-area:art;align-self:stretch;overflow:hidden;background:var(--map-unk)}
+.pg-art .ha-art{width:auto;height:100%}
+.pg-nums{grid-area:nums;display:flex;gap:6px}
+.pg-n{position:relative;flex:none;width:52px;height:40px;padding:0;border:2px solid #aab4c2;border-radius:6px;background:#fff;
+  color:#161b22;font-size:20px;font-weight:800;line-height:1;cursor:pointer}
+.pg-n.cur{background:#161b22;border-color:#161b22;color:#fff}
+.pg-n:disabled{color:#7d8592;cursor:default}
+.pg-ok{position:absolute;right:-5px;top:-5px;width:20px;height:20px;fill:var(--ok);stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.pg-ok circle{stroke-width:1.5}
+.pg-ok path{fill:none}
+.pg-name{grid-area:name;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px;font-size:20px;line-height:1.15}
+.pg-name b{font-weight:800}
+.pg-count{font-weight:800;font-size:17px;white-space:nowrap}
+.pg-text{grid-area:text;align-self:start;min-width:0;font-size:17px;font-weight:600;line-height:1.2}
+.pg-act{grid-area:act;width:140px;height:60px;padding:0;border:2px solid #161b22;border-bottom-width:5px;border-radius:6px;
+  background:#fff;color:#161b22;font-size:18px;font-weight:800;white-space:nowrap;cursor:pointer}
+.pg-act:disabled{background:#eceff3;color:#6b7280;border-color:#aab4c2;cursor:default}
+.pg-mini{display:none}
+/* 縮めた形: 絵と文を省く。番号の下に名前、右に進むボタン */
+#faultBox[data-guide="compact"] :is(.pg-art,.pg-text){display:none}
+#faultBox[data-guide="compact"] .pg{flex:0 0 350px;padding:0 8px;column-gap:10px;
+  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:42px minmax(0,1fr);grid-template-areas:"nums act" "name act"}
+#faultBox[data-guide="compact"] .pg-nums{gap:5px;padding-top:4px}
+#faultBox[data-guide="compact"] .pg-n{width:44px;height:36px}
+#faultBox[data-guide="compact"] .pg-name{font-size:17px;column-gap:8px}
+#faultBox[data-guide="compact"] .pg-count{font-size:16px}
+#faultBox[data-guide="compact"] .pg-act{width:126px;font-size:17px}
+/* いちばん縮めた形: 「手順 2 / 4」だけ */
+#faultBox[data-guide="mini"] .pg{flex:0 0 92px;display:flex;align-items:center;justify-content:center}
+#faultBox[data-guide="mini"] .pg > :not(.pg-mini){display:none}
+#faultBox[data-guide="mini"] .pg-mini{display:flex;flex-direction:column;align-items:center;font-size:16px;font-weight:800;line-height:1.25;white-space:nowrap}
+#faultBox[data-guide="mini"] .pg-mini b{font-size:19px}
+/* 縦長: 文を省き、番号の下に名前 */
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg{padding-right:8px;column-gap:8px;
+  grid-template-columns:128px minmax(0,1fr) auto;grid-template-areas:"art nums act" "art name act"}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-text{display:none}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-art{display:flex;align-items:center}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-art .ha-art{width:100%;height:auto}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-nums{gap:5px;padding-top:4px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-n{width:46px;height:38px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-name{font-size:17px;column-gap:8px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-count{font-size:16px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="full"] .pg-act{width:122px;font-size:17px}
+/* 縦長で知らせがあるとき: 上の段に知らせ、下の段に案内 */
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"]{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:38px 46px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] .pg{grid-column:1/-1;border-width:3px;align-self:stretch;
+  grid-template-columns:max-content minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);grid-template-areas:"nums name act"}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] .pg-nums{padding-top:0}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] .pg-n{width:42px;height:34px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] .pg-ok{top:-3px;right:-4px;width:17px;height:17px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] .pg-act{height:36px;border-bottom-width:3px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] #stateBand .bi-text{gap:0}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] #stateBand :is(.bi-name,.bi-next,.bi-alt){line-height:1}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"] #faultBadge{margin-right:4px}
+/* 塞がれの知らせ（D136）と重なったとき: 知らせとボタンはそのまま、残りの所へ重ねる */
+#faultBox:has(> #stateBand.blocked){position:relative}
+#stage #faultBox[data-guide]:has(> #stateBand.blocked){display:flex}
+#stage #faultBox[data-guide]:has(> #stateBand.blocked) .pg{position:absolute;left:var(--pg-left);top:var(--pg-top);right:var(--pg-right);bottom:0;width:auto}
+#stage #faultBox[data-guide="mini"]:has(> #stateBand.blocked) .pg{left:auto;width:92px}
+#stage #faultBox[data-guide="mini"]:has(> #stateBand.blocked) .band-rest{padding-right:92px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"]:has(> #stateBand.blocked) .pg{padding:0 6px;column-gap:8px;
+  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:28px minmax(0,1fr);grid-template-areas:"nums act" "name act"}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"]:has(> #stateBand.blocked) .pg-n{width:42px;height:26px;font-size:17px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"]:has(> #stateBand.blocked) .pg-name{font-size:15px;flex-wrap:nowrap}
+#stage[data-orientation="portrait"] #faultBox[data-guide="compact"]:has(> #stateBand.blocked) .pg-count{font-size:15px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="mini"]:has(> #stateBand.blocked) .pg-mini{flex-direction:row;gap:4px;font-size:14px}
+#stage[data-orientation="portrait"] #faultBox[data-guide="mini"]:has(> #stateBand.blocked) .pg-mini b{font-size:15px}
+#stateBand .bi[hidden]{display:none}
 #faultBadge{flex:none;display:none;align-self:center;margin-right:12px;font-size:15px;font-weight:700;padding:3px 10px;border-radius:999px;
   background:#4a1010;border:1px solid #8a2a2a;color:#fff;cursor:pointer}
 #faultBadge.show{display:inline-block}
@@ -937,6 +1013,18 @@ table.lst td.r{text-align:right}
 .help-link polyline{fill:none;stroke:#161b22;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
 .help-link polyline.halo{stroke:#fff;stroke-width:8}
 .help-link polygon{fill:#161b22}
+/* 手順の案内で次に押すボタンを囲む枠（parts/GuideFrames.jsx）。説明の黒い枠（外へ 4 px）の外側に見える */
+.guide-frame{position:absolute;z-index:45;box-sizing:border-box;border:5px solid var(--ok);border-radius:12px;box-shadow:0 0 0 2px #fff;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.guide-frame{animation:guideFrame 2.4s ease-in-out infinite}}
+@keyframes guideFrame{50%{opacity:.25}}
+/* 「？」の一言が帯に入らないとき、「？」のそばに短く（押下は通す） */
+.opbar{position:relative}
+.help-aside{position:absolute;right:76px;top:50%;transform:translateY(-50%);z-index:50;box-sizing:border-box;max-width:290px;padding:6px 12px;background:#fff;color:#161b22;
+  border:3px solid #161b22;border-radius:8px;font-size:16px;font-weight:700;line-height:1.3;pointer-events:none}
+.help-aside::after{content:'';position:absolute;right:-13px;top:50%;transform:translateY(-50%);border:8px solid transparent;border-left:10px solid #161b22;border-right:0}
+/* メインメニューは「？」の左が「接続確認」なので、下へ出す */
+#s01 .help-aside{right:14px;top:calc(100% + 6px);transform:none}
+#s01 .help-aside::after{right:16px;top:-13px;transform:none;border:8px solid transparent;border-bottom:10px solid #161b22;border-top:0}
 /* 形は役割で変える: 出発=丸・道具=角・終了=片側だけ丸。 */
 .btn.go{border-radius:999px}
 .btn.tool{border-radius:4px}

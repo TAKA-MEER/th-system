@@ -340,3 +340,41 @@ test.describe('「？」', () => {
     await expect(hint).toHaveCount(0)
   })
 })
+
+// 知らせが出ていても、「？」を押したら必ず何か返す。知らせは隠さず、縮めない
+for (const [dir, viewport] of [['横長', { width: 1280, height: 720 }], ['縦長', { width: 800, height: 1280 }]]) {
+  test.describe(`知らせと「？」の一言（${dir}）`, () => {
+    test.use({ viewport })
+    for (const [name, types, inBand] of [
+      ['1 件なら帯に並ぶ', ['LIDAR_LOST'], true], ['入らなければ「？」のそばに出す', ['LIDAR_LOST', 'ESP32_DISCONNECTED'], false],
+    ]) {
+      for (const [screen, mode, state] of [['S01', 'IDLE', 'NONE'], ['S13', 'TEACH_MANUAL', 'PAUSE']]) {
+        test(`${screen}: ${name}`, async ({ page }) => {
+          await open(page, screen, mode, state)
+          await page.evaluate((t) => window.__thSetTestActiveFaults({ types: t }), types)
+          await page.clock.runFor(300)
+          const names = () => page.locator('#stateBand .bi:not([data-key="help_hint"]) .bi-name').evaluateAll((els) => els.map((e) => [e.textContent, getComputedStyle(e).fontSize]))
+          const before = await names()
+          expect(before).toHaveLength(types.length === 1 ? 1 : 3)
+          await page.getByTestId('help-q').click()
+          const hint = page.locator('#stateBand [data-key="help_hint"]')
+          const aside = page.getByTestId('help-aside')
+          await expect(inBand ? hint : aside).toBeVisible()
+          await expect(inBand ? hint : aside).toHaveText('調べたいボタンを 2 秒長押しすると説明が出ます')
+          if (inBand) await expect(aside).toHaveCount(0)
+          else await expect(hint).toBeHidden()
+          expect((await names()).map((n) => n[0])).toEqual(before.map((n) => n[0]))
+          if (!inBand) {
+            expect(await names()).toEqual(before)
+            const a = await aside.boundingBox()
+            expect(a.y).toBeGreaterThanOrEqual((await page.locator('#hdr').boundingBox()).height - 1)
+            expect(a.x + a.width).toBeLessThanOrEqual(viewport.width)
+          }
+          await page.clock.runFor(5500)
+          await expect(hint).toHaveCount(0)
+          await expect(aside).toHaveCount(0)
+        })
+      }
+    }
+  })
+}

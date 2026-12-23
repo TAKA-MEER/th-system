@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { helpText } from '../i18n/help.js'
 import { closeHelp, useHelp } from './helpStore.js'
 import { placeHelp } from './helpPlace.js'
+import { boxOf, intersection, measureWith, visibleRect } from './anchorRect.js'
 import HelpArt, { HELP_ART } from './helpArt/index.jsx'
 
 const WINDOWS = '.win.show, #winGuide.show, #jogWin.show, #release.show'
@@ -19,38 +20,6 @@ const MARGIN = 8
 const MARK_PAD = 4
 const COST_WIDE = 300 // ふだんは縦の箱
 const REPLACE_MS = 150 // 画面が変わったときに置き直す間隔
-
-// 囲む相手。.help-wrap は display:contents の所や、中のボタンより広い所があるので、中身の方を見る
-function boxOf(el) {
-  const only = el.childElementCount === 1 ? el.firstElementChild : null
-  if (only?.classList.contains('reason-wrap')) return only.querySelector(':scope > button') ?? only
-  return only ?? (el.getClientRects().length > 0 ? el : el.firstElementChild)
-}
-
-function intersection(a, b) {
-  const x = Math.max(a.x, b.x)
-  const y = Math.max(a.y, b.y)
-  return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y }
-}
-
-// 画面の実寸 → #app の中の論理座標（拡大を戻す）
-function measureWith(app) {
-  const a = app.getBoundingClientRect()
-  const k = a.width / app.offsetWidth || 1
-  return (el) => {
-    const r = el.getBoundingClientRect()
-    return { x: (r.left - a.left) / k, y: (r.top - a.top) / k, w: r.width / k, h: r.height / k }
-  }
-}
-
-// スクロールで隠れた分を除いた、相手の見えている所
-function visibleRect(el, app, rect) {
-  let r = rect(el)
-  for (let p = el.parentElement; p && p !== app; p = p.parentElement) {
-    if (getComputedStyle(p).overflow !== 'visible') r = intersection(r, rect(p))
-  }
-  return r
-}
 
 const round = (r) => [r.x, r.y, r.w, r.h].map(Math.round).join(',')
 

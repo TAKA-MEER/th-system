@@ -2,4 +2,5 @@
 // AppShell が用意し、parts/HelpButton.jsx が呼ぶ。
 import { createContext } from 'react'
 
-export const HelpHintContext = createContext(() => {})
+// { show(): 出す, aside: 帯に入らないときに「？」のそばへ出す文（無ければ null） }
+export const HelpHintContext = createContext({ show: () => {}, aside: null })

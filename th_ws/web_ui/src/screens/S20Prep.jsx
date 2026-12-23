@@ -43,7 +43,7 @@ import { useTrigger } from '../ros/useTrigger.js'
 import { useSetFlag, TRACKER_FLAG } from '../ros/useSetFlag.js'
 import { trackerStopAllowed } from '../modes/trackerControlPolicy.js'
 import { mapOrParamOpAllowed } from '../modes/stopOnlyGuard.js'
-import { useOnsitePins } from '../ros/useOnsitePins.js'
+import { useOnsitePinsState } from '../ros/useOnsitePins.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
@@ -59,6 +59,11 @@ import { useMapSessionStatus } from '../ros/useMapSessionStatus.js'
 import { useVenueMapRotationPublisher } from '../ros/useVenueMapRotationPublisher.js'
 import { useStdTrigger } from '../ros/useStdTrigger.js'
 import { useStdSetBool } from '../ros/useStdSetBool.js'
+import { useSystemEffect } from '../ros/useSystemEffect.js'
+import { useGuideBand } from '../shell/guideBand.js'
+import { usePrepGuide } from './usePrepGuide.js'
+import { useVenueSaveSeq } from './useVenueSaveSeq.js'
+import { prepGuideView } from './prepGuideView.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
 import JogConsole from '../parts/JogConsole.jsx'
@@ -145,7 +150,7 @@ export default function S20Prep() {
       setTrackerErr(UNKNOWN_REASON_LABEL)
     }
   }
-  const pins = useOnsitePins(ros)
+  const { pins, received: pinsReceived } = useOnsitePinsState(ros)
   const personTargets = usePersonTargets(ros)
   const personStatus = usePersonStatus(ros)
   const scan = useScan(ros)
@@ -242,6 +247,8 @@ export default function S20Prep() {
   const [reregTargetId, setReregTargetId] = useState(null)
   // 順番を決める（押した順に番号 →「決める」。R-5 の order_ids で機体へ送る）。
   const [ordering, setOrdering] = useState(null)
+  const [orderSeq, setOrderSeq] = useState(0) // 順番を機体が受け付けた回数
+  const saveSeq = useVenueSaveSeq({ mapSession, effect: useSystemEffect(ros) })
 
   const stateName = state?.state ?? null
   const isRegister = stateName === 'REGISTER'
@@ -254,6 +261,13 @@ export default function S20Prep() {
   // 入口（地図作成が止まっている間）は札「準備中」（モックアップの entry。機体の状態 MAPPING だけでは入口か分からない）
   useHeaderChip(showMap ? null : S20_ENTRY_CHIP)
   const returning = stateName === 'RETURN'
+  // 手順の案内（D140）。登録・順番・保存が済んだかは、押したことではなく機体の応答で決める
+  const prepGuide = usePrepGuide({
+    showMap, pins, pinsReceived, unsaved, returning,
+    saved: stateName === 'SAVED', saveSeq: saveSeq.seq, orderSeq,
+  })
+  const guide = prepGuideView(prepGuide.guide, { ordering, hasPins: pins.length > 0, returning })
+  useGuideBand(guide, { onStep: prepGuide.goTo, onAct: prepGuide.advance })
   // #70: 登録中（3 方式とも）の出し分け。人の位置＝REGISTER、いまの姿勢＝呼び出し中、
   // 地図タップ＝タップ中。登録し直し（タップ）は対象ピンの種類で出す。
   const reregPin = reregTargetId != null ? pins.find((p) => p.id === reregTargetId) : null
@@ -530,8 +544,14 @@ export default function S20Prep() {
     sendTrigger('ui.finish')
   }
 
-  function handleSave() {
-    sendTrigger('ui.save')
+  async function handleSave() {
+    saveSeq.pressed()
+    try {
+      const res = await sendTrigger('ui.save')
+      if (!res?.accepted) saveSeq.rejected()
+    } catch {
+      saveSeq.rejected()
+    }
   }
 
   // 対象選択（RadarSelect のタップ）。
@@ -589,10 +609,11 @@ export default function S20Prep() {
 
   async function commitOrdering() {
     if (!ordering || ordering.length === 0) return
-    await editPin({
+    const res = await editPin({
       id: ordering[0], new_name: '', is_delete: false, update_pose: false,
       order_ids: ordering,
     })
+    if (res?.success) setOrderSeq((n) => n + 1)
     setOrdering(null)
   }
 
@@ -1152,6 +1173,8 @@ export default function S20Prep() {
     <div id="s20" className="screen">
       <RunLayout
         opbar={toolbar}
+        onHelp={guide ? prepGuide.stop : prepGuide.start}
+        helpActive={!!guide}
         main={main}
         where={(
           <>
