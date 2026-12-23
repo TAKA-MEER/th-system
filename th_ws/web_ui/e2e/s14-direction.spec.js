@@ -156,7 +156,9 @@ for (const [note, text] of [
 test('一時停止中に経路から離れていれば印で知らせる', async ({ page }) => {
   await openS14(page, 'PAUSE', ST({ localize_quality: 'off_route' }))
   await expect(page.getByTestId('s14-localize-quality')).toContainText('経路から離れています')
-  await expect(page.getByTestId('s14-xtrack')).toHaveCount(0)
+  // D139: 右列 ① は印のまま。ずれは地図の左上に残る
+  await expect(page.getByTestId('s14-heading')).toHaveCount(0)
+  await expect(page.getByTestId('s14-xtrack')).toBeVisible()
 })
 
 test('画面とヘルプに「順再生」「逆再生」を出さない', async ({ page }) => {
