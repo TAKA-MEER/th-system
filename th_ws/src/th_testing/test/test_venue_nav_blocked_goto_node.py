@@ -263,9 +263,7 @@ class TestVenueNavBlockedGoto(BlockedHoldBase):
         ev.event = 'evt.blocked'
         ev.source_node = 'venue_navigator'
         ev.arg_json = '{"reason": "compute_failed"}'
-        self.pub_event.publish(ev)
-        self._sleep(1.0)
-        self.assertEqual(self._mode_state(), ('PANEL_NAV', 'NAV'))
+        self._assert_never_blocked_by(ev)
 
     # ── 受け付け待ちの残り再送（プローブ）を残さない ───────
     def _probe_in_flight(self):
@@ -314,8 +312,16 @@ class TestVenueNavBlockedGoto(BlockedHoldBase):
         ev.event = 'evt.blocked'
         ev.source_node = 'venue_navigator'
         ev.arg_json = '{"reason": "compute_failed"}'
+        self._assert_never_blocked_by(ev)
+
+    def _assert_never_blocked_by(self, ev):
+        """ev を送ったあと一度も BLOCKED にならない。誤って落ちても走行中の
+        追従を見た再確認が evt.unblocked ですぐ戻すので、履歴で見る。"""
+        with self._lock:
+            i = len(self.states)
         self.pub_event.publish(ev)
-        self._sleep(1.0)
+        self._sleep(1.5)
+        self.assertNotIn(('PANEL_NAV', 'BLOCKED'), self._snap_states()[i:])
         self.assertEqual(self._mode_state(), ('PANEL_NAV', 'NAV'))
 
     # ── 同じ行き先・別の道を探す ─────────────────────────
