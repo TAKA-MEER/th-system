@@ -168,7 +168,7 @@ const DEMO_ANNOUNCEMENTS = [
     { auto: AUTO.WIRED }),
   entry('N35', D, 'SUMMONING 離脱でキャンセル', '呼び寄せ中止', 1.02,
     { auto: AUTO.WIRED }),
-  entry('N36', D, '配電盤への移動開始', '配電盤 1 へ移動', 1.78,
+  entry('N36', D, '地点への移動開始', '地点 1 へ移動', 1.55,
     { auto: AUTO.WIRED }),
   entry('N37', D, 'Nav2 走行中の進捗', '残り 3 メートル', 1.97,
     { note: 'Nav2 の距離フィードバックを WebUI が購読していない' }),

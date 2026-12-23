@@ -133,7 +133,7 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 | 項目 | 内容 |
 | --- | --- |
 | sub | `/system/state` / `/person/targets` / `/scan_filtered` / `/odometry/filtered`（途絶時は `/odom`。`odom_source.py`） |
-| pub | `/cmd_vel_behavior` / `/system/event` / **`/follow/trail`・`/follow/path`**（2026-12-18。§1.4.2） |
+| pub | `/cmd_vel_behavior` / `/system/event` / **`/follow/trail`・`/follow/path`**（2026-12-18。§1.4.2） / **`/follow/hold`**（D147・D148。§1.4.2） |
 | 走る状態 | `CONFIRM`（旋回のみ）／ `RUN`。ほかの状態では 0 まで減速してから黙る（`replay_runner` と同じ） |
 | レート | 20 Hz |
 
@@ -195,6 +195,15 @@ follow_start_hold_ms 継続してから、はじめて速度指令を出す
 | `/follow/path` | `nav_msgs/Path` | `base_link` | **機体がたどる経路**（帯の中でずらしたときはずらした道）を、いまの姿勢で機体基準に直したもの。レーダーの描画用 | 同上 |
 
 QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿勢との合成を画面でしない）。
+
+**止まった理由と止めている物の点**（D147・D148。走り方・止まり方は変えない）:
+
+| トピック | 型 | 中身 | 周期 |
+| --- | --- | --- | --- |
+| `/follow/hold` | `FollowHold` | `reason` は `""`／`obstacle`（`obstacle_hold` を含む）／`person_close`。`no_scan`・`no_pose`・`no_target`・記録待ち（`record_waiting`）は `""`。`points` は `obstacle` のときだけ、いまの横ずれの道に当たった点（`base_link`。対象の脚は除く。近い順に 64 点まで）。塞がりが解けて待つ間は空 | `CONFIRM`／`RUN` の役の間 5 Hz。理由が変わったら待たずに出す。役から外れたら（`PAUSE`・モード変更など）`""` を 1 回出して黙る |
+
+点は、全候補が塞がれたと決めた周期に、同じ判定（`_path_blocked`）をいまの横ずれでもう一度だけ呼んで集める。
+塞がれていない周期の計算は変わらない。QoS は reliable・depth 1（latched にしない）。画面は受信が途絶えたら理由を捨てる。
 
 ### 1.4.3 帯の中で避ける（2026-12-18。spec Spec-transit §0.3）
 

@@ -12,20 +12,15 @@ const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => 
   e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]))
 const rel = (f) => relative(SRC, f).replaceAll('\\', '/')
 
-// 例外（理由つき）。N36 の 2 文は読み上げの音声（mp3）と一緒に直すもので、別の担当
-// （feat/place-robot）が受け持つ。その直しが入れば、この例外は何にも当たらなくなる。
-const ALLOWED = { 'voice/announcements.js': ['配電盤への移動開始', '配電盤 1 へ移動'] }
-
 test('src の文字列・JSX の文（コメントは除く）に「配電盤」「盤」が無い', () => {
   const bad = []
   const targets = files(SRC).filter((f) => /\.(jsx?|json)$/.test(f))
   assert.ok(targets.length > 100, `調べたファイルが少なすぎる: ${targets.length}`)
   for (const f of targets) {
     // esbuild に通すとコメントが落ちる
-    let code = transformSync(readFileSync(f, 'utf8'), {
+    const code = transformSync(readFileSync(f, 'utf8'), {
       loader: f.endsWith('.json') ? 'json' : 'jsx', charset: 'utf8', legalComments: 'none', minifyWhitespace: true,
     }).code
-    for (const s of ALLOWED[rel(f)] ?? []) code = code.replaceAll(s, '')
     for (const m of code.matchAll(/.{0,30}盤.{0,30}/g)) bad.push(`${rel(f)}: ${m[0]}`)
   }
   assert.deepEqual(bad, [])

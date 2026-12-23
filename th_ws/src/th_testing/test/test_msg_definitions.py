@@ -55,7 +55,7 @@ NEW_MSGS = [
     'SystemState', 'StateEvent', 'ActiveScreen', 'LimiterStatus',
     'WaitClearStatus', 'RouteList', 'LinkQuality', 'ParamsStatus',
     'PersonTargets', 'Pin', 'PinList', 'RouteInfo', 'RouteStatus',
-    'MapSessionStatus', 'CheckStatus', 'CalibStatus', 'PinWarning',
+    'MapSessionStatus', 'CheckStatus', 'CalibStatus', 'PinWarning', 'FollowHold',
 ]
 
 # M3: 既存の 9 msg・5 srv のうち FaultStatus.msg と PersonStatus.msg 以外は

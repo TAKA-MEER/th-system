@@ -1329,10 +1329,10 @@ class VenueNavigator(Node):
         goal = self._panel_goal_of(request.panel_id)
         if goal is None:
             response.success = False
-            response.message = f'ピンが見つかりません: {request.panel_id}'
+            response.message = 'ピンが見つかりません'
             return response
         response.success = True
-        response.message = f'ゴール設定: {request.panel_id}'
+        response.message = '行き先を設定しました'
         if select_pin_is_tentative(self._mode):
             self._proposed_goal = goal
             self._proposed_at = self._now()

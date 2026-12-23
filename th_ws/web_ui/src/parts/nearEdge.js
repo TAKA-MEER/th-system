@@ -97,6 +97,28 @@ export function maxStage(near) {
   return Math.max(0, ...SIDES.map((s) => near[s]?.stage ?? 0))
 }
 
+// 機体を止めている物の側（D148）。離れていても 1 段目として出す。近ければ近い方の段のまま。
+export function withBlocking(near, blockingPoints) {
+  if (!blockingPoints.length) return near
+  const out = { ...near }
+  for (const p of blockingPoints) {
+    const side = sideOf(p.x, p.y)
+    if (!out[side]) out[side] = { stage: 1, distM: outlineDistance(p.x, p.y) }
+  }
+  return out
+}
+
+// 縁の四角。外形（中心 cx, cy・半辺 half）の辺に沿わせ、太さ t のうち out の割合を外へ出す。
+// extra は両端へ伸ばす長さの和。
+export function edgeRect(side, { cx, cy, half, t, out = 1, extra = 0 }) {
+  const len = 2 * half + extra
+  const o = half + t * out
+  if (side === 'front') return { x: cx - len / 2, y: cy - o, width: len, height: t }
+  if (side === 'back') return { x: cx - len / 2, y: cy + o - t, width: len, height: t }
+  if (side === 'left') return { x: cx - o, y: cy - len / 2, width: t, height: len }
+  return { x: cx + o - t, y: cy - len / 2, width: t, height: len }
+}
+
 // どれかの側が新しく出た・段が上がった。
 export function stageRose(prev, near) {
   return SIDES.some((s) => (near[s]?.stage ?? 0) > (prev?.[s]?.stage ?? 0))

@@ -317,6 +317,7 @@ def derive_limits(screens, now_ms, p):
 | **`CheckStatus.msg`** | `Header header` / `string item` / `string result`（`OK`/`WARN`/`NG`/`UNKNOWN`） / `string detail` / `string next_screen` / `string basis_json`（判定の根拠。JSON 配列 `{key,value,threshold,unit,cmp,ok}`。最終判定のときだけ。ラベルは WebUI の i18n） | 始業点検 4 項目 |
 | **`CalibStatus.msg`** | `Header header` / `string item` / `string step` / `string result` / `string preview_before` / `string preview_after` / `string detail` | 校正ウィザード |
 | **`PanelProgress.msg`** | `Header header` / `string[] visited_ids`（着いたことのある配電盤。順番の並び） / `string last_id`（最後に着いた配電盤） / `string next_kind`（`PANEL`/`HOME`/`""`） / `string next_id` | `pin_registrar` → WebUI（latched）。「次の配電盤」は機体が決め、画面は表示して送るだけ（D126・D127） |
+| **`FollowHold.msg`** | `Header header`（stamp は判定に使った時刻、frame は `base_link`） / `string reason`（`""`＝止まっていない ／ `obstacle`＝物で止まっている。塞がりが解けて待つ 0.5 秒も含む ／ `person_close`＝対象の人に近づいて止まっている） / `geometry_msgs/Point32[] points`（`obstacle` のとき、止めている物の点。x=前・y=左。近い順に 64 点まで。ほかは空） | `follow_runner` → WebUI（`/follow/hold`。D147・D148） |
 | **`PinWarning.msg`** | `bool active` / `string kind` / `float32 nearest_m` / `float32 min_m` / `float32 retreat_x` / `float32 retreat_y` / `float32 retreat_yaw` / `bool retreat_ok`（退避後の座標が壁から離れるか。退避後が `min_m` 以上か、距離が地図の 1 マス以上増える場合だけ true。false のとき画面は「壁から離して登録」を出さない。#74 で末尾に追加） | `pin_registrar` → WebUI（latched）。登録座標が壁（global costmap の 253 帯）に近すぎるときの警告。`WS-9AB`（2026-09-10）で新設 |
 | **`MeasureStatus.msg`** | `Header header` / `string interface_version` / `string mode` / `string state` / `bool working` / `bool link_ok` / `bool pose_valid` / `string map_instance_id` / `float64 x` / `float64 y` / `float64 yaw`（map フレーム） / `string pending_command_id` / `string pending_command` / `string pause_reason` / `bool blocked` / `bool reentry_required`（自己位置を見失ったあと入り直すまで true） / `float32 v_limit_mps` / `float32 w_limit_radps` | **本システム → 測定機能。**[measure](DetailedDesign-measure.md) §3.3。2026-11-04（fk 確認済み） |
 | **`MeasureResult.msg`** | `Header header` / `string command_id` / `string command` / `string result`（`ARRIVED`/`DONE`/`CANCELLED`。`FAILED` は予約） / `string reason` | **受けた指示に必ず 1 回だけ出す**（[measure](DetailedDesign-measure.md) §3.2）。2026-11-04（案） |
@@ -462,6 +463,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/person/targets` | `PersonTargets` | 候補一覧＋選択中を 1 本に |
 | **`/follow/trail`** | `nav_msgs/Path`（`odom`） | 追従で人の通った軌跡のうち機体の添字から先。発行者 `follow_runner`。reliable, depth 1, 5 Hz（DetailedDesign-transit §1.4.2。2026-12-18） |
 | **`/follow/path`** | `nav_msgs/Path`（`base_link`） | 追従で機体がたどる経路（帯の中でずらした道を含む）。発行者 `follow_runner`。レーダーの描画用。reliable, depth 1, 5 Hz（同上） |
+| **`/follow/hold`** | `FollowHold` | 追従が止まった理由と、止めている物の点。発行者 `follow_runner` だけ。reliable, depth 1（latched にしない）。`CONFIRM`／`RUN` の役の間 5 Hz、理由が変わったら待たずに出し、役から外れたら `reason=""` を 1 回出して黙る（DetailedDesign-transit §1.4.2） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 

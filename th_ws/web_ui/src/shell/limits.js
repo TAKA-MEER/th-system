@@ -185,10 +185,22 @@ export function operationCardLayout(mode, attributes) {
 //   2. ZERO_STALE は理由から外した。操作者に打つ手が無いうえ、RUN に入った直後
 //      に一瞬出て点滅する。ノードが死んだ場合は経路状態やフォルトが先に出る。
 //
-// stopReason(state, limiterStatus, fault, attributes)
-//   -> 'estop'|'fault'|'presence'|'obstacle'|'uncalibrated'|'blocked'|null
+// D147: 追従が自分から止まった理由（/follow/hold。ros/useFollowHold.js の返り値）。
+// 追従走行・教示（追従）だけに効く。届いていない・途絶（null）や理由が空なら null で、
+// そのときは安全装置の STOP だけで決める。
+export const FOLLOW_MODES = ['FOLLOW', 'TEACH_FOLLOW']
+export function followStopKind(state, followHold) {
+  if (!FOLLOW_MODES.includes(state?.mode)) return null
+  const reason = followHold?.reason
+  return reason === 'obstacle' || reason === 'person_close' ? reason : null
+}
+
+// stopReason(state, limiterStatus, fault, attributes, followHold)
+//   -> 'fault'|'presence'|'obstacle'|'person_close'|'uncalibrated'|'blocked'|null
+// 'person_close'（対象の人に近づいて止まっている）は帯に文を出さない。安全装置が
+// 対象の脚で STOP を出していても障害物と書かないための種類。
 // null は「出さない」。厳しい順に判定する。
-export function stopReason(state, limiterStatus, fault, attributes) {
+export function stopReason(state, limiterStatus, fault, attributes, followHold = null) {
   if (!state) return null
   // 2026-09-09 実機フィードバック「動かない。失敗理由も出ない」: venue_navigator
   // が Nav2 の経路計画そのものに失敗すると mode はそのまま state だけ BLOCKED
@@ -215,9 +227,10 @@ export function stopReason(state, limiterStatus, fault, attributes) {
   // （zone=NA かつ speed_limit=stop）。WS-9R 以降ここに落ちるのは
   // 「アプリが前面に無い」か「接続が切れている」ときだけ。
   if (state.zone === 'NA' && state.speed_limit === 'stop') return 'presence'
-  if (!limiterStatus) return null
-  if (limiterStatus.action === 'STOP') return 'obstacle'
-  if (limiterStatus.action === 'BLOCKED_UNCALIBRATED') return 'uncalibrated'
+  if (limiterStatus?.action === 'BLOCKED_UNCALIBRATED') return 'uncalibrated'
+  const follow = followStopKind(state, followHold)
+  if (follow) return follow
+  if (limiterStatus?.action === 'STOP') return 'obstacle'
   return null
 }
 
@@ -256,20 +269,25 @@ export function obstacleHoldReason({
 export const OBSTACLE_WAIT_STATES = ['RUN', 'NAV', 'RETURN', 'ADJUST']
 export const OBSTACLE_WAIT_HOLD_MS = 500
 
-// waitingChip({ state, limiterStatus, faultActive, nowMs, prev })
+// waitingChip({ state, limiterStatus, faultActive, nowMs, prev, followHold })
 //   -> { shown, active, hold }
 // shown: 「障害物待ち」を出すか。active: いま STOP で出している最中か。
 // hold: 次の描画に prev として渡す { key, untilMs }（保ちの終わり。無ければ null）。
 // 異常の間・在席未確認（zone=NA かつ speed_limit=stop）の間は出さない（保ちも捨てる）。
+// 追従の理由（D147）は obstacle を安全装置の STOP と同じに扱い、person_close では
+// STOP でも出さない（対象の脚を障害物と呼ばない）。
 export function waitingChip({
   state = null, limiterStatus = null, faultActive = false, nowMs = 0, prev = null,
+  followHold = null,
 } = {}) {
   if (faultActive) return { shown: false, active: false, hold: null }
   const stateName = state?.state ?? null
   if (!OBSTACLE_WAIT_STATES.includes(stateName)) return { shown: false, active: false, hold: null }
   if (state.zone === 'NA' && state.speed_limit === 'stop') return { shown: false, active: false, hold: null }
   const key = `${state.mode}:${stateName}`
-  if (limiterStatus?.action === 'STOP') {
+  const follow = followStopKind(state, followHold)
+  if (follow === 'person_close') return { shown: false, active: false, hold: null }
+  if (follow === 'obstacle' || limiterStatus?.action === 'STOP') {
     return { shown: true, active: true, hold: { key, untilMs: nowMs + OBSTACLE_WAIT_HOLD_MS } }
   }
   if (prev && prev.key === key && nowMs < prev.untilMs) {
