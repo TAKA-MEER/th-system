@@ -221,20 +221,30 @@ test('入口から閉じるまで。押しただけ・失敗の応答では進�
   await expect.poll(() => frames(page)).toEqual(['s20-order-start'])
 
   // 順番: 失敗の応答では進まない
-  const order = async (success) => {
-    await page.evaluate((s) => { window.__thTestEditPin = { success: s, message: '' } }, success)
-    await page.getByTestId('s20-order-start').click()
-    await expect.poll(() => frames(page)).toEqual([])
-    await page.getByTestId('s20-map-pin-p2').click()
-    await expect.poll(() => frames(page)).toEqual(['s20-order-commit'])
-    await page.getByTestId('s20-map-pin-p1').click()
+  await page.getByTestId('s20-order-start').click()
+  await expect.poll(() => frames(page)).toEqual([])
+  await page.getByTestId('s20-map-pin-p2').click()
+  await expect.poll(() => frames(page)).toEqual(['s20-order-commit'])
+  await page.getByTestId('s20-map-pin-p1').click()
+  const failed = page.getByTestId('s20-reg-here-msg')
+  for (const [stub, text] of [
+    [{ success: false, message: 'ピン p2 が見つかりません' }, 'ピン p2 が見つかりません'],
+    [{ success: false, message: '' }, '順番を変えられませんでした。もう一度「決める」を押してください'],
+    ['reject', '順番を変えられませんでした。もう一度「決める」を押してください'],
+  ]) {
+    await page.evaluate((s) => { window.__thTestEditPin = s === 'reject' ? () => Promise.reject(new Error('x')) : s }, stub)
     await page.getByTestId('s20-order-commit').click()
-    await expect(page.getByTestId('s20-order-band')).toHaveCount(0)
+    await expect(failed).toHaveText(text)
+    // 押した順は残り、そのまま押し直せる
+    await expect(page.getByTestId('s20-order-count')).toContainText('順番 2 / 2')
+    await expectStep(page, 3)
   }
-  await order(false)
-  await page.waitForTimeout(200)
-  await expectStep(page, 3)
-  await order(true)
+  await page.evaluate(() => { window.__thTestEditPin = { success: true, message: '' } })
+  await page.getByTestId('s20-order-commit').click()
+  await expect(page.getByTestId('s20-order-band')).toHaveCount(0)
+  await expect(failed).toHaveCount(0)
+  expect(await page.evaluate(() => window.__thOnsiteServiceCalls.filter((c) => c.request.order_ids).map((c) => c.request.order_ids.join())))
+    .toEqual(Array(4).fill('p2,p1'))
   await expectStep(page, 4)
   await expect.poll(() => frames(page)).toEqual(['save'])
 
@@ -275,6 +285,15 @@ test('保存済みから保存し直しても、機体の応答で済みにな�
   await expectStep(page, 4)
   await set(page, '__thSetTestMapSession', VENUE({ dirty: false }))
   await expect(guide(page)).toHaveAttribute('data-phase', 'finished')
+})
+
+test('保存のあとに地図が未保存になったら、4 の ✓ が外れて戻る', async ({ page }) => {
+  await open(page, { step: 'done', state: { state: 'SAVED', unsaved: [] } })
+  await expect(guide(page)).toHaveAttribute('data-phase', 'finished')
+  await setState(page, { state: 'MAPPING', unsaved: ['venue_map'] }) // ピンは変えない
+  await expectStep(page, 4)
+  expect(await doneSteps(page)).toEqual([1, 2, 3])
+  await expect.poll(() => frames(page)).toEqual(['save'])
 })
 
 test('番号で先へも前へも移れ、読み込み直しても続きから出る', async ({ page }) => {
@@ -336,6 +355,7 @@ test('緑の枠は相手を囲み、押下を通す。隠れた相手・戻る�
   expect(f.x + f.width).toBeGreaterThan(mark.x + mark.width)
 
   await setState(page, { state: 'RETURN' })
+  await expect(page.getByTestId('prep-guide-text')).toHaveText('機体が待機場所に戻るまで待つ')
   await page.clock.runFor(500)
   await expect(frame).toHaveCount(0)
 })

@@ -90,7 +90,7 @@ export const CASES = [
   ['S-20 人の位置', 'S20', { ...PREP, state: 'REGISTER' }, ONSITE, [start], ['record', 's20-reg-cancel']],
   ['S-20 壁に近い', 'S20', PREP, { ...ONSITE, __thTestPinWarning: { active: true, nearest_m: 0.2, min_m: 0.35, retreat_ok: true, retreat_x: 3, retreat_y: 2, retreat_yaw: 0 } },
     [start], ['s20-pinwarn-retreat', 's20-pinwarn-place', 's20-reg-cancel']],
-  ['S-20 地図をタップ', 'S20', PREP, ONSITE, [start, tid('s20-method-tap'), tid('s20-reg-panel'), 'drag'], ['s20-maptap-confirm', 's20-reg-cancel']],
+  ['S-20 地図をタップ', 'S20', PREP, ONSITE, [start, tid('s20-method-tap'), tid('s20-reg-panel'), 'drag'], ['s20-maptap-confirm', 's20-maptap-cancel']],
   ['S-21 会場地図なし', 'S21', { mode: 'AT_HOME', ...T }, { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } }, [], ['venueOpen']],
   ['S-21 待機', 'S21', { mode: 'AT_HOME', ...T }, VENUE, [], ['finish', 'tracker', 'nextPanel', 'destHome', 'summon', 'manual', 'measure', 'camera', ...MAPKEYS]],
   ['S-21 ピン', 'S21', { mode: 'AT_HOME', ...T }, VENUE, [tid('s21-map-pin-p2')], ['pinGo']],

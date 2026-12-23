@@ -16,7 +16,7 @@ export const HELP_ART = {
   's14-speed': 'speed3', 's14-reselect': 'reselect',
 
   's20-start-map': 'startMap', 's20-resume': 'resume', 's20-reset': 'resetAll', 's20-method': 'method',
-  's20-reg-home': 'home', 's20-reg-panel': 'panel', 's20-reg-cancel': 'regCancel', 's20-maptap-confirm': 'tapPlace',
+  's20-reg-home': 'home', 's20-reg-panel': 'panel', 's20-reg-cancel': 'regCancel', 's20-maptap-cancel': 'regCancel', 's20-maptap-confirm': 'tapPlace',
   's20-pinwarn-retreat': 'retreat', 's20-pinwarn-place': 'nearPlace',
   's20-order-start': 'order', 's20-order-commit': 'orderDone', 's20-order-redo': 'redo', 's20-order-cancel': 'orderCancel',
   's20-return-home': 'ret', 's20-pin-rename': 'rename', 's20-pin-reregister': 'reregister', 's20-pin-delete': 'pinDelete',

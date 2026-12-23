@@ -25,6 +25,12 @@ test('順番を決める間は、次に押す所だけを指す', () => {
   assert.deepEqual(prepGuideView({ ...g, panelCount: 1 }).targets, [])
 })
 
+test('待機場所へ戻る途中は、待つと言う', () => {
+  for (const step of [1, 2, 3, 4]) {
+    assert.equal(prepGuideView(G({ step, panelCount: 2 }), { returning: true }).text, '機体が待機場所に戻るまで待つ')
+  }
+})
+
 test('保存できた知らせは、押したあとに届いた未保存なしの会場地図だけ', () => {
   const before = { slot: 'VENUE', dirty: true, instance_id: 'a', view_rotation_deg: 0 }
   const ok = { ...before, dirty: false }

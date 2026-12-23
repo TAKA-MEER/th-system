@@ -394,3 +394,14 @@ for (const [dir, viewport] of [['横長', { width: 1280, height: 720 }], ['縦�
     }
   })
 }
+
+test('「？」の一言は、画面を移ったらすぐ消える', async ({ page }) => {
+  await open(page, 'S01', 'IDLE', 'NONE')
+  await page.getByTestId('help-q').click()
+  const hint = page.locator('#stateBand [data-key="help_hint"]')
+  await expect(hint).toBeVisible()
+  await setTestState(page, { mode: 'MANUAL', state: 'PAUSE' })
+  await page.clock.runFor(100)
+  await expect(page.locator('#s11')).toBeVisible()
+  await expect(hint).toHaveCount(0)
+})

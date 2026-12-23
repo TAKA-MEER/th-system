@@ -636,6 +636,7 @@ export const S20_ORDER_NEXT = (n) => `${n} 番目の配電盤を押す`
 export const S20_ORDER_DONE = 'すべて決めました'
 export const S20_ORDER_COMMIT = '決める'
 export const S20_ORDER_REDO = 'やり直す'
+export const S20_ORDER_FAILED = '順番を変えられませんでした。もう一度「決める」を押してください'
 export const S20_PIN_CLOSE = '閉じる'
 export const S20_PIN_ORDER_POS = (i, total) => `順番 ${i} / ${total}`
 export const S20_PIN_PREV = '前へ'

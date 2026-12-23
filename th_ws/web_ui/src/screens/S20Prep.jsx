@@ -96,7 +96,7 @@ import {
   S20_METHOD_PERSON, S20_METHOD_POSE, S20_METHOD_TAP,
   S20_REG_HOME_SHORT, S20_REG_PANEL_SHORT, S20_RESUME, S20_RESUME_HINT, S20_START_MAPPING,
   S20_ENTRY_REMAINING, S20_RETURN_HOME_SHORT, S20_MAP_GATE_MSG,
-  S20_PIN_COUNT, S20_RESERVED_NOTE, S20_ORDER_START, S20_ORDER_COUNT,
+  S20_PIN_COUNT, S20_RESERVED_NOTE, S20_ORDER_FAILED, S20_ORDER_START, S20_ORDER_COUNT,
   S20_ORDER_NEXT, S20_ORDER_DONE, S20_ORDER_COMMIT, S20_ORDER_REDO,
   S20_PIN_CLOSE, S20_PIN_ORDER_POS, S20_PIN_PREV, S20_PIN_NEXT,
   S20_TAPMODE_MSG,
@@ -604,16 +604,26 @@ export default function S20Prep() {
   // 順番を決める: 押した順に番号 →「決める」（押さなかった盤は現在の順のまま後ろへ。D64）。
   function startOrdering() {
     setSelectedPinId(null)
+    setHereMsg(null)
     setOrdering([])
   }
 
   async function commitOrdering() {
     if (!ordering || ordering.length === 0) return
-    const res = await editPin({
-      id: ordering[0], new_name: '', is_delete: false, update_pose: false,
-      order_ids: ordering,
-    })
-    if (res?.success) setOrderSeq((n) => n + 1)
+    setHereMsg(null)
+    let res = null
+    try {
+      res = await editPin({
+        id: ordering[0], new_name: '', is_delete: false, update_pose: false,
+        order_ids: ordering,
+      })
+    } catch { /* 送れなかった。下で断られたときと同じに扱う */ }
+    if (!res?.success) {
+      // 押した順は残し、理由を見て押し直せるようにする
+      setHereMsg({ ok: false, text: res?.message || S20_ORDER_FAILED })
+      return
+    }
+    setOrderSeq((n) => n + 1)
     setOrdering(null)
   }
 
@@ -929,12 +939,12 @@ export default function S20Prep() {
           </ReasonButton>
         </HelpTip>
         <HelpTip helpKey="s20-order-redo" flat>
-        <button type="button" className="btn" data-testid="s20-order-redo" disabled={ordering.length === 0} onClick={() => setOrdering([])}>
+        <button type="button" className="btn" data-testid="s20-order-redo" disabled={ordering.length === 0} onClick={startOrdering}>
           {S20_ORDER_REDO}
         </button>
         </HelpTip>
         <HelpTip helpKey="s20-order-cancel" flat>
-        <button type="button" className="btn" data-testid="s20-order-cancel" onClick={() => setOrdering(null)}>
+        <button type="button" className="btn" data-testid="s20-order-cancel" onClick={() => { setOrdering(null); setHereMsg(null) }}>
           {S20_PIN_CANCEL}
         </button>
         </HelpTip>
@@ -1002,7 +1012,7 @@ export default function S20Prep() {
           reason={pendingShort ? S20_MAPTAP_SHORT : null} reasonTestId="s20-maptap-confirm-reason"
           onClick={handleMapTapCommit}>{S20_MAPTAP_CONFIRM}</ReasonButton>
         </HelpTip>
-        <HelpTip helpKey="s20-reg-cancel" flat>
+        <HelpTip helpKey="s20-maptap-cancel" flat>
         <button type="button" className="btn" data-testid="s20-maptap-cancel" onClick={cancelTap}>{S20_MAPTAP_CANCEL}</button>
         </HelpTip>
       </div>
