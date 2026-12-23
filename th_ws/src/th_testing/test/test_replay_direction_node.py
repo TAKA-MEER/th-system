@@ -367,6 +367,9 @@ class TestReplayDirectionNode(unittest.TestCase):
         assert not st.at_end
         assert len(self.opens) == 1, self.opens
         self._assert_near(self.opens[0], _END, 0.3, '読み直しの姿勢')
+        # D139: 残りは向かう端まで（終点にいて始点へ＝経路の全長）。
+        self._wait_status(lambda s: abs(s.remaining_m - (_END[0] - _START[0])) < 0.3,
+                          '始点まで全長の残り')
 
         self._run_to_arrival()
         self._assert_near(self.true, _START, 0.4, '始点に着く')
@@ -374,6 +377,7 @@ class TestReplayDirectionNode(unittest.TestCase):
                                '着いたら「終点へ」')
         assert not st.at_end and st.robot_end == ''
         assert st.arrived_end == 'start', st
+        assert st.remaining_m == 0.0, st
         self._assert_still(2.0)
 
         # 着いた端へ向かう向きを選び直すと再生は断る。
@@ -453,9 +457,16 @@ class TestReplayDirectionNode(unittest.TestCase):
         self._ok('ui.stop')
         self._wait_state('REPLAY', 'PAUSE')
         self._spin(1.5)
+        self._wait_status(
+            lambda s: abs(s.remaining_m - (_END[0] - self.true[0])) < 0.3,
+            '一時停止中の終点までの残り')
         self._ok('ui.replay_direction', {'reverse': True})
         assert self._state() == ('REPLAY', 'PAUSE')
         self._wait_status(lambda s: s.reverse, '始点へ')
+        self._wait_status(
+            lambda s: s.reverse
+            and abs(s.remaining_m - (self.true[0] - _START[0])) < 0.3,
+            '向きを変えたあとの始点までの残り')
         self._assert_still(1.5)
         assert len(self.opens) == 1, '途中の切り替えは位置を探し直さない'
 
@@ -474,6 +485,9 @@ class TestReplayDirectionNode(unittest.TestCase):
         self._wait_state('REPLAY', 'PAUSE')
         self._spin(1.0)
         assert self.status.reverse, '再開で古い向きに戻った'
+        self._wait_status(
+            lambda s: abs(s.remaining_m - (self.true[0] - _START[0])) < 0.4,
+            '再開の読み込み直しのあとの残り')
         self._run_to_arrival()
         self._assert_near(self.true, _START, 0.4, '引き返して始点に着く')
 
@@ -498,6 +512,10 @@ class TestReplayDirectionNode(unittest.TestCase):
         #   始点側と決め直して逆向きになる）。
         self._ok('ui.replay_direction', {'reverse': False})
         self._wait_state('REPLAY', 'LOCALIZE')
+        self._wait_status(lambda s: s.localize_quality != 'searching'
+                          or s.remaining_m < 0.0, '探す間の残り')
+        assert not (self.status.localize_quality == 'searching'
+                    and self.status.remaining_m >= 0.0), self.status
         self._ok('ui.estop.press')
         self._spin(0.3)
         self._ok('ui.estop.release')

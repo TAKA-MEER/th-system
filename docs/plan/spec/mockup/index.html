@@ -682,6 +682,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* */
 .rtl .rt.armed{background:var(--jis-y,#ffd100);color:#161b22;border-color:#a88a00}
 .tagx{font-size:14px;padding:2px 8px;border:1px solid var(--warn);color:var(--warn-tx);border-radius:999px;font-weight:700}
+.xtrack{position:absolute;left:8px;top:8px;z-index:2;pointer-events:none;font-size:13px;font-weight:700;padding:4px 10px;background:var(--panel);border:1px solid var(--bd-hi);border-radius:6px}
 .maplab{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:24px;font-weight:800;padding:14px 22px;background:var(--panel);border:1px solid var(--bd-hi);border-radius:8px;z-index:2}
 .nearlab{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:22px;font-weight:800;padding:8px 16px;border:3px solid var(--warn);color:var(--warn-tx);background:var(--panel);border-radius:8px;z-index:2;white-space:nowrap}
 .minimap{position:absolute;left:12px;bottom:12px;width:300px;height:200px;border:1px solid var(--bd-hi);border-radius:8px;background:var(--panel);overflow:hidden;z-index:2;cursor:pointer}
@@ -1968,10 +1969,11 @@ function replayView(){
       ${route.noimg?`<div class="oneline" style="text-align:left">始点の印に置いて再生する（途中からの再開はできない）</div>`:''}
       ${btn('proceed','この経路で進む',{cls:'fwd'})}
       ${btn('delRoute', r.delArm ? 'もう一度押すと削除' : '削除',{cls: (r.delArm ? 'caution armed' : ''), help:'delroute'})}</div></div></div>`
+  if (s==='run'||s==='paused'||s==='end') main += `<div class="xtrack">ずれ ${s==='end'?'0.02':'0.08'} m　最大 0.21 m</div>`
   if (s==='loading') main += `<div class="maplab">地図を読み込んでいます 0 秒</div>`
   const Q = {search:['warn','探しています'], notfound:['ng','見つかりません'], far:['ng','経路から離れています'], ready:['ok','位置が決まりました']}
   const where = Q[s] ? `<span class="mkline">${mk(Q[s][0])}${Q[s][1]}</span>`
-    : (s==='run'||s==='paused') ? `<span>ずれ</span><b>いま 0.08 m　最大 0.21 m</b>`
+    : (s==='run'||s==='paused') ? `<span>終点へ</span><b>残り 8.3 m</b>`
     : s==='end' ? `<span>${route.name}</span><b>終点</b>` : s==='loading' ? `<span>${route.name}</span>` : ''
   const why = {select:'経路を選んでから', loading:'地図を読み込んでいます', search:'位置を探しています', notfound:'位置が見つかりません。経路の近くに置き直すか「地図全体から探す」', far:'経路から離れています。経路の近く（2 m 以内）に置き直す'}[s] || ''
   let stop='cur', run='dis'

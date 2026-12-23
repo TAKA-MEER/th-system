@@ -453,9 +453,10 @@ export const S14_POINTS = '点数'
 export const S14_SPEED_TITLE = '再生速度'
 // 経路からのずれ（Spec-webui.md §3.7 / Spec-transit.md §4.4）。
 // 走行中、現在位置が経路から横にどれだけ外れているか [m] とこの再生での最大値。
+// 地図の左上に小さく出し続ける（着いても消さない。D139）。
 export const S14_XTRACK_TITLE = 'ずれ'   // モックアップの ① と同じ語（値と 1 行に収める）
 export const S14_XTRACK_EMPTY = '--'
-export const S14_XTRACK_VALUE = (nowM, maxM) => `いま ${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
+export const S14_XTRACK_VALUE = (nowM, maxM) => `${nowM.toFixed(2)} m　最大 ${maxM.toFixed(2)} m`
 // 初期姿勢の確度（W-01 P3 / DetailedDesign-transit-localize-options.md §4）。
 // /route/status（RouteStatus）の localize_quality を数値なしの 2 値＋目安文に写す。
 // 数値を出さないのは設計判断（数値の意味を試験員に説明できないため）。

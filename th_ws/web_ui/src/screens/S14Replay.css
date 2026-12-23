@@ -69,9 +69,15 @@
 #s14 .s14-guide{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* 地図の更新の切り替えは出さない（使えない間。§3.3 (c)）。 */
+/* 地図の上の縦の並び: 左上のずれ（D139）と、中央の帯（#52）。地図の操作は通す。
+   地図の SVG の外に置くので、回転・拡大で動かない。 */
+#s14 .s14-map-top{position:absolute;left:8px;right:8px;top:8px;z-index:4;pointer-events:none;
+  display:flex;flex-direction:column;gap:6px}
+#s14 .s14-xtrack{align-self:flex-start;max-width:100%;background:var(--panel);color:var(--tx);
+  border:1px solid var(--bd-hi);border-radius:6px;padding:4px 10px;
+  font-size:calc(var(--fs) * .75);font-weight:700;font-variant-numeric:tabular-nums}
 /* #52: 終わりの端の文は地図の上の帯（地図の大きさ・ボタン位置は変えない） */
-#s14 .s14-atend-band{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;
-  max-width:min(92%,640px);background:var(--panel);color:var(--tx);border:2px solid var(--jis-y);
+#s14 .s14-atend-band{align-self:center;max-width:min(100%,640px);pointer-events:auto;background:var(--panel);color:var(--tx);border:2px solid var(--jis-y);
   border-radius:8px;padding:8px 12px;font-weight:700;font-size:calc(var(--fs) * .95);text-align:center}
 
 /* 縦長は左の列（どこへ・停止│走行・操作）に「進む向き」を足すと高さが手動の枠（330）を超え、主表示が縮む。
