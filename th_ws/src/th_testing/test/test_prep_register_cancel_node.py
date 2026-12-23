@@ -12,6 +12,9 @@ PREP/REGISTER で ui.cancel を送ると、ピンを立てずに PREP/MAPPING �
 
 変異: transitions.yaml の T-PREP-21 を消す → a が赤（ui.cancel が拒否される）／
 T-PREP-21 の reject_register を外す → a が赤（2 点目が受け付けられる）。
+
+d〜j: 壁の警告の判断待ち（2 点指示）が古いまま残らないこと。壁は x >= 3.0 の地図を流し、
+①を (2.8, 0) に記録して警告を出す（他の試験の (1, 0) は壁から遠い）。
 """
 import json
 import os
@@ -30,10 +33,12 @@ import launch_testing
 import launch_testing.actions
 
 from geometry_msgs.msg import Point, TransformStamped
+from nav_msgs.msg import OccupancyGrid
 from std_msgs.msg import Bool
-from th_system_msgs.msg import (FaultStatus, PersonStatus, PersonTargets, PinList,
+from th_system_msgs.msg import (FaultStatus, MapSessionStatus, PersonStatus,
+                                PersonTargets, PinList, PinWarning, StateEffect,
                                 SystemState)
-from th_system_msgs.srv import TwoPointPress, UiTrigger
+from th_system_msgs.srv import ResolvePin, TwoPointPress, UiTrigger
 from tf2_ros import StaticTransformBroadcaster
 
 _LATCHED = QoSProfile(
@@ -102,6 +107,16 @@ class TestPrepRegisterCancel(unittest.TestCase):
         self.node = rclpy.create_node('test_prep_register_cancel_client')
         self._states = []
         self._pins = None
+        self._pin_msgs = []
+        self._warning = None
+        self._guides = []
+        self.node.create_subscription(PinWarning, '/onsite/pin_warning',
+                                      self._on_warning, _LATCHED)
+        self.node.create_subscription(StateEffect, '/system/effect', self._on_effect, 10)
+        self.pub_map = self.node.create_publisher(OccupancyGrid, '/map', _LATCHED)
+        self.pub_session = self.node.create_publisher(
+            MapSessionStatus, '/map_session/status', _LATCHED)
+        self.cli_resolve = self.node.create_client(ResolvePin, '/onsite/resolve_pin')
         self.node.create_subscription(SystemState, '/system/state', self._states.append, _LATCHED)
         self.node.create_subscription(PinList, '/onsite/pins', self._on_pins, _LATCHED)
         self.pub_fault = self.node.create_publisher(FaultStatus, '/safety/fault', 5)
@@ -141,6 +156,14 @@ class TestPrepRegisterCancel(unittest.TestCase):
 
     def _on_pins(self, msg):
         self._pins = len(msg.pins)
+        self._pin_msgs = list(msg.pins)
+
+    def _on_warning(self, msg):
+        self._warning = msg.active
+
+    def _on_effect(self, msg):
+        if msg.name == 'guide':
+            self._guides.append(json.loads(msg.args_json or '{}'))
 
     def _spin(self, d=0.2):
         end = time.time() + d
@@ -245,6 +268,153 @@ class TestPrepRegisterCancel(unittest.TestCase):
         while self._pins == before and time.time() < end:
             self._spin(0.1)
         assert self._pins == before + 1, f'対照でピンが立たない ({before} → {self._pins})'
+
+    # ── 壁の警告の判断待ち（2 点指示）──
+    def _publish_wall_map(self):
+        msg = OccupancyGrid()
+        msg.info.width, msg.info.height = 80, 80
+        msg.info.resolution = 0.05
+        msg.info.origin.position.y = -2.0
+        msg.info.origin.orientation.w = 1.0
+        msg.data = [100 if i >= 60 else 0 for j in range(80) for i in range(80)]
+        self.pub_map.publish(msg)
+        self._spin(0.5)
+
+    def _session(self, instance_id):
+        msg = MapSessionStatus()
+        msg.slot, msg.mode, msg.instance_id = 'VENUE', 'MAPPING', instance_id
+        self.pub_session.publish(msg)
+        self._spin(0.8)
+
+    def _resolve(self, action):
+        req = ResolvePin.Request()
+        req.action = action
+        return self._call(self.cli_resolve, req)
+
+    def _wait_warning(self, active, timeout=6.0):
+        end = time.time() + timeout
+        while self._warning is not active and time.time() < end:
+            self._spin(0.1)
+        return self._warning is active
+
+    def _hold_warning(self):
+        self._publish_wall_map()
+        self._person(2.8, 0.0)
+        res = self._trigger('ui.register', {'kind': 'HOME'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('PREP', 'REGISTER'), self._ms()
+        self._spin(0.5)
+        assert self._press(1).accepted
+        self._person(2.0, 0.0)
+        res = self._press(2)
+        assert res.reject_reason_key == 'pin_close_to_wall', res.reject_reason_key
+        assert self._wait_warning(True), '壁の警告が出ない'
+        self._spin(1.0)   # 状態の知らせ（周期配信）では消えない
+        assert self._warning is True, 'REGISTER のままなのに取り下げた'
+
+    def _home_xs(self):
+        return sorted(round(p.pose.position.x, 2) for p in self._pin_msgs if p.kind == 'HOME')
+
+    def _assert_no_pending(self):
+        assert self._wait_warning(False), '判断待ちの警告が残っている'
+        for action in ('place', 'retreat', 'cancel'):
+            res = self._resolve(action)
+            assert not res.success, f'取り下げたのに {action} が成功した: {res.message}'
+
+    def _estop(self):
+        res = self._trigger('ui.estop.press')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('ESTOP', 'NONE'), self._ms()
+        self._spin(0.5)
+        assert self._warning is True, '非常停止で取り下げた'
+        res = self._resolve('place')
+        assert not res.success, f'非常停止中の「このまま登録」が成功した: {res.message}'
+        assert self._warning is True
+
+    def test_d_estop_resume_yes_keeps_pending(self):
+        self._hold_warning()
+        self._estop()
+        res = self._trigger('ui.resume_yes')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('PREP', 'REGISTER'), self._ms()
+        self._spin(1.0)
+        assert self._warning is True, '「はい」で戻ったのに取り下げた'
+        res = self._resolve('place')
+        assert res.success, res.message
+        assert self._wait('PREP', 'MAPPING'), self._ms()
+        self._spin(1.0)
+        assert 2.8 in self._home_xs(), f'ピンが立たない: {self._home_xs()}'
+
+    def test_e_estop_resume_no_drops_pending(self):
+        self._hold_warning()
+        self._estop()
+        res = self._trigger('ui.resume_no')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('IDLE', 'NONE'), self._ms()
+        self._assert_no_pending()
+
+    def test_f_finish_drops_pending(self):
+        self._hold_warning()
+        res = self._trigger('ui.finish')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('IDLE', 'NONE'), self._ms()
+        self._assert_no_pending()
+
+    def _assert_venue_rejection(self):
+        assert self._wait('PREP', 'MAPPING'), f'REGISTER から抜けない ({self._ms()})'
+        self._spin(0.5)
+        rejected = [g.get('detail') for g in self._guides
+                    if g.get('key') == 'register_rejected']
+        assert rejected == ['venue_not_loaded'], self._guides
+
+    def test_g_map_generation_change_rejects_register(self):
+        self._session('two-g1')
+        self._hold_warning()
+        before = self._home_xs()
+        self._session('two-g1')   # 同じ世代の知らせでは残る
+        assert self._warning is True
+        self._session('two-g2')
+        self._assert_venue_rejection()
+        self._assert_no_pending()
+        assert self._home_xs() == before
+
+    def test_h_map_change_during_estop_rejects_after_resume(self):
+        self._session('two-h1')
+        self._hold_warning()
+        self._estop()
+        self._session('two-h2')
+        self._assert_no_pending()
+        assert self._ms() == ('ESTOP', 'NONE')
+        res = self._trigger('ui.resume_yes')
+        assert res.accepted, res.reject_reason_key
+        self._assert_venue_rejection()
+        # 断り終えたあとの新しい登録は、また断られない
+        res = self._trigger('ui.register', {'kind': 'HOME'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('PREP', 'REGISTER'), self._ms()
+        self._spin(2.0)
+        assert self._ms() == ('PREP', 'REGISTER'), self._ms()
+
+    def test_i_rejected_second_press_drops_pending(self):
+        self._hold_warning()
+        self._person(2.75, 0.0)
+        res = self._press(2)
+        assert res.reject_reason_key == 'two_point_too_close', res.reject_reason_key
+        assert self._wait('PREP', 'MAPPING'), self._ms()
+        self._assert_no_pending()
+
+    def test_j_accepted_second_press_still_places_pin(self):
+        self._hold_warning()
+        # ①を壁から遠くへ取り直して②まで通すと、古い警告は消えてピンは立つ
+        self._person(1.0, 0.0)
+        assert self._press(1).accepted
+        self._person(2.0, 0.0)
+        res = self._press(2)
+        assert res.accepted and res.reject_reason_key == '', res.reject_reason_key
+        assert self._wait('PREP', 'MAPPING'), self._ms()
+        self._assert_no_pending()
+        self._spin(1.0)
+        assert 1.0 in self._home_xs(), f'ピンが立たない: {self._home_xs()}'
 
     def test_c_too_close_has_no_point(self):
         self._start_register()

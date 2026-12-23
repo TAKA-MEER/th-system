@@ -341,6 +341,11 @@ class TestPinReregister(unittest.TestCase):
         self.assertIsNotNone(warn, '/onsite/pin_warning が出ない')
         return res, warn
 
+    def _assert_not_dropped(self, what):
+        """途中の地図タップが受け取った警告を消すので、取り下げの知らせが無いことで見る。"""
+        with self._lock:
+            self.assertTrue(all(w.active for w in self._warnings), f'{what} で取り下げた')
+
     def _assert_dropped(self):
         self.assertTrue(self._wait_until(lambda: not self._warning_active()),
                         '判断待ちが取り下げられない')
@@ -660,12 +665,19 @@ class TestPinReregister(unittest.TestCase):
         self.assertTrue(res.success, res.message)
         time.sleep(0.5)
         self.assertEqual(self._snapshot(pin.id), before)
-        # 状態機械が REGISTER で待っているので、モードや地図の知らせでは捨てない
-        self._publish_mode('IDLE', 'RUN')
-        self._set_current_map('two-B')
-        time.sleep(0.5)
-        res = self._resolve('cancel')
-        self.assertTrue(res.success, f'2 点指示の判断待ちが消えた: {res.message}')
+        # 非常停止・手押しの間は残すが、選んでも成功と返さない
+        for mode in ('ESTOP', 'CARRY'):
+            self._publish_mode(mode, 'NONE')
+            self._assert_not_dropped(mode)
+            for action in ('place', 'retreat', 'cancel'):
+                res = self._resolve(action)
+                self.assertFalse(res.success, f'{mode} で {action} が成功した')
+                self.assertIn('非常停止・手押しの間', res.message)
+        # REGISTER を出たら取り下げる（以後の選択は失敗）
+        self._publish_mode('PREP', 'REGISTER')
+        self._assert_not_dropped('REGISTER')
+        self._publish_mode('PREP', 'MAPPING')
+        self._assert_dropped()
 
     def _publish_two_wall_map(self):
         """_publish_fake_map の壁に加えて、後ろ（i=0）にも 1 列の壁。"""

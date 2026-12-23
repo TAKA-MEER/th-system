@@ -930,7 +930,7 @@ if(BUILD_TESTING)
   # （state_manager＋pin_registrar の launch_testing）
   ament_add_pytest_test(test_prep_register_cancel_node
     test/test_prep_register_cancel_node.py
-    TIMEOUT 120)
+    TIMEOUT 240)
   # 8-g P5a: effect start_measure_map で slam_toolbox をまっさらな地図作成にする
   # （instance_id が新しくなり dirty が立たない。インプロセス・rclpy 要）。
   ament_add_pytest_test(test_auto_measure_map
