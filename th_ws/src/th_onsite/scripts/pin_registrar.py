@@ -174,8 +174,8 @@ class PinRegistrar(Node):
         self._static_map = None          # 直近の /map（壁近接チェック用。WS-9AC）
         # WS-9AB: 壁近接警告を出して操作者の判断待ちのピン。
         # {'kind', 'x', 'y', 'yaw', 'via': 'two_point'|'robot_pose'|'map_tap'|'reregister'}
-        # reregister（D152）はさらに 'pin_id'・'new_name' と、割り込みを見るための
-        # 'mode'・'map_instance_id'（警告を出した時点の値）を持つ。
+        # 割り込みを見るための 'mode'・'map_instance_id'（警告を出した時点の値）も持つ。
+        # reregister（D152）はさらに 'pin_id'・'new_name' を持つ。
         self._pending_warn = None
         self._mode = None                # 直近の /system/state の mode
         # /onsite/two_point の押下は service コールバック上で受ける（再入）。
@@ -429,8 +429,7 @@ class PinRegistrar(Node):
     def _on_state(self, msg: SystemState):
         self._mode = msg.mode
         pw = self._pending_warn
-        if (pw is not None and pw['via'] == 'reregister'
-                and pw['mode'] not in (None, msg.mode)):
+        if pw is not None and pw['mode'] not in (None, msg.mode):
             self._drop_superseded_warning(f'モードが {msg.mode} に変わった')
         with self._progress_lock:
             self._progress.on_mode(msg.mode, msg.state)
@@ -511,8 +510,7 @@ class PinRegistrar(Node):
             return
         self._map_instance_id = msg.instance_id   # 次にピンを保存するときの世代
         pw = self._pending_warn
-        if (pw is not None and pw['via'] == 'reregister'
-                and pw['map_instance_id'] != msg.instance_id):
+        if pw is not None and pw['map_instance_id'] != msg.instance_id:
             self._drop_superseded_warning('地図の世代が変わった')
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
@@ -595,7 +593,9 @@ class PinRegistrar(Node):
     def _hold_pin_warning(self, kind, x, y, yaw, nearest_m, via, **extra):
         self._pending_warn = {
             'kind': kind, 'x': x, 'y': y, 'yaw': yaw,
-            'nearest_m': nearest_m, 'via': via, **extra,
+            'nearest_m': nearest_m, 'via': via,
+            'mode': self._mode, 'map_instance_id': self._map_instance_id,
+            **extra,   # 出し直しは最初の値を引き継ぐ
         }
         self._publish_pin_warning(self._pending_warn)
         self.get_logger().warn(
@@ -977,8 +977,7 @@ class PinRegistrar(Node):
         if verdict == 'warn':
             self._hold_pin_warning(
                 kind, x, y, yaw, nearest_m, 'reregister',
-                pin_id=pin.get('id'), new_name=request.new_name,
-                mode=self._mode, map_instance_id=self._map_instance_id)
+                pin_id=pin.get('id'), new_name=request.new_name)
             response.success = False
             response.message = self._wall_warning_text(nearest_m)
             return response
