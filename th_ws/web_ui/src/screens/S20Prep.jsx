@@ -36,7 +36,7 @@
 //
 // 終了は ui.finish を送るだけ。受理されれば FSM が IDLE になり main.jsx が S-01 に戻す。
 // onTrigger/onClick を空関数にしない（全操作ボタンを e2e/s20-prep.spec.js で検証）。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
@@ -295,6 +295,34 @@ export default function S20Prep() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeStale])
 
+  // 壁の警告（機体が出す・取り下げる）。警告と、それを伝える断りの返事は、どちらが先に届くか決まっていない。
+  const warnActive = useRef(false)
+  warnActive.current = pinWarn.active
+  const warnPrev = useRef(pinWarn)
+  const warnAnswered = useRef(false) // 3 択をこの画面で選んだ（機体の取り下げと見分ける）
+  const placeAsked = useRef(false) // 仮のピンの登録を頼んだ（警告が仮のピンのものか）
+  // 描画と同時に済ませる（直後に届いた返事の理由を、あとから消さない）
+  useLayoutEffect(() => {
+    const prev = warnPrev.current
+    warnPrev.current = pinWarn
+    if (pinWarn.active && !prev.active) {
+      // 理由は帯に出る。吹き出しと断りの文は閉じて 3 択に任せる
+      warnAnswered.current = false
+      setSelectedPinId(null)
+      setHereMsg(null)
+    } else if (pinWarn.active && placeAsked.current && pinWarn.nearest_m !== prev.nearest_m) {
+      // 離してもまだ近い: 機体は離した位置を基準に聞き直している。仮のピンもそこへ
+      placeAct({ type: 'rotateTo', yaw: prev.retreat_yaw ?? placePin?.yaw ?? 0 })
+      placeAct({ type: 'moveTo', x: prev.retreat_x, y: prev.retreat_y })
+    } else if (!pinWarn.active && prev.active) {
+      setHereMsg((m) => (m?.ok ? m : null))
+      if (!warnAnswered.current && placeAsked.current) endPlace()
+      warnAnswered.current = false
+      placeAsked.current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinWarn])
+
   // brief-tracker-default-off §3.4: 人検出フラグと「起動中（候補まだ出ない）」判定。
   const trackerEnabled = state?.tracker_enabled === true
   const hasCandidate = Array.isArray(personTargets.candidates)
@@ -331,8 +359,9 @@ export default function S20Prep() {
     }
   }, [pins, selectedPinId])
 
-  // 選択したピンが変わったら名前の入力をそのピンの名前にする。
+  // 選択したピンが変わったら名前の入力をそのピンの名前にする。前のピンの断りの理由は持ち越さない。
   useEffect(() => {
+    setReregMsg(null)
     if (selectedPin) setPinNameDraft(hasOwnName(selectedPin) ? selectedPin.name : '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPinId])
@@ -431,6 +460,7 @@ export default function S20Prep() {
     setPoseRegistering(true)
     try {
       const res = await registerPinHere(kind)
+      if (!res?.success && warnActive.current) return // 理由は壁の警告の帯に出ている
       setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_REG_HERE_OK(kind) : S20_REG_FAILED_DEFAULT) })
     } finally {
       setPoseRegistering(false)
@@ -440,6 +470,7 @@ export default function S20Prep() {
   // ── 地図をタップして登録（D152）──
   function startPlace(kind, saved = null) {
     placeSeq.current += 1
+    placeAsked.current = false
     setPlaceSending(false)
     placeAct({ type: 'cancel' })
     if (saved) placeAct({ type: 'rereg', saved })
@@ -464,6 +495,7 @@ export default function S20Prep() {
     placeSeq.current += 1
     const seq = placeSeq.current
     setHereMsg(null)
+    placeAsked.current = true
     setPlaceSending(true)
     const timer = setTimeout(() => {
       if (placeSeq.current !== seq) return
@@ -483,6 +515,7 @@ export default function S20Prep() {
     clearTimeout(timer)
     if (placeSeq.current !== seq) return
     setPlaceSending(false)
+    if (!res?.success && warnActive.current) return // 理由は壁の警告の帯に出ている
     setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_PLACE_OK : S20_REG_FAILED_DEFAULT) })
     if (res?.success) endPlace()
   }
@@ -517,13 +550,18 @@ export default function S20Prep() {
   // ウィザードが閉じる。robot_pose 経由は FSM を経由しないのでここで出すだけ。
   async function handlePinWarnResolve(action) {
     let res = null
+    const forPlace = placeAsked.current
+    warnAnswered.current = true
     try {
       res = await resolvePin(action)
     } catch {
       res = { success: false }
     }
     if (res?.success === false) {
+      warnAnswered.current = false
       setHereMsg({ ok: false, text: res?.message || S20_REG_FAILED_DEFAULT })
+      // 押すのと入れ違いに、機体が警告を取り下げていた
+      if (forPlace && !warnActive.current) endPlace()
     } else {
       setHereMsg(null)
       // 「やめる」では仮のピンに戻り、位置や向きを直して押し直せる（D152）
@@ -598,7 +636,7 @@ export default function S20Prep() {
     })
     if (res?.success) {
       setSelectedPinId(null)
-    } else {
+    } else if (!warnActive.current) { // 警告のときは帯の 3 択に任せる
       setReregMsg(res?.message || null)
     }
   }

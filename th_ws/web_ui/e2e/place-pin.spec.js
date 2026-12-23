@@ -604,6 +604,140 @@ for (const rereg of [false, true]) {
   })
 }
 
+// ── 機体側（pin_registrar.py の _reregister・_on_resolve_pin）の返事と順番に合わせた確認 ──
+// 機体は警告を出してから success=false を返すが、画面に届く順はどちらもありうる。
+const WARN = {
+  active: true, kind: 'PANEL', nearest_m: 0.55, min_m: 0.81, retreat_ok: true, retreat_x: 6, retreat_y: 2.4, retreat_yaw: 0,
+}
+const WARN_TEXT = '壁から 0.55m しかありません。このまま登録 / 離して登録 / やめる を選んでください'
+const setWarn = (page, w) => page.evaluate((v) => window.__thSetTestPinWarning(v), w)
+// 警告と断りの返事を、決めた順で届ける
+async function robotWarns(page, order, press) {
+  await page.evaluate(() => {
+    const hold = () => new Promise((r) => { window.__reply = r })
+    window.__thTestEditPin = hold
+    window.__thTestRegisterPinMapTap = hold
+  })
+  await press()
+  const reply = () => page.evaluate((message) => window.__reply({ success: false, pin: {}, message }), WARN_TEXT)
+  if (order === '警告が先') { await setWarn(page, WARN); await expect(id(page, 's20-pinwarn')).toBeVisible(); await reply() } else { await reply(); await page.waitForTimeout(100); await setWarn(page, WARN) }
+  await expect(id(page, 's20-pinwarn')).toBeVisible()
+  await page.waitForTimeout(100)
+}
+const noOldReason = async (page) => {
+  await expect(id(page, 's20-reg-here-msg')).toHaveCount(0)
+  await expect(id(page, 's20-pin-rereg-msg')).toHaveCount(0)
+}
+
+for (const order of ['警告が先', '返事が先']) {
+  test(`いまの姿勢での登録し直しで壁の警告（${order}）: 吹き出しを閉じ、決めたあとも理由が残らない`, async ({ page }) => {
+    await open(page, { start: false })
+    await id(page, 's20-method-pose').click()
+    const press = async () => {
+      await id(page, 's20-map-pin-p2').click()
+      await noOldReason(page)
+      await id(page, 's20-pin-reregister').click()
+    }
+    for (const action of ['cancel', 'place', 'retreat']) {
+      await robotWarns(page, order, press)
+      await expect(id(page, 's20-pin-close')).toHaveCount(0)
+      await noOldReason(page)
+      await page.evaluate(() => { window.__thTestResolvePin = { success: true, message: 'そのまま登録しました' } })
+      await id(page, `s20-pinwarn-${action}`).click()
+      await setWarn(page, { active: false })
+      await expect(id(page, 's20-reg-panel')).toBeVisible()
+      await expect(id(page, 's20-pin-close')).toHaveCount(0)
+      await noOldReason(page)
+    }
+  })
+
+  test(`仮のピンの登録し直しで壁の警告（${order}）: 理由は帯だけに出て、「やめる」のあとも残らない`, async ({ page }) => {
+    await open(page, { start: false })
+    await id(page, 's20-map-pin-p2').click()
+    await id(page, 's20-pin-reregister-maptap').click()
+    await robotWarns(page, order, () => id(page, 's20-maptap-confirm').click())
+    await noOldReason(page)
+    await expect(placed(page)).toBeVisible()
+    await page.evaluate(() => { window.__thTestResolvePin = { success: true, message: '登録をやめました' } })
+    await id(page, 's20-pinwarn-cancel').click()
+    await setWarn(page, { active: false })
+    await expect(id(page, 's20-place')).toBeVisible()
+    await expect(placed(page)).toBeVisible()
+    await noOldReason(page)
+  })
+}
+
+test('いまの姿勢での登録し直しを断られただけなら、理由を吹き出しに出し、ほかのピンへ持ち越さない', async ({ page }) => {
+  await open(page, { start: false })
+  await id(page, 's20-method-pose').click()
+  await page.evaluate(() => { window.__thTestEditPin = { success: false, message: '壁の上には登録できません' } })
+  await id(page, 's20-map-pin-p2').click()
+  await id(page, 's20-pin-reregister').click()
+  await expect(id(page, 's20-pin-rereg-msg')).toHaveText('壁の上には登録できません')
+  await id(page, 's20-pin-close').click()
+  await id(page, 's20-map-pin-p3').click()
+  await expect(id(page, 's20-pin-close')).toBeVisible()
+  await expect(id(page, 's20-pin-rereg-msg')).toHaveCount(0)
+})
+
+// 機体が判断待ちを取り下げる場面。mode・世代・ピンの知らせと active=false は別々に届く
+const DROPS = {
+  モードの変化: (p) => setTestState(p, { mode: 'ESTOP', state: 'ACTIVE' }),
+  地図の世代の変化: (p) => p.evaluate((s) => window.__thSetTestMapSession({ ...s, instance_id: 'v2' }), SESSION),
+  ピンの削除: (p) => setTestOnsitePins(p, PINS.filter((q) => q.id !== 'p2')),
+  別の登録の開始: async () => {},
+}
+for (const [name, drop] of Object.entries(DROPS)) {
+  for (const first of ['取り下げが先', '変化が先']) {
+    test(`3 択の途中で${name}（${first}）: 3 択・仮のピン・古い理由が残らない`, async ({ page }) => {
+      await open(page, { start: false })
+      await id(page, 's20-map-pin-p2').click()
+      await id(page, 's20-pin-reregister-maptap').click()
+      await robotWarns(page, '警告が先', () => id(page, 's20-maptap-confirm').click())
+      // 「壁から離して登録」が断られた理由が出ているところから
+      await page.evaluate(() => { window.__thTestResolvePin = { success: false, message: '退避しても近い' } })
+      await id(page, 's20-pinwarn-retreat').click()
+      await expect(id(page, 's20-reg-here-msg')).toHaveText('退避しても近い')
+      if (first === '変化が先') await drop(page)
+      await setWarn(page, { active: false })
+      if (first !== '変化が先') await drop(page)
+      await expect(id(page, 's20-pinwarn')).toHaveCount(0)
+      await expect(placed(page)).toHaveCount(0)
+      await noOldReason(page)
+      await setTestState(page, { mode: 'PREP', state: 'MAPPING' })
+      await expect(id(page, 's20-reg-panel')).toBeVisible()
+      await expect(placed(page)).toHaveCount(0)
+    })
+  }
+}
+
+test('取り下げと入れ違いに「このまま登録」を押したら、断りの理由だけを出して仮のピンを残さない', async ({ page }) => {
+  await open(page, { start: false })
+  await id(page, 's20-map-pin-p2').click()
+  await id(page, 's20-pin-reregister-maptap').click()
+  await robotWarns(page, '警告が先', () => id(page, 's20-maptap-confirm').click())
+  await page.evaluate(() => { window.__thTestResolvePin = () => new Promise((r) => { window.__reply = r }) })
+  await id(page, 's20-pinwarn-place').click()
+  await setWarn(page, { active: false })
+  await page.evaluate(() => window.__reply({ success: false, message: '処理待ちのピン警告がありません' }))
+  await expect(id(page, 's20-reg-here-msg')).toHaveText('処理待ちのピン警告がありません')
+  await expect(placed(page)).toHaveCount(0)
+  await expect(id(page, 's20-reg-panel')).toBeVisible()
+})
+
+test('離してもまだ近く、機体が離した位置で聞き直したら、仮のピンもその位置へ動く（向きは保つ）', async ({ page }) => {
+  const g = await open(page)
+  await tap(await mouse(page), g.toScreen(6.3, 2.4))
+  await robotWarns(page, '警告が先', () => id(page, 's20-maptap-confirm').click())
+  const deg = await shapeDeg(page)
+  await page.evaluate(() => { window.__thTestResolvePin = { success: false, message: '退避しても近い' } })
+  await id(page, 's20-pinwarn-retreat').click()
+  await setWarn(page, { ...WARN, nearest_m: 0.7, retreat_x: 5.8 })
+  await expect(id(page, 's20-reg-here-msg')).toHaveText('退避しても近い')
+  near(await pinAt(page), g.toScreen(6, 2.4))
+  expect(await shapeDeg(page)).toBeCloseTo(deg, 1)
+})
+
 test('3 択の返事が失敗なら、仮のピンを残して理由を出す', async ({ page }) => {
   const g = await open(page)
   await tap(await mouse(page), g.toScreen(6.3, 2.4))
