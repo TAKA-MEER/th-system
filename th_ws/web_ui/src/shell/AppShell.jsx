@@ -27,11 +27,12 @@ import { NewDestinationContext } from './blockedDest.js'
 import { useArrivedEnd } from './useArrivedEnd.js'
 import { useTargetMemory } from './useTargetMemory.js'
 import { TargetGhostContext } from './targetGhost.js'
+import { FollowHoldContext } from './followHold.js'
 import { stateBandItems, nextBandExpiryMs } from './stateBand.js'
 import { attachTabletSound, updateTabletSound } from './tabletSound.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { stampToMs } from './effectDispatch.js'
-import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS, waitingChip } from './limits.js'
+import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS, waitingChip, followStopKind } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
@@ -506,6 +507,7 @@ function AppShellInner({ screenName, screenId, children }) {
           <GuideBandContext.Provider value={setGuideBand}>
           <ScreenFrozenContext.Provider value={frozen}>
             <main id="body" inert={frozen ? '' : undefined}>
+              <FollowHoldContext.Provider value={followStopKind(state, followHold) === 'obstacle' ? followHold : null}>
               <TargetGhostContext.Provider value={targetMemory.ghost}>
                 <NewDestinationContext.Provider value={blocked.forget}>
                   <HelpHintContext.Provider value={helpHintApi}>
@@ -513,6 +515,7 @@ function AppShellInner({ screenName, screenId, children }) {
                   </HelpHintContext.Provider>
                 </NewDestinationContext.Provider>
               </TargetGhostContext.Provider>
+              </FollowHoldContext.Provider>
             </main>
           </ScreenFrozenContext.Provider>
           </GuideBandContext.Provider>

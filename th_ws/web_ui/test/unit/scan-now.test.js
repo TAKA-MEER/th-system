@@ -2,7 +2,7 @@
 // 期待値は手で計算した値（実装の関数からは作らない）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { stepScanNow, SCAN_NOW_INIT } from '../../src/parts/scanNow.js'
+import { samePoints, stepScanNow, SCAN_NOW_INIT } from '../../src/parts/scanNow.js'
 
 const stamp = (t) => ({ sec: Math.floor(t), nanosec: Math.round((t % 1) * 1e9) })
 const hold = (t, points) => ({ header: { stamp: stamp(t) }, points })
@@ -93,4 +93,12 @@ test('useScanNow: odom の姿勢が無ければそのまま、合う姿勢があ
   near(call(pose(10, 3, 4, 0.7), laser(10, 1)), [[1, 0]])
   assert.equal(call(pose(10), laser(20, 1)), null)
   delete globalThis.window
+})
+
+test('samePoints: 2 mm までの差は同じ、数や位置が違えば別', () => {
+  const a = [{ x: 1, y: 2 }, { x: 0, y: 0 }]
+  assert.ok(samePoints(a, [{ x: 1.0015, y: 2 }, { x: 0, y: -0.0015 }]))
+  assert.ok(!samePoints(a, [{ x: 1.003, y: 2 }, { x: 0, y: 0 }]))
+  assert.ok(!samePoints(a, [{ x: 1, y: 2 }, { x: 0, y: 0.003 }]))
+  assert.ok(!samePoints(a, a.slice(0, 1)))
 })

@@ -180,7 +180,7 @@ export const RUN = {
         <circle cx={201 + 1.2 * r} cy={82 - 0.5 * r} r={15 * k} fill={INK} /><Robot x={201} y={82} r={-90} k={k} />
       </>
     )
-    const bar = (x) => <><path d="M90 178H312" stroke={SOFT} strokeWidth="8" strokeLinecap="round" /><circle cx={x} cy="178" r="13" fill={INK} /></>
+    const bar = (x) => <><path d="M90 178H312" stroke={SOFT} strokeWidth="8" strokeLinecap="round" /><circle cx={x} cy="178" r="20" fill={INK} /><circle cx={x} cy="178" r="17.5" fill={PAPER} /><circle cx={x} cy="178" r="14" fill={OK} /></>
     return <><A c="h2">{view(56, 0.95)}{bar(130)}</A><A c="s2">{view(30, 0.5)}{bar(272)}</A></>
   },
   swap: () => {

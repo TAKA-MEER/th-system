@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   radarLabelPlacements, radarTextBox, radarToSvg, radarViewBox, radarCandidateDisplay,
-  radarMessageY, radarPxPerM, radarRobot, radarRingDistances, radarRangeForPinch, formatRadarMeters,
+  radarMessageY, radarRingLabels, radarEdgeHalf, RADAR_EDGE_T, radarPxPerM, radarRobot, radarRingDistances, radarRangeForPinch, formatRadarMeters,
   clampRadarRange, parseRadarRange, readRadarRange, writeRadarRange,
   RADAR_CX, RADAR_CY, RADAR_OUTER_PX, RADAR_RANGE_DEFAULT_M,
 } from '../../src/parts/radarGeometry.js'
@@ -198,4 +198,49 @@ test('機体の印は範囲に合わせた実寸で、「前」と候補が無�
     assert.ok(box.y1 >= CY + reach, `文が機体に重なる: ${range}`)
     assert.ok(box.y2 <= CY + RADAR_OUTER_PX, `文が外の輪を出る: ${range}`)
   }
+})
+
+// ---- D148・D149（近い物の縁・輪の数字） ----
+const FONTS = [9, 12] // 追従の大きいレーダー・試験準備と試験の小さいレーダー
+const METERS = (d) => `${formatRadarMeters(d)} m`
+const ringBoxes = (range, font) => radarRingLabels(range, font)
+  .map((l) => radarTextBox(l.x, l.y, 'middle', METERS(l.d), font))
+
+test('輪の数字は後ろ側の輪の上にあり、どの範囲でも数字どうし・文・縁と重ならない', () => {
+  for (const font of FONTS) for (let i = 10; i <= 100; i += 1) {
+    const range = i / 10
+    const labels = radarRingLabels(range, font)
+    assert.equal(labels.filter((l) => l.outer).length, 1, `外の輪の数字: ${range}`)
+    assert.equal(labels.at(-1).d, range)
+    for (const l of labels) {
+      assert.equal(l.x, CX)
+      assert.ok(Math.abs(l.y - font * 0.36 - (CY + l.d * radarPxPerM(range))) < 1e-9, `輪の上でない: ${range}`)
+    }
+    const boxes = ringBoxes(range, font)
+    boxes.forEach((b, k) => boxes.slice(k + 1).forEach((c) => assert.ok(!overlaps(b, c), `数字どうし: ${range} ${font}`)))
+    const msg = radarTextBox(CX, radarMessageY(range), 'middle', '試験員が検出されていません', 11)
+    // 文字の実際の高さ（ベースラインより下は 0.12）で見る
+    msg.y2 = radarMessageY(range) + 11 * 0.12
+    for (const b of boxes) assert.ok(!overlaps({ ...b, y1: b.y2 - font * 0.95 }, msg), `文と数字: ${range} ${font}`)
+    assert.ok(msg.y1 >= CY + radarEdgeHalf(range) + RADAR_EDGE_T[3], `文と縁: ${range}`)
+  }
+})
+
+test('縁は機体の実寸の外形に沿い、10 m でも太さが変わらず機体の三角を隠さない', () => {
+  for (const range of [1, 2, 3]) assert.equal(radarEdgeHalf(range), radarRobot(range).half)
+  assert.ok(radarEdgeHalf(10) > radarRobot(10).half)
+  assert.ok(radarRobot(10).reach - radarEdgeHalf(10) < 1.5)
+})
+
+test('「対象」は、避けられるときは輪の数字を避け、避けられなければ機体や他の候補を優先して避ける', () => {
+  // 真後ろ 1 m 弱。先に試す「下」は 1 m の数字の上になる
+  const at = [[CX, CY + 60]]
+  const opt = { selectedText: '対象', bounds: { minX: -30, minY: -30, maxX: 270, maxY: 270 }, rangeM: 3 }
+  const lab = { x: CX, y: CY + 42, text: '1 m', fontSize: 9 }
+  assert.equal(radarLabelPlacements(at, 0, opt).selected.slot, 'above')
+  const p = radarLabelPlacements(at, 0, { ...opt, ringLabels: [lab] }).selected
+  assert.notEqual(p.slot, 'above')
+  assert.ok(!overlaps(p.box, radarTextBox(lab.x, lab.y, 'middle', lab.text, 9)))
+  const wall = Array.from({ length: 30 }, (_, i) => ({ x: CX, y: i * 9, text: '数字数字数字数字数字数字', fontSize: 9 }))
+  assert.equal(radarLabelPlacements(at, 0, { ...opt, ringLabels: wall }).selected.slot, 'above')
 })

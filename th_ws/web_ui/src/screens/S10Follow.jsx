@@ -1,6 +1,6 @@
 // screens/S10Follow.jsx — S-10, 追従走行 (Spec-webui.md §3.4・§3.5)。
 //
-// 型「走らせる」（RunLayout）。主表示＝対象選択レーダー（RadarSelect。
+// 型「走らせる」（RunLayout）。主表示＝対象選択レーダー（FollowRadar。
 // 候補を押して選ぶ・選択中は反転・軌跡）。右列 ① 対象までの距離
 // ② 停止│走行（StopRunToggle）③ 向く（薄い緑の別ボタン。ui.confirm）
 // ④ スティック常設（JogConsole。触れたらジョグ介入で一時停止）。
@@ -12,15 +12,14 @@
 //           SELECT --ui.confirm--> CONFIRM（対象の方を向く。移動しない）
 //           CONFIRM --ui.run--> RUN、RUN --ui.stop--> PAUSE
 //           PAUSE --ui.run--> RUN、RUN --(evt.target_lost)--> SELECT
+import { useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { useTrackerBooting } from '../ros/useTrackerBooting.js'
-import { useScan } from '../ros/useScan.js'
 import { useFollowPath } from '../ros/useFollowPath.js'
-import { scanToPoints } from '../parts/scanToPoints.js'
 import { RunLayout } from '../shell/Layouts.jsx'
-import RadarSelect from '../parts/RadarSelect.jsx'
+import FollowRadar from '../parts/FollowRadar.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
@@ -41,10 +40,9 @@ export default function S10Follow({ onFinish }) {
   const personTargets = usePersonTargets(ros)
   // 「起動中…」は人検出を入にしてから最初の検出が届くまでだけ（Spec-webui §3.5）。
   const booting = useTrackerBooting(state?.tracker_enabled, personTargets)
-  // 追従系レーダーの LiDAR 点（/scan_filtered）と、たどる経路（/follow/path）
-  const scan = useScan(ros)
+  // 追従系レーダーの、たどる経路（/follow/path）
   const followPath = useFollowPath(ros)
-  const scanPoints = scan ? scanToPoints(scan) : []
+  const [stickHeld, setStickHeld] = useState(false)
   const disabledAll = stale || state?.mode == null
 
   const stateName = state?.state ?? null
@@ -117,14 +115,15 @@ export default function S10Follow({ onFinish }) {
                   ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
                   : <b className="warn">{S10_NO_TARGET}</b>}
               </span>
-              <RadarSelect
+              <FollowRadar
+                ros={ros}
+                touched={stickHeld && !stale}
                 candidates={candidates}
                 selectedIndex={selectedIndex}
                 booting={booting}
                 onSelect={handleSelectTarget}
                 pad={30}
                 storageKey="s10"
-                scanPoints={scanPoints}
                 pathPoints={followPath}
               />
             </div>
@@ -172,7 +171,7 @@ export default function S10Follow({ onFinish }) {
         jog={(
           <>
             <h3>{JOG_HEADING}</h3>
-            <JogConsole ros={ros} disabled={stale} keyboard />
+            <JogConsole ros={ros} disabled={stale} keyboard onHeldChange={setStickHeld} />
           </>
         )}
       />

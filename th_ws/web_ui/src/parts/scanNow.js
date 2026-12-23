@@ -41,3 +41,10 @@ export function stepScanNow(prev, source, odomPose) {
   }
   return { buf, place, points }
 }
+
+// 2 組の点が同じ所にあるか（差が 2 mm まで。10 m の範囲でも 1 m でも画面の 1 px に満たない）
+const SAME_M = 0.002
+export function samePoints(a, b) {
+  return a === b || (a.length === b.length
+    && a.every((p, i) => Math.abs(p.x - b[i].x) <= SAME_M && Math.abs(p.y - b[i].y) <= SAME_M))
+}

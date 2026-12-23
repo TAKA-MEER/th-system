@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  stopFromEdge, thresholds, outlineDistance, outlineDistanceFromPose, pointFill, sideOf,
+  edgeRect, withBlocking, stopFromEdge, thresholds, outlineDistance, outlineDistanceFromPose, pointFill, sideOf,
   stepNear, maxStage, stageRose, blinkStep, BLINK_INIT, isMoving, SCAN_STALE_MS,
 } from '../../src/parts/nearEdge.js'
 import { MAP_NEAR, MAP_SCAN } from '../../src/parts/mapColors.js'
@@ -202,4 +202,23 @@ test('動いているかは左右の車輪と回転のどれかで見る（そ�
   assert.equal(isMoving({ left: 0.1, right: -0.1 }, 0, 0.02), true)
   assert.equal(isMoving({ left: 0, right: -0.03 }, 0, 0.02), true)
   assert.equal(isMoving(null, 0.1, 0.02), true)
+})
+
+test('止めている物の側は離れていても 1 段目で出し、近い物の段は下げない（D148）', () => {
+  const none = { front: null, back: null, left: null, right: null }
+  const far = withBlocking(none, [{ x: 1.0, y: 0.1 }, { x: 1.1, y: 0 }])
+  assert.equal(far.front.stage, 1)
+  assert.deepEqual([far.back, far.left, far.right], [null, null, null])
+  const near = { ...none, front: { stage: 3, distM: 0.1 }, left: { stage: 2, distM: 0.2 } }
+  assert.deepEqual(withBlocking(near, [{ x: 0.4, y: 0 }]), near)
+  assert.equal(withBlocking(near, []), near)
+})
+
+test('縁の四角は外形の辺に沿い、太い分だけ外へ出る', () => {
+  const at = { cx: 0, cy: 0, half: 10, t: 4, extra: 2 }
+  assert.deepEqual(edgeRect('front', at), { x: -11, y: -14, width: 22, height: 4 })
+  assert.deepEqual(edgeRect('back', at), { x: -11, y: 10, width: 22, height: 4 })
+  assert.deepEqual(edgeRect('left', at), { x: -14, y: -11, width: 4, height: 22 })
+  assert.deepEqual(edgeRect('right', at), { x: 10, y: -11, width: 4, height: 22 })
+  assert.equal(edgeRect('front', { ...at, out: 0.75 }).y, -13)
 })
