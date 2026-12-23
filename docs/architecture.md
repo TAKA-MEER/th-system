@@ -791,6 +791,10 @@ ros2 topic echo /esp32/imu_data --field angular_velocity.z
 手順は [使い方.md](使い方.md) §3-4b「試験準備」）。`pin_registrar` が `th_ws/data/venue/pins.yaml` に保存し、
 `/onsite/pins`（`PinList`・transient_local）で配る。`venue_navigator` がそれを行き先に使う。
 
+壁の上は登録を拒否し、壁に近ければ `/onsite/pin_warning` を出して `/onsite/resolve_pin` の 3 択を待つ。
+**登録し直し（`/onsite/edit_pin` の `update_pose`）も同じ判定**（D152）で、決めるまでピンは変わらず、決めたら
+同じ id のピンを書き換える。割り込み（削除・別の登録・モードの変化・地図の世代の変化）で判断待ちは取り下げる。
+
 `th_bringup/config/panels.yaml`（RViz2 で座標を読んで手で書く形式）を読むのは旧設計の `panel_navigator`
 （旧 FSM の `MOVING_TO_PANEL`）だけで、`bringup.launch.py` は `stage` が 3 未満のときにしかこれを起動しない
 （`start.sh` は `stage:=4`）。

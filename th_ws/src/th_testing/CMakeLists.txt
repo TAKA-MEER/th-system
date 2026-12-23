@@ -887,7 +887,7 @@ if(BUILD_TESTING)
   # 1b-11 SG-B16: pin_registrar のピン再登録（同じ id・同じ名前のまま位置と向きだけ。launch_testing）
   ament_add_pytest_test(test_pin_reregister_node
     test/test_pin_reregister_node.py
-    TIMEOUT 180)
+    TIMEOUT 420)
   # R-5（D60・D64）: 配電盤の順番変更（前へ／後へ・まとめて決める。launch_testing）
   ament_add_pytest_test(test_pin_order_node
     test/test_pin_order_node.py

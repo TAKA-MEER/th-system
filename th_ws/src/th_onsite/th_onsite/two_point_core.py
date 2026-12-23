@@ -33,9 +33,12 @@ def spacing_ok(x1: float, y1: float, x2: float, y2: float,
 
 
 def short_drag_message(dist: float, min_spacing_m: float) -> str:
-    """向きを決めるドラッグが短すぎるときの拒否の文（#76。「2点」の語は使わない）。"""
+    """位置と向きを決める点が近すぎるときの拒否の文（#76・D152）。
+
+    画面はドラッグで向きを決めなくなったので出ないが、口の守りとして残す。
+    """
     return (
-        '向きを決めるには、もっと長くドラッグしてください'
+        '位置と向きの点が近すぎます'
         f'（いま {dist:.2f} m、{min_spacing_m:.2f} m 以上）')
 
 
