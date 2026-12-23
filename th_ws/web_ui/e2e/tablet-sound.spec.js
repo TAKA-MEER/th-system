@@ -158,19 +158,37 @@ test('押した非常停止を解除して「確認」を待つ間も鳴らさ�
   expect(await tones(page)).toBe('')
 })
 
-for (const [name, patch] of [
-  ['別の端末の画面の非常停止', { estop_ui: true, estop_from_ui: true }],
-  ['機体の非常停止ボタン', { estop_hw: true }],
-]) {
-  test(`${name}は鳴る`, async ({ page }) => {
-    await openManual(page)
-    await touch(page)
-    await setTestState(page, { mode: 'ESTOP', state: 'NONE', ...patch })
-    await expect.poll(() => tones(page)).toBe('RR')
-    await run(page, 10000)
-    expect(await tones(page)).toBe('RRRR')
-  })
-}
+test('別の端末の画面の非常停止は鳴る', async ({ page }) => {
+  await openManual(page)
+  await touch(page)
+  await setTestState(page, { mode: 'ESTOP', state: 'NONE', estop_ui: true, estop_from_ui: true })
+  await expect.poll(() => tones(page)).toBe('RR')
+  await run(page, 10000)
+  expect(await tones(page)).toBe('RRRR')
+})
+
+test('機体の非常停止ボタンは 1 回鳴り、25 秒進めても増えない（D138）', async ({ page }) => {
+  await openManual(page)
+  await touch(page)
+  await setTestState(page, { mode: 'ESTOP', state: 'NONE', estop_hw: true })
+  await expect.poll(() => tones(page)).toBe('RR')
+  await run(page, 25000)
+  expect(await tones(page)).toBe('RR')
+})
+
+test('機体のボタンに故障が重なっていれば、故障の分は 10 秒ごとに繰り返す', async ({ page }) => {
+  await openManual(page)
+  await touch(page)
+  await setTestState(page, { mode: 'ESTOP', state: 'NONE', estop_hw: true })
+  await expect.poll(() => tones(page)).toBe('RR')
+  await setTestActiveFaults(page, ['LIDAR_LOST'])
+  await expect.poll(() => tones(page)).toBe('RRRR')
+  await run(page, 10000)
+  expect(await tones(page)).toBe('RRRRRR')
+  await setTestActiveFaults(page, [])
+  await run(page, 30000)
+  expect(await tones(page)).toBe('RRRRRR')
+})
 
 test('この端末の「停止する」では鳴らない', async ({ page }) => {
   await stubTrigger(page, { 'ui.stop': { accepted: true } })

@@ -7,8 +7,10 @@ export const RED_REPEAT_MS = 10000
 // 同じ知らせが消えてからこの時間以内に出直しても、鳴らし直さない（ちょうどは鳴らさない）
 export const REFLASH_MS = 5000
 
-// 鳴らさない知らせ。機体の非常停止ボタンでも鳴らさないことになったら 'estop_hw' を足す。
+// 鳴らさない知らせ。機体の非常停止ボタン（estop_hw）は 1 回だけ鳴らして繰り返さないので、ここには入れない（D138）。
 export const NEVER_SOUND_KEYS = ['auto_brake_off']
+// 赤でも 1 回だけで繰り返さない知らせ（新しく出たときだけ鳴らす。D138）
+export const ONE_SHOT_RED_KEYS = ['estop_hw']
 // この端末で画面の非常停止を押している間に出るもの（押した本人には鳴らさない）。
 // 「停止する」「中断」は帯に知らせを増やさないので、ここには無い。
 export const SELF_PRESS_KEYS = ['estop_ui']
@@ -43,7 +45,7 @@ function toneOf(item) {
 }
 
 export function initialBandSound() {
-  return { shown: [], silenced: [], goneAt: {}, redAtMs: null, playing: null }
+  return { shown: [], silenced: [], goneAt: {}, redAtMs: null, oneShotDone: false, playing: null }
 }
 
 // stepBandSound(state, { items, nowMs, ready, pressedEstop }) -> { state, play, nextAtMs }
@@ -66,17 +68,31 @@ export function stepBandSound(state, { items, nowMs, ready = false, pressedEstop
   const fresh = [...present.keys()].filter((k) => !state.shown.includes(k) && !silenced.has(k))
   const busy = state.playing && nowMs < state.playing.untilMs ? RANK[state.playing.tone] : 0
 
-  const anyRed = [...present].some(([k, tone]) => tone === 'red' && !silenced.has(k))
-  let redAtMs = anyRed ? state.redAtMs ?? nowMs : null
-  // 新しい赤はすぐ鳴らす。赤が鳴っている最中に増えた分は、その音に含める
-  if (fresh.some((k) => present.get(k) === 'red') && busy < RANK.red) redAtMs = nowMs
+  const isOneShot = (k) => ONE_SHOT_RED_KEYS.includes(k)
+  const oneShotPresent = [...present].some(([k, tone]) =>
+    isOneShot(k) && tone === 'red' && !silenced.has(k))
+  const oneShotDone = oneShotPresent ? !!state.oneShotDone : false
+  // 繰り返す赤（機体の非常停止ボタン以外）が残っている間だけ 10 秒ごとに鳴らす
+  const repeatingRed = [...present].some(([k, tone]) =>
+    tone === 'red' && !isOneShot(k) && !silenced.has(k))
 
+  let redAtMs = repeatingRed ? state.redAtMs ?? nowMs : null
+  // 新しい赤はすぐ鳴らす。赤が鳴っている最中に増えた分は、その音に含める
+  if (repeatingRed && fresh.some((k) => present.get(k) === 'red') && busy < RANK.red) redAtMs = nowMs
+
+  const oneShotPending = oneShotPresent && !oneShotDone
   let play = null
+  let nextOneShotDone = oneShotDone
   if (ready) {
-    if (anyRed && nowMs >= redAtMs) {
+    const playRepeatingRed = repeatingRed && redAtMs != null && nowMs >= redAtMs
+    const playOneShot = oneShotPending && busy < RANK.red
+    if (playRepeatingRed || playOneShot) {
       play = 'red'
-      redAtMs = nowMs + RED_REPEAT_MS
+      if (repeatingRed) redAtMs = nowMs + RED_REPEAT_MS
+      if (oneShotPending) nextOneShotDone = true
     } else {
+      // 赤が鳴っている最中の 1 回だけの非常停止は、その音に含める
+      if (oneShotPending && busy >= RANK.red) nextOneShotDone = true
       // 黄・白は出た時にしか鳴らさない（鳴らせなければ捨てる）
       for (const k of fresh) {
         const tone = present.get(k)
@@ -89,12 +105,13 @@ export function stepBandSound(state, { items, nowMs, ready = false, pressedEstop
 
   return {
     play,
-    nextAtMs: ready && anyRed ? redAtMs : null,
+    nextAtMs: ready && repeatingRed ? redAtMs : null,
     state: {
       shown: [...present.keys()],
       silenced: [...silenced],
       goneAt,
       redAtMs,
+      oneShotDone: nextOneShotDone,
       playing: play ? { tone: play, untilMs: nowMs + toneMs(TONE_SPECS[play]) } : state.playing,
     },
   }
