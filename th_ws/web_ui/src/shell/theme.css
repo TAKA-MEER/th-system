@@ -1466,8 +1466,6 @@ table.lst td.r{text-align:right}
 /* ---- S-30 始業点検のモーターの図（モックアップ .fig.mot・.arrows・.dirb・.mgs。UIR-F4） ----
    4 方向の矢印は 96 px 四方・間 10、角に方向の結果の印（0.8 倍）。右に左右の車輪のグラフ（高さ 150）。
    中身は pbody の高さいっぱいに広げ、図は上下の中央（モックアップの .fig は flex:1） */
-/* 機体の絵の色（モックアップ .theme-light.col-jis の --robot・--robot-fp） */
-#s30{--robot:var(--ok);--robot-fp:rgba(31,122,53,.16)}
 #s30 [data-testid="s30-body"]{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px}
 #s30 .fig{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:28px}
 #s30 .fig.mot{gap:24px;justify-content:space-around}

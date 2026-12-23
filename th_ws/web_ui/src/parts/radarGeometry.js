@@ -132,9 +132,11 @@ export function radarRangeForPinch(startRangeM, startDistPx, curDistPx) {
 
 // 機体の印は実寸なので、大きさが範囲で変わる。half は四角の半辺、reach は中心から印の外まで、
 // headingY は「前」の文字の下端の線。範囲を狭めて機体が大きくなったら、「前」を外へ逃がす。
+// レーダーの 1 単位は画面の 1 px 以上あるので、三角の下限は 10 で足りる（既定の 3 m で四角に収まる）。
+export const RADAR_ROBOT_HEAD = 10
 export function radarRobot(rangeM = RADAR_RANGE_DEFAULT_M) {
   const half = ROBOT_HALF_M * radarPxPerM(rangeM)
-  const reach = markReach(half)
+  const reach = markReach(half, RADAR_ROBOT_HEAD)
   return { half, reach, headingY: RADAR_CY - Math.max(26, reach + 6) }
 }
 

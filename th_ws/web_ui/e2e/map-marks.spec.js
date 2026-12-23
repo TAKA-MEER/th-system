@@ -227,3 +227,39 @@ test('凡例の「機体」の見本も同じ塗り', async ({ page }) => {
   const fills = await page.getByTestId('legend-robot').locator('rect').evaluateAll((els) => els.map((e) => e.getAttribute('fill')))
   expect(fills).toEqual(['#1a1a1a', '#ffffff', GREEN])
 })
+
+// 計器の小さな機体と始業点検の絵も、地図と同じ印（濃い緑・白い縁・黒い線・上向きの白い三角）
+const markOf = (loc) => loc.evaluate((el) => {
+  const last = [...el.querySelectorAll('path')].at(-1)
+  const m = last.getScreenCTM()
+  const tip = last.getPointAtLength(0).matrixTransform(m)
+  const c = new DOMPoint(0, 0).matrixTransform(m)
+  return {
+    boxes: [...el.querySelectorAll('rect')].map((r) => r.getAttribute('fill')),
+    head: last.getAttribute('fill'), up: Math.abs(tip.x - c.x) < 0.5 && tip.y < c.y - 2,
+  }
+})
+const MARK = { boxes: ['#1a1a1a', '#ffffff', GREEN], head: '#ffffff', up: true }
+
+test('S-11 の計器の機体も同じ印で、クローラの帯は残る', async ({ page }) => {
+  await gotoScreen(page, 'S11', { mode: 'MANUAL', state: 'RUN' })
+  const g = page.getByTestId('gauge-robot')
+  await expect(g).toBeVisible()
+  expect(await markOf(g)).toEqual(MARK)
+  const r = await rect(g)
+  const crawlers = await g.evaluate((el) => [...el.parentNode.children].filter((c) => c.tagName === 'rect').map((c) => {
+    const b = c.getBoundingClientRect()
+    return { x: b.x, w: b.width }
+  }))
+  expect(crawlers.length).toBe(2)
+  expect(crawlers[0].x + crawlers[0].w).toBeLessThanOrEqual(r.x)
+  expect(crawlers[1].x).toBeGreaterThanOrEqual(r.x + r.w)
+})
+
+test('S-30 のモーターの図の機体も同じ印', async ({ page }) => {
+  await gotoScreen(page, 'S30', { mode: 'OPCHECK', state: 'RUNNING_CHECK' })
+  await page.getByTestId('s30-item-MOTOR').click()
+  const picts = page.getByTestId('robot-pict')
+  await expect(picts).toHaveCount(2)
+  for (let i = 0; i < 2; i += 1) expect(await markOf(picts.nth(i))).toEqual(MARK)
+})

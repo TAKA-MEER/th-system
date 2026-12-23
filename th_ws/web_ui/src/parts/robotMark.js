@@ -22,11 +22,12 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
 // 奥から手前へ描く層。{ kind:'box', half, rx, fill } か { kind:'head', grow, fill }
 // （grow は三角の外へ太らせる幅。角は丸くつなぐ）と、三角の 4 点（最初が先端）。
+// minHead は三角の長さの下限（図の単位が画面の px より大きいときに小さくする）。
 // 三角が四角に収まらない小ささでは、四角は実寸のまま、三角にも同じ緑・白・黒を回す。
-export function robotMark(half) {
+export function robotMark(half, minHead = HEAD_MIN_PX) {
   const line = clamp(half * 0.08, 0.8, 2)
   const edge = clamp(half * 0.14, 1.2, 4)
-  const fit = HEAD_MIN_PX / ((HEAD_TIP + HEAD_BACK) * half)
+  const fit = minHead / ((HEAD_TIP + HEAD_BACK) * half)
   const k = half * Math.max(1, fit)
   const head = [
     [HEAD_TIP * k, 0], [-HEAD_BACK * k, HEAD_WIDTH * k],
@@ -75,4 +76,4 @@ export function drawRobotMark(ctx, half) {
 }
 
 // 印が中心から届く長さ（名前を逃がすときに使う）。小さいと三角の縁のほうが外へ出る。
-export const markReach = (half) => Math.max(half, HEAD_TIP * HEAD_MIN_PX / (HEAD_TIP + HEAD_BACK) + HEAD_GREEN_PX + 2)
+export const markReach = (half, minHead = HEAD_MIN_PX) => Math.max(half, HEAD_TIP * minHead / (HEAD_TIP + HEAD_BACK) + HEAD_GREEN_PX + 2)

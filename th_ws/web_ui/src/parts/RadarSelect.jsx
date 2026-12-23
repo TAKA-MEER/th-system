@@ -32,7 +32,7 @@ import {
   TRACKER_BOOTING,
 } from '../i18n/screens.js'
 import {
-  RADAR_CX, RADAR_CY, RADAR_RANGE_MAX_M, RADAR_RANGE_MIN_M,
+  RADAR_CX, RADAR_CY, RADAR_RANGE_MAX_M, RADAR_RANGE_MIN_M, RADAR_ROBOT_HEAD,
   formatRadarMeters, radarCandidateDisplay, radarLabelPlacements, radarMessageY, radarPxPerM,
   radarRangeForPinch, radarRingDistances, radarRobot, radarToSvg, radarViewBox,
   readRadarRange, roundRadarRange, writeRadarRange,
@@ -279,7 +279,7 @@ export default function RadarSelect({
             .rv-heading-text の paint-order。2026-12-18 差し戻し対応）。 */}
         <g data-testid="radar-heading" pointerEvents="none">
           <g transform={`translate(${CX} ${CY}) rotate(-90)`}>
-            <RobotMark half={robot.half} footprintTestId="radar-robot-footprint" headTestId="radar-robot-head" />
+            <RobotMark half={robot.half} minHead={RADAR_ROBOT_HEAD} footprintTestId="radar-robot-footprint" headTestId="radar-robot-head" />
           </g>
           <text x={CX} y={robot.headingY} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
             {RADAR_HEADING}

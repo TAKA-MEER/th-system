@@ -940,6 +940,9 @@ function wallBoxes(partial){
        + `<path d="${sl[0]}" fill="${col.sideL}"/><path d="${sr[0]}" fill="${col.sideR}"/><path d="${tp[0]}" fill="${col.top}"/>` }
   return wallCache[key]=`<g pointer-events="none">${out}</g>`
 }
+// 機体の印（D146。上が前。h は四角の半辺＝実寸。比は parts/robotMark.js と同じ。地図の中は mapSVG が描く）
+const robotMk = (cx,cy,h) => { const sq=(k,rx,f)=>`<rect x="${cx-k}" y="${cy-k}" width="${2*k}" height="${2*k}" rx="${h*rx}" fill="${f}"/>`
+  return sq(h,.2,'#1a1a1a')+sq(h*.92,.15,'#fff')+sq(h*.78,.1,'#1f7a35')+`<path d="M${cx} ${cy-.64*h}L${cx-.46*h} ${cy+.5*h}L${cx} ${cy+.22*h}L${cx+.46*h} ${cy+.5*h}Z" fill="#fff"/>` }
 function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, scan=true, bubBody=null, order=false, orderList=null, costmap=true, block=null, kit=true, visited=[]}){
   const OL = orderList || S.order
   const {P, sc, d3, mtx, hpx} = mapProj()
@@ -1067,7 +1070,7 @@ function radarSVG(big, off=false){
   const rings = [40,80,120].map((r,i)=>`<circle cx="150" cy="150" r="${r}" fill="none" stroke="#2a2d35"/><text x="${150 + r*0.7071 + 4}" y="${150 - r*0.7071 - 3}" font-size="11" style="fill:var(--mut)">${i+1} m</text>`).join('')
   return `<div class="radar ${big?'big':''}"><span class="cap">${S.target==null ? '<b style="color:var(--warn-tx)">対象を選んでいません</b>' : `対象: ${S.target+1} 番（信頼度 87%）`}</span>
     <svg viewBox="0 0 300 300" style="width:100%;height:calc(100% - 32px)">${rings}
-    <path d="M150 20V280M20 150H280" stroke="#2a2d35"/>${scanPts}${pathLine}${c}<path d="M140 160L150 135L160 160Z" style="fill:var(--robot,#7fb4ee)"/><text x="150" y="126" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ok,#4caf50);paint-order:stroke;stroke:var(--panel,#ffffff);stroke-width:3px;stroke-linejoin:round">前</text></svg>
+    <path d="M150 20V280M20 150H280" stroke="#2a2d35"/>${scanPts}${pathLine}${c}${robotMk(150,150,11)}<text x="150" y="126" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ok,#4caf50);paint-order:stroke;stroke:var(--panel,#ffffff);stroke-width:3px;stroke-linejoin:round">前</text></svg>
     <div class="rv-range"><label>表示範囲</label><input type="range" min="1" max="10" step="0.1" value="3" aria-label="レーダーの表示範囲"><span class="rv-range-value">3 m</span></div></div>`
 }
 
@@ -1833,8 +1836,7 @@ function surroundSVG({near=false, blind='fig', moving=false, motion=null}={}){
   const lab = near ? `<rect ${moving?'class="nearblink" ':''}x="${cx-fp/2-4}" y="${cy-fp/2-22*0.75}" width="${fp+8}" height="22" style="fill:var(--warn)" stroke="#1a1a1a" stroke-width="3"/>
     <rect x="${cx-68}" y="40" width="136" height="52" rx="8" style="fill:var(--warn)" stroke="#1a1a1a" stroke-width="3"/><text x="${cx}" y="66" text-anchor="middle" dominant-baseline="central" font-size="38" font-weight="800" fill="#1a1a1a">12 cm</text>` : ''
   return `<svg class="map" viewBox="0 0 600 620" preserveAspectRatio="xMidYMid meet">${wedge}${ring}${pts}
-    <rect x="${cx-fp/2}" y="${cy-fp/2}" width="${fp}" height="${fp}" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/>
-    <path d="M${cx-14} ${cy+12}L${cx} ${cy-22}L${cx+14} ${cy+12}Z" style="fill:var(--robot,#7fb4ee)" stroke="#fff" stroke-width="2"/>${motion?guideSVG(motion,cx,cy,M):''}${lab}</svg>`
+    ${robotMk(cx,cy,fp/2)}${motion?guideSVG(motion,cx,cy,M):''}${lab}</svg>`
 }
 
 /* ---------- S-00 接続確認（型: 見る・変える） ---------- */
@@ -1948,8 +1950,8 @@ function telemHTML(s){
       <path d="M2 ${Y(tg)}H68" style="stroke:var(--tx)" stroke-width="4"/></svg>` }
   const pwb = pw => `<svg viewBox="0 0 100 10" width="100%" height="10" preserveAspectRatio="none"><rect width="100" height="10" rx="2" style="fill:var(--inset);stroke:var(--bd-hi)"/><rect width="${pw}" height="10" rx="2" style="fill:var(--tx)" fill-opacity=".65"/></svg>`
   const moving = ['drive','back','spin','near'].includes(s), MM=58
-  const body = `<svg viewBox="0 0 60 ${H}" width="60" height="${H}" style="overflow:visible">${moving?guideSVG({v:t.act, w:t.w, blocked:s==='near'}, 30, H/2, MM, {L:.9, sw:.5}):''}<rect x="14" y="${H/2-16}" width="32" height="32" rx="3" style="fill:var(--robot-fp);stroke:var(--robot)" stroke-width="2"/>
-    <rect x="6" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/><rect x="47" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/><path d="M24 ${H/2+6}L30 ${H/2-8}L36 ${H/2+6}Z" style="fill:var(--robot)"/></svg>`
+  const body = `<svg viewBox="0 0 60 ${H}" width="60" height="${H}" style="overflow:visible">${moving?guideSVG({v:t.act, w:t.w, blocked:s==='near'}, 30, H/2, MM, {L:.9, sw:.5}):''}${robotMk(30,H/2,16)}
+    <rect x="6" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/><rect x="47" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/></svg>`
   const whs = `<div class="whs">
     <div class="g">${gauge(L)}</div><div class="c">${body}</div><div class="g">${gauge(R)}</div>
     <b class="v">${f2(L[1])}</b><span class="c u">m/s</span><b class="v">${f2(R[1])}</b>
@@ -2099,7 +2101,7 @@ function estopPict(pushed){
     : '<path d="M192 100A92 18 0 0 1 29.5 111.6" stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round"/><polygon points="10,107 31.8,101.2 27.3,121.6" fill="currentColor"/>'
   return `<svg viewBox="0 0 200 170">${back}<rect x="30" y="${pushed?96:80}" width="140" height="${pushed?40:56}" rx="10" fill="#b71c1c"/><rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" stroke-width="2"/>${front}</svg>`
 }
-const robotMini = () => `<svg viewBox="0 0 60 60" width="60" height="60"><rect x="6" y="6" width="48" height="48" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/><path d="M20 40L30 16L40 40Z" style="fill:var(--robot,#7fb4ee)"/></svg>`
+const robotMini = () => `<svg viewBox="0 0 60 60" width="60" height="60">${robotMk(30,30,24)}</svg>`
 
 /* ---------- S-40 校正（型: 手順を進める） ---------- */
 const CALIBS = [['straight','直進校正（進む距離）','11/10　誤差 0.4 %'],['rot','旋回校正（回る角度）','11/10　誤差 1.2°'],['imu','IMU','11/11'],['blind','LiDAR 死角','11/11']]
