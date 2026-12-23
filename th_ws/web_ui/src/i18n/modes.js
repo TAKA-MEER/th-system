@@ -15,8 +15,8 @@ export const MODE_NAMES = {
   LINE: 'ライン誘導',
   LEASH: '電子リード',
   PREP: '試験準備',
-  PANEL_NAV: '配電盤へ移動',
-  AT_PANEL: '配電盤前',
+  PANEL_NAV: '地点へ移動',
+  AT_PANEL: '到着',
   SUMMON: '呼び寄せ',
   HOME_NAV: '待機場所へ移動',
   // Spec-modes.md §2.3（2026-09-08 追加）。当日の試験画面はこのモードで開く。

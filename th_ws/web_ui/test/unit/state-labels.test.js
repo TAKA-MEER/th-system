@@ -7,9 +7,9 @@ import { STATE_NAMES, stateLabel, stateChipTone, UNKNOWN_STATE_LABEL } from '../
 // 試験（当日）の状態。札の語はモックアップの札に合わせる。
 const TRIAL_DAY = {
   IDLE_H: '待機中',
-  IDLE_P: '配電盤前',
+  IDLE_P: '到着',
   NAV: '移動中',
-  ALIGN: '配電盤前',
+  ALIGN: '到着',
   BLOCKED: '経路待ち',
   PAUSE: '一時停止中',
   WORKING: '測定中',

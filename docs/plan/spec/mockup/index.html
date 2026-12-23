@@ -775,13 +775,13 @@ const S = {
        abortLabel:'中断'},   // 2026-11-15: 「中断」のまま（D15）。別の語は案として残す
   ab:{k:'none', cause:null, recent:null},
   target:0,   // 人検出の対象（レーダーの候補の番号。null＝選んでいない。見失っても自動で選び直さない）
-  order:['A-1','A-2','B-2','B-1','C-1'],   // 配電盤の順番（「次の配電盤」の順。D60）   // 異常（全画面に共通。D53）
+  order:['A-1','A-2','B-2','B-1','C-1'],   // 地点の順番（「次の地点」の順。D60）   // 異常（全画面に共通。D53）
   help:{on:true},   // ヘルプ表示（2026-11-15 ユーザー案。設定で切り替え）
   prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, note:null, tap:null, ordering:null, sub:'mapping', method:'pose', reserved:'dim', reg:null, regStep:0, pins:6}, // D115: 入ったときは「いまの姿勢で」
 }
 const SUBS = {
   menu:[['top','一番上'],['field','試験場 ▸'],['drive','走行 ▸'],['maint','点検と校正 ▸']],
-  day:[['unloaded','地図未読込'],['unloaded_loading','地図読込中'],['home','待機'],['moving','移動中'],['paused','一時停止'],['blocked','経路が塞がれた'],['panel','盤の前'],['working','測定中'],['summon','呼び寄せ'],['waitclear','退避待ち']],
+  day:[['unloaded','地図未読込'],['unloaded_loading','地図読込中'],['home','待機'],['moving','移動中'],['paused','一時停止'],['blocked','経路が塞がれた'],['panel','到着'],['working','測定中'],['summon','呼び寄せ'],['waitclear','退避待ち']],
   prep:[['entry','入口'],['entry_loading','入口・読込中'],['mapping','地図作成中'],['reg','人の位置で登録'],['return','待機場所へ戻る途中']],
 }
 const SCRS = [['menu','メインメニュー（M2）'],['day','試験（当日）F2'],['prep','試験準備']]
@@ -853,7 +853,7 @@ function header(title, zone, state, alert, stCls){
   <div class="gap"></div>${zone?'<span class="zone">速度制限</span>':''}${state?`<span class="mst${cls}">${state}</span>`:''}</div>
   <div class="r2">${alert||''}</div></div>`   // 正常は出さない。異常のときだけここに出す（D45）   // 非常停止はここに描かない（render の estopHTML。D39）
 }
-const DAY_STATE = {unloaded:'準備中', unloaded_loading:'準備中', home:'待機中', panel:'配電盤前', moving:'移動中', paused:'一時停止中', summon:'位置指示中', blocked:'経路待ち', working:'測定中', waitclear:'退避待ち'}
+const DAY_STATE = {unloaded:'準備中', unloaded_loading:'準備中', home:'待機中', panel:'到着', moving:'移動中', paused:'一時停止中', summon:'位置指示中', blocked:'経路待ち', working:'測定中', waitclear:'退避待ち'}
 const PREP_STATE = {entry:'準備中', entry_loading:'準備中', mapping:'地図作成中', reg:'登録中', return:'待機場所へ移動中'}
 
 /* ---------------- 地図 ---------------- */
@@ -866,16 +866,18 @@ Object.assign(MAPDATA.pngs, {prop:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgA
 MAPDATA.cost = {ins:'data:image/png;base64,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', inf:'data:image/png;base64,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'}
 const C = (cx,cy,...r) => [MX0+cx*CS, MY0+cy*CS, ...r]
 const PINS = [
-  // yaw: 機体が向く方向（地図の上で。0＝右・90＝下）。配電盤は盤の方を向く
+  // yaw: 機体が向く方向（地図の上で。0＝右・90＝下）。地点は地点の方を向く
   {id:'HOME', name:'待機場所', kind:'home', c:[175,176], yaw:-90},
-  {id:'A-1', name:'盤 A-1', kind:'panel', c:[96,49], yaw:-90},
-  {id:'A-2', name:'盤 A-2', kind:'panel', c:[152,42], yaw:-90},
-  {id:'B-1', name:'盤 B-1', kind:'panel', c:[252,74], yaw:0},
-  {id:'B-2', name:'盤 B-2', kind:'panel', c:[205,80], yaw:0},
-  {id:'C-1', name:'盤 C-1', kind:'panel', c:[160,131], yaw:180},
+  {id:'A-1', name:'', kind:'panel', c:[96,49], yaw:-90},
+  {id:'A-2', name:'', kind:'panel', c:[152,42], yaw:-90},
+  {id:'B-1', name:'', kind:'panel', c:[252,74], yaw:0},
+  {id:'B-2', name:'', kind:'panel', c:[205,80], yaw:0},
+  {id:'C-1', name:'', kind:'panel', c:[160,131], yaw:180},
 ].map(p=>({...p, x:C(...p.c)[0], y:C(...p.c)[1]}))
+// 名前を付けていないピンは「地点 N」（N はいまの順番。D150）。custom が付けた名前
+PINS.filter(p=>p.kind==='panel').forEach(p=>{ p.custom=p.name; Object.defineProperty(p,'name',{ get:()=>p.custom || `地点 ${S.order.indexOf(p.id)+1}`, set:v=>{ p.custom=v } }) })
 const pinById = id => PINS.find(p=>p.id===id)
-// ピンの印（2026-11-22: 向きが分かる形）。配電盤＝四角に向きの三角、待機場所＝向きの方へ尖った家形。deg は画面の上の向き
+// ピンの印（2026-11-22: 向きが分かる形）。地点＝四角に向きの三角、待機場所＝向きの方へ尖った家形。deg は画面の上の向き
 function pinShape(kind, x, y, deg, {fill, stroke='#0f1117', r=18, dash=''}={}){
   const d = dash ? `stroke-dasharray="${dash}"` : ''
   const body = kind==='home'
@@ -996,7 +998,7 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
     items.push([d3 ? depth(fp)+1 : 1e9, `<g pointer-events="none">${body}${poly(tri, 'fill="#fff"')}</g>`]) }
   const lift = d3 ? 30 : 0, mk={}; let labels=''
   // ピンの大きさ（viewBox の単位）。2026-11-17 案 §6.2: 地図は枠に合わせて 0.6〜0.9 倍で描かれ、タブレットでさらに 0.8 倍になる。
-  // 当たり判定の直径 112（いちばん近い盤 B-1・B-2 でも重ならない。レーダーで地図が縮む地図作成中でも約 63 論理 px）・印 36・名前 24 にする
+  // 当たり判定の直径 112（いちばん近い地点 B-1・B-2 でも重ならない。レーダーで地図が縮む地図作成中でも約 63 論理 px）・印 36・名前 24 にする
   const Z = S.sz.v==='new' ? {r:18, hit:56, lab:24, ly:48, hr:20} : {r:14, hit:34, lab:22, ly:40, hr:16}
   for (const p of pins){
     const isSel = sel===p.id, [gx,gy]=P(p.x,p.y), x=gx, y=gy-lift; mk[p.id]=[x,y]
@@ -1044,7 +1046,7 @@ function mapKit(costmap=true){
     [`<path d="M3 12H37" style="stroke:var(--route)" stroke-width="4" stroke-dasharray="8 5"/>`, '経路'],
     [`<rect x="10" y="2" width="20" height="20" rx="2" fill="#1a1a1a"/><rect x="10.8" y="2.8" width="18.4" height="18.4" rx="1.5" fill="#fff"/><rect x="12.2" y="4.2" width="15.6" height="15.6" rx="1" fill="#1f7a35"/><path d="M26.4 12L15 16.6L17.8 12L15 7.4Z" fill="#fff"/>`, '機体'],
     [pinShape('home',16,12,0,{r:7,fill:'var(--pin-home,#4caf50)'}), '待機場所'],
-    [pinShape('panel',16,12,0,{r:7,fill:'var(--pin-panel,#3f8ae0)'}), '配電盤'],
+    [pinShape('panel',16,12,0,{r:7,fill:'var(--pin-panel,#3f8ae0)'}), '地点'],
   ] : [[box('#ffffff'), 'この配色の凡例は「案」の地図だけ']]
   const leg = S.map.leg ? `<div class="mapleg" role="dialog" aria-label="凡例"><div class="lt"><span>凡例</span><button class="hx" data-act="legTog" aria-label="閉じる">${ic('close')}</button></div>
     <div class="lg">${rows.map(([g,t])=>`<div class="lr">${sw(g)}<span>${t}</span></div>`).join('')}</div></div>` : ''
@@ -1155,7 +1157,7 @@ function dayView(){
   // 9 個のボタンの押せる・押せない（位置は固定。R2）
   const E = {stop:'cur', run:'dis', manual:true, abort:false, home:false, next:false, summon:false, measure:false, cam:false}
   const AB = d.abortLabel
-  let whyDest='', whyPanel='盤の前に着いたら押せます', runNote=''
+  let whyDest='', whyPanel='地点に着いたら押せます', runNote=''
   if (s==='unloaded'){ whyDest='会場地図を開いてから選べます'; runNote='行き先がありません' }
   else if (choose){ E.home = true; E.next=true; E.summon=S.tracker   // D111: 待機場所にいる間も「待機場所」は押せるまま（SM-3.1.2-118）
     runNote='行き先を押すと出発します'
@@ -1185,18 +1187,18 @@ function dayView(){
   const whyHome = whyDest
   const whySummon = choose && !S.tracker ? '人検出を動かすと呼び寄せできます（左上）' : whyDest
   const whyAbort = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
-  // 「次の配電盤」に行き先の名前（D14）。名前が無い状態でも 2 行ぶんの高さを保つ（R2）
+  // 「次の地点」に行き先の名前（D14）。名前が無い状態でも 2 行ぶんの高さを保つ（R2）
   const nextId = s==='panel' ? S.order[1] : S.order[0]
   // 右列の先頭は「どこへ・あとどれだけ」（状態はヘッダの札 D21。D34）
-  const WH = { unloaded:['',''], blocked:[`${destPin?.name??''} へ`,'残り 4.2 m'], working:['盤 A-1 の前',''], waitclear:['呼び寄せの位置',''], home:[d.robot==='home'?'待機場所':'途中で停止',''],
+  const WH = { unloaded:['',''], blocked:[`${destPin?.name??''} へ`,'残り 4.2 m'], working:[`${pinById(S.order[0]).name} に到着`,''], waitclear:['呼び寄せの位置',''], home:[d.robot==='home'?'待機場所':'途中で停止',''],
     moving:[`${destPin?.name??''} へ`,'残り 4.2 m'], paused:[`${destPin?.name??''} へ`,'残り 4.2 m'],
-    panel:['盤 A-1 の前',''], summon:['呼び寄せの位置',''] }[s]
-  // 走らせる型（D108。2026-11-29）: ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）③ 行き先・盤の前。
-  // ボタンは全状態で同じ 9 個・同じ位置（R2）。行き先・盤の前は ④ の場所（地図で埋まるのでスティックは置かない。§3.3）に置く
+    panel:[`${pinById(S.order[0]).name} に到着`,''], summon:['呼び寄せの位置',''] }[s]
+  // 走らせる型（D108。2026-11-29）: ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）③ 行き先・到着。
+  // ボタンは全状態で同じ 9 個・同じ位置（R2）。行き先・到着は ④ の場所（地図で埋まるのでスティックは置かない。§3.3）に置く
   const ops = `<div class="row">${btn('jog','手動',{dis:!E.manual,help:'jog'})}${btn('abort',AB,{dis:!E.abort,why:whyAbort,cls:'interrupt'+(AB.length>4?' f16':''),help:'abort'})}</div>`
-  const dests = `<h3>行き先</h3>${btn('goNext', `次の配電盤<small>${choose ? pinById(nextId).name+' へ' : '&nbsp;'}</small>`, {dis:!E.next, why:whyDest, cls:'two go next'+(E.next?' adv':''), help:'next'})}
+  const dests = `<h3>行き先</h3>${btn('goNext', `次の地点<small>${choose ? pinById(nextId).name+' へ' : '&nbsp;'}</small>`, {dis:!E.next, why:whyDest, cls:'two go next'+(E.next?' adv':''), help:'next'})}
       <div class="row">${btn('goHome','待機場所',{dis:!E.home,why:whyHome,cls:'go',help:'home'})}${btn('summon','呼び寄せ',{dis:!E.summon,why:whySummon,cls:'go',help:'summon'})}</div>
-    <h3>盤の前</h3><div class="row">${s==='working' ? btn('unstop','停止を解く',{help:'unstop'}) : btn('measure','測定機能へ',{dis:!E.measure,why:whyPanel,help:'measure'})}${btn('toast:カメラ機能の画面を開く（状態は変えない）','カメラ',{dis:!E.cam,why:whyPanel,help:'cam'})}</div>`
+    <h3>到着</h3><div class="row">${s==='working' ? btn('unstop','停止を解く',{help:'unstop'}) : btn('measure','測定機能へ',{dis:!E.measure,why:whyPanel,help:'measure'})}${btn('toast:カメラ機能の画面を開く（状態は変えない）','カメラ',{dis:!E.cam,why:whyPanel,help:'cam'})}</div>`
   return drvView({title:'試験', zone:true, state:DAY_STATE[s]||'',
     opbar: exitBtn() + trackerBar(s!=='summon'),
     main: mainInner, where:`<span>${WH[0]||'&nbsp;'}</span><b>${WH[1]}</b>`,
@@ -1304,7 +1306,7 @@ function prepView(){
   const pinsNow = PINS.filter(q=>!p.del.includes(q.id))
   const MNAME = {person:'人の位置で', pose:'いまの姿勢で', tap:'地図をタップして'}
   const editBody = !p.sel ? null
-    : p.edit==='rename' ? `<input class="pin-name" value="${pinById(p.sel).name}" aria-label="ピンの名前"><div class="row">${btn('pinRenameOk','決める',{cls:'fwd'})}${btn('pinEditCancel','やめる')}</div>`
+    : p.edit==='rename' ? `<input class="pin-name" value="${pinById(p.sel).custom ?? pinById(p.sel).name}" placeholder="地点 ${S.order.indexOf(p.sel)+1}" aria-label="ピンの名前"><div class="row">${btn('pinRenameOk','決める',{cls:'fwd'})}${btn('pinEditCancel','やめる')}</div>`
     : `${pinById(p.sel).kind==='panel' ? `<div class="ordrow"><span>順番 <b>${S.order.indexOf(p.sel)+1}</b> / ${S.order.length}</span>${btn('ordUp','前へ',{dis:S.order.indexOf(p.sel)===0,why:'いちばん前です'})}${btn('ordDown','後へ',{dis:S.order.indexOf(p.sel)===S.order.length-1,why:'いちばん後ろです'})}</div>` : ''}${btn('pinRename','名前を変える')}${btn('pinRereg', `${MNAME[p.method]}登録し直す`)}${btn('pinDel', p.edit==='delArm' ? 'もう一度押すと削除' : '削除', {cls:'caution'+(p.edit==='delArm'?' armed':'')})}`
   // 主表示（Spec-webui §3.10）: 作成中の地図＋レーダー（右上）＋地図の道具（左上）＋登録の帯（地図の下）
   let mainInner = mapSVG({robot:s==='return'?C(172,100,90):C(150,66,180), path:s==='return'?[C(172,100),C(172,150),C(175,176)]:null, partial:true, scan:true, pins:pinsNow, sel:p.ordering?null:p.sel, bubBody:editBody, order:true, orderList:p.ordering})
@@ -1331,8 +1333,8 @@ function prepView(){
       ? `<span class="stp">${ic('warn')}壁に近い</span><span class="msg">${w.kn}　壁まで 0.32 m。この向きでは、下がっても壁から離れません。「やめる」を押して、向きか位置を変えて登録し直してください</span>${btn('wallKeep','このまま登録')}${btn('wallCancel','やめる')}`
       : `<span class="stp">${ic('warn')}壁に近い</span><span class="msg">${w.kn}　壁まで 0.32 m</span>${btn('wallMove','壁から離して登録',{cls:'fwd'})}${btn('wallKeep','このまま登録')}${btn('wallCancel','やめる')}` }
   else if (p.ordering){ const n=p.ordering.length, all=S.order.length
-    band = `<span class="stp">順番 ${n} / ${all}</span><span class="msg">${n<all ? `${n+1} 番目の配電盤を押す` : 'すべて決めました'}</span>${btn('ordOk','決める',{cls:'fwd',dis:n===0,why:'配電盤を 1 つ以上押してから'})}${btn('ordRedo','やり直す',{dis:n===0,why:'まだ押していません'})}${btn('ordCancel','やめる')}` }
-  else if (p.tap){ const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '配電盤'
+    band = `<span class="stp">順番 ${n} / ${all}</span><span class="msg">${n<all ? `${n+1} 番目の地点を押す` : 'すべて決めました'}</span>${btn('ordOk','決める',{cls:'fwd',dis:n===0,why:'地点を 1 つ以上押してから'})}${btn('ordRedo','やり直す',{dis:n===0,why:'まだ押していません'})}${btn('ordCancel','やめる')}` }
+  else if (p.tap){ const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '地点'
     if (t.pt){ const [x,y]=t.pt; mk += `<circle cx="${x}" cy="${y}" r="14" style="fill:var(--sel-bg,#1f2733)" stroke="#fff" stroke-width="3"/>`   // 登録する位置は「選んでいるもの」（D37）。進むの色にしない
       if (t.dir){ const a=Math.atan2(t.dir[1]-y, t.dir[0]-x); mk += arrow(x,y,a,Math.min(90,Math.hypot(t.dir[0]-x,t.dir[1]-y)),'var(--sel-bg,#1f2733)') } }
     const deg = t.dir ? Math.round((Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])*180/Math.PI+360)%360) : null
@@ -1345,7 +1347,7 @@ function prepView(){
   const mseg = `<div class="mseg ${canReg?'':'dis'}" data-btn ${canReg?'':'data-dis'}>${METHODS.map(([k,n])=>`<div class="${p.method===k?'on':''}" data-act="${canReg?'method':''}" data-id="${k}">${n}</div>`).join('')}</div>`
   const regDis = !canReg || needTrk || needTgt
   // 帯はいつも出す（ふだんは登録: 方式 → 登録先。D5）。手順・警告のときはその帯に置き換える（高さは同じ）
-  if (!band) band = `${mseg}${btn('regHome','待機場所を登録',{dis:regDis,why:regWhy})}${btn('regPanel','配電盤を登録',{dis:regDis,why:regWhy})}`
+  if (!band) band = `${mseg}${btn('regHome','待機場所を登録',{dis:regDis,why:regWhy})}${btn('regPanel','地点を登録',{dis:regDis,why:regWhy})}`
   if (s!=='entry' && s!=='entry_loading') mainInner += `<div class="flow reg${bandCls}" data-pos="band">${band}</div>`
 
   // 右列（走らせる型 §3.3）: ① ピンの件数 ② 停止│走行（予約）③ 保存・待機場所に戻る ④ 手動（常設。場内なので高速は出さない）
@@ -1411,7 +1413,7 @@ function act(a, id){
         d.dest=null; d.flowStep=0; break
       case 'measure': d.sub='working'; toast('測定機能の画面を開き、停止命令（測定中）に入る'); break
       case 'unstop': d.modal='stow'; break
-      case 'stowOk': d.sub='panel'; d.modal=null; toast('停止を解いた（盤の前で待つ）'); break
+      case 'stowOk': d.sub='panel'; d.modal=null; toast('停止を解いた（到着して待つ）'); break
       case 'stowNo': d.modal=null; break
       case 'reroute': d.sub='moving'; toast('経路を引き直して走り出す'); break
       case 'waitStop': d.sub='home'; toast('呼び寄せをやめた（その場で止まる）'); break
@@ -1440,7 +1442,7 @@ function act(a, id){
       case 'pin': if (p.ordering){ if (pinById(id).kind==='panel' && !p.ordering.includes(id)) p.ordering.push(id); break }
         if (s0==='mapping'){ p.sel = p.sel===id ? null : id; p.edit=null } else toast('ピンの編集は地図作成中にできます'); break
       case 'pinRename': p.edit='rename'; break
-      case 'pinRenameOk': { const v=document.querySelector('#dev .pin-name')?.value.trim(); if (v) pinById(p.sel).name=v; p.sel=null; p.edit=null; break }
+      case 'pinRenameOk': { const v=document.querySelector('#dev .pin-name')?.value.trim(); if (v !== undefined) pinById(p.sel).name=v; p.sel=null; p.edit=null; break }
       case 'pinEditCancel': p.edit=null; break
       case 'pinDel': if (p.edit==='delArm'){ p.del.push(p.sel); S.order=S.order.filter(q=>q!==p.sel); p.pins--; toast('ピンを削除した'); p.sel=null; p.edit=null } else p.edit='delArm'; break
       case 'pinRereg': { const nm=pinById(p.sel).name; p.sel=null; p.edit=null
@@ -1449,13 +1451,13 @@ function act(a, id){
         else p.tap={kind:'PANEL', pt:null, dir:null, re:nm}
         break }
       case 'regHome': case 'regPanel': {
-        const kind = a==='regHome' ? '待機場所' : '配電盤'
+        const kind = a==='regHome' ? '待機場所' : '地点'
         if (p.method==='person'){ p.sub='reg'; p.regStep=1 }
         else if (p.method==='pose'){ registered(kind) }
         else { p.tap={kind: a==='regHome'?'HOME':'PANEL', pt:null, dir:null}; p.sel=null }
         break }
       case 'regRec': if (p.regStep<2) p.regStep=2; else { p.sub='mapping'; registered('待機場所') } break
-      case 'tapOk': { const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '配電盤'; p.tap=null; registered(kn, {pos:t.pt, ang:Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])}); break }
+      case 'tapOk': { const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '地点'; p.tap=null; registered(kn, {pos:t.pt, ang:Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])}); break }
       case 'tapCancel': p.tap=null; break
       case 'wallMove': p.warn=null; p.note='壁から離した位置で登録した'; p.pins++; setTimeout(()=>{ if (p.note==='壁から離した位置で登録した'){ p.note=null; render() } },3000); break
       case 'wallKeep': p.warn=null; p.note='このまま登録した'; p.pins++; setTimeout(()=>{ if (p.note==='このまま登録した'){ p.note=null; render() } },3000); break
@@ -1494,16 +1496,16 @@ const NOTES = {
   },
   day:{
     changed:[
-      '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。右列 ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）、その下に行き先・盤の前。呼び寄せの手順と退避待ちは地図の下の帯（窓ではなく帯）。測定中の「停止を解く」は「測定機能へ」の場所（Spec-webui §3.11。窓は出さない）',
-      '<b>2026-11-22</b>: 待機場所の宣言を廃止（D58。会場地図を開くと待機になる）。案の画面に無かった機能を窓で足した（options §3.4）: 経路が塞がれた（再検索・中断）／測定中の停止を解く（腕の格納を確かめる）／呼び寄せの退避待ち（中止）。地図の配電盤に順番の番号を出す。呼び寄せはレーダーの候補を押して対象を選ぶ',
+      '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。右列 ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）、その下に行き先・到着。呼び寄せの手順と退避待ちは地図の下の帯（窓ではなく帯）。測定中の「停止を解く」は「測定機能へ」の場所（Spec-webui §3.11。窓は出さない）',
+      '<b>2026-11-22</b>: 待機場所の宣言を廃止（D58。会場地図を開くと待機になる）。案の画面に無かった機能を窓で足した（options §3.4）: 経路が塞がれた（再検索・中断）／測定中の停止を解く（腕の格納を確かめる）／呼び寄せの退避待ち（中止）。地図の地点に順番の番号を出す。呼び寄せはレーダーの候補を押して対象を選ぶ',
       '<b>2026-11-22 ユーザー決定（D49〜D53）</b>: 異常は上の「異常（全画面）」で、どの画面にも同じ出し方で出す（画面の配置に左右されない）。窓の題は何が起きたか。画面の非常停止も窓を出して暗くする（ヘッダの「非常停止」を押しても出る）。解除の帯は白・小さめで本文の下端の中央',
       '<b>2026-11-21 ユーザー決定（D46〜D48）</b>: 異常の窓は画面の中央、ヘッダ以外を暗くする。異常の間は中断・再開もさせず、ハードの異常の解消を待つ（隠すボタンも無い）。解消・解除の窓は知らせるだけ（「確認」で閉じ、再開は右列の「再開する」）。機体の非常停止ボタン（運用では手押し）も画面では非常停止。非常停止中（機体のボタン）は絵を押すと「戻した」とみなす',
       '<b>2026-11-21 異常時の画面（案。上の決定で一部改めた）</b>: ヘッダの下段は異常のときだけ出す（D45。異常＝黄・非常停止中＝赤・解消した直近の異常＝灰）。異常の窓は地図の上に置き、右列の停止・中断を覆わない。窓の題は「異常が発生しました」ではなく何が起きたか。解消後の選択肢は「はい／いいえ」ではなく「再開する／止まったまま」。非常停止の解除は下端の白黒の帯（形も色も非常停止と変える。Spec-webui.md §1.5）',
       '<b>2026-11-21 AI っぽさの手直し</b>（ai-tells §2.2 B1〜B3）: タイルと帯のグラデーションを外した／角を 4 px・8 px・丸の 3 段にした／数字の桁を揃えた',
-      '<b>2026-11-17 に決定</b>（D33〜D39。下の切り替えで 11-16 の版と比べられる）: ① 停止│走行は押せる側だけを塗り、語を動詞に固定。状態はヘッダの札に任せ、右列の先頭は「どこへ・残り」 ② 「次の配電盤」を行き先の先頭に幅いっぱいで置き、押せるときは青 ③ タブレットで 0.8 倍に縮んでも押せる・読める大きさ ④ 1 色 1 意味の配色。一時停止中の札は明るい中立 ⑤ 非常停止は画面の中身と切り離して最初に描き、いちばん上に重ねる',
+      '<b>2026-11-17 に決定</b>（D33〜D39。下の切り替えで 11-16 の版と比べられる）: ① 停止│走行は押せる側だけを塗り、語を動詞に固定。状態はヘッダの札に任せ、右列の先頭は「どこへ・残り」 ② 「次の地点」を行き先の先頭に幅いっぱいで置き、押せるときは青 ③ タブレットで 0.8 倍に縮んでも押せる・読める大きさ ④ 1 色 1 意味の配色。一時停止中の札は明るい中立 ⑤ 非常停止は画面の中身と切り離して最初に描き、いちばん上に重ねる',
       '<b>画面の地（§6.8・案）</b>: 明るい地を既定にした（明るい部屋でちらっと見る用途に合うのでは、という意見）。下の「画面の地」で暗い地と比べられる',
       '<b>2026-11-17 の仕上げ</b>（options §6.6・§6.7）: 薄いボタンを押すと、理由をそのボタンのすぐ上に、ボタンを指して出す。押せないボタンは塗りを外して語を読めるようにした。呼び寄せでは地図をレーダーと下の帯を避けて描き、ピンが隠れない',
-      'タブを無くした（いま 5）。行き先は地図のピンを押す →<b>「行き先にする」を押すとそのまま出発</b>（「走行」は押さない）。「待機場所」「次の配電盤」も押したら出発（D4・D10）',
+      'タブを無くした（いま 5）。行き先は地図のピンを押す →<b>「行き先にする」を押すとそのまま出発</b>（「走行」は押さない）。「待機場所」「次の地点」も押したら出発（D4・D10）',
       '吹き出しは、ピン以外を押すと消える（取り消し）（D10）',
       '<b>「中断」は走行中も効く</b>。行き先を間違えて押したら、すぐ止めて選び直しへ戻れる（D12）',
       '「走行」は一時停止中は「再開する」と書き、点滅させて次に押すものを示す（D11・D13）。待機中は押せない（行き先を押せば出発するため）',
@@ -1511,7 +1513,7 @@ const NOTES = {
       '右列のボタンは<b>どの状態でも同じ 9 個・同じ位置</b>。変わるのは押せるかどうかだけ（R2）',
       '停止と走行は 1 つのトグル。いまの側が青、押す側は「〜する」（R4）',
       'ピンの行の「移動」×6・3 か所の「会場地図を開く」・常に押せない「地図の更新」を消した',
-      '<b>2026-11-15 に決定</b>: 「次の配電盤」に行き先の名前を出す（D14）／薄いボタンを押すと、そのボタンの理由が出る（D16）／停止│走行のトグルを 76 px に大きくし「操作」の見出しを外した（D17）',
+      '<b>2026-11-15 に決定</b>: 「次の地点」に行き先の名前を出す（D14）／薄いボタンを押すと、そのボタンの理由が出る（D16）／停止│走行のトグルを 76 px に大きくし「操作」の見出しを外した（D17）',
       '近いピンの押し分けは作らない（地図を拡大できるため。2026-11-15）',
     ],
     opts:[
@@ -1521,7 +1523,7 @@ const NOTES = {
     look:['<b>異常時の画面</b>: 上の「異常（全画面）」を切り替えて、どの画面でも文を読まずに次に何をすればよいか分かるか',
       '待機・移動中・一時停止を切り替えて、ちらっと見て「次に押すもの」が分かるか',
       '<b>自律走行中の枠（§6.5・案）</b>: 「移動中」で、ヘッダの下の縁の点滅（注意の点滅。D43）がうるさくないか・ひと目で分かるか',
-      '一時停止中に薄い「次の配電盤」を押して、理由がボタンのそばに出るか',
+      '一時停止中に薄い「次の地点」を押して、理由がボタンのそばに出るか',
       'ヘルプ表示: 長押し・重ねる操作が、ふだんの操作の邪魔にならないか','状態を切り替えて、右列のボタンが一切動かないこと','ピン → 吹き出し →「行き先にする」で出発 → 間違えたら「中断」、の流れ','一日の始めの 2 手を地図の中央に出すのは R2 に当たらないか'],
   },
   prep:{
@@ -1529,9 +1531,9 @@ const NOTES = {
       '<b>2026-12-23</b>: 入口の「続きから再開」は前回の会場地図を開いてから地図作成を続ける。「機体を待機場所に置いてから押してください」を足した',
       '<b>2026-12-17（#74・#75）</b>: 下がっても壁から離れない向きでは「壁から離して登録」と点線ピンを出さず案内だけ出す（切り替え「下がっても離れない向き」で試せる）。登録の結果は地図の上端中央に出て道具・窓・吹き出し・帯と重ならず折り返す',
       '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。左上の操作バー・主表示（地図＋レーダー＋地図の道具＋地図の下の登録の帯）・右列 ① ピンの件数 ② 停止│走行（予約。S-14 と同じ高さ）③ 保存・待機場所に戻る ④ 手動（常設）。A〜C の配置の案は消した',
-      '<b>2026-11-22（3）</b>: 帯は登録の帯に重ねて出し、地図の大きさを変えない（D66）。順番の番号は配電盤の印の中に出す（D67）',
-      '<b>2026-11-22（2）</b>: 地図タップは押してドラッグ（離した所が向き）。登録中・地図タップ・壁に近い・順番決めの帯を地図の下へ出し、地図を塞がない。壁に近いときは「離した位置」のピンを点線で重ねる。ピンの印を向きが分かる形に。「順番を決める」（地図の左上）で配電盤を押した順に番号を振る',
-      '<b>2026-11-22 案の画面に無かった機能を足した</b>（options §3.4）: レーダーの候補を押して対象を選ぶ（もう一度押すと外す。選んでいないと「人の位置で」が押せない）／地図をタップして登録（位置 → 向き → 確定）／壁に近いピンの警告の窓／配電盤の順番（地図のピンに番号。ピンを押して「前へ」「後へ」）',
+      '<b>2026-11-22（3）</b>: 帯は登録の帯に重ねて出し、地図の大きさを変えない（D66）。順番の番号は地点の印の中に出す（D67）',
+      '<b>2026-11-22（2）</b>: 地図タップは押してドラッグ（離した所が向き）。登録中・地図タップ・壁に近い・順番決めの帯を地図の下へ出し、地図を塞がない。壁に近いときは「離した位置」のピンを点線で重ねる。ピンの印を向きが分かる形に。「順番を決める」（地図の左上）で地点を押した順に番号を振る',
+      '<b>2026-11-22 案の画面に無かった機能を足した</b>（options §3.4）: レーダーの候補を押して対象を選ぶ（もう一度押すと外す。選んでいないと「人の位置で」が押せない）／地図をタップして登録（位置 → 向き → 確定）／壁に近いピンの警告の窓／地点の順番（地図のピンに番号。ピンを押して「前へ」「後へ」）',
       '<b>2026-11-22</b>: 配置は A に決定（D55）。<b>ピンを押すと編集</b>（名前を変える・選んでいる方式で登録し直す・削除。削除はもう一度押して確定）。吹き出しの外を押すと閉じる。地図作成中だけ',
       '<b>2026-11-22 ユーザー決定（D54）</b>: 地図は手動で作るので、仮想スティックを常設した（地図の右下。レーダーの下）。「手動」ボタンは外した（スティックと 2 つあると、どちらを先に触るか迷う。Spec-webui.md §3.3 U-16）',
       '<b>2026-11-17 の評価を受けた修正案</b>（options §6）: 予約の停止│走行は試験（当日）より低く（60）、押せる側だけを塗る。先頭の行はピンの件数だけ（状態はヘッダの札と「未保存」）。大きさと配色は試験（当日）と同じ',
@@ -1608,9 +1610,9 @@ const COMMON_OPTS = [
 ]
 // 2026-11-17 の評価を受けた修正案（options §6）。既定は案、「11-16 の版」で元に戻して比べる
 const REV_OPTS = [
-  {q:'§6.1 重さの付け方（決定 D33〜D35）', k:['wt','v'], v:[['new','押せる側を塗る（決定）'],['old','いまの側を塗る（11-16 の版）']], why:'案: 停止│走行は「いま押せる側」だけを塗る（止める＝赤・再開＝青）。語は「停止する」「走行する／再開する」で固定。状態はヘッダの札が言う。右列の先頭は「どこへ・残り」。「次の配電盤」を幅いっぱいで先頭に。人検出は ON のときだけ点ける。D2・R4・D17・D31 を見直す案', menu:false},
+  {q:'§6.1 重さの付け方（決定 D33〜D35）', k:['wt','v'], v:[['new','押せる側を塗る（決定）'],['old','いまの側を塗る（11-16 の版）']], why:'案: 停止│走行は「いま押せる側」だけを塗る（止める＝赤・再開＝青）。語は「停止する」「走行する／再開する」で固定。状態はヘッダの札が言う。右列の先頭は「どこへ・残り」。「次の地点」を幅いっぱいで先頭に。人検出は ON のときだけ点ける。D2・R4・D17・D31 を見直す案', menu:false},
   {q:'§6.2 大きさの基準（決定 D36）', k:['sz','v'], v:[['new','タブレット実寸で決める（決定）'],['old','11-16 の版']], why:'縦長はタブレット（D38）で、論理キャンバスが 0.8 倍に縮む。縮んでも押す的 44 px・文字 12 px を割らないよう、論理 px で押す的 56 以上・小さい文字 15 以上にした。非常停止は高さ 76 で画面でいちばん高いボタン（Spec-webui.md §1.2）。停止│走行は 68 に下げた。「行き先にする」は高さ 60'},
-  {q:'§6.3 配色（決定 D37）', k:['pal','v'], v:[['new','1 色 1 意味（決定）'],['old','11-16 の版']], why:'青＝機体が進むこと（出発・再開・機体・経路・行き先）／赤＝止める操作だけ／橙＝人が見るべき注意だけ／緑＝正常だけ／選んでいるもの＝明るい反転。配電盤のピンは中立の明るい灰、「走行」の区画は黄土（D42）、「速度制限」「保存」「制御系を停止する」は中立'},
+  {q:'§6.3 配色（決定 D37）', k:['pal','v'], v:[['new','1 色 1 意味（決定）'],['old','11-16 の版']], why:'青＝機体が進むこと（出発・再開・機体・経路・行き先）／赤＝止める操作だけ／橙＝人が見るべき注意だけ／緑＝正常だけ／選んでいるもの＝明るい反転。地点のピンは中立の明るい灰、「走行」の区画は黄土（D42）、「速度制限」「保存」「制御系を停止する」は中立'},
 ]
 const optsOf = () => { const x=EXT_SCR.includes(S.scr), mapScr=['day','prep','replay','auto'].includes(S.scr), autoScr=['day','prep','follow','replay','auto'].includes(S.scr)
   return [...NOTES[S.scr].opts, ...(x?[]:REV_OPTS.filter(o=>S.scr!=='menu'||o.menu!==false)), ...(autoScr?[AUTO_OPT]:[]), ...(mapScr?MAP_OPTS:[]), ...COMMON_OPTS] }
@@ -1677,7 +1679,7 @@ const HELP = {
   jog:['手動','手動操作パネルを開きます。スティックに触れている間だけ動きます。移動中に触れると一時停止します。'],
   abort:['中断','移動をやめて、行き先を選び直します。待機場所へは戻りません。'],
   home:['待機場所','待機場所へ移動します。押すとそのまま出発します。'],
-  next:['次の配電盤','番号の順で次の配電盤へ移動します。飛ばした盤には戻りません。押すとそのまま出発します。'],
+  next:['次の地点','番号の順で次の地点へ移動します。飛ばした地点には戻りません。押すとそのまま出発します。'],
   summon:['呼び寄せ','選んでいる人のいる位置へ機体を呼びます。位置と向きを記録すると出発します。'],
   measure:['測定機能へ','測定機能の画面を開きます。測定中は機体が動きません。'],
   delroute:['削除','選んだ経路（記録と地図の画像）をまとめて消します。1 回目で「もう一度押すと削除」に変わり、2 回目で機体へ送ります。'],
@@ -2191,7 +2193,7 @@ function autoView(){
   const main = mapSVG({robot:C(102,58,-150), pins:PINS, scan:true, order:true})
   const toggle = a.stop ? tog(s==='paused'?'cur':'en', 'dis', {runLabel:'走行', note:'測定機能の画面の「走行」で走ります', big:true, help:'toggle'}) : ''
   return drvView({title:'自律測定', zone:true, state:{wait:'測定中', turn:'旋回中', paused:'一時停止中'}[s], stCls: s==='turn'?' run':undefined,
-    opbar: exitBtn('autoExit','終了'), main, where:`<span>盤 A-1 で測定</span>`, toggle,
+    opbar: exitBtn('autoExit','終了'), main, where:`<span>地点 1 で測定</span>`, toggle,
     ops: btn('toast:測定機能の画面を開く（モードは変わらない）','測定機能の画面へ',{cls:'big',help:'gomeasure'}),
     jog: btn('jog','手動',{help:'jog'})})
 }

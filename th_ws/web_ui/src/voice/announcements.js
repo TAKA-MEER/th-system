@@ -172,7 +172,7 @@ const DEMO_ANNOUNCEMENTS = [
     { auto: AUTO.WIRED }),
   entry('N37', D, 'Nav2 走行中の進捗', '残り 3 メートル', 1.97,
     { note: 'Nav2 の距離フィードバックを WebUI が購読していない' }),
-  entry('N38', D, '配電盤前に到着', '到着。作業どうぞ', 1.67,
+  entry('N38', D, '地点に到着', '到着。作業どうぞ', 1.67,
     { auto: AUTO.WIRED }),
   entry('N39', D, '作業完了通知の受理', '作業完了', 1,
     { note: '/panel_navigator/complete_inspection を WebUI が呼んでいない' }),
