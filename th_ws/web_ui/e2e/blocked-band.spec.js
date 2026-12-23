@@ -33,7 +33,7 @@ const accept = (page, names) => page.evaluate((n) => {
   window.__thTestTrigger = { ...window.__thTestTrigger, ...Object.fromEntries(n.map((k) => [k, { accepted: true }])) }
 }, names)
 
-async function open(page, { size = LANDSCAPE, state = blocked(), limiter = PASS, screen = 'S11', font = 'normal' } = {}) {
+async function open(page, { size = LANDSCAPE, state = blocked(), limiter = PASS, screen = 'S21', font = 'normal' } = {}) {
   await page.setViewportSize({ width: size.width, height: size.height })
   await page.addInitScript((f) => localStorage.setItem('th.fontScale', f), font)
   await gotoScreenWithLimiter(page, screen, state, limiter)
@@ -179,7 +179,9 @@ test('時間は機体の時計で数える（開き直しても 0 に戻らな�
   await expect(time(page)).toHaveText('0 秒')
 })
 
-for (const screen of ['S01', 'S11', 'S21', 'S50']) {
+// 画面はモードから決まる（screenRouting.js）。PANEL_NAV のまま別の画面が出るのは
+// 疎通確認（S-00）を開いたときと、試験専用の S-11（DRIVE_S11）。
+for (const screen of ['S00', 'DRIVE_S11', 'S21']) {
   test(`どの画面でも帯とボタンが出て ui.reroute を 1 回送る（${screen}）`, async ({ page }) => {
     await open(page, { screen })
     await accept(page, ['ui.reroute'])
