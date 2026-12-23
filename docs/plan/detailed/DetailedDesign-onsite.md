@@ -198,7 +198,21 @@ def two_point_pose(p1: tuple[float, float], p2: tuple[float, float]) -> Pose2D:
 | --- | --- |
 | `/onsite/two_point` | ①②の押下を受ける。②で `evt.two_point_done` |
 | `/onsite/register_pin` | 2 点指示の結果からピンを作り、`pins.yaml` へ書いて `/onsite/pins` を publish |
-| `/onsite/edit_pin` | 名前変更・削除・再登録（2 点指示をやり直す） |
+| `/onsite/edit_pin` | 名前変更・削除・再登録（位置と向きの上書き。下記）・順番の変更 |
+
+**登録し直し（`update_pose`）の壁の判定（D152。`Spec-onsite.md` §3.5・§3.7）。**新規の地図タップ登録と同じ関数を使う
+（壁の上 `cell_occupied` は拒否、種別のしきい値より近ければ `PinWarning` を出して 3 択）。判断待ちの間はピンを変えず、
+`resolve_pin` の `place`／`retreat` で**その id のピン**を書き換える（`new_name` もそのとき反映）。改名・削除・順番の変更は判定しない。
+
+判断待ちを取り下げる場面（別のピンを変えたり作ったりしないため）: そのピンの削除・全削除、別の登録や登録し直しの開始、
+`/system/state` のモードの変化、`/map_session/status` の会場地図の世代の変化。判断待ちの間に改名したら、後の名前が残る。
+新しい登録（いまの姿勢・地図タップ）の判断待ちも、同じ条件で取り下げる（前の地図の座標で登録しないため）。
+2 点指示の判断待ちは FSM が `REGISTER` で待っているので、条件が違う。
+`PREP/REGISTER` を出たら取り下げる（非常停止・手押しの間は「はい」で戻るので残し、この間の 3 択は失敗を返す）。
+会場地図の世代が変わったら取り下げ、`evt.register_rejected`（`map_changed`）で FSM も `REGISTER` から出す
+（非常停止・手押しの間は、`REGISTER` に戻ってから出す）。
+判断待ちが無くても、登録で①を記録した後に世代が変わったら、①を捨てて同じように打ち切る（①を押す前は打ち切らない）。
+2 点指示の判断待ちがある間の登録し直しは拒否する（FSM が `REGISTER` で待っているため、上書きしない）。
 
 `pin_store.py` は `PinList` ⇄ `pins.yaml` の相互変換だけを持つ純粋モジュール。
 書き込みは `yaml_writer.py`（コメント保持。既存流用）を使う。
@@ -208,6 +222,26 @@ def two_point_pose(p1: tuple[float, float], p2: tuple[float, float]) -> Pose2D:
 | `kind=HOME` | **1 つだけ。**2 つ目は既存を置き換える（確認ウィンドウ W-4 で二段階） |
 | `kind=PANEL` | 何個でも。`id` は `panel_01` から自動採番 |
 | 座標系 | **`map` フレーム。**登録時に `map→base_link` ではなく、**追従対象の位置を `map` へ変換して使う** |
+
+#### 3.3.1 地図に仮のピンを置く登録（方式 C・`Spec-onsite.md` §3.7・D152〜D154。画面側）
+
+| 部品（`th_ws/web_ui/src/`） | 役割 |
+| --- | --- |
+| `parts/placePin.js` | 計算だけ（React なし）。仮のピンの状態（`placePinReduce`）・壁の近さ・一番近い壁の向き・画面と地図の座標・機体へ送る 2 点 |
+| `parts/placeHandle.js` | 指でつまむ所の大きさ（画面の px）と、回す丸の置き場所。丸が枠の外や地図の上のボタンの下に入るときは、ピンのまわりを回した所に出す |
+| `parts/usePlacePin.js` | 状態を持つ。`revert` はつまむ前に戻す（2 本目の指が触れてピンチになったとき） |
+| `parts/OnsiteMap.jsx`（`place`） | 指の動きを「置く・つまむ・動かす・地図の移動・拡大」に分ける。`PlacePinMark.jsx` で描く |
+| `ros/usePinRegistrarParams.js` | 壁の判定のしきい値を `pin_registrar` から読む。画面に固定値を持たない |
+| `screens/S20Prep.jsx` | 帯の文とボタン・登録・3 択・途中でやめる条件 |
+
+* 新しい登録は `/onsite/register_pin`（`method="MAP_TAP"`）に 2 点を送る。① はピンの位置、② は向きの先 3 m の点（向きを伝えるためだけの点で、保存されない）。
+  登録し直しは `/onsite/edit_pin`（`update_pose=true`）に位置と向きを送る。
+* 画面の壁の判定は知らせるためのもの。登録してよいかは `pin_registrar` が決める。壁に近いときの 3 択（`/onsite/pin_warning` → `/onsite/resolve_pin`）は、新しい登録と登録し直しで同じ。
+* 仮のピンは、成功の返事か 3 択の決定（登録・離して登録）でだけ消える。断られた・返事が無い（5 秒）・3 択で「やめる」のときは残し、直して押し直せる。
+  機体が判断待ちを取り下げたとき（3 択を選んでいないのに `active=false`）は、仮のピンも消す。
+* 壁の警告が出たら、吹き出しと断りの文を閉じて帯の 3 択だけにする。警告（トピック）と断りの返事（サービス）はどちらが先に届いてもよい。
+  「離して登録」がまだ近くて聞き直されたときは、機体の基準が離した位置へ移るので、仮のピンもそこへ動かす。
+  登録できない状態（`PREP` 以外・`RETURN`・`REGISTER`・地図の開き直し・登録し直すピンの削除）と「順番を決める」では消す。
 
 ### 3.4 手順 9「1 ボタンで待機場所へ」
 

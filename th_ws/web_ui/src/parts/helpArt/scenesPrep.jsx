@@ -2,8 +2,9 @@
 // 見本（docs/plan/spec/img/help-sample.html）にある絵は、場面と動きを移してある（機体・ピンの形と色は §6.1）。
 import {
   A, At, Arrow, Block, Board, Card, Caution, Finger, Folder, Good, Home, LRoom, Num, Person, Pin, Ring, Robot, Room, Row,
-  Spot, T, Trace, Trash, Way, INK, LOOP_PX, MAP_COST, MAP_FREE, MAP_OCCUPIED, MAP_PIN, PAPER, SOFT,
+  T, Trace, Trash, Way, INK, LOOP_PX, MAP_COST, MAP_FREE, MAP_OCCUPIED, MAP_PIN, PAPER, SOFT,
 } from './kit.jsx'
+import PlacePinMark from '../PlacePinMark.jsx'
 
 // 順番を決める 3 つの盤の場所（x, y, 向き）
 const P3 = [[80, 124, 90], [201, 72, -90], [322, 124, 90]]
@@ -141,7 +142,14 @@ export const PREP = {
   ),
   tapPlace: () => (
     <>
-      <Room /><A c="h3"><Spot x={170} y={88} /></A><A c="s3"><Pin x={170} y={88} k={1.25} n={1} /></A><A c="go" x={150} y={30}><Finger x={186} y={104} /></A>
+      <Room />
+      <A c="h3">
+        <A c="tn" r={70} o={[180, 120]}>
+          <At x={180} y={120} k={1.15}><PlacePinMark kind="PANEL" deg={-90} upright={0} half={27} handle={[0, -62]} testId="art" /></At>
+          <Finger x={200} y={54} />
+        </A>
+      </A>
+      <A c="s3"><Pin x={180} y={120} r={-90} k={1.25} n={1} /></A>
     </>
   ),
   rename: () => (

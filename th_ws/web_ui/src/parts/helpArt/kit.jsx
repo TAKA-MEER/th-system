@@ -111,11 +111,10 @@ export function Ring({ x, y, r = 33 }) {
 export function Start({ x, y }) { return <circle cx={x} cy={y} r="9" fill={MAP_PIN_EDGE} stroke={MAP_PIN} strokeWidth="4.5" /> }
 export function Goal({ x, y }) { return <circle cx={x} cy={y} r="9" fill={MAP_FREE} stroke={MAP_GO} strokeWidth="5" /> }
 // 押した所・立っている所の印（画面の下書きの印と同じ、点線の丸と向きの線）
-export function Spot({ x, y, line = true }) {
+export function Spot({ x, y }) {
   return (
     <At x={x} y={y}>
       <circle r="17" fill={MAP_PIN_EDGE} stroke={MAP_PIN} strokeWidth="3.5" strokeDasharray="7 4.5" />
-      {line && <path d="M0 0H36" stroke={MAP_PIN} strokeWidth="5.5" strokeLinecap="round" />}
     </At>
   )
 }

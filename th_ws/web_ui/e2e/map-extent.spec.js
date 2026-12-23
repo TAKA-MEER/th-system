@@ -426,18 +426,13 @@ for (const size of Object.keys(SIZES)) {
       await expect(page.getByTestId('s20-pin-balloon')).toBeVisible()
       await page.getByTestId('s20-method-tap').click()
       await page.getByTestId('s20-reg-panel').click()
-      const s1 = screen(12, 9), s2 = screen(16, 9)
-      await page.mouse.move(s1.x, s1.y)
-      await page.mouse.down()
-      await page.mouse.move(s2.x, s2.y, { steps: 5 })
-      await page.mouse.up()
+      const s1 = screen(12, 9)
+      await page.mouse.click(s1.x, s1.y)
       await page.getByTestId('s20-maptap-confirm').click()
       const calls = await onsiteServiceCalls(page)
       const req = calls[calls.length - 1].request
       expect(req.tap1_x).toBeCloseTo(12, 0)
       expect(req.tap1_y).toBeCloseTo(9, 0)
-      expect(req.tap2_x).toBeCloseTo(16, 0)
-      expect(req.tap2_y).toBeCloseTo(9, 0)
     })
   }
 

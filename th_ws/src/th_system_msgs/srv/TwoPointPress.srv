@@ -4,3 +4,6 @@ uint8  index       # 1 or 2
 bool    accepted
 string  reject_reason_key
 float32 yaw
+bool    has_point   # true のとき x・y が有効（①か②を受け付けた。壁の警告で保留した②も含む）
+float64 x           # ①で記録した点（map 座標 [m]）。画面はここに仮のピンを出す。has_point=false なら 0
+float64 y
