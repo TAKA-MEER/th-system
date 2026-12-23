@@ -112,6 +112,51 @@ test.describe('指', () => {
     await f.up()
   })
 
+  // Android のように長押しのあと click が来ない場合も、ほかのボタンと次の 1 回は効く
+  test('指を離しても click が来なかったあと、ほかのボタンも同じボタンも 1 回で効く', async ({ page }) => {
+    await openS13(page)
+    const f = await finger(page)
+    const save = page.getByTestId('s13-save')
+    const c = await center(save)
+    await f.down(save)
+    await page.clock.runFor(2100)
+    await f.move({ x: c.x - 300, y: c.y - 100 })
+    await f.up()
+    expect(await count(page, 'ui.save')).toBe(0)
+    await f.tap(page.getByTestId('s13-finish'))
+    await expect.poll(() => count(page, 'ui.finish')).toBe(1)
+    await f.tap(save)
+    await expect.poll(() => count(page, 'ui.save')).toBe(1)
+  })
+
+  test('押したまま別の指でほかの所を押しても、離したボタンは押されない', async ({ page }) => {
+    await openS13(page)
+    const f = await finger(page)
+    await f.down(page.getByTestId('s13-save'))
+    await page.clock.runFor(2100)
+    const other = { pointerType: 'touch', pointerId: 99, isPrimary: false, bubbles: true }
+    await page.locator('#screenName').dispatchEvent('pointerdown', other)
+    await page.locator('#screenName').dispatchEvent('pointerup', other)
+    await page.clock.runFor(1500)
+    await f.up()
+    await page.clock.runFor(100)
+    expect(await count(page, 'ui.save')).toBe(0)
+  })
+
+  // 指の実機では少し動くとブラウザが pointercancel を出すことがある。ここは動きの判定だけを見る
+  test('押した所から 10 px を超えて動いたら出ない。以内なら出る', async ({ page }) => {
+    await openS13(page)
+    const save = page.getByTestId('s13-save')
+    const pen = { pointerType: 'pen', isPrimary: true, bubbles: true }
+    for (const [dx, shown] of [[11, 0], [9, 1]]) {
+      await save.dispatchEvent('pointerdown', { ...pen, clientX: 100, clientY: 100 })
+      await save.dispatchEvent('pointermove', { ...pen, clientX: 100 + dx, clientY: 100 })
+      await page.clock.runFor(2500)
+      await expect(pops(page)).toHaveCount(shown)
+      await save.dispatchEvent('pointerup', pen)
+    }
+  })
+
   test('長押しで OS のメニューを出さない', async ({ page }) => {
     await openS13(page)
     const f = await finger(page)

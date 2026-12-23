@@ -17,20 +17,24 @@ export const HELP_MOVE_PX = 10
 // 指を離してから click が届くまで待つ時間
 const CLICK_WAIT_MS = 1000
 
-// 長押しで説明を出した指を離しても、そのボタンは押されない。次に押し始めたら解く。
-function swallowClick(anchor) {
+// 長押しで説明を出した指を離しても、そのボタンは押されない。離したあと同じボタンを
+// 押し始めたら解く。別の指でほかの所を押しても解かない（解くと最初の指の click が通る）。
+function swallowClick(anchor, pointerId) {
   let timer = null
+  let released = false
   const onClick = (e) => {
     if (!anchor.contains(e.target)) return
     e.preventDefault()
     e.stopImmediatePropagation()
     disarm()
   }
-  const onEnd = () => {
-    clearTimeout(timer)
+  const onDown = (e) => { if (released && anchor.contains(e.target)) disarm() }
+  const onEnd = (e) => {
+    if (e.pointerId !== pointerId) return
+    released = true
     timer = setTimeout(disarm, CLICK_WAIT_MS)
   }
-  const events = [['click', onClick], ['pointerdown', disarm], ['pointerup', onEnd], ['pointercancel', onEnd]]
+  const events = [['click', onClick], ['pointerdown', onDown], ['pointerup', onEnd], ['pointercancel', onEnd]]
   function disarm() {
     clearTimeout(timer)
     for (const [type, fn] of events) window.removeEventListener(type, fn, true)
@@ -89,8 +93,9 @@ export default function HelpTip({ helpKey, children }) {
         clearTimer()
         if (e.pointerType === 'mouse' || !e.isPrimary) return
         pressRef.current = { x: e.clientX, y: e.clientY }
+        const { pointerId } = e
         timerRef.current = setTimeout(() => {
-          swallowClick(ref.current)
+          swallowClick(ref.current, pointerId)
           open('touch')
         }, HELP_DELAY_MS)
       }}
