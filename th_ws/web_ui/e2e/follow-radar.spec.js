@@ -1,6 +1,6 @@
 // 追従のレーダーの近い物・止めている物・輪の数字・スライダ（Spec-webui §3.5・§6。D148・D149）。
 import { test, expect } from '@playwright/test'
-import { gotoScreen, gotoScreenWithOnsite, gotoScreenWithRouteRobot, stubStopDistance } from './helpers.js'
+import { gotoScreen, gotoScreenWithRouteRobot, stubStopDistance } from './helpers.js'
 
 const H = 0.275
 const YELLOW = 'rgb(255, 209, 0)'
@@ -262,10 +262,6 @@ const SLIDERS = {
   S10: (page) => open(page, 'S10'),
   S12: (page) => open(page, 'S12'),
   'S12 地図が大きいとき': async (page) => { await open(page, 'S12'); await page.getByTestId('s12-map-swap').click() },
-  S20: async (page) => {
-    await gotoScreenWithOnsite(page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true }, { targets: TARGETS, mappingActive: true, scan: scanOf(front(0.1)) })
-    await page.getByTestId('s20-method-person').click()
-  },
 }
 for (const size of [{ name: '横長', width: 1280, height: 720 }, { name: '縦長', width: 960, height: 1280 }]) {
   for (const [name, go] of Object.entries(SLIDERS)) {
@@ -304,10 +300,6 @@ for (const size of [{ name: '横長', width: 1280, height: 720 }, { name: '縦�
           const r = e.getBoundingClientRect()
           return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
         })).toBe(true)
-      }
-      if (name === 'S20') {
-        await expect(edges(page)).toHaveCount(0)
-        await expect(page.getByTestId('radar-near-points')).toHaveCount(0)
       }
     })
   }

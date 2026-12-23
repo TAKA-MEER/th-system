@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test'
 import {
   gotoScreenWithOnsite, unlockOnsiteVenueMap, setTestState, onsiteServiceCalls,
 } from './helpers.js'
+import { feedTargets, seedPinParams } from './personWorld.js'
 
 const ROUTE_MAP = {
   info: {
@@ -27,13 +28,15 @@ const SIZES = [
 ]
 
 async function open(page, { state = 'POINT', tracker = true, extra = {} } = {}) {
+  await seedPinParams(page)
   await gotoScreenWithOnsite(page, 'S21', { mode: 'IDLE', state: 'NONE', tracker_enabled: tracker }, {
     pins: [], targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
-    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
+    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0, has_point: true, x: 1.2, y: 0.4 },
     openVenueMap: { success: true, message: '' }, ...extra,
   })
   await unlockOnsiteVenueMap(page)
   await setTestState(page, { mode: 'SUMMON', state, tracker_enabled: tracker })
+  if (tracker) await feedTargets(page, TARGETS)
   await expect(page.locator(BAND)).toBeVisible()
 }
 
@@ -131,12 +134,22 @@ for (const [name, size] of SIZES) {
         expect((await onsiteServiceCalls(page)).filter((c) => c.service === '/onsite/two_point')).toHaveLength(1)
         await page.locator('#jogWin').getByRole('button', { name: '閉じる' }).click()
         await checkPanel(page, 's21-wiz-press')
-        // 拒否の文が出ても欠けない
-        await page.evaluate(() => { window.__thTestTwoPoint = { accepted: false, reject_reason_key: 'pin_close_to_wall' } })
+        // 拒否の文が出ても欠けない（①からやり直しになる）
+        const step2 = async () => {
+          await feedTargets(page, { ...TARGETS, candidates: [{ x: 1.2, y: 1.4 }] })
+          await expect(page.getByTestId('s21-wiz-press')).toBeEnabled()
+        }
+        await step2()
+        await page.evaluate(() => { window.__thTestTwoPoint = { accepted: false, reject_reason_key: 'two_point_too_close' } })
         await page.getByTestId('s21-wiz-press').click()
         await expect(page.getByTestId('s21-wiz-err')).toBeVisible()
         await checkPanel(page, 's21-wiz-press')
         // 向きが決まった表示
+        await feedTargets(page, TARGETS)
+        await page.evaluate((p) => { window.__thTestTwoPoint = p }, { accepted: true, reject_reason_key: null, yaw: 0, has_point: true, x: 1.2, y: 0.4 })
+        await page.getByTestId('s21-wiz-press').click()
+        await expect(page.locator(BAND)).toContainText('呼び寄せ 2/2')
+        await step2()
         await page.evaluate(() => { window.__thTestTwoPoint = { accepted: true, reject_reason_key: null, yaw: -Math.PI } })
         await page.getByTestId('s21-wiz-press').click()
         await expect(page.getByTestId('s21-wiz-done')).toBeVisible()

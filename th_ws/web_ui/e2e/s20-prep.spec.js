@@ -6,9 +6,10 @@
 import { test, expect } from '@playwright/test'
 import {
   gotoScreen, gotoScreenWithOnsite, onsiteServiceCalls,
-  setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
+  setTestState, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
   stubServices,
 } from './helpers.js'
+import { feedTargets, seedPinParams } from './personWorld.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
 function pin(id, name, kind, x, y, yawDeg = 90) {
@@ -147,11 +148,13 @@ test('待機場所/配電盤の登録は ui.register の kind を送る', async 
 })
 
 test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2 で /onsite/two_point を呼ぶ', async ({ page }) => {
+  await seedPinParams(page)
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
-    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 }, // Step1->2 のスタブ
+    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0, has_point: true, x: 1.2, y: 0.4 }, // Step1->2 のスタブ
   })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, TARGETS)
   await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
   await expect(page.locator('[data-testid="s20-wizard"]')).not.toBeVisible()
 
@@ -167,7 +170,9 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
   expect(calls[0].request).toMatchObject({ purpose: 'PANEL', index: 1 })
 
   // Step 2 / 2 に進む（スタブが accepted なので）。purpose は保持される。
-  await expect(page.locator('[data-testid="s20-wiz-press"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-wiz-press"]')).toHaveText('この向きで記録')
+  await feedTargets(page, { ...TARGETS, candidates: [{ x: 1.2, y: 1.4 }, TARGETS.candidates[1]] }) // 一歩進む
+  await expect(page.locator('[data-testid="s20-wiz-press"]')).toBeEnabled()
   await page.evaluate(() => { window.__thTestTwoPoint = { accepted: true, reject_reason_key: null, yaw: Math.PI / 2 } })
   await page.locator('[data-testid="s20-wiz-press"]').click()
   calls = await onsiteServiceCalls(page)
@@ -180,11 +185,13 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
 // SM-3.1.2-147（D110）: 登録の途中の「やめる」は ui.cancel を送る（機体が MAPPING へ戻し、
 // 途中の 1 点目を捨てる）。1 点目を記録したあと（Step 2）でも押せる。
 test('登録の途中の「やめる」は ui.cancel を 1 回送る', async ({ page }) => {
+  await seedPinParams(page)
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
-    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
+    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0, has_point: true, x: 1.2, y: 0.4 },
   })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, TARGETS)
   await expect(page.locator('[data-testid="s20-wiz-cancel"]')).toHaveCount(0)
   await page.locator('[data-testid="s20-reg-home"]').click()
   await setTestState(page, { state: 'REGISTER' })
@@ -208,6 +215,7 @@ test('2 点指示が拒否されたら理由を表示して Step を進めない
     twoPoint: { accepted: false, reject_reason_key: 'tracker_lost' },
   })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, TARGETS)
   await page.locator('[data-testid="s20-reg-home"]').click()
   await setTestState(page, { state: 'REGISTER' })
   await page.locator('[data-testid="s20-wiz-press"]').click()
@@ -324,6 +332,7 @@ test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キ�
     twoPoint: { accepted: false, reject_reason_key: 'two_point_too_close' },
   })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, TARGETS)
   await page.locator('[data-testid="s20-reg-home"]').click()
   await setTestState(page, { state: 'REGISTER' })
   await page.locator('[data-testid="s20-wiz-press"]').click()
@@ -339,18 +348,21 @@ test('REG-1: two_point_too_close 拒否で日本語の理由が出る（生キ�
 // 誤解され、一歩進むことを知らされないまま拒否され続ける。Step1/Step2 で
 // 表示文言が変わることを固定する。
 test('REG-1: 2 点指示の Step1 と Step2 で表示文言が変わる', async ({ page }) => {
+  await seedPinParams(page)
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true,
     pins: PINS, targets: TARGETS,
-    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
+    twoPoint: { accepted: true, reject_reason_key: null, yaw: 0, has_point: true, x: 1.2, y: 0.4 },
   })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, TARGETS)
   await page.locator('[data-testid="s20-reg-home"]').click()
   await setTestState(page, { state: 'REGISTER' })
   await expect(page.locator('[data-testid="s20-wizard"]')).toBeVisible()
-  const step1 = await page.locator('[data-testid="s20-wizard"] .mut').textContent()
+  const step1 = await page.locator('[data-testid="s20-wiz-msg"]').textContent()
   await expect(page.locator('[data-testid="s20-wiz-press"]')).toBeVisible()
   await page.locator('[data-testid="s20-wiz-press"]').click()
-  const step2 = await page.locator('[data-testid="s20-wizard"] .mut').textContent()
+  await expect(page.locator('[data-testid="s20-wiz-press"]')).toHaveText('この向きで記録')
+  const step2 = await page.locator('[data-testid="s20-wiz-msg"]').textContent()
   expect(step1, 'Step1 の文言を確認できなかった').toBeTruthy()
   expect(step2, 'Step2 の文言を確認できなかった').toBeTruthy()
   expect(step1, 'Step1/Step2 の文言が同じ（誤解の元）').not.toBe(step2)
@@ -595,6 +607,7 @@ test('REG-2: 2点指示ウィザードが開いている間は登録の帯が手
     twoPoint: { accepted: true, reject_reason_key: null, yaw: 0 },
   })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, TARGETS)
   await page.locator('[data-testid="s20-method-pose"]').click()
   await expect(page.locator('[data-testid="s20-reg-home"]')).toBeEnabled()
 
@@ -634,37 +647,36 @@ test('停止│走行は予約で押せない見た目（走行も停止も送�
   expect(t.some((c) => c.trigger === 'ui.stop' || c.trigger === 'ui.run'),
     '予約の停止│走行が何か送った').toBe(false)
 
-  // 対象選択レーダーは地図の右上に重なる（対象選択タブは無い）。人の位置でを選ぶ。
+  // 「人の位置で」を選ぶと、候補が地図の上に出る（D155）
+  await feedTargets(page, TARGETS)
   await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
-  // 対象選択レーダーは地図の右上に重なる（対象選択タブは無い）。
-  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
-  await page.locator('[data-testid="radar-cand-1"]').click()
+  await expect(page.locator('[data-testid="s20-map-person-0"]')).toBeVisible()
+  await page.locator('[data-testid="s20-map-person-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
-  expect(sel, 'レーダーのタップが ui.select_target を送っていない').toBeTruthy()
+  expect(sel, '人の丸のタップが ui.select_target を送っていない').toBeTruthy()
   expect(sel.argJson).toMatchObject({ index: 1 })
 })
 
-test('レーダーの空表示と見失い表示', async ({ page }) => {
-  // 画面の作り直し: レーダーは地図の上に常に出る（タブは無い）。地図作成中を seed する。
+test('人が 0 人のときと見失ったときの表示', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: true })
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
-  await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
-  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+  await feedTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
+  await expect(page.locator('[data-testid="s20-person-line"]')).toHaveText('試験員が検出されていません')
 
   // 2026-09-08 実機修正: 候補が居る間は isLost でも候補を隠さずタップ可能にする
   // （人物追跡ライブラリは見失うと自動で再取得しないため、選び直す手段を必ず残す）。
   // 候補 0 件 + isLost のときだけ「見失っています」の全面表示。
-  await setTestPersonTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
-  // D135: 見失いの文はレーダーに出さず、状態の帯の 1 か所だけ
+  await feedTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
+  // D135: 見失いの文は地図の上にも下の帯にも出さず、状態の帯の 1 か所だけ
   await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
-  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
+  await expect(page.locator('#s20 [data-pos="main"]')).not.toContainText('見失')
+  await expect(page.locator('[data-testid="s20-map-person-0"]')).toBeVisible()
 
-  await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
+  await feedTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
+  await expect(page.locator('[data-testid="s20-person-line"]')).toHaveText('試験員が検出されていません')
+  await expect(page.locator('#s20 [data-pos="main"]')).not.toContainText('見失')
   await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toHaveCount(1)
 })
 
@@ -673,11 +685,12 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
 test('見失った状態でも候補をタップして選び直せる', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: { ...TARGETS, is_lost: true }, mappingActive: true })
   await page.locator('#s20').waitFor()
+  await feedTargets(page, { ...TARGETS, is_lost: true })
   await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
-  await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-map-person-1"]')).toBeVisible()
 
-  await page.locator('[data-testid="radar-cand-1"]').click()
+  await page.locator('[data-testid="s20-map-person-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
   expect(sel, '見失い中のタップが ui.select_target を送っていない').toBeTruthy()
   expect(sel.argJson).toMatchObject({ index: 1 })
@@ -1098,83 +1111,51 @@ test('D115: 入ったときは登録の方式が「いまの姿勢で」', async
   await expect(page.locator('[data-testid="s20-method-tap"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
-// H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
-test('H1-5: 方式が「いまの姿勢で」「地図をタップして」のとき人検出の窓は出ない', async ({ page }) => {
+// H1-5: 人の候補は「人の位置で」の登録の間だけ地図の上に出す。
+test('H1-5: 方式が「いまの姿勢で」「地図をタップして」のとき人の候補は出ない', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     { pins: PINS, targets: TARGETS, mappingActive: true },
   )
   await page.locator('#s20').waitFor()
-  // 入ったときは「いまの姿勢で」（D115）なので窓は出ていない。
-  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await feedTargets(page, TARGETS)
+  // 入ったときは「いまの姿勢で」（D115）なので候補は出ていない。
+  await expect(page.getByTestId('s20-map-person-0')).toHaveCount(0)
   await page.locator('[data-testid="s20-method-person"]').click()
-  await expect(page.getByTestId('radar')).toBeVisible()
+  await expect(page.getByTestId('s20-map-person-0')).toBeVisible()
   await page.locator('[data-testid="s20-method-pose"]').click()
-  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await expect(page.getByTestId('s20-map-person-0')).toHaveCount(0)
   await page.locator('[data-testid="s20-method-tap"]').click()
-  await expect(page.getByTestId('radar')).toHaveCount(0)
+  await expect(page.getByTestId('s20-map-person-0')).toHaveCount(0)
   await page.locator('[data-testid="s20-method-person"]').click()
-  await expect(page.getByTestId('radar')).toBeVisible()
+  await expect(page.getByTestId('s20-map-person-0')).toBeVisible()
 })
 
-// H4-1: レーダーは地図に重ねる（Spec-webui.md §3.10「レーダーを地図の右上に重ねる」）。
-// 方式を切り替えても地図の大きさと位置は変わらず（レーダーが出ていてもいなくても）、
-// レーダーは地図の bounding box の内側・右上にあり、地図の道具・回すボタンと重ならない。
-// 横長・縦長の両方で確かめる。
+// H4-1: 人の候補は地図の上に出す（D155）。方式を切り替えても地図の大きさと位置は変わらず、小窓は出ない。
 for (const [name, viewport] of [["横長", { width: 1280, height: 720 }], ["縦長", { width: 768, height: 1024 }]]) {
-  test(`H4-1-${name}: 方式を切り替えても地図の大きさ・位置は変わらずレーダーは右上に重なる`, async ({ page }) => {
+  test(`H4-1-${name}: 方式を切り替えても地図の大きさ・位置は変わらず、人の候補は地図の枠の中に出る`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await gotoScreenWithOnsite(
       page, 'S20', PREP,
       { pins: PINS, targets: TARGETS, mappingActive: true },
     )
     await page.locator('#s20').waitFor()
+    await feedTargets(page, TARGETS)
     const map = page.locator('[data-testid="s20-map"]')
     await expect(map).toBeVisible()
-    // 入った直後（いまの姿勢で。レーダー無し）の地図の位置と大きさ。
-    await expect(page.getByTestId('radar')).toHaveCount(0)
     const before = await map.boundingBox()
-    // 「人の位置で」に切り替えるとレーダー（250×250）が出る。
     await page.locator('[data-testid="s20-method-person"]').click()
-    const radar = page.locator('[data-testid="radar"]')
-    await expect(radar).toBeVisible()
-    const after = await map.boundingBox()
-    // 地図の大きさと位置は±1pxで変わらない（レーダーの有無で地図を狭めない）。
-    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
-    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1)
-    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1)
-    // レーダーは地図の bounding box の内側（右上）にある。
-    const rb = await radar.boundingBox()
-    expect(rb.x).toBeGreaterThanOrEqual(after.x - 1)
-    expect(rb.y).toBeGreaterThanOrEqual(after.y - 1)
-    expect(rb.x + rb.width).toBeLessThanOrEqual(after.x + after.width + 1)
-    expect(rb.y + rb.height).toBeLessThanOrEqual(after.y + after.height + 1)
-    expect(rb.x + rb.width).toBeGreaterThan(after.x + after.width - 40) // 右端に寄っている
-    expect(rb.y).toBeLessThan(after.y + 40) // 上端に寄っている
-    // 地図の道具（右下）と回すボタン（左上）と重ならない。
-    const overlaps = async (a, b) => {
-      const inter = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
-        * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
-      return inter > 0
+    for (const i of [0, 1]) {
+      const c = await page.getByTestId(`s20-map-person-${i}`).locator('circle').first().boundingBox()
+      expect(c.x + c.width / 2).toBeGreaterThan(before.x)
+      expect(c.x + c.width / 2).toBeLessThan(before.x + before.width)
+      expect(c.y + c.height / 2).toBeGreaterThan(before.y)
+      expect(c.y + c.height / 2).toBeLessThan(before.y + before.height)
     }
-    const tools = page.locator('[data-testid="s20-map-tools"]')
-    if (await tools.count()) {
-      expect(await overlaps(rb, await tools.boundingBox())).toBe(false)
-    }
-    const rot = page.locator('[data-testid="s20-map-rotate-left"]')
-    if (await rot.count()) {
-      expect(await overlaps(rb, await rot.boundingBox())).toBe(false)
-    }
+    expect(await map.boundingBox()).toEqual(before)
+    await expect(page.getByTestId('radar')).toHaveCount(0)
   })
 }
-
-test('レーダーに機体マーク（radar-heading）が描かれる', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true })
-  await page.locator('#s20').waitFor()
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
-  await expect(page.locator('[data-testid="radar-heading"]')).toBeVisible()
-})
 
 // 地図に仮のピンを置く登録（D152）の操作は place-pin.spec.js。
 
@@ -1405,7 +1386,7 @@ test('状態を変えても data-pos の位置が動かない', async ({ page })
 
 // #75: 登録の結果・拒否の理由が地図の部品と重ならず、長い文を折り返して全部見せる。
 // いちばん長い拒否の文（pin_registrar の retreat 再警告の文）で確かめる。
-test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全部見える（横・縦、窓あり・なし）', async ({ page }) => {
+test('#75: 登録の結果が道具・吹き出し・帯と重ならず全部見える（横・縦、どの方式でも）', async ({ page }) => {
   const LONG = '退避しても壁から 0.22m しか離れません（推奨 0.45m 以上）。もう一度「離して登録」でさらに退避するか、やめてください'
   await gotoScreenWithOnsite(page, 'S20', PREP, {
     mappingActive: true, pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
@@ -1452,22 +1433,18 @@ test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全
     expect(fit.sh <= fit.ch + 1, `${label}: 文が縦に切れている`).toBe(true)
   }
 
-  // 人検出の窓が閉じているとき（いまの姿勢で登録の間）。
-  await expect(page.locator('#s20 .s20-radar')).toHaveCount(0)
-  await checkNoOverlap('横・窓なし')
+  await checkNoOverlap('横・いまの姿勢で')
 
-  // 人検出の窓が出ているとき（人の位置で に切り替える。吹き出しが帯の上に出るため直接送る）。
+  // 人の位置で に切り替える（吹き出しが帯の上に出るため直接送る）。
   await page.locator('[data-testid="s20-method-person"]').dispatchEvent('click')
-  const radar = page.locator('#s20 .s20-radar')
-  await expect(radar).toBeVisible()
-  PARTS.push(['人検出の窓', '#s20 .s20-radar'])
-  await checkNoOverlap('横・窓あり')
+  await expect(page.locator('[data-testid="s20-person-line"]')).toBeVisible()
+  await checkNoOverlap('横・人の位置で')
 
-  // 縦長でも同じ（窓ありのまま）。
+  // 縦長でも同じ。
   await page.setViewportSize({ width: 800, height: 1280 })
   await page.waitForTimeout(400)
   await expect(note).toBeVisible()
-  await checkNoOverlap('縦・窓あり')
+  await checkNoOverlap('縦・人の位置で')
 })
 
 // ── 「続きから再開」は前回の会場地図を開いてから続ける（Spec-onsite §2）──

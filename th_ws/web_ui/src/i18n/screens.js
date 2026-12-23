@@ -533,8 +533,6 @@ export const S20_MAP_TITLE = '試験場内地図'
 export const S20_MAP_ARIA = '試験場内地図とピン'
 export const S20_MAP_ROBOT = '現在位置'
 export const S20_MAP_NO_POSE = '現在位置を取得中…'
-// MAP-1: 地図に表示する追従対象者マーカー（ロボットの緑丸と区別できるラベル）。
-export const S20_MAP_TARGET = '対象'
 export const S20_SUBTAB_REGISTER = '登録'
 export const S20_SUBTAB_PINS = 'ピン'
 export const S20_REGISTER_TITLE = '登録'
@@ -565,13 +563,35 @@ export const S20_PLACE_YAW = '向き'
 export const S20_MAP_RESET_VIEW = '全体表示'
 export const MAP_FOLLOW_ROBOT = '機体を追う'
 export const MAP_FOLLOW_NO_POSE = '機体の位置が分かりません'
-export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // Step 1: 立ち位置。Step 2: 向きたい方向へ一歩進んだ場所（Spec-onsite §3.1 F-08）。
 // 同じ文言だと「2 回目も同じ場所で押せばよい」と誤解される
 // （実機 2026-09-09。two_point_too_close の連発の原因）。
-export const S20_WIZ_MSG_STEP1 = '登録したい場所に立って押してください'
-export const S20_WIZ_MSG_STEP2 = '機体に向いてほしい方向へ、人が一歩進んで押してください'
-export const S20_WIZ_REGISTER = '記録'   // モックアップの帯の「記録」（S-21 の呼び寄せと同じ語）
+export const S20_WIZ_MSG_STEP1 = '登録したい場所に立つ'
+export const PLACE_STEP2 = '機体を向けたい方へ、一歩進む'
+// ①・②のボタン（S-21 の呼び寄せも同じ語。D156）
+export const PLACE_RECORD_1 = 'ここを記録'
+export const PLACE_RECORD_2 = 'この向きで記録'
+// 地図の人を押して対象を選ぶ間の文（D155。ros/usePersonPlacing.js）
+export const PERSON_PICK = '人を地図で押して選ぶ'
+export const PERSON_NO_DATA = '人の位置が届いていません'
+export const PERSON_UNMATCHED = '人の位置を地図に合わせています'
+export const PERSON_RETAP = '人が動いたため選べませんでした。もう一度、人を押してください'
+export const PERSON_OTHER = '別の人が選ばれました。もう一度、人を押してください'
+export const PERSON_KEEP = '人を替えるときは「やめる」を押してから選んでください'
+export const PERSON_SENDING = '機体の返事を待っています'
+// ②を押せない理由（parts/twoPointPin.js の blocked。無いものは i18n/reasons.js）
+export const PERSON_BLOCKED = {
+  no_params: '機体の設定を読んでいます',
+  no_target: '対象の位置が分かりません',
+  too_close: 'まだ近すぎます。機体を向けたい方へ、もう少し進んでください',
+}
+// ①からやり直しになった理由（同じく reason）
+export const PERSON_RESTART = {
+  send_failed: '機体から返事がありません。もう一度「ここを記録」を押してください',
+  no_point: '記録した位置が届きませんでした。もう一度「ここを記録」を押してください',
+  disabled: '人検出が止まったため、1 回目からやり直してください',
+  target_lost: '人が見えなくなったため、1 回目からやり直してください',
+}
 // WS-9AB (2026-09-10): 壁近接警告の 3 択ダイアログ。
 export const S20_PINWARN_MSG = (near, min) =>
   `このピンは壁から ${near} m しか離れていません（推奨 ${min} m 以上）。`
@@ -667,6 +687,7 @@ export const S20_REASON_NO_HOME = '待機場所が登録されていません'
 export const S20_REASON_STICK_SAVE = 'スティックに触れている間は保存できません'
 export const S20_REASON_SAVE_STOP = '停止してから保存できます'
 export const S20_REASON_REG_TRACKER = '人検出を動かすと登録できます'
+export const S20_REASON_REG_TARGET = '対象を選んでから登録できます'
 export const S20_REASON_REG_BUSY = '登録中は別の登録を始められません'
 export const S20_REASON_REG_MAP = '地図作成を始めてから登録できます'
 export const S20_REASON_ORDER_PANELS = '地点を 2 件以上登録してから決められます'
@@ -674,12 +695,11 @@ export const S20_REASON_FIRST = 'いちばん前です'
 export const S20_REASON_LAST = 'いちばん後ろです'
 export const S20_REASON_REREG_PERSON = '人の位置での登録し直しは機体に対応していません'
 
-// 対象選択レーダー（parts/RadarSelect.jsx。S-20 / S-21 で共用。Spec-webui.md §9.1）。
+// 対象選択レーダー（parts/RadarSelect.jsx。S-10 / S-12 で共用。Spec-webui.md §9.1）。
+// 「対象」と 0 人の文は、地図の上の人（S-20 / S-21。D155）でも使う。
 export const RADAR_ARIA = '対象選択レーダー'
 export const RADAR_EMPTY = '試験員が検出されていません'
 export const RADAR_SELECTED = '対象'
-// 左上の見出しが無いレーダー（S-20・S-21 の小窓）だけで、選んでいる候補に添える（D131）
-export const RADAR_CONFIDENCE = (c) => `信頼度 ${c}%`
 // brief-onsite-fix F-2: レーダー機体マークの「前」ラベル。
 export const RADAR_HEADING = '前'
 // 表示範囲（2026-12-18 決定）。スライダのラベルと、輪・スライダ横の距離の数字（m）。
@@ -688,12 +708,9 @@ export const RADAR_METERS = (v) => `${v} m`
 export const RADAR_RANGE_ARIA = 'レーダーの表示範囲'
 
 // ---------------------------------------------------------------- 人検出の開始/停止
-// brief-tracker-default-off §3.4: S-20/S-21 の対象選択タブに出す共通 UI
-// （parts/TrackerControl.jsx）。実体は /system/set_flag tracker_enabled。
-export const TRACKER_START = '人検出を開始'
-export const TRACKER_STOP = '人検出を停止'
+// S-20/S-21。切り替えは左上の操作バー（parts/PersonDetectToggle.jsx）。
 export const TRACKER_OFF = '人検出が止まっています'
-export const TRACKER_ON = '人検出 動作中'
+export const TRACKER_OFF_HOW = '左上の「人検出」を「入」にする'
 // 起動中（フラグは true だが候補がまだ出ない。DR-SPAAM の activate から最初の
 // 検出まで実測約 5.8 s）。
 export const TRACKER_BOOTING = '起動中…'
@@ -792,10 +809,6 @@ export const S21_PAUSED_MSG = '一時停止中'
 // SM-3.1.2-143（2026-11-12 A-12）: 呼び寄せの位置指定（SUMMON/POINT）でも
 // 「中断」で行き先選択へ戻れる。2 点指示の案内と一緒に出す。
 export const S21_POINT_MSG = '呼び寄せの位置を決めています（「中断」で行き先選択へ戻ります）'
-// WS-9AD (2026-09-11): SUMMON/POINT（呼び寄せ待受中）以外では対象選択が
-// 効かない（T-SUM-15）。タップしても反応が無いだけだと分からないので、
-// レーダーの代わりにこの案内を出す。
-export const S21_TARGET_NOT_SELECTABLE = '「呼び寄せ」の行き先待受中だけ対象を選べます'
 // brief-onsite-ux-fix UX-6: 画面ローカルの「押せない理由」バッジ。
 // i18n/reasons.js の REJECT_REASONS は th_state（FSM）が返すキーの写しなので、
 // 画面だけで判定できる理由はここに置く（onsiteSteps.js の onsiteReasons() が使う）。
@@ -826,14 +839,12 @@ export const S21_MEASURE_AT_PANEL_ONLY = '地点に着いたときだけ押せ�
 export const S21_MEASURE_STOP_FIRST = '止めてから押してください'
 export const S21_UNSTOP_ADJUST = '測定機能が旋回中なので解けません'
 export const S21_ABORT_NONE = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
-export const S21_RECORD = '記録'
 export const S21_NO_TARGET = '対象を選んでから記録できます'
 export const S21_WHERE_REMAIN = (m) => `残り ${m.toFixed(1)} m`
 export const S21_WHERE_AT_PANEL = (name) => `${name} に到着`
 export const S21_WHERE_TO = (name) => `${name} へ`
 export const S21_SUMMON_POS = '呼び寄せの位置'
-export const S21_WIZ_STEP1 = '機体に来てほしい位置に立って「記録」'
-export const S21_WIZ_STEP2 = '機体に向いてほしい方向へ、人が 1 歩動いて「記録」'
+export const S21_WIZ_STEP1 = '機体に来てほしい場所に立つ'
 
 // ---------------------------------------------------------------- S-50 設定（WS-9X） ----
 // screens/S50Settings.jsx の表示文字列。Spec-webui.md §3.15 のタブ構成。

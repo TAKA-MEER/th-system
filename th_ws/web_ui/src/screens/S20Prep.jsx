@@ -10,8 +10,8 @@
 //     開始」（二段階）、無ければ「地図作成を開始」1 つ。どちらも機体は動かない
 //     （塗らない）。地図作成中になったら地図を出す（入口かどうかは機体の
 //     状態から導く。A-9）。
-//   主表示: 作成中の地図（OnsiteMap。地図の端の道具込み）＋レーダーを地図の
-//     右上に重ねる（人検出が止まっている間は TrackerControl で開始できる）。
+//   主表示: 作成中の地図（OnsiteMap。地図の端の道具込み）。「人の位置で」の間は
+//     人の候補を地図の上に出し、押して対象を選ぶ（D155。ros/usePersonPlacing.js）。
 //     地図の左上には「順番を決める」。ピンを押すと吹き出しで編集する。
 //   地図の下の帯: 登録（方式の切り替え＋「待機場所を登録」「配電盤を登録」）。
 //     登録中・地図タップ・壁に近い・順番決めの手順と警告の帯はこの帯に重ねて
@@ -49,6 +49,7 @@ import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
 import { useScanOnMap } from '../ros/useScanOnMap.js'
 import { useOnsiteService } from '../ros/useOnsiteService.js'
+import { usePersonPlacing } from '../ros/usePersonPlacing.js'
 import { usePinWarning } from '../ros/usePinWarning.js'
 import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
 import { useOnsiteCostmap } from '../ros/useCostmap.js'
@@ -67,8 +68,7 @@ import { prepGuideView } from './prepGuideView.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
 import JogConsole from '../parts/JogConsole.jsx'
-import RadarSelect from '../parts/RadarSelect.jsx'
-import TrackerControl from '../parts/TrackerControl.jsx'
+import PersonStepText from '../parts/PersonStepText.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { pinName, hasOwnName, autoPinName } from '../parts/pinName.js'
 import LoadingNote from '../parts/LoadingNote.jsx'
@@ -80,16 +80,16 @@ import HelpTip from '../parts/HelpTip.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import { IconPin } from '../parts/icons.jsx'
 import { OP_LABELS } from '../i18n/states.js'
-import { baseToWorld, quatToYaw } from '../mapGeometry.js'
+import { quatToYaw } from '../mapGeometry.js'
 import { usePlacePin } from '../parts/usePlacePin.js'
 import { clearanceState, nextPinNumber, pinTapPoints } from '../parts/placePin.js'
 import PlaceNumbers from '../parts/PlaceNumbers.jsx'
 import { usePinRegistrarParams } from '../ros/usePinRegistrarParams.js'
 import { useDevMode } from '../ros/useDevMode.js'
 import { readDevMode } from '../parts/devMode.js'
-import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
+import { reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import {
-  S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
+  S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT,
   S20_PLACE_CONFIRM, S20_PLACE_EMPTY, S20_PLACE_ADJUST, S20_PLACE_NEAR, S20_PLACE_WALL, S20_PLACE_WALL_MOVE,
   S20_PLACE_SENDING, S20_PLACE_NO_REPLY, S20_PLACE_OK,
   S20_PIN_CANCEL, S20_PIN_DELETE, S20_PIN_DELETE_ARMED, S20_PIN_RENAME,
@@ -99,7 +99,7 @@ import {
   S20_REG_HERE_OK, S20_REG_FAILED_DEFAULT, S20_REGISTER_TITLE,
   S20_RESET_ARMED, S20_RESET_FAIL, S20_RESET_IDLE,
   S20_RETRY,
-  S20_WIZ_MSG_STEP1, S20_WIZ_MSG_STEP2, S20_WIZ_REGISTER,
+  S20_WIZ_MSG_STEP1, PLACE_STEP2, PLACE_RECORD_1, PLACE_RECORD_2,
   S20_UNSAVED,
   S20_METHOD_PERSON, S20_METHOD_POSE, S20_METHOD_TAP,
   S20_REG_HOME_SHORT, S20_REG_PANEL_SHORT, S20_RESUME, S20_RESUME_HINT, S20_START_MAPPING,
@@ -110,7 +110,7 @@ import {
   S20_KIND_HOME, S20_KIND_PANEL, S20_WIZ_STEP_KIND, S20_PINWARN_TITLE, S20_REREG_TITLE,
   S20_WHERE_REG, S20_WHERE_REG_PANEL, S20_WHERE_RETURN, AB_CAP, JOG_HEADING, S20_REASON_RETURNING, S20_REASON_REG_RETURNING, S20_ENTRY_CHIP, S20_REASON_ENTRY,
   S20_REASON_NO_HOME, S20_REASON_STICK_SAVE, S20_REASON_SAVE_STOP,
-  S20_REASON_REG_TRACKER, S20_REASON_REG_BUSY,
+  S20_REASON_REG_TRACKER, S20_REASON_REG_TARGET, S20_REASON_REG_BUSY,
   S20_REASON_ORDER_PANELS, S20_REASON_FIRST, S20_REASON_LAST,
   S20_REASON_REREG_PERSON,
   TRACKER_OFF,
@@ -224,11 +224,8 @@ export default function S20Prep() {
   // ピン（地図で選択。吹き出しで編集する）。
   const [selectedPinId, setSelectedPinId] = useState(null)
   const [pinNameDraft, setPinNameDraft] = useState('')
-  // 2 点指示ウィザード。purpose は押した ui.register の kind（§2.3 の一致規則）。
+  // 2 点指示の purpose は押した ui.register の kind（§2.3 の一致規則）。
   const [registerKind, setRegisterKind] = useState('HOME')
-  const [wizStep, setWizStep] = useState(1)
-  const [wizErr, setWizErr] = useState(null)
-  const [wizYaw, setWizYaw] = useState(null)
   // 機体姿勢での登録（REG-2）の結果メッセージ。
   // 成功の知らせだけ 3 秒で自動で消える（Spec-webui §3.10）。失敗・警告は自動で
   // 消さず、閉じるボタン・次の登録の開始・壁の 3 択の成功で消える。
@@ -277,7 +274,7 @@ export default function S20Prep() {
   const isRegistering = isRegister || placing != null || poseRegistering
 
   // 仮のピン（D152〜D154）。壁の判定のしきい値は機体から読む
-  const pinParams = usePinRegistrarParams(ros, method === 'tap' || placing != null)
+  const pinParams = usePinRegistrarParams(ros, method !== 'pose' || placing != null || isRegister)
   const { pin: placePin, rejected: placeRejected, act: placeAct } = usePlacePin({ map: routeMap, params: pinParams })
   const { dev } = useDevMode(ros)
   const devMode = dev ? dev.dev_mode : readDevMode()
@@ -294,6 +291,25 @@ export default function S20Prep() {
     if (placeStale) endPlace()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeStale])
+
+  // 人の位置で登録（D155・D156）。人を選べるのは、方式が「人の位置で」の間と登録の途中
+  const trackerEnabled = state?.tracker_enabled === true
+  const placingPerson = usePersonPlacing({
+    registering: isRegister, keepTarget: true, purpose: registerKind,
+    targets: personTargets, status: personStatus, pose: routePose, mapId, params: pinParams,
+    trackerEnabled, warnActive: pinWarn.active, twoPoint, sendTrigger,
+  })
+  const picking = showMap && !(state?.mode != null && state.mode !== 'PREP') && !returning && ordering == null
+    && (method === 'person' || isRegister)
+  // 登録が 1 つ終わったら元の見え方に戻し、次の登録を始めるまで寄せない
+  const [personDone, setPersonDone] = useState(false)
+  useLayoutEffect(() => {
+    if (isRegister) return () => setPersonDone(true)
+    return undefined
+  }, [isRegister])
+  useEffect(() => setPersonDone(false), [method])
+  // 壁から離してもまだ近いとき、機体は離した位置を基準に聞き直す
+  const [aimMoved, setAimMoved] = useState(null)
 
   // 壁の警告（機体が出す・取り下げる）。警告と、それを伝える断りの返事は、どちらが先に届くか決まっていない。
   const warnActive = useRef(false)
@@ -314,7 +330,10 @@ export default function S20Prep() {
       // 離してもまだ近い: 機体は離した位置を基準に聞き直している。仮のピンもそこへ
       placeAct({ type: 'rotateTo', yaw: prev.retreat_yaw ?? placePin?.yaw ?? 0 })
       placeAct({ type: 'moveTo', x: prev.retreat_x, y: prev.retreat_y })
+    } else if (pinWarn.active && isRegister && pinWarn.nearest_m !== prev.nearest_m) {
+      setAimMoved({ x: prev.retreat_x, y: prev.retreat_y, yaw: prev.retreat_yaw })
     } else if (!pinWarn.active && prev.active) {
+      setAimMoved(null)
       setHereMsg((m) => (m?.ok ? m : null))
       if (!warnAnswered.current && placeAsked.current) endPlace()
       warnAnswered.current = false
@@ -323,33 +342,11 @@ export default function S20Prep() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinWarn])
 
-  // brief-tracker-default-off §3.4: 人検出フラグと「起動中（候補まだ出ない）」判定。
-  const trackerEnabled = state?.tracker_enabled === true
-  const hasCandidate = Array.isArray(personTargets.candidates)
-    && personTargets.candidates.length > 0
+  // brief-tracker-default-off §3.4: 人検出を切ってよいか。
   const trackerCanStop = trackerStopAllowed(state?.mode, stateName)
-  const trackerStopDenied = trackerCanStop ? null : undefined
-
-  // MAP-1: 追従対象者を地図上に表示。/person/status は base_link 相対なので
-  // baseToWorld() で map 座標に変換する（routePose は map フレーム）。is_lost の
-  // ときや routePose が未取得のときは変換できないので null（マーカーを出さない）。
-  let personPose = null
-  if (routePose && personStatus && personStatus.is_lost === false) {
-    const [wx, wy] = baseToWorld(personStatus.position.x, personStatus.position.y, routePose)
-    personPose = { x: wx, y: wy }
-  }
 
   // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を map 座標へ。
   const scanPoints = useScanOnMap(scan, routePose)
-
-  // REGISTER を離れたら（成功・拒否・ロストで MAPPING へ戻る）ウィザードを初期化。
-  useEffect(() => {
-    if (isRegister) return undefined
-    setWizStep(1)
-    setWizErr(null)
-    setWizYaw(null)
-    return undefined
-  }, [isRegister])
 
   // 編集中のピンが消えたら（削除・再読込）吹き出しを閉じる。
   const selectedPin = pins.find((p) => p.id === selectedPinId) ?? null
@@ -520,25 +517,6 @@ export default function S20Prep() {
     if (res?.success) endPlace()
   }
 
-  // 2 点指示（index 1 → 2）。拒否されたら理由を出して Step 1 からやり直し（§2.3）。
-  async function handleWizPress() {
-    setWizErr(null)
-    const res = await twoPoint({ purpose: registerKind, index: wizStep })
-    if (res?.accepted) {
-      if (wizStep === 1) {
-        setWizStep(2)
-      } else if (res.reject_reason_key === 'pin_close_to_wall') {
-        // WS-9AB: 壁に近すぎる。登録は保留され /onsite/pin_warning が立つ。
-        setWizYaw(null)
-      } else {
-        setWizYaw(Math.round(((res.yaw ?? 0) * 180) / Math.PI))
-      }
-      return
-    }
-    const key = res?.reject_reason_key
-    setWizErr(key ? (REJECT_REASONS[key] ?? key) : null)
-  }
-
   // SM-3.1.2-147（D110）: 登録の途中の「やめる」。機体が REGISTER → MAPPING にし、
   // 途中の 1 点目を捨てる（REGISTER を離れるとウィザードは上の effect で初期化される）。
   function handleWizCancel() {
@@ -558,6 +536,8 @@ export default function S20Prep() {
       res = { success: false }
     }
     if (res?.success === false) {
+      // 取り下げとほぼ同時に届いた断りは、取り下げを描き終えてから出す（先に出すと一緒に消える）
+      await new Promise((done) => { setTimeout(done, 50) })
       warnAnswered.current = false
       setHereMsg({ ok: false, text: res?.message || S20_REG_FAILED_DEFAULT })
       // 押すのと入れ違いに、機体が警告を取り下げていた
@@ -591,11 +571,6 @@ export default function S20Prep() {
     } catch {
       saveSeq.rejected()
     }
-  }
-
-  // 対象選択（RadarSelect のタップ）。
-  function handleSelectTarget(index) {
-    sendTrigger('ui.select_target', { index })
   }
 
   // ── ピン編集（吹き出し） ───────────────────────────────
@@ -670,13 +645,16 @@ export default function S20Prep() {
 
   // 登録ボタンの押せなさと理由。地図の入口カードが出ている間でも、
   // 機体が MAPPING なら登録は受け付ける（入口カードは表示の段差で、受付の条件ではない）。
+  // 候補が 2 人以上なら、選ぶまで登録を始めない（Spec-onsite §3.6）
+  const needsPick = placingPerson.people.length > 1 && !placingPerson.selected
   const regBusy = isRegister || pinWarn.active || placing != null
   // 待機場所へ戻る途中（RETURN）は登録を受けない（T-PREP-01 は MAPPING から。モックアップも押せない）
   const regDisabled = disabledAll || regBusy || returning
-    || (method === 'person' && !trackerEnabled)
+    || (method === 'person' && (!trackerEnabled || needsPick))
   const regReason = returning ? S20_REASON_REG_RETURNING : regBusy ? S20_REASON_REG_BUSY
     : (method === 'person' && !trackerEnabled) ? S20_REASON_REG_TRACKER
-      : null
+      : (method === 'person' && needsPick) ? S20_REASON_REG_TARGET
+        : null
   // 保存の押せなさと理由（スティックに触れている間は押せない。A-9）。
   const saveDisabled = disabledAll || stickHeld || !mapOpAllowed || !showMap
   const saveReason = !showMap ? S20_REASON_ENTRY : stickHeld ? S20_REASON_STICK_SAVE
@@ -994,16 +972,19 @@ export default function S20Prep() {
   } else if (isRegister) {
     band = (
       <div className="s20-bandrow" data-testid="s20-wizard">
-        <span className="stp">{S20_WIZ_STEP_KIND(kindLabel, wizStep)}</span>
-        <span className="msg mut">{wizStep === 1 ? S20_WIZ_MSG_STEP1 : S20_WIZ_MSG_STEP2}</span>
-        {wizErr && <span className="note err" data-testid="s20-wiz-err">{wizErr}</span>}
-        {wizYaw != null ? (
-          <span className="note" data-testid="s20-wiz-done">{S20_PIN_YAW(wizYaw)}</span>
+        <span className="stp">{S20_WIZ_STEP_KIND(kindLabel, placingPerson.step)}</span>
+        <PersonStepText placing={placingPerson} guide={placingPerson.step === 1 ? S20_WIZ_MSG_STEP1 : PLACE_STEP2} testId="s20" />
+        {placingPerson.done ? (
+          <span className="note" data-testid="s20-wiz-done">{S20_PIN_YAW(placingPerson.done.deg)}</span>
         ) : (
           <HelpTip helpKey="record" flat>
-          <button type="button" className="btn fwd" data-testid="s20-wiz-press" disabled={disabledAll} onClick={handleWizPress}>
-            {S20_WIZ_REGISTER}
-          </button>
+          <ReasonButton
+            className="fwd" data-testid="s20-wiz-press"
+            disabled={disabledAll || !!placingPerson.blocked} reason={placingPerson.blocked} reasonTestId="s20-wiz-reason"
+            onClick={placingPerson.press}
+          >
+            <span>{placingPerson.step === 1 ? PLACE_RECORD_1 : PLACE_RECORD_2}</span>
+          </ReasonButton>
           </HelpTip>
         )}
         {/* SM-3.1.2-147（D110）: 登録の途中の「やめる」。ピンを立てずに地図作成へ戻る（途中の 1 点目は機体が捨てる）。 */}
@@ -1038,8 +1019,14 @@ export default function S20Prep() {
       </div>
     )
   } else {
+    bandCls = ' reg'
     band = (
       <>
+        {method === 'person' && (
+          <span className={`person-line${placingPerson.alert ? ' alert' : ''}`} data-testid="s20-person-line">
+            {placingPerson.alert ?? placingPerson.problem ?? placingPerson.targetText}
+          </span>
+        )}
         <HelpTip helpKey="s20-method" flat>
         <div className="mseg" role="group" aria-label="登録の方式">
           {METHODS.map((m) => (
@@ -1102,8 +1089,14 @@ export default function S20Prep() {
               mapData={routeMap}
               pins={pins}
               robotPose={routePose}
-              personPose={personPose}
-              personLabel={S20_MAP_TARGET}
+              people={picking ? {
+                list: placingPerson.people, ghost: placingPerson.ghost, onSelect: placingPerson.select,
+                approach: isRegister || !personDone,
+              } : placingPerson.target ? { list: [placingPerson.target] } : null}
+              aimPin={placingPerson.aim ? {
+                ...placingPerson.aim, ...aimMoved, dist: aimMoved ? 0 : placingPerson.aim.dist, kind: registerKind,
+                number: nextPinNumber(pins, registerKind, null),
+              } : null}
               costmapData={costmapData}
               plannedPath={plannedPath}
               scanPoints={scanPoints}
@@ -1144,33 +1137,6 @@ export default function S20Prep() {
                   x: pinWarn.retreat_x, y: pinWarn.retreat_y, yaw: pinWarn.retreat_yaw ?? 0,
                 } : null}
             />
-            {/* H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
-                いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。
-                登録中（REGISTER＝人の位置での 2 点指示の最中）も出す（候補を選ぶのに要る）。 */}
-            {(method === 'person' || isRegister) && (
-            <div className="s20-radar">
-              {trackerEnabled ? (
-                <RadarSelect
-                  candidates={personTargets.candidates}
-                  selectedIndex={personTargets.selected_index}
-                  confidence={personTargets.confidence}
-                  onSelect={handleSelectTarget}
-                  storageKey="s20"
-                />
-              ) : (
-                <TrackerControl
-                  enabled={false}
-                  hasCandidate={false}
-                  canStop={trackerCanStop}
-                  stopDeniedReason={trackerStopDenied}
-                  onStart={() => requestTracker(true)}
-                  onStop={() => requestTracker(false)}
-                  disabled={disabledAll}
-                  testId="s20"
-                />
-              )}
-            </div>
-            )}
             {balloon}
           </>
         ) : entry}

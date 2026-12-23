@@ -13,7 +13,7 @@
 // 点群＝壁より濃い灰（減速が始まる距離より近い点は注意の黄）／
 // コストマップは「入れない所」（Nav2 の値 99・100 のセル）だけ薄い灰／
 // 経路・行き先の輪＝進むの色（緑）／機体＝濃い緑の四角に白い三角（parts/robotMark.js）／BLOCKED の円＝注意の黄（点線の縁）／
-// ピン・追跡中の人の印は中立の色、選んでいるものは反転。仮のピン（D152）だけ青。
+// ピン・人の印は中立の色、選んでいるものは反転。仮のピン（D152・D156）だけ青。
 // 色の正本は parts/mapColors.js。
 // ラスタは canvas putImageData → dataURL を <image> に描くため、S-13/S-14 の
 // RoutePreview と同じ occupancyGridToPixels() を使う（見た目・行反転規則を一致させる）。
@@ -52,7 +52,7 @@ import { JogPanelContext } from '../shell/jogPanel.js'
 import { occupancyGridToPixels } from '../screens/routePreviewGeom.js'
 import { costmapToPixels } from './costmapPixels.js'
 import {
-  MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN,
+  MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_PLACE, MAP_UNKNOWN,
   ROBOT_HALF_M,
 } from './mapColors.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
@@ -61,6 +61,9 @@ import HelpTip from './HelpTip.jsx'
 import RobotMark from './RobotMark.jsx'
 import { markReach } from './robotMark.js'
 import PlacePinMark from './PlacePinMark.jsx'
+import MapPeople from './MapPeople.jsx'
+import { layoutPeople, personAt, labelSpot, PERSON_LABEL_PX } from './mapPeople.js'
+import { useApproachView } from '../ros/useApproachView.js'
 import { hitTestPin, handleViewPos, viewToWorld } from './placePin.js'
 import {
   handleOffset, PLACE_PIN_HIT, PLACE_HANDLE_HIT, PLACE_HANDLE_LEN, PLACE_TAP_SLOP, PLACE_GRAB_SLOP, PLACE_EDGE,
@@ -69,7 +72,7 @@ import { placeName, NAME_FONT_PX } from './mapNames.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
 import { pinName, hasOwnName } from './pinName.js'
-import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE } from '../i18n/screens.js'
+import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE, RADAR_SELECTED } from '../i18n/screens.js'
 
 // viewBox の基準の大きさ。実際の viewBox は枠の縦横比に合わせて片方の辺を伸ばす
 // （両脇や上下を余らせない。D129）。1 単位の画面上の大きさは基準のときと同じ。
@@ -114,8 +117,13 @@ export default function OnsiteMap({
   ariaLabel,
   noPoseLabel,
   robotLabel,
-  personPose,
-  personLabel,
+  // 人（D155）。{ list: [{ index, x, y, selected }], ghost: {x,y}|null, onSelect, approach }。
+  // onSelect がある間（人の位置での登録・呼び寄せ）は、人の印がほかの印より先に押され、
+  // 見えている範囲の外の人も端に出す。無い間は追跡中の人を見せるだけ。
+  // approach の間は、始めに一度だけ機体のまわりへ寄せ、終わったら元の見え方に戻す。
+  people = null,
+  // 2 点指示の仮のピン（D156）。{ x, y, yaw, dist, kind, number, near }。yaw は決まるまで null。
+  aimPin = null,
   scanPoints,
   overlayText,
   costmapData = null,
@@ -342,6 +350,7 @@ export default function OnsiteMap({
   // 保持し、2本になったらピンチズームへ切り替える。1本の間はタップジェスチャー／パン。
   const pointersRef = useRef(new Map())
   const namesRef = useRef(new Map()) // 名前の置き場所の前回の結果
+  const personLabelRef = useRef(null) // 「対象」を前回どちらの側に置いたか
   const pinchRef = useRef(null) // { dist, cam }（2本目が触れた瞬間の基準値）
   // ── いまの見え方 ──
   const plain = onsiteMapTransform(mapData, vbW, vbH)
@@ -382,6 +391,11 @@ export default function OnsiteMap({
   }
   if (info && !auto) auto = fit() // 枠を測る前の 1 回だけ
   const toView = (cam) => cameraToView(info, frame, cam)
+  const canFollow = !!(info && robotPose && robotPose.frame !== 'odom')
+  useApproachView({
+    active: !!people?.approach, robot: canFollow ? robot : null, frame: size ? frame : null,
+    manual, follow, mapKey, setManual, setFollow,
+  })
   // 「機体を追う」と W-6 の寄せ方は同じ処理。位置が地図の座標で分かるときだけ寄せる。
   const followCamera = (clear, base) => {
     const v = jogFollowView({
@@ -392,7 +406,6 @@ export default function OnsiteMap({
     })
     return v ? viewToCamera(info, frame, v) : null
   }
-  const canFollow = !!(info && robotPose && robotPose.frame !== 'odom')
   let cam = null
   if (info) {
     const base = manual
@@ -460,6 +473,9 @@ export default function OnsiteMap({
     return clientToViewBox(e.clientX, e.clientY)
   }
 
+  // map の点 → 回した後の画面の px
+  const screenPx = (x, y) => rotateViewPoint(...t.toPx(x, y), cx, cy, rotDeg).map((v) => v * displayK)
+
   // ── 仮のピン（D152）── 当たりの大きさと丸の長さは画面の px。丸の位置は viewBox の座標
   const placePin = place && t.view ? place.pin : null
   const placeView = placePin ? rotateViewPoint(...t.toPx(placePin.x, placePin.y), cx, cy, rotDeg) : null
@@ -481,6 +497,26 @@ export default function OnsiteMap({
   const placeHandle = placePin ? placeHandleAt(placeOffset) : null
   const worldAt = (vb) => viewToWorld(vb, { info, view: t.view, rotDeg, cx, cy })
   const screenDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * displayK
+
+  // ── 人（D155）── 印の大きさも押せる範囲も画面の px
+  const frameRect = (r) => ({ x: r.x * vbW * displayK, y: r.y * vbH * displayK, w: r.w * vbW * displayK, h: r.h * vbH * displayK })
+  const peopleOpts = {
+    frame: { w: vbW * displayK, h: vbH * displayK },
+    // 手動操作パネル（W-6）の下には置かない
+    area: frameRect(jogOpen && clearRect ? clearRect : { x: 0, y: 0, w: 1, h: 1 }),
+    avoid: avoid.map(([x, y, w, h]) => frameRect({ x, y, w, h })),
+  }
+  const pickPerson = people?.onSelect ?? null
+  const peopleOnScreen = (people?.list ?? []).map((p) => {
+    const [x, y] = screenPx(p.x, p.y)
+    return { key: p.index ?? 0, number: p.index == null ? null : p.index + 1, selected: p.selected, person: p, x, y }
+  })
+  const placedPeople = pickPerson ? layoutPeople(peopleOnScreen, peopleOpts) : peopleOnScreen
+  const selPerson = placedPeople.find((p) => p.selected)
+  const personLabel = selPerson ? labelSpot(selPerson, placedPeople, {
+    ...peopleOpts, width: PERSON_LABEL_PX * RADAR_SELECTED.length, prev: personLabelRef.current,
+  }) : null
+  personLabelRef.current = personLabel?.side ?? null
 
   function startGrab(id, pos) {
     if (!placePin || place.locked) return false
@@ -536,12 +572,16 @@ export default function OnsiteMap({
   }
 
   function handlePointerDown(e) {
-    if (!t.view) return
+    const vb = toViewBox(e)
+    // 人の印はほかのどの印より先。離すまでに動いたら地図の移動なので、選ぶのは離したとき
+    const person = pickPerson && vb && pointersRef.current.size === 0 && !(e.button > 0)
+      ? personAt(placedPeople, vb.map((v) => v * displayK)) : null
+    if (!t.view && !person) return
     // ピンを押したときはポインタキャプチャもパンも始めない。キャプチャを取ると
     // click が svg へ再送出され、ピンの onClick（選択）が届かなくなる
     // （Spec-webui §3.10「ピンを押すと吹き出し」、§3.11「ピンを押して行き先」）。
     // 仮のピンを置く間は登録済みのピンを選ばないので、その上も地図と同じに扱う。
-    if (!place && e.target.closest?.('[data-testid*="-map-pin-"]')) return
+    if (!place && !person && e.target.closest?.('[data-testid*="-map-pin-"]')) return
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* noop */ }
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     // 実機確認（2026-09-15）: タブレットでピンチズームができない不具合の対策。
@@ -555,14 +595,18 @@ export default function OnsiteMap({
       return
     }
     if (pointersRef.current.size > 2) return
-    const pos = toViewBox(e)
+    const pos = vb
     if (!pos) return
+    if (person) {
+      panRef.current = { last: pos, start: pos, moved: false, person: person.person }
+      return
+    }
     if (startGrab(e.pointerId, pos)) return
     panRef.current = { last: pos, start: pos, moved: false, tap: placing && !place.locked && !(e.button > 0) }
   }
 
   function handlePointerMove(e) {
-    if (!t.view) return
+    if (!t.view && !panRef.current?.person) return
     if (pointersRef.current.has(e.pointerId)) {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     }
@@ -582,9 +626,10 @@ export default function OnsiteMap({
     } else if (panRef.current) {
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
-      if (placing && !panRef.current.moved && screenDist(pos, panRef.current.start) <= PLACE_TAP_SLOP) return
+      if ((placing || panRef.current.person) && !panRef.current.moved && screenDist(pos, panRef.current.start) <= PLACE_TAP_SLOP) return
       if (jogOpen && !jogView && !panRef.current.moved && Math.hypot(dx, dy) < JOG_PAN_SLOP) return
       panRef.current = { ...panRef.current, last: pos, moved: true }
+      if (!t.view) return
       // カメラは画面の向きで動かすので、回した地図でも指と同じ向きに動く（H2-2）。
       updateView((c) => panCamera(info, rotDeg, c, dx, dy))
     }
@@ -597,6 +642,8 @@ export default function OnsiteMap({
     panRef.current = null
     if (grabRef.current) {
       if (grabRef.current.id === e.pointerId) endGrab('release')
+    } else if (pan?.person) {
+      if (!pan.moved) pickPerson?.(pan.person)
     } else if (pan?.tap && !pan.moved && place && !place.locked && t.view) {
       tapPlace(pan.start)
     }
@@ -699,10 +746,12 @@ export default function OnsiteMap({
   const routeStart = routeEnds?.start ?? null
   const routeEnd = routeEnds?.end ?? null
   const robotHalf = robotHalfPx(t) * displayK // 画面の px
+  const pxPerM = robotHalf / ROBOT_HALF_M
+  // map の向き → 地図の画像の上での角度（地図の原点が回っている分を引く）
+  const toMapDeg = (yaw) => yawToSvgDeg(yaw - (info ? quatToYaw(info.origin.orientation) : 0))
 
   // ── 印の名前（D145）── 機体と重なるときは重ならない側へ移す。前回の側を覚えておき、
   // 境目で行き来させない（決まりは labelPlace.js）。計算は回した後の画面の px で行う。
-  const screenPx = (x, y) => rotateViewPoint(...t.toPx(x, y), cx, cy, rotDeg).map((v) => v * displayK)
   const robotOnScreen = robotPose ? {
     x: screenPx(robotPose.x, robotPose.y)[0],
     y: screenPx(robotPose.x, robotPose.y)[1],
@@ -1007,23 +1056,6 @@ export default function OnsiteMap({
         )
       })}
 
-      {personPose ? (
-        // MAP-1: 追従対象者。中立の色（黒い丸に白い縁）。is_lost のときは呼び出し側が
-        // personPose を null にして消す。選んでいる人は呼び出し側が反転で描く。
-        <g
-          className={`${testId}-map-person`}
-          transform={`translate(${t.toPx(personPose.x, personPose.y)[0]} ${t.toPx(personPose.x, personPose.y)[1]})`}
-          data-testid={`${testId}-map-person`}
-        >
-          <title>{personLabel}</title>
-          <circle cy={-3} r={6} fill={MAP_PIN} stroke={MAP_PIN_EDGE} strokeWidth={2} />
-          <circle cy={-10} r={2.5} fill={MAP_PIN} stroke={MAP_PIN_EDGE} strokeWidth={1.5} />
-          {personLabel ? (
-            <text y={11} textAnchor="middle" fontSize="10" fill={MAP_PIN_EDGE}>{personLabel}</text>
-          ) : null}
-        </g>
-      ) : null}
-
       {overlayText ? (
         // WS-9Y: slam_toolbox の再起動待ち（discard_map）／読み直し待ち
         // （reload。最大 45s+30s）の間、地図が無反応に見えるのを防ぐ。
@@ -1049,6 +1081,26 @@ export default function OnsiteMap({
         </g>
       ) : null}
 
+      {aimPin ? (
+        <g
+          transform={`translate(${t.toPx(aimPin.x, aimPin.y).join(' ')}) scale(${1 / displayK})`}
+          pointerEvents="none"
+          data-testid={`${testId}-map-aim`}
+        >
+          {aimPin.yaw != null ? (
+            // 記録した所から、人のいる所まで
+            <g transform={`rotate(${toMapDeg(aimPin.yaw)})`} strokeLinecap="round" data-testid={`${testId}-map-aim-line`}>
+              <path d={`M0 0H${aimPin.dist * pxPerM}`} stroke={MAP_PIN_EDGE} strokeWidth={8} />
+              <path d={`M0 0H${aimPin.dist * pxPerM}`} stroke={MAP_PLACE} strokeWidth={4} />
+            </g>
+          ) : null}
+          <PlacePinMark
+            kind={aimPin.kind} deg={aimPin.yaw == null ? null : toMapDeg(aimPin.yaw)} upright={-rotDeg}
+            half={robotHalf} near={aimPin.near} number={aimPin.number} handle={null} testId={`${testId}-map-aim`}
+          />
+        </g>
+      ) : null}
+
       {placePin ? (
         <g
           transform={`translate(${t.toPx(placePin.x, placePin.y).join(' ')}) scale(${1 / displayK})`}
@@ -1057,7 +1109,7 @@ export default function OnsiteMap({
         >
           <PlacePinMark
             kind={placePin.kind}
-            deg={yawToSvgDeg(placePin.yaw - quatToYaw(info.origin.orientation))}
+            deg={toMapDeg(placePin.yaw)}
             upright={-rotDeg}
             half={robotHalf}
             near={place.near}
@@ -1069,6 +1121,14 @@ export default function OnsiteMap({
         </g>
       ) : null}
       </g>
+      {people ? (
+        <g transform={`scale(${1 / displayK})`}>
+          <MapPeople
+            placed={placedPeople} ghost={people.ghost ? screenPx(people.ghost.x, people.ghost.y) : null}
+            label={personLabel} onSelect={pickPerson} testId={testId}
+          />
+        </g>
+      ) : null}
     </svg>
     {(rotateTopLeft && rotateEnabled) || topLeft ? (
       <div className="mapctl" data-testid={`${testId}-map-tl`}>

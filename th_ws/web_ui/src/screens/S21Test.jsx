@@ -30,6 +30,8 @@ import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
 import { useOnsiteService } from '../ros/useOnsiteService.js'
+import { usePersonPlacing } from '../ros/usePersonPlacing.js'
+import { usePinRegistrarParams } from '../ros/usePinRegistrarParams.js'
 import { useMapSessionStatus } from '../ros/useMapSessionStatus.js'
 import { resolveMapOpened } from '../ros/mapSessionState.js'
 import { usePanelProgress } from '../ros/usePanelProgress.js'
@@ -53,7 +55,7 @@ import PersonDetectToggle from '../parts/PersonDetectToggle.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 
 import AutoBrakeDevCard from '../parts/AutoBrakeDevCard.jsx'
-import RadarSelect from '../parts/RadarSelect.jsx'
+import PersonStepText from '../parts/PersonStepText.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import { pinName } from '../parts/pinName.js'
 import LoadingNote from '../parts/LoadingNote.jsx'
@@ -63,7 +65,6 @@ import {
   NAV_MODES, atHomeHeading, destArrived, showsRemaining, measureOpenableFor, onsiteReasons, abortAvailable,
   pinNearestToPoint, remainingToDest, runBlockedByVenue,
 } from './onsiteSteps.js'
-import { baseToWorld } from '../mapGeometry.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import { OP_LABELS, TOGGLE_RESUME, TOGGLE_RUN, stateLabel } from '../i18n/states.js'
 import './S21Test.css'
@@ -71,7 +72,7 @@ import { useHeaderChip } from '../shell/headerChip.js'
 import {
   BADGE_JOG_DENIED, BADGE_NO_HOME_PIN, BADGE_NO_PANEL_PIN,
   BADGE_GOTO_PAUSED, BADGE_GOTO_MOVING, BADGE_VENUE_NOT_LOADED, BADGE_OPEN_VENUE_FIRST,
-  S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
+  S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT,
   S20_PIN_YAW, S21_PREP_CHIP, S21_HEAD_DEST, S21_HEAD_PANEL, S21_WIZ_STEP_LABEL,
   S21_SELECT_HINT,
   S21_RETRY, S21_OPEN_VENUE_FAIL,
@@ -80,10 +81,10 @@ import {
   S21_PIN_GO, S21_MEASURE, S21_UNSTOP,
   S21_UNSTOP_TITLE, S21_UNSTOP_BODY, S21_UNSTOP_YES, S21_UNSTOP_NO,
   S21_MEASURE_STOP_FIRST, S21_UNSTOP_ADJUST,
-  S21_ABORT_NONE, S21_RECORD, S21_NO_TARGET,
+  S21_ABORT_NONE,
   S21_ABORT,
   S21_WHERE_REMAIN, S21_WHERE_AT_PANEL, S21_WHERE_TO, S21_WHERE_MIDWAY, S21_SUMMON_POS,
-  S21_WIZ_STEP1, S21_WIZ_STEP2,
+  S21_WIZ_STEP1, PLACE_STEP2, PLACE_RECORD_1, PLACE_RECORD_2,
   S21_WAIT_TITLE, S21_WAIT_DIST, S21_WAIT_CLEARING, S21_WAIT_CANCEL,
   S21_CAMERA, S21_CAMERA_NO_URL, S21_CAMERA_BAD_URL,
   S21_OPEN_MEASURE, S60_ARM_TOGGLE_TITLE, S60_ARM_QUESTION, S60_ARM_CANCEL, S60_ARM_OK,
@@ -173,11 +174,12 @@ export default function S21Test({ onExit }) {
 
   const trackerEnabled = state?.tracker_enabled === true
 
-  let personPose = null
-  if (routePose && personStatus && personStatus.is_lost === false) {
-    const [wx, wy] = baseToWorld(personStatus.position.x, personStatus.position.y, routePose)
-    personPose = { x: wx, y: wy }
-  }
+  // 呼び寄せ（SUMMON/POINT）: 地図の人を押して対象を選び、2 点で場所と向きを決める（D155・D156）
+  const summonPlacing = usePersonPlacing({
+    registering: showWizard, purpose: 'SUMMON',
+    targets: personTargets, status: personStatus, pose: routePose, mapId: mapSession?.instance_id ?? '',
+    params: usePinRegistrarParams(ros, mode === 'SUMMON'), trackerEnabled, twoPoint, sendTrigger,
+  })
 
   const scanPoints = useScanOnMap(scan, routePose)
 
@@ -187,25 +189,12 @@ export default function S21Test({ onExit }) {
   const [goErr, setGoErr] = useState(null)
   const [unstopOpen, setUnstopOpen] = useState(false)
 
-  // 2 点指示ウィザード（SUMMON/POINT。purpose='SUMMON'）。
-  const [wizStep, setWizStep] = useState(1)
-  const [wizErr, setWizErr] = useState(null)
-  const [wizYaw, setWizYaw] = useState(null)
-
   // SG-C8: 退避待ちバーの全体時間。
   const waitTotalRef = useRef(0)
   // 会場地図の読み直し（/map_session/open）の結果メッセージ。
   const [venueMsg, setVenueMsg] = useState(null)
   // reload は最大 45s+30s かかる間「読み込んでいます…」を出す。
   const [venueBusy, setVenueBusy] = useState(false)
-
-  useEffect(() => {
-    if (showWizard) return undefined
-    setWizStep(1)
-    setWizErr(null)
-    setWizYaw(null)
-    return undefined
-  }, [showWizard])
 
   useEffect(() => {
     if (showWait && wait.remaining_sec > waitTotalRef.current) {
@@ -320,29 +309,8 @@ export default function S21Test({ onExit }) {
     goto({ kind: 'SUMMON' }, null)
   }
 
-  async function handleWizPress() {
-    setWizErr(null)
-    const res = await twoPoint({ purpose: 'SUMMON', index: wizStep })
-    if (res?.accepted) {
-      if (wizStep === 1) {
-        setWizStep(2)
-      } else {
-        setWizYaw(Math.round(((res.yaw ?? 0) * 180) / Math.PI))
-      }
-      return
-    }
-    const key = res?.reject_reason_key
-    setWizErr(key ? (REJECT_REASONS[key] ?? key) : null)
-  }
-
   function cancelWait() {
     sendTrigger('ui.abort')
-  }
-
-  // 呼び寄せ対象（RadarSelect）。SUMMON/POINT のときだけ送る（T-SUM-15）。
-  function handleSelectTarget(index) {
-    if (mode !== 'SUMMON' || stateName !== 'POINT') return
-    sendTrigger('ui.select_target', { index })
   }
 
   // S-21 の「カメラ」ボタン（Spec-onsite.md §7.2）。開く先は /params/get の
@@ -523,10 +491,6 @@ export default function S21Test({ onExit }) {
   const whereRemain = (showsRemaining(mode, stateName, arrived) && remain != null)
     ? S21_WHERE_REMAIN(remain) : null
 
-  // 呼び寄せ：対象を選ばなければ記録しない（対象が見えないまま実行させない）。
-  const targetSelected = (personTargets.selected_index ?? -1) >= 0
-  const wizDisabled = disabledAll || !trackerEnabled || !targetSelected
-
   const selectedPin = pins.find((p) => p.id === selectedPinId) ?? null
 
   // ピン以外を押したら吹き出しを消す（取り消し）。
@@ -612,8 +576,10 @@ export default function S21Test({ onExit }) {
             mapData={routeMap}
             pins={pins}
             robotPose={routePose}
-            personPose={personPose}
-            personLabel={S20_MAP_TARGET}
+            people={showWizard ? {
+              list: summonPlacing.people, ghost: summonPlacing.ghost, onSelect: summonPlacing.select, approach: true,
+            } : summonPlacing.target ? { list: [summonPlacing.target] } : null}
+            aimPin={summonPlacing.aim ? { ...summonPlacing.aim, kind: 'PANEL', number: null } : null}
             costmapData={costmapData}
             plannedPath={plannedPath}
             scanPoints={scanPoints}
@@ -658,18 +624,6 @@ export default function S21Test({ onExit }) {
           {goErr && (
             <div className="note err" data-testid="s21-go-err">{goErr}</div>
           )}
-          {/* 呼び寄せ：主表示にレーダーを重ねる（§3.11）。手順の帯は地図の下。 */}
-          {showWizard && trackerEnabled && (
-            <div className="s21-radar-ovr">
-              <RadarSelect
-                candidates={personTargets.candidates}
-                selectedIndex={personTargets.selected_index}
-                confidence={personTargets.confidence}
-                onSelect={handleSelectTarget}
-                storageKey="s21"
-              />
-            </div>
-          )}
         </div>
       )}
 
@@ -681,22 +635,21 @@ export default function S21Test({ onExit }) {
           )}
           {trackerEnabled && showWizard && (
             <div className="s21-bandrow" data-testid="s21-wizard">
-              <span className="stp">{S21_WIZ_STEP_LABEL(wizStep)}</span>
-              <span className="msg mut">{wizStep === 1 ? S21_WIZ_STEP1 : S21_WIZ_STEP2}</span>
-              {wizErr && <span className="note err" data-testid="s21-wiz-err">{wizErr}</span>}
-              {wizYaw != null ? (
-                <span className="note" data-testid="s21-wiz-done">{S20_PIN_YAW(wizYaw)}</span>
+              <span className="stp">{S21_WIZ_STEP_LABEL(summonPlacing.step)}</span>
+              <PersonStepText placing={summonPlacing} guide={summonPlacing.step === 1 ? S21_WIZ_STEP1 : PLACE_STEP2} testId="s21" />
+              {summonPlacing.done ? (
+                <span className="note" data-testid="s21-wiz-done">{S20_PIN_YAW(summonPlacing.done.deg)}</span>
               ) : (
                 <HelpTip helpKey="record">
                   <ReasonButton
-                    className="adv"
+                    className={summonPlacing.step === 1 ? 'fwd' : 'adv'}
                     data-testid="s21-wiz-press"
-                    disabled={wizDisabled}
-                    reason={(!targetSelected && trackerEnabled) ? S21_NO_TARGET : null}
+                    disabled={disabledAll || !!summonPlacing.blocked}
+                    reason={summonPlacing.blocked}
                     reasonTestId="s21-wiz-reason"
-                    onClick={handleWizPress}
+                    onClick={summonPlacing.press}
                   >
-                    <span>{S21_RECORD}</span>
+                    <span>{summonPlacing.step === 1 ? PLACE_RECORD_1 : PLACE_RECORD_2}</span>
                   </ReasonButton>
                 </HelpTip>
               )}

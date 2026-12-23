@@ -2,8 +2,8 @@
 import { test, expect } from '@playwright/test'
 import {
   gotoScreen, gotoScreenWithOnsite, gotoScreenWithParams, paramsSetCalls,
-  setTestState, unlockOnsiteVenueMap,
 } from './helpers.js'
+import { openWorld } from './personWorld.js'
 
 const PORTRAIT = { width: 800, height: 1280 }
 
@@ -121,55 +121,16 @@ for (const [screen, state, id] of [
   })
 }
 
-test('S-20: 小窓のレーダーは人の印のそばに信頼度', async ({ page }) => {
-  await gotoScreenWithOnsite(page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
-    { mappingActive: true, targets: TARGETS })
-  await page.getByTestId('s20-method-person').click()
-  await expect(page.getByTestId('radar-confidence')).toHaveText('信頼度 87%')
-  await expectOnePlace(page, 'S-20')
-})
-
-async function openS21Radar(page) {
-  await gotoScreenWithOnsite(page, 'S21', { mode: 'IDLE', tracker_enabled: true },
-    { targets: TARGETS, openVenueMap: { success: true, message: '' } })
-  await unlockOnsiteVenueMap(page)
-  await setTestState(page, { mode: 'SUMMON', state: 'POINT' })
-  await expect(page.getByTestId('radar')).toBeVisible()
+for (const [screen, state] of [['S20', { mode: 'PREP', state: 'MAPPING' }], ['S21', { mode: 'SUMMON', state: 'POINT' }]]) {
+  test(`${screen}: 信頼度は地図の下の帯の 1 か所だけ。人の印のそばは「対象」`, async ({ page }) => {
+    await openWorld(page, screen, { state, world: { people: [{ id: 'a', x: 3, y: 2.4 }, { id: 'b', x: 1.2, y: 3 }], selected: 'a' } })
+    if (screen === 'S20') await page.getByTestId('s20-method-person').click()
+    const s = screen.toLowerCase()
+    await expect(page.getByTestId(`${s}-person-line`)).toHaveText('対象: 1 番（信頼度 87%）')
+    await expect(page.getByTestId(`${s}-map-person-label`)).toHaveText('対象')
+    await expectOnePlace(page, screen)
+  })
 }
-
-test('S-21: 小窓のレーダーは信頼度が 1 か所。札は重ならず枠の中', async ({ page }) => {
-  await openS21Radar(page)
-  await expect(page.getByTestId('radar-confidence')).toHaveText('信頼度 87%')
-  await expectOnePlace(page, 'S-21')
-  const cases = [
-    [{ x: 0.5, y: 0 }], [{ x: 1, y: 0 }], [{ x: 3, y: 0 }],
-    [{ x: 0.2, y: 1.8 }], [{ x: 0.2, y: -1.8 }],
-    [{ x: 1, y: 0 }, { x: 1, y: -0.7 }], [{ x: 1, y: 0 }, { x: 1, y: 0.7 }],
-  ]
-  for (const candidates of cases) {
-    await page.evaluate((c) => window.__thSetTestPersonTargets({
-      candidates: c, selected_index: 0, confidence: 1, is_lost: false, lost_reason: '',
-    }), candidates)
-    await expect(page.getByTestId('radar-confidence')).toHaveText('信頼度 100%')
-    const b = await page.evaluate(() => {
-      const bb = (el) => { const r = el.getBoundingClientRect(); return { x1: r.x, y1: r.y, x2: r.x + r.width, y2: r.y + r.height } }
-      const q = (id) => bb(document.querySelector(`[data-testid="${id}"]`))
-      return {
-        bounds: q('radar'), heading: q('radar-heading-text'), robot: q('radar-heading'),
-        conf: q('radar-confidence'), sel: q('radar-selected-label'),
-      }
-    })
-    const hit = (a, z) => a.x1 < z.x2 && a.x2 > z.x1 && a.y1 < z.y2 && a.y2 > z.y1
-    const label = JSON.stringify(candidates)
-    for (const box of [b.conf, b.sel]) {
-      expect(hit(box, b.heading), `「前」と重なる: ${label}`).toBe(false)
-      expect(hit(box, b.robot), `機体マークと重なる: ${label}`).toBe(false)
-      expect(box.x1 >= b.bounds.x1 && box.x2 <= b.bounds.x2 && box.y1 >= b.bounds.y1 && box.y2 <= b.bounds.y2,
-        `枠外: ${label}`).toBe(true)
-    }
-    expect(hit(b.conf, b.sel), `信頼度と対象が重なる: ${label}`).toBe(false)
-  }
-})
 
 // 縦長・文字サイズ「特大」で横にはみ出さない・文字が切れない
 async function clipped(page, selector) {

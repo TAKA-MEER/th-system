@@ -3,9 +3,8 @@
 //   （自動補正の廃止が今回の主眼。旧 H1-4 では viewBox が候補に合わせて広がった）。
 // - 範囲の外の候補は縁の向きの印で出し、その印も押して選べる。
 // - 範囲は画面ごとに localStorage に覚える。
-// - S-10（追従系）には LiDAR の点と /follow/path の線が出て、S-20 には出ない。
+// - S-10（追従系）には LiDAR の点と /follow/path の線が出る。
 import { test, expect } from '@playwright/test'
-import { gotoScreenWithOnsite } from './helpers.js'
 
 const pose = (x, y) => ({ pose: { position: { x, y, z: 0 } } })
 const PATH = {
@@ -182,26 +181,4 @@ test('ピンチで広げると範囲が小さく、狭めると大きくなる',
   await expect(label, 'ピンチで狭めても範囲が大きくならない').toHaveText('6 m')
   await send('pointerup', 2, cx, cy)
   await send('pointerup', 1, cx - 25, cy)
-})
-
-test('S-20 のレーダーには点も線も出ない（スライダはある）', async ({ page }) => {
-  await page.addInitScript(({ p, s }) => {
-    window.__thTestFollowPath = p
-    window.__thTestScan = s
-  }, { p: PATH, s: SCAN })
-  await gotoScreenWithOnsite(page, 'S20',
-    { mode: 'PREP', state: 'MAPPING', tracker_enabled: true },
-    {
-      targets: {
-        candidates: [{ x: 1.2, y: 0.4 }], selected_index: 0,
-        confidence: 0.87, is_lost: false, lost_reason: '',
-      },
-      mappingActive: true,
-    })
-  await page.locator('#s20').waitFor()
-  await page.locator('[data-testid="s20-method-person"]').click()
-  await expect(page.getByTestId('radar')).toBeVisible()
-  await expect(page.getByTestId('radar-range-slider')).toBeVisible()
-  await expect(page.getByTestId('radar-scan-points'), 'S-20 にスキャンの点が出た').toHaveCount(0)
-  await expect(page.getByTestId('radar-path'), 'S-20 に経路の線が出た').toHaveCount(0)
 })

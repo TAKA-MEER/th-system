@@ -70,10 +70,10 @@ test('localStorage: 範囲を画面ごとに保存して開き直しても保つ
     setItem: (k, v) => store.set(k, v),
   }
   writeRadarRange(storage, 'th.radarRange.s10', 5)
-  writeRadarRange(storage, 'th.radarRange.s20', 2)
+  writeRadarRange(storage, 'th.radarRange.s12', 2)
   assert.equal(readRadarRange(storage, 'th.radarRange.s10'), 5)
-  assert.equal(readRadarRange(storage, 'th.radarRange.s20'), 2, '画面ごとに別の値')
-  assert.equal(readRadarRange(storage, 'th.radarRange.s12'), RADAR_RANGE_DEFAULT_M, '未保存は既定')
+  assert.equal(readRadarRange(storage, 'th.radarRange.s12'), 2, '画面ごとに別の値')
+  assert.equal(readRadarRange(storage, 'th.radarRange.other'), RADAR_RANGE_DEFAULT_M, '未保存は既定')
 })
 
 test('保存値の解釈: 壊れた保存値は既定に戻す', () => {

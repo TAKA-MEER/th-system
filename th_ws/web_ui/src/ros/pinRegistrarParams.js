@@ -7,6 +7,7 @@ export const PIN_PARAM_NAMES = {
   lethalThreshold: 'pin_lethal_threshold',
   searchRadiusM: 'pin_clearance_search_r_m',
   minSpacingM: 'two_point_min_spacing_m',
+  minConfidence: 'min_confidence',
 }
 
 const valid = (v) => typeof v === 'number' && v > 0

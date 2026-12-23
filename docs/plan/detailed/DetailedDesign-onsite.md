@@ -155,6 +155,24 @@ def two_point_pose(p1: tuple[float, float], p2: tuple[float, float]) -> Pose2D:
 
 ---
 
+### 2.4 画面: 人を地図の上に出す・①のあとの仮のピン（D155・D156）
+
+S-20「人の位置で」と S-21 の呼び寄せで同じ部品を使う（`th_ws/web_ui/src/`）。
+
+| 部品 | 役割 |
+| --- | --- |
+| `parts/personPlace.js`・`ros/usePeopleOnMap.js` | 候補を、測ったときの機体の位置で地図に置く。押した人の**いまの番号**を決め直し、送ったあとに別の人が選ばれていないか見る |
+| `parts/personView.js`・`ros/useApproachView.js` | 始めに一度だけ約 3 m に寄せ、終わったら元の見え方に戻す。見えている範囲の外の人の三角の場所 |
+| `parts/twoPointPin.js`・`ros/useTwoPointPin.js` | ①の前・返事待ち・②の前・壁の警告の状態。向きと長さの計算は `two_point_core.py` と同じ |
+| `ros/usePersonPlacing.js` | 上の 3 つと機体への指示、帯の文をつなぐ。返事が 5 秒来なければ①から押し直せる |
+| `parts/mapPeople.js`・`parts/MapPeople.jsx`・`parts/PersonMark.jsx` | 印の置き場所と描画。印の形はレーダー（`RadarSelect.jsx`）と共用。大きさと押せる範囲（半径 30）は画面の px |
+| `parts/OnsiteMap.jsx`（`people`・`aimPin`） | 人の印を、ピン・機体・仮のピンより先に押させる。離すまでに動いたら地図の移動として扱い、選ばない |
+
+* **送るのは番号だけ**（`ui.select_target {index}`）。並びは知らせのたびに変わるので、描いたときの番号を送らず、押した時点の最新の知らせで決め直す。近くに 2 人いて決められないとき・知らせが古いときは送らず、押し直しを頼む。
+* 仮のピンの位置は `/onsite/two_point` の返事の `x`・`y`（`has_point`）を使い、画面で推測しない。`has_point` が無ければ①からやり直す。
+* `REGISTER` の間は機体が選び直しを受けないので送らない（「やめる」で選び直す）。`SUMMON` / `POINT` では選び直せて、①からやり直しになる。
+* 壁の警告の間は仮のピンを残し、3 択が片付いたら消す。
+
 ## 3. `PREP`（前日の地図作成と登録）
 
 ### 3.1 手順と状態の対応

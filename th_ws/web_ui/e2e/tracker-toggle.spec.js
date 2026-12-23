@@ -1,14 +1,15 @@
-// brief-tracker-default-off §3.4: 「人検出を開始/停止」が対象選択タブから
+// brief-tracker-default-off §3.4: 左上の「人検出 切│入」が
 // /system/set_flag tracker_enabled を本当に送ること、および既定 OFF のときの
 // 2 点指示の登録ボタン・呼び寄せの非活性を e2e で縛る。
 //
 // th_state は無いので tracker_enabled は addInitScript で注入する（このスペック
 // は「既定 OFF」を検証するので、明示しない限り false —— helpers の goto21 と
 // 違い、ここは自分で gotoScreenWithOnsite を呼ぶ）。送信は __thSetFlagCalls
-// （ros/useSetFlag.js のテストフック）で数える。変異③（「人検出を開始」が
+// （ros/useSetFlag.js のテストフック）で数える。変異③（「入」が
 // onClick 空で何も送らない）は、この配列が空のままになるため赤。
 import { test, expect } from '@playwright/test'
 import { gotoScreenWithOnsite, setFlagCalls, setTestState, stubSetFlag } from './helpers.js'
+import { feedTargets } from './personWorld.js'
 
 const PREP_OFF = { mode: 'PREP', state: 'MAPPING' }
 
@@ -37,8 +38,7 @@ async function openS20(page, state = PREP_OFF) {
     pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, mappingActive: true,
   })
   await page.locator('#s20').waitFor()
-  // このスペックは人検出の窓を確かめるもの。人検出の窓は「人の位置で」の間だけ出る
-  // （H1-5）。入ったときは「いまの姿勢で」（D115）なので先に選ぶ。
+  // 入ったときは「いまの姿勢で」（D115）なので、人を使う方式を選ぶ。
   await page.locator('[data-testid="s20-method-person"]').click()
 }
 
@@ -55,24 +55,21 @@ function startCall(calls) {
 
 // ── S-20（試験準備） ─────────────────────────────────────────────────────────
 
-test('S-20: 人検出が止まっている間は地図の右上に「人検出を開始」でレーダーは出ない', async ({ page }) => {
-  // 画面の作り直し: 対象選択タブは無い。レーダーは地図の右上に重なり、止まっている間は
-  // TrackerControl（開始ボタン）が出る。
+test('S-20: 人検出が止まっている間は帯にその文と動かし方を出し、左上の「入」で動かせる', async ({ page }) => {
   await stubSetFlag(page, { tracker_enabled: { accepted: true, reject_reason_key: null } })
   await openS20(page, PREP_OFF)
 
-  await expect(page.locator('[data-testid="s20-tracker-off"]')).toHaveText('人検出が止まっています')
-  await expect(page.locator('[data-testid="s20-tracker-start"]')).toBeVisible()
-  // 候補は定義上無いのでレーダーは出さない。
-  await expect(page.locator('[data-testid="radar"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-person-line"]')).toHaveText('人検出が止まっています　左上の「人検出」を「入」にする')
+  await feedTargets(page, TARGETS)
+  await page.waitForTimeout(200)
+  await expect(page.locator('[data-testid^="s20-map-person-"]')).toHaveCount(0)
 
-  // 「人検出を開始」が本当に /system/set_flag tracker_enabled=true を送る
+  // 「入」が本当に /system/set_flag tracker_enabled=true を送る
   // （変異③: onClick 空にするとこの検証が赤になる）。
-  await page.locator('[data-testid="s20-tracker-start"]').click()
+  await page.locator('[data-testid="s20-person-detect-on"]').click()
   const calls = await setFlagCalls(page)
   const start = startCall(calls)
-  expect(start, '「人検出を開始」が tracker_enabled=true を送っていない').toBeTruthy()
-  expect(start.requester).toBe('s20-target')
+  expect(start, '「入」が tracker_enabled=true を送っていない').toBeTruthy()
 })
 
 test('S-20: 人検出が止まっている間は 2 点指示の登録ボタンが非活性で注記が出る', async ({ page }) => {
@@ -92,13 +89,12 @@ test('S-20: 人検出が止まっている間は 2 点指示の登録ボタン�
   await expect(page.locator('[data-testid="s20-reg-home"]')).toBeEnabled()
 })
 
-test('S-20: 人検出が動いている間は地図の右上にレーダーが出て、「人検出を停止」は左上の切り替えで送る', async ({ page }) => {
+test('S-20: 人検出が動いている間は人の候補が地図の上に出て、左上の「切」で止められる', async ({ page }) => {
   await openS20(page, { ...PREP_OFF, tracker_enabled: true })
 
-  // 画面の作り直し: ON の間はレーダーが地図の右上に出る（TrackerControl は出さない）。
-  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
+  await feedTargets(page, TARGETS)
+  await expect(page.locator('[data-testid="s20-map-person-0"]')).toBeVisible()
 
-  // 停止は左上の「人検出 切│入」で送る（方式の停止ボタンは地図の上で出さない）。
   await page.locator('[data-testid="s20-person-detect-off"]').click()
   const calls = await setFlagCalls(page)
   const stop = calls.find((c) => c.flag === 'tracker_enabled' && c.value === false)
@@ -106,27 +102,14 @@ test('S-20: 人検出が動いている間は地図の右上にレーダーが�
 })
 
 test('S-20: 起動中（フラグ true だが候補なし）は「起動中…」と表示する', async ({ page }) => {
-  await openS20(page, { ...PREP_OFF, tracker_enabled: true })
-  await page.evaluate(() => {
-    window.__thSetTestPersonTargets({
-      candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '',
-    })
-  })
-
-  // 画面の作り直し: 人検出 ON の間はレーダーが地図の右上に出る（TrackerControl は出さない）。
-  // 起動中（候補 0 件）はレーダーの空表示で分かる。
-  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
-})
-
-test('S-20: 人検出が止まっている間は地図の右上に「人検出を開始」が出る（左上の切り替えでも開始できる）', async ({ page }) => {
-  // 画面の作り直し: 停止は左上の「人検出 切│入」でだけ送る。地図の上の TrackerControl は
-  // 開始（OFF の間）だけ出す。開始が tracker_enabled=true を送ることを縛る。
-  await stubSetFlag(page, { tracker_enabled: { accepted: true, reject_reason_key: null } })
   await openS20(page, PREP_OFF)
-  await expect(page.locator('[data-testid="s20-tracker-start"]')).toBeVisible()
-  await page.locator('[data-testid="s20-tracker-start"]').click()
-  const calls = await setFlagCalls(page)
-  expect(startCall(calls), '「人検出を開始」が tracker_enabled=true を送っていない').toBeTruthy()
+  await setTestState(page, { tracker_enabled: true })
+
+  const line = page.locator('[data-testid="s20-person-line"]')
+  await expect(line).toHaveText('起動中…')
+  // 最初の知らせが届いたら 0 人の文に替わる
+  await feedTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
+  await expect(line).toHaveText('試験員が検出されていません')
 })
 
 // ── S-21（試験当日） ─────────────────────────────────────────────────────────
@@ -135,7 +118,7 @@ test('S-21: 人検出が止まっている間は左上の切│入で「入」�
   await openS21(page, { mode: 'SUMMON', state: 'POINT' })
 
   await expect(page.locator('[data-testid="s21-tracker-on"]')).toBeEnabled()
-  await expect(page.locator('[data-testid="radar"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid^="s21-map-person-"]')).toHaveCount(0)
 
   await page.locator('[data-testid="s21-tracker-on"]').click()
   const start = startCall(await setFlagCalls(page))
@@ -144,7 +127,7 @@ test('S-21: 人検出が止まっている間は左上の切│入で「入」�
 
 test('S-21: SUMMON では「人検出を停止」が押せず理由が出る（人検出が要る）', async ({ page }) => {
   await openS21(page, SUMMON_ON)
-  // 地図を開いてからレーダーが主表示に重なる（SUMMON 中は地図の門が閉じるため先に開く）。
+  // 地図を開いてから人の候補が出る（SUMMON 中は地図の門が閉じるため先に開く）。
   await page.evaluate(() => { window.__thTestOpenVenueMap = { success: true, message: '' } })
   await page.evaluate(() => window.__thSetTestState({ mode: 'IDLE', state: 'NONE' }))
   await page.getByTestId('s21-map-gate-open').click()
@@ -152,8 +135,9 @@ test('S-21: SUMMON では「人検出を停止」が押せず理由が出る（�
 
   await expect(page.locator('[data-testid="s21-tracker-off"]')).toBeDisabled()
   await expect(page.locator('[data-testid="s21-tracker-stop-denied"]')).toContainText('人検出')
-  // SUMMON/POINT かつ人検出 ON → レーダーは従来どおり出る。
-  await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
+  // SUMMON/POINT かつ人検出 ON → 人の候補が出る。
+  await feedTargets(page, TARGETS)
+  await expect(page.locator('[data-testid="s21-map-person-0"]')).toBeVisible()
 })
 
 test('S-21: 人検出が止まっている間は呼び寄せ（2 点指示）が非活性で注記が出る', async ({ page }) => {
@@ -164,6 +148,7 @@ test('S-21: 人検出が止まっている間は呼び寄せ（2 点指示）が
   await expect(page.locator('[data-testid="s21-wiz-press"]')).toHaveCount(0)
 
   await setTestState(page, { tracker_enabled: true })
+  await feedTargets(page, TARGETS)
   await expect(page.locator('[data-testid="s21-summon-tracker-off"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="s21-wiz-press"]')).toBeEnabled()
 })
@@ -181,16 +166,16 @@ test('S-20: 人検出の開始が機体に拒否されたら理由が出て、�
   })
   await openS20(page, PREP_OFF)
 
-  await page.locator('[data-testid="s20-tracker-start"]').click()
+  await page.locator('[data-testid="s20-person-detect-on"]').click()
   await expect(page.locator('[data-testid="s20-tracker-error"]')).toContainText('人検出が必要です')
-  await expect(page.locator('[data-testid="s20-tracker-start"]')).toBeVisible()
+  await expect(page.locator('[data-testid="s20-person-detect-on"]')).toBeVisible()
 })
 
 test('S-20: stubSetFlag の応答が実際に効く（拒否理由がスタブのキーで出る）', async ({ page }) => {
   // helper が効いていないと既定（reject_reason_key: null）になり「理由不明」が出て赤になる。
   await stubSetFlag(page, { tracker_enabled: { accepted: false, reject_reason_key: 'tracker_required' } })
   await openS20(page, PREP_OFF)
-  await page.locator('[data-testid="s20-tracker-start"]').click()
+  await page.locator('[data-testid="s20-person-detect-on"]').click()
   await expect(page.locator('[data-testid="s20-tracker-error"]')).toContainText('人検出が必要です')
 })
 

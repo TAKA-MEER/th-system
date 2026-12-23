@@ -87,8 +87,17 @@ def main():
         two.append({'x': x, 'y': y, 'yaw': yaw,
                     'robotYaw': two_point_yaw(x, y, *t2),
                     'ok': spacing_ok(x, y, *t2, p)[0]})
+    spacing = []
+    for _ in range(200):
+        x, y = rng.uniform(-10, 10), rng.uniform(-10, 10)
+        a = rng.uniform(-math.pi, math.pi)
+        d = rng.choice([rng.uniform(0.0, 1.5), 0.3 - 1e-7, 0.3 + 1e-7])
+        x2, y2 = x + d * math.cos(a), y + d * math.sin(a)
+        ok, dist = spacing_ok(x, y, x2, y2, p)
+        spacing.append({'x': x, 'y': y, 'x2': x2, 'y2': y2, 'ok': ok,
+                        'dist': dist, 'yaw': two_point_yaw(x, y, x2, y2)})
     out = {'resolution': RES, 'width': W, 'height': H, 'origin': ORIGIN,
-           'scenes': SCENES, 'cases': cases, 'twoPoint': two}
+           'scenes': SCENES, 'cases': cases, 'twoPoint': two, 'spacing': spacing}
     with open(os.path.join(HERE, 'place-pin-cases.json'), 'w', newline='\n') as f:
         json.dump(out, f, separators=(',', ':'))
         f.write('\n')

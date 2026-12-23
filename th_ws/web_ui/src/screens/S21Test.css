@@ -2,8 +2,8 @@
  *
  * 骨組み（.g-drv・操作バー・右列の幅と並び・縦長の並び）は theme.css の共通の規則だけで決める（RunLayout）。
  * ここには中身だけを書く。値はモックアップの px（D106）。状態で位置を動かさない。
- * 主表示: 地図（全体の幅を使う。呼び寄せの間の右上のレーダーは重ねて出す）＋地図の下の帯（呼び寄せの手順・退避待ち。高さ 84）。
- * 地図は帯の分だけ下を空ける（モックアップの .mainv.withflow: 下 96）。レーダーの分は空けない。
+ * 主表示: 地図（全体の幅を使う。呼び寄せの間は人の候補も地図の上に出す）＋地図の下の帯（呼び寄せの手順・退避待ち。高さ 84）。
+ * 地図は帯の分だけ下を空ける（モックアップの .mainv.withflow: 下 96）。
  */
 
 /* ---- 主表示 ---- */
@@ -25,12 +25,6 @@
 /* ピンの吹き出し */
 #s21 .s21-pin-bubble{position:absolute;left:12px;top:12px;z-index:5;display:flex;flex-direction:column;gap:8px;max-width:80%}
 
-/* 呼び寄せのレーダー（地図の右上に重ねる。モックアップの .radar: 上・右 12・250×250・枠 1・角 8） */
-#s21 .s21-radar-ovr{position:absolute;top:12px;right:12px;width:250px;height:250px;z-index:3;box-sizing:border-box;
-  background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}
-#s21 .s21-radar-ovr > .card{position:absolute;inset:0;display:flex;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
-#s21 .s21-radar-ovr svg.radar{width:100%;height:auto;flex:1 1 0;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
-
 /* ---- 地図の下の帯（呼び寄せの手順・退避待ち。モックアップの .flow.reg。高さ 84 固定） ---- */
 #s21 .s21-summon-band{position:absolute;left:12px;right:12px;bottom:12px;z-index:4;height:84px;box-sizing:border-box;
   display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px}
@@ -40,7 +34,8 @@
 #s21 .s21-summon-band .note{margin:0;font-size:15px;white-space:nowrap}
 #s21 .s21-summon-band .help-wrap,#s21 .s21-summon-band .reason-wrap{flex:none;display:flex}
 #s21 .s21-summon-band .btn{flex:none;min-height:56px;margin:0;padding:0 14px;font-size:17px;font-weight:600;white-space:nowrap}
-/* 記録は進むの色（モックアップの .b.adv。JIS の配色で --act＝緑） */
+#s21 .s21-summon-band .btn.fwd{border:3px solid var(--tx);font-weight:800}
+/* ②の記録は進むの色（モックアップの .b.adv。JIS の配色で --act＝緑） */
 #s21 .s21-summon-band .btn.adv{border-radius:999px}
 #s21 .s21-summon-band .btn.adv:not(.dis){background:var(--ok);border-color:var(--ok);color:#fff}
 /* 手動パネル（W-6）を開いている間は、帯をパネルの左に収まる幅へ縮める（Spec-webui §4.0。「記録」を隠さない）。
@@ -50,11 +45,13 @@
   gap:0;padding:0 104px 0 8px;line-height:1.2}
 #app:has(#jogWin.show) #s21 .s21-summon-band .stp{font-size:13px;white-space:normal}
 #app:has(#jogWin.show) #s21 .s21-summon-band .msg{flex:none;font-size:14px;white-space:normal;overflow:visible}
+#app:has(#jogWin.show) #s21 .s21-summon-band .msg.person-msg{line-height:1.25}
 #app:has(#jogWin.show) #s21 .s21-summon-band .note{font-size:13px;white-space:normal;padding:0 4px}
 #app:has(#jogWin.show) #s21 [data-testid="s21-wizard"] .stp{position:absolute;top:4px;right:8px;width:88px;text-align:center}
-#app:has(#jogWin.show) #s21 .s21-summon-band :is(.help-wrap,.btn:not(.adv),[data-testid="s21-wiz-done"]){position:absolute;right:8px;bottom:4px;width:88px;
+#app:has(#jogWin.show) #s21 .s21-summon-band :is(.help-wrap,.btn:not(.adv,.fwd),[data-testid="s21-wiz-done"]){position:absolute;right:8px;bottom:4px;width:88px;
   justify-content:center;text-align:center}
-#app:has(#jogWin.show) #s21 .s21-summon-band .help-wrap .btn{flex:1}
+#app:has(#jogWin.show) #s21 .s21-summon-band .help-wrap .reason-wrap{flex:1;min-width:0}
+#app:has(#jogWin.show) #s21 .s21-summon-band .help-wrap .btn{flex:1;min-width:0;padding:0 2px;font-size:15px;white-space:normal;line-height:1.2}
 #app:has(#jogWin.show) #s21 .s21-summon-band .s21-wait-msg{flex-wrap:wrap;column-gap:8px;row-gap:0}
 /* 中断（右列）はモックアップの .b.interrupt と同じ太さ */
 /* 中断（右列）: モックアップの .b.interrupt（押せる間は黄の地） */
