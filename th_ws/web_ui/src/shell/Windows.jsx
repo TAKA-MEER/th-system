@@ -23,8 +23,8 @@
 // to know anything about their content.
 //
 // W-3 (guide banner) is driven by /system/effect via shell/useGuideBanner.js
-// (1b-6, SG-B2) and rendered here into #winGuide. W-5 (route-blocked) and
-// W-6 (manual panel) still need screen-supplied content (a jog target); W-6's
+// (1b-6, SG-B2) and rendered here into #winGuide. W-6 (manual panel)
+// still needs screen-supplied content (a jog target); W-6's
 // panel body lives below.
 //
 // All of #overlay / #winGuide / #jogWin are direct children of #app. #winGuide
@@ -392,7 +392,6 @@ export default function Windows({
           </WindowShell>
         )}
 
-        {/* W-5 (route-blocked): opened by screens (WP-UI-03+) */}
       </div>
 
       {/* W-3 guide banner (1b-6, SG-B2): shell/useGuideBanner.js が立てた
