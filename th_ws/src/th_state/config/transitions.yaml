@@ -1035,6 +1035,8 @@
   - name: set_target
     args:
       index: $arg.index
+      x: $arg.x
+      y: $arg.y
   spec_ref: SM-3.1.2-004
 - id: T-FOLLOW-02
   layer: 10
@@ -1541,6 +1543,8 @@
   - name: set_target
     args:
       index: $arg.index
+      x: $arg.x
+      y: $arg.y
   spec_ref: SM-3.1.2-156
 - id: T-TEACH-21
   layer: 10
@@ -2178,6 +2182,8 @@
   - name: set_target
     args:
       index: $arg.index
+      x: $arg.x
+      y: $arg.y
   spec_ref: SM-3.1.2-105
 - id: T-PREP-15
   layer: 10
@@ -2972,6 +2978,8 @@
   - name: set_target
     args:
       index: $arg.index
+      x: $arg.x
+      y: $arg.y
   spec_ref: SM-3.1.2-106
 - id: T-SUM-16
   layer: 10

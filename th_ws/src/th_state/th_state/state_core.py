@@ -287,6 +287,7 @@ _ARG_TOKEN_PREFIX = "$arg."
 # 値は型名の集合。空 dict は「引数を持たない」effect。
 _STR = "str"
 _BOOL = "bool"
+_NUM = "num"
 EFFECT_ARG_SPECS: Dict[str, Dict[str, str]] = {
     "set_jog": {"on": _BOOL},
     "latch_prev": {},
@@ -294,7 +295,7 @@ EFFECT_ARG_SPECS: Dict[str, Dict[str, str]] = {
     "set_screen": {"screen_id": _STR},
     "mark_arrived": {"kind": _STR},
     "abort_check": {},
-    "set_target": {"index": _STR},
+    "set_target": {"index": _STR, "x": _NUM, "y": _NUM},
     "clear_selection": {},
     "face_target": {},
     "open_window": {"id": _STR},
@@ -652,6 +653,9 @@ class StateCore:
                         errors.append(f"{rid}: effect '{name}.{key}' は bool を期待")
                     if expected == _STR and not isinstance(val, (str, bool)):
                         errors.append(f"{rid}: effect '{name}.{key}' は str を期待")
+                    if expected == _NUM and (isinstance(val, bool)
+                                             or not isinstance(val, (int, float))):
+                        errors.append(f"{rid}: effect '{name}.{key}' は数を期待")
         return errors
 
     def _validate_tokens(self) -> List[str]:

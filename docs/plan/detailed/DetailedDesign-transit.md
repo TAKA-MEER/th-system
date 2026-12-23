@@ -252,7 +252,7 @@ QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿
 
 | 契機 | 実装 |
 | --- | --- |
-| 試験員がレーダーの候補をタップ | `ui.select_target` → `effect: set_target` → `person_tracker` の `~/select_target` サービスを呼ぶ |
+| 試験員がレーダー・地図の候補をタップ | `ui.select_target {index, x, y}` → `effect: set_target` → `person_tracker_bridge` が、受け取った時点の候補のうち押した位置の人（`match_tol_m` 以内に 1 人だけ）を座標で `~/select_target` に渡す。決められない・候補が `follow_target_stale_ms` より古いときは呼ばない（[Spec-modes.md](../spec/Spec-modes.md) §9.1） |
 | 候補が 1 人だけの状態が `auto_select_hold_s` 続く | `person_tracker_bridge` が計測し `evt.auto_selected` |
 
 **`require_explicit_target_selection: true` は維持する**（`leg_tracker_param.yaml`）。

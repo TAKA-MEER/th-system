@@ -673,7 +673,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`link_wait_timeout_ms`** | ms | (b)。`sys.link_timeout` の契機 |
 | `restart_max_count` ／ `restart_wait_ms` | — / ms | (c)。**`O-d4`。マニュアル側で決める**ので registry.yaml に placeholder として置く（`WP-STATE-03`） |
 | `blocked_hold_ms` ／ `unblocked_hold_ms` | ms | (b) |
-| **`follow_target_stale_ms`** | ms | (b) | **有効な対象データの途絶判定**（WP-TRANSIT-03。暫定値・実機未確認） |
+| **`follow_target_stale_ms`** | ms | (b) | **有効な対象データの途絶判定**（WP-TRANSIT-03。暫定値・実機未確認）。`person_tracker_bridge` が位置で選ぶときの候補の一覧の古さにも使う |
 | **`follow_record_stale_ms`** | ms | (b) | **`/route/status` の途絶判定**（WP-TRANSIT-04。教示（追従）の REC で、最後の受信からこの時間以内かつ `points ≥ 1` のときだけ前進する。暫定値・実機未確認） |
 | **`follow_control_period_ms`** | ms | (b) | **`follow_runner` の制御周期（20 Hz）**（WP-TRANSIT-03。暫定値・実機未確認） |
 | `route_gap_timeout_ms` | ms | (b) |
@@ -810,7 +810,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.discard` | W-4（教示の「終了」） | **破棄して終了**（二段階。2026-11-30 D112） |
 | `ui.finish_cancel` | W-4（教示の「終了」） | **やめる**＝記録の一時停止へ戻る（D112。`T-TEACH-10`） |
 | `ui.jog.hold` | 全走行方式 / S-20 / S-21 | 仮想スティック。**リースなので繰り返し送る**（§8.4） |
-| `ui.select_target` | S-10 / S-12 / S-20 / S-21 | レーダーの候補タップ。`arg_json` に `{"index": n}` |
+| `ui.select_target` | S-10 / S-12 / S-20 / S-21 | レーダー・地図の候補タップ。`arg_json` に `{"index": n, "x": X, "y": Y}`（x・y は `/person/targets` の候補の座標、base_link・m）。x・y があれば位置で選び番号は使わない。無ければ番号で選ぶ |
 | `ui.route_select` | S-12 / S-13 / S-14 | 経路の選択。`{"id": "..."}`（教示は `{"new": true, "id": "..."}`）。再生の向きは指定しない（D130。付けてきても無視する） |
 | `ui.replay_direction` | S-14 | 向きの切り替え。`{"reverse": bool}`（true＝始点へ）。`REPLAY` の `READY`／`PAUSE` だけ（SM-3.1.2-162）。`READY` で走り始める前に、端にいると判定した側へ向かう向きを選んだら反対の端で位置を探し直す（-163） |
 | `ui.route_close` | S-14 | いま開いている経路の削除の確定（SM-3.1.2-160）。`REPLAY/PAUSE` のときだけ受け、再生を自動で終えて `ROUTE_SEL` へ戻す（機体は動かさない） |

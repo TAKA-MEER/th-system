@@ -35,6 +35,9 @@ from std_srvs.srv import Trigger
 from th_system_msgs.msg import (PersonStatus, PersonTargets, StateEffect,
                                 StateEvent, SystemState)
 
+# 位置で選ぶときに使う候補の古さの上限（試験用。待ち時間より十分長くする）。
+_STALE_MS = 2000
+
 # person_tracker_bridge.py の _shared_state_qos と同じ TRANSIENT_LOCAL。
 # plain int（既定 VOLATILE）で publisher を作ると durability 不一致で
 # bridge の購読に一切届かない（QoS incompatible。例外は出ずサイレントに
@@ -53,7 +56,8 @@ def generate_test_description():
         package='th_perception',
         executable='person_tracker_bridge.py',
         name='person_tracker_bridge',
-        parameters=[{'auto_select_hold_s': 0.2, 'tracker_lost_grace_ms': 0}],
+        parameters=[{'auto_select_hold_s': 0.2, 'tracker_lost_grace_ms': 0,
+                     'follow_target_stale_ms': _STALE_MS}],
         output='screen',
     )
     return launch.LaunchDescription([
@@ -68,12 +72,14 @@ class _FakeTrackerServices(Node):
     def __init__(self):
         super().__init__('fake_person_tracker')
         self.select_calls = []
+        self.select_requests = []   # (candidate_index, x, y)
         self.reset_calls = 0
         self.create_service(SelectTarget, '/person_tracker/select_target', self._on_select)
         self.create_service(Trigger, '/person_tracker/reset_tracking', self._on_reset)
 
     def _on_select(self, request, response):
         self.select_calls.append(request.candidate_index)
+        self.select_requests.append((request.candidate_index, request.x, request.y))
         response.success = True
         response.message = ''
         return response
@@ -173,6 +179,58 @@ class TestPersonTrackerBridgeNode(unittest.TestCase):
         ev.args_json = json.dumps({'index': 0}) if name == 'set_target' else '{}'
         self.pub_effect.publish(ev)
         self._spin(0.5)
+
+    # ── 押した位置で選ぶ ──────────────────────────────────────
+    # 自動選択が混ざらないよう、候補は 2 人以上で流す。
+    def _publish_people(self, *positions):
+        cands = PersonCandidates()
+        for x, y in positions:
+            cands.positions.append(Point(x=x, y=y, z=0.0))
+        self.pub_cands.publish(cands)
+        self._wait_targets()
+
+    def _publish_select(self, args: dict):
+        ev = StateEffect()
+        ev.dest = 'person_tracker'
+        ev.name = 'set_target'
+        ev.args_json = json.dumps(args)
+        self.pub_effect.publish(ev)
+        self._spin(0.5)
+
+    def test_select_by_position_after_order_changes(self):
+        """並びが入れ替わってから届いても、押した人の座標で呼ぶ。"""
+        self._publish_tracker_state(True)
+        self._publish_people((1.0, 0.5), (2.0, -0.5))
+        self._publish_people((2.0, -0.5), (1.05, 0.5))   # 番号 0 は別の人になった
+        self._publish_select({'index': 0, 'x': 1.0, 'y': 0.5})
+        assert len(self.fake.select_requests) == 1, self.fake.select_requests
+        index, x, y = self.fake.select_requests[0]
+        assert index == -1
+        assert (x, y) == pytest.approx((1.05, 0.5))
+
+    def test_select_by_position_does_nothing_when_undecidable(self):
+        """その位置に誰もいない・2 人いる・壊れた指示は呼ばない。"""
+        self._publish_tracker_state(True)
+        self._publish_people((1.0, 0.0), (1.0, 0.2), (3.0, 0.0))
+        self._publish_select({'index': 0, 'x': 2.0, 'y': 0.0})   # 誰もいない
+        self._publish_people((1.0, 0.0), (1.0, 0.2), (3.0, 0.0))
+        self._publish_select({'index': 2, 'x': 1.0, 'y': 0.1})   # 2 人いる
+        self._publish_people((1.0, 0.0), (1.0, 0.2), (3.0, 0.0))
+        self._publish_select({'index': 2, 'x': 3.0, 'y': None})  # 片方だけ
+        assert self.fake.select_requests == []
+
+    def test_select_by_position_ignores_stale_candidates(self):
+        self._publish_tracker_state(True)
+        self._publish_people((1.0, 0.0), (3.0, 0.0))
+        self._spin(_STALE_MS / 1000.0 + 0.5)
+        self._publish_select({'index': 0, 'x': 1.0, 'y': 0.0})
+        assert self.fake.select_requests == []
+
+    def test_select_without_position_uses_index(self):
+        self._publish_tracker_state(True)
+        self._publish_people((1.0, 0.0), (3.0, 0.0))
+        self._publish_select({'index': 1, 'x': None, 'y': None})
+        assert self.fake.select_calls == [1]
 
     # ════════════════════════════════════════════════════════
     def test_disabled_forces_lost_and_empty_candidates(self):

@@ -1653,6 +1653,23 @@ def test_teach_follow_select_target(state_core_bundle):
 
 
 @pytest.mark.rule("T-TEACH-21")
+@pytest.mark.parametrize("mode,state", [
+    ("FOLLOW", "SELECT"), ("TEACH_FOLLOW", "ROUTE_SEL"),
+    ("PREP", "MAPPING"), ("SUMMON", "POINT"),
+])
+def test_select_target_passes_position(state_core_bundle, mode, state):
+    """ui.select_target の x・y が set_target に届く。無ければ null（番号で選ぶ）。"""
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.select_target",
+                  _mk_ctx(arg={"index": 1, "x": 1.5, "y": -0.25}, candidate_count=2))
+    assert d.accepted
+    assert d.effects[0].args == {"index": 1, "x": 1.5, "y": -0.25}
+    d = core.step(mode, state, "ui.select_target",
+                  _mk_ctx(arg={"index": 1}, candidate_count=2))
+    assert d.accepted
+    assert d.effects[0].args == {"index": 1, "x": None, "y": None}
+
+
 def test_teach_follow_auto_selected(state_core_bundle):
     core = state_core_bundle[0]
     d = core.step("TEACH_FOLLOW", "PAUSE", "evt.auto_selected", _mk_ctx(arg={"index": 0}))
