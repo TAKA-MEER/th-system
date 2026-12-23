@@ -482,22 +482,21 @@ def test_crash_count_decrease_only_rebases():
     (True, ''), (True, 'restarting'), (True, 'global_localizing'),
     (False, 'jump'), (False, 'restart_timeout')])
 def test_unplanned_restart_overrides(ok, reason):
-    assert apply_unplanned_restart(ok, reason, 1000, 1000, 3000, False) \
+    assert apply_unplanned_restart(ok, reason, 1000, 1000, 3000) \
         == (False, 'restarted')
 
 
 @pytest.mark.parametrize('reason', ['node_down', 'stale'])
 def test_unplanned_restart_keeps_node_down_and_stale(reason):
-    assert apply_unplanned_restart(False, reason, 1000, 1000, 3000, False) \
+    assert apply_unplanned_restart(False, reason, 1000, 1000, 3000) \
         == (False, reason)
 
 
 def test_unplanned_restart_hold_ends():
-    assert apply_unplanned_restart(True, '', 3999, 1000, 3000, False) \
+    assert apply_unplanned_restart(True, '', 3999, 1000, 3000) \
         == (False, 'restarted')
-    assert apply_unplanned_restart(True, '', 4000, 1000, 3000, False) == (True, '')
+    assert apply_unplanned_restart(True, '', 4000, 1000, 3000) == (True, '')
 
 
-def test_unplanned_restart_without_crash_or_in_warmup():
-    assert apply_unplanned_restart(True, '', 1000, None, 3000, False) == (True, '')
-    assert apply_unplanned_restart(True, '', 1000, 1000, 3000, True) == (True, '')
+def test_unplanned_restart_without_crash():
+    assert apply_unplanned_restart(True, '', 1000, None, 3000) == (True, '')

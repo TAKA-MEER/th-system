@@ -305,8 +305,7 @@ class LocalizationHealthNode(Node):
         # D: 保留より後に掛ける（計画的な再起動・探索の保留より優先する）。
         actual_ok, actual_reason = apply_unplanned_restart(
             actual_ok, actual_reason, now_ms, self._crashed_at_ms,
-            self.get_parameter('localization_unplanned_restart_hold_ms').value,
-            in_warmup=now_ms - self._boot_ms < p.warmup_ms)
+            self.get_parameter('localization_unplanned_restart_hold_ms').value)
 
         # WP-SAFE-05修正: 使っていない間は ok=true・reason=inactive を配信する
         # （Spec-safety.md §3.5.0）。判定（evaluate・再起動・B′・前回値の更新）は

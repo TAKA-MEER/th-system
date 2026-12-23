@@ -213,15 +213,14 @@ def track_crash_count(base: Optional[int], value: int) -> Tuple[int, bool]:
 
 
 def apply_unplanned_restart(ok: bool, reason: str, now_ms: int,
-                            crashed_at_ms: Optional[int], hold_ms: int,
-                            in_warmup: bool) -> Tuple[bool, str]:
+                            crashed_at_ms: Optional[int], hold_ms: int) -> Tuple[bool, str]:
     """D: 落ちを数えてから hold_ms の間は (False, 'restarted') にする（純関数）。
 
     それまでの判定（計画的な再起動・探索の保留、jump、上限超過を含む）より
-    優先する。node_down・stale はそのまま（どれも ok=false）。起動猶予の間は
-    A・C・B′ と同じく出さない。
+    優先する。node_down・stale はそのまま（どれも ok=false）。起動猶予の間も出す
+    （A・C・B′ と違い、最初に受けた回数が基準になるので起動そのものでは出ない）。
     """
-    if (in_warmup or crashed_at_ms is None
+    if (crashed_at_ms is None
             or now_ms - crashed_at_ms >= hold_ms
             or reason in (REASON_NODE_DOWN, REASON_STALE)):
         return ok, reason

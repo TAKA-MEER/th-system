@@ -442,3 +442,22 @@ def test_own_kill_is_not_counted(slam, estimators):
     estimators()
     slam._watch_estimator()
     assert slam._estimator_watch.count == 0
+
+
+def test_successor_is_learned_as_soon_as_it_is_seen(
+        slam, estimators, monkeypatch):
+    """後継が立ったと分かった直後（見張りの周期より前）の落ちも数える。"""
+    old = estimators()
+    slam._watch_estimator()
+    slam._reload_in_progress = True
+    slam._kill_slam_toolbox()
+    old.wait()
+    successor = estimators()
+    ready = SimpleNamespace(wait_for_service=lambda timeout_sec=0: True)
+    monkeypatch.setattr(slam, '_cli_deserialize', ready)
+    monkeypatch.setattr(slam, '_cli_localization', ready)
+    assert slam._wait_for_slam_restart([old.pid], 5.0) is None
+    _die(successor)
+    slam._reload_in_progress = False
+    slam._watch_estimator()
+    assert slam._estimator_watch.count == 1

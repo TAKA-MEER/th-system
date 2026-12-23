@@ -12,6 +12,14 @@ slam_control が呼ぶ slam_toolbox のサービスも試験が持つ。
   c. 読み直しの直後に落ちたら立つ（restarting の保留より優先）
   d. 0.3 秒で起き直っても立つ。解除して元のモードへ戻れる
 
+slam_control 自身の扱い（サービスは試験が持つので、止めない限り見え続ける）:
+  e. 会場地図を開いた状態から 0.3 秒で起き直っても、未読込になり、生存世代が
+     変わり、モードの再適用が後継へ 1 回だけ届く
+  f. 起き直りが遅くても、未読込と生存世代はすぐ変わり、後継が立つまで再適用しない
+  g. サービスの途切れが見える普通の落ちでも、扱いは 1 回だけ
+  h. 読み直しの最中の落ちは、読み直しを失敗にする（開いたことにしない）
+  i. 破棄の起き直りが速くても、再適用が後継へ 1 回届く
+
 注意: slam_control の計画的な kill は名前の一致するプロセスを全部落とすため、
 本物の推定が動いている場所では試験を始めない（下の setUpClass）。
 """
@@ -27,6 +35,7 @@ import unittest
 import pytest
 import rclpy
 import tf2_ros
+import yaml
 
 import launch
 import launch_ros.actions
@@ -39,8 +48,9 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
 from slam_toolbox.srv import DeserializePoseGraph
 from std_msgs.msg import Bool, UInt32
 from std_srvs.srv import SetBool, Trigger
-from th_system_msgs.msg import (FaultStatus, LocalizationHealth, RouteInfo,
-                                RouteList, StateEvent, SystemState)
+from th_system_msgs.msg import (FaultStatus, LocalizationHealth,
+                                MapSessionStatus, RouteInfo, RouteList,
+                                StateEvent, SystemState)
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 SLAM_EXECUTABLE = 'map_and_localization_slam_toolbox_node'
@@ -62,7 +72,16 @@ def _generated_yaml(node: str) -> str:
 
 @pytest.mark.launch_test
 def generate_test_description():
+    # 起動猶予が明けない health をもう 1 つ（猶予の間も restarted を出すことを見る）。
+    with open(_generated_yaml('localization_health'), encoding='utf-8') as f:
+        warmup_params = next(iter(yaml.safe_load(f).values()))['ros__parameters']
     nodes = [
+        launch_ros.actions.Node(
+            package='th_state', executable='localization_health.py',
+            name='localization_health_warmup', output='screen',
+            parameters=[dict(warmup_params, localization_warmup_ms=3_600_000)],
+            remappings=[('/safety/localization_health',
+                         '/test/warmup_health')]),
         launch_ros.actions.Node(
             package='th_config_manager', executable='slam_control.py',
             name='slam_control', output='screen',
@@ -168,6 +187,9 @@ class TestEstimatorCrashNode(unittest.TestCase):
         node.create_subscription(LocalizationHealth,
                                  '/safety/localization_health',
                                  cls.health.append, 10)
+        cls.warmup_health = []
+        node.create_subscription(LocalizationHealth, '/test/warmup_health',
+                                 cls.warmup_health.append, 10)
         node.create_subscription(UInt32, '/slam_control/estimator_crashes',
                                  lambda m: cls.counts.append(m.data), _LATCHED)
         cls.pub_event = node.create_publisher(StateEvent, '/system/event', 10)
@@ -177,12 +199,37 @@ class TestEstimatorCrashNode(unittest.TestCase):
         cls.pub_routes = node.create_publisher(RouteList, '/route/catalog',
                                                _LATCHED)
         cls.pub_routes.publish(RouteList(routes=[RouteInfo(id='r1')]))
+        # (enabled, 呼ばれた時点のプロセス, そのとき生きていたか)
+        cls.mode_calls = []
+        cls.crash_on_deserialize = False
+        cls.statuses = []
+        node.create_subscription(MapSessionStatus, '/map_session/status',
+                                 cls.statuses.append, _LATCHED)
+
+        def set_mode(req, res):
+            proc = cls.estimator.proc
+            cls.mode_calls.append((req.data, proc, proc.poll() is None))
+            return SetBool.Response(success=True)
+
+        def deserialize(req, res):
+            if cls.crash_on_deserialize and req.filename:
+                cls.crash_on_deserialize = False
+                cls.estimator.crash()
+                cls.estimator.proc.wait()
+            return res
+
+        def open_mode_service():
+            cls.srv_mode = node.create_service(
+                SetBool, '/slam_toolbox/set_localization_mode', set_mode)
+
+        cls.open_mode_service = staticmethod(open_mode_service)
+        open_mode_service()
         node.create_service(
-            SetBool, '/slam_toolbox/set_localization_mode',
-            lambda req, res: SetBool.Response(success=True))
-        node.create_service(
-            DeserializePoseGraph, '/slam_toolbox/deserialize_map',
-            lambda req, res: res)
+            DeserializePoseGraph, '/slam_toolbox/deserialize_map', deserialize)
+        os.makedirs(os.path.join(_TMP, 'venue'), exist_ok=True)
+        for ext in ('.posegraph', '.data'):
+            with open(os.path.join(_TMP, 'venue', 'map' + ext), 'w') as f:
+                f.write('x')
         cls.cli_trigger = node.create_client(UiTrigger, '/system/trigger')
         cls.cli_open = node.create_client(OpenMapSession, '/map_session/open')
         cls.cli_discard = node.create_client(Trigger,
@@ -306,6 +353,9 @@ class TestEstimatorCrashNode(unittest.TestCase):
         self._enter_replay()
         self._wait(lambda: self._mode() == 'ESTOP', 1.5, '走り出してすぐの ESTOP')
         assert self._lost_since(mark)
+        self._wait(lambda: any(h.reason == 'restarted'
+                               for h in self.warmup_health), 1.0,
+                   '起動猶予の間の restarted')
         self._recover_to_replay()
 
     def test_b_planned_discard_and_reload_do_not_fault(self):
@@ -360,3 +410,114 @@ class TestEstimatorCrashNode(unittest.TestCase):
         assert self._count() == before + 1, '1 回の落ちは 1 だけ増える'
         reasons = {h.reason for h in self.health[health_mark:] if not h.ok}
         assert reasons == {'restarted'}, reasons
+
+    # ── slam_control の「再起動の扱い」────────────────────────
+    def _venue_reload(self):
+        req = OpenMapSession.Request()
+        req.slot, req.mode, req.session_id = 'VENUE', 'reload', 'venue'
+        return self._call(self.cli_open, req, 60.0)
+
+    def _status(self):
+        return self.statuses[-1] if self.statuses else None
+
+    def _open_venue(self):
+        """IDLE で会場地図を開き、生存世代を返す。"""
+        if self._mode() != 'IDLE':
+            res = self._trigger('ui.finish')
+            assert res.accepted, f'IDLE へ戻れない: {res.reject_reason_key}'
+        self._wait(lambda: self._mode() == 'IDLE', 5.0, 'IDLE')
+        self.estimator.delay = 0.3
+        res = self._venue_reload()
+        assert res.success, res.message
+        self._wait(lambda: self._status().mode == 'LOCALIZING', 3.0, 'LOCALIZING')
+        self._spin(1.0)   # 後継を覚える
+        return self._status().instance_id
+
+    def _ids_since(self, mark: int, first: str):
+        """生存世代の移り変わり（連続する同じ値は 1 つにまとめる）。"""
+        ids = [first]
+        for m in self.statuses[mark:]:
+            if m.instance_id != ids[-1]:
+                ids.append(m.instance_id)
+        return ids
+
+    def _assert_one_reapply(self, call_mark: int):
+        calls = self.mode_calls[call_mark:]
+        assert len(calls) == 1, f'再適用が {len(calls)} 回'
+        enabled, proc, alive = calls[0]
+        assert enabled is True, '地図作成停止（localization）を入れ直していない'
+        assert alive and proc is self.estimator.proc, '後継の前に再適用した'
+
+    def test_e_fast_respawn_unloads_venue_map(self):
+        first = self._open_venue()
+        calls, mark = len(self.mode_calls), len(self.statuses)
+        self.estimator.crash()
+        self._wait(lambda: self._status().mode == 'UNLOADED'
+                   and self._status().instance_id != first, 3.0, '未読込')
+        self._wait(lambda: len(self.mode_calls) > calls, 10.0, '再適用')
+        self._spin(2.0)
+        self._assert_one_reapply(calls)
+        assert len(self._ids_since(mark, first)) == 2, '扱いが 1 回でない'
+        assert all(m.mode != 'LOCALIZING'
+                   for m in self.statuses[-3:]), '開いたままに戻った'
+
+    def test_f_slow_respawn_waits_for_successor(self):
+        first = self._open_venue()
+        calls, mark = len(self.mode_calls), len(self.statuses)
+        self.estimator.delay = 4.0
+        old = self.estimator.proc
+        self.estimator.crash()
+        self._wait(lambda: self._status().mode == 'UNLOADED'
+                   and self._status().instance_id != first, 2.0,
+                   '起き直り前の未読込')
+        self._spin(1.5)
+        assert self.estimator.proc is old, '前提: まだ起き直っていない'
+        assert len(self.mode_calls) == calls, '後継の前に再適用した'
+        self._wait(lambda: len(self.mode_calls) > calls, 15.0, '再適用')
+        self._spin(2.0)
+        self._assert_one_reapply(calls)
+        assert len(self._ids_since(mark, first)) == 2
+
+    def test_g_visible_service_drop_is_handled_once(self):
+        first = self._open_venue()
+        calls, mark = len(self.mode_calls), len(self.statuses)
+        self.estimator.delay = 3.0
+        old = self.estimator.proc
+        self.node.destroy_service(self.srv_mode)
+        self.estimator.crash()
+        self._wait(lambda: self.estimator.proc is not old, 10.0, '起き直り')
+        self._spin(1.0)
+        assert len(self.mode_calls) == calls
+        self.open_mode_service()
+        self._wait(lambda: len(self.mode_calls) > calls, 10.0, '再適用')
+        self._spin(2.0)
+        self._assert_one_reapply(calls)
+        ids = self._ids_since(mark, first)
+        assert len(ids) == 2, f'扱いが 1 回でない: {ids}'
+
+    def test_h_crash_during_venue_reload_is_not_loaded(self):
+        self._open_venue()
+        mark = len(self.statuses)
+        type(self).crash_on_deserialize = True
+        res = self._venue_reload()
+        assert not res.success, '落ちたのに開けたことになった'
+        self._spin(2.0)
+        assert self._status().mode == 'UNLOADED', self._status().mode
+        assert self.statuses[-1].instance_id != ''
+        assert len(self.statuses) > mark
+
+    def test_i_discard_with_fast_respawn_reapplies_once(self):
+        first = self._open_venue()
+        calls, mark, before = (len(self.mode_calls), len(self.statuses),
+                               self._count())
+        old = self.estimator.proc
+        res = self._call(self.cli_discard, Trigger.Request())
+        assert res.success, res.message
+        self._wait(lambda: self.estimator.proc is not old, 10.0, '起き直り')
+        self._wait(lambda: len(self.mode_calls) > calls, 10.0, '再適用')
+        self._spin(2.0)
+        self._assert_one_reapply(calls)
+        assert self._status().instance_id != first
+        assert self._status().mode == 'UNLOADED'
+        assert len(self._ids_since(mark, first)) == 2
+        assert self._count() == before, '破棄を落ちと数えた'

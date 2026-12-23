@@ -24,6 +24,10 @@ class EstimatorWatch:
         self._known = frozenset()
         self._killed = frozenset()
 
+    def running(self, is_alive) -> bool:
+        """覚えたプロセス（自分で kill した分は除く）が今も全部生きているか。"""
+        return bool(self._known) and all(is_alive(i) for i in self._known)
+
     def planned_kill(self, identities) -> None:
         """これから（または今）自分で終了させるプロセスを伝える。"""
         identities = frozenset(identities)

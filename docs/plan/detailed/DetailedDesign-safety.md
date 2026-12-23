@@ -494,8 +494,10 @@ blind_angle_ranges の全ペアが幅ゼロ  →  obstacle_limiter は AUTO の�
 | 役 | すること |
 | --- | --- |
 | `slam_control` | 推定のプロセスを 0.25 秒ごとに PID（起動時刻つき）で見る。覚えた分が生きていれば /proc 全体は読まない。居なくなった時点で 1 回数え、`/slam_control/estimator_crashes` に出す。自分で kill した PID は数えない（kill の道は `_kill_slam_toolbox` の 1 本）。計画的な再起動の間は判定せず、印を下ろす前に後継を覚える。一度も見ていない間は数えない |
-| `localization_health` | 最初の値を基準にし、増えたら `localization_unplanned_restart_hold_ms` の間 `ok=false`／`restarted`。減ったら基準を取り直すだけ。`node_down`・`stale` はそのまま。起動猶予の間は出さない |
+| `localization_health` | 最初の値を基準にし、増えたら `localization_unplanned_restart_hold_ms` の間 `ok=false`／`restarted`。減ったら基準を取り直すだけ。`node_down`・`stale` はそのまま。起動猶予の間も出す（最初の値は基準にするだけなので起動では出ない） |
 | `safety_monitor` | 変更なし（`ok=false` の継続で `LOCALIZATION_LOST`） |
+
+`slam_control` 自身も、同じ見張りで落ちを数えた時点で「再起動の扱い」をする（地図の未読込など。[onsite](DetailedDesign-onsite.md) §3.7.3.0b）。
 
 ### 5.4 人物ロストは 3 段になる
 
