@@ -11,6 +11,9 @@
 // 合わせて viewBox を広げる」自動補正は廃止）。論理 viewBox は常に同じ大きさで、
 // 範囲の変わり方は 1 m あたりの px 数（radarPxPerM = 外の輪の px / 範囲）だけ。
 // 範囲の外の候補は縁（外の輪上）の向きの印で出す（radarCandidateDisplay）。
+import { ROBOT_HALF_M } from './mapColors.js'
+import { markReach } from './robotMark.js'
+
 export const RADAR_CX = 120
 export const RADAR_CY = 120
 // 論理 viewBox の基準の大きさ（240×240）。pad はこのまわりの余白。
@@ -127,8 +130,26 @@ export function radarRangeForPinch(startRangeM, startDistPx, curDistPx) {
   return clampRadarRange(startRangeM * (startDistPx / curDistPx))
 }
 
+// 機体の印は実寸なので、大きさが範囲で変わる。half は四角の半辺、reach は中心から印の外まで、
+// headingY は「前」の文字の下端の線。範囲を狭めて機体が大きくなったら、「前」を外へ逃がす。
+// レーダーの 1 単位は画面の 1 px 以上あるので、三角の下限は 10 で足りる（既定の 3 m で四角に収まる）。
+export const RADAR_ROBOT_HEAD = 10
+export function radarRobot(rangeM = RADAR_RANGE_DEFAULT_M) {
+  const half = ROBOT_HALF_M * radarPxPerM(rangeM)
+  const reach = markReach(half, RADAR_ROBOT_HEAD)
+  return { half, reach, headingY: RADAR_CY - Math.max(26, reach + 6) }
+}
+
+// 候補が無いときの文の高さ（下端の線）。機体の下で、輪と輪のあいだの真ん中に置く。
+export function radarMessageY(rangeM = RADAR_RANGE_DEFAULT_M) {
+  const { reach } = radarRobot(rangeM)
+  const rings = radarRingDistances(rangeM).map((d) => d * radarPxPerM(rangeM))
+  const mids = rings.map((r, i) => (r + (rings[i - 1] ?? 0)) / 2)
+  return RADAR_CY + (mids.find((m) => m - 8 > reach) ?? reach + 10) + 4
+}
+
 // 選択中ラベル（「対象」・「信頼度 nn」）の置き場所（#42）。正面の候補では信頼度が
-// 機体マークの「前」と重なっていた。候補のまわり 10 か所を順に試し、「前」・機体・
+// 機体マークの「前」と重なっていた。候補のまわり 12 か所を順に試し、「前」・機体・
 // 他の候補・もう一方のラベルと重ならず、viewBox の中にも収まる所を選ぶ純関数。
 // 文字の幅は fontSize×文字数で見積もる（日本語はほぼ正方形。実測より広めで安全側）。
 export function radarTextBox(x, y, anchor, text, fontSize) {
@@ -148,6 +169,9 @@ const LABEL_SLOTS = [
   { name: 'belowLeft', dx: -18, dy: 24, anchor: 'end' },
   { name: 'belowFar', dx: 0, dy: 36, anchor: 'middle' },
   { name: 'aboveFar', dx: 0, dy: -28, anchor: 'middle' },
+  // 範囲を狭めて機体が大きいとき、機体のそばの候補の文を横へ逃がす
+  { name: 'rightFar', dx: 36, dy: 4, anchor: 'start' },
+  { name: 'leftFar', dx: -36, dy: 4, anchor: 'end' },
 ]
 
 function boxHits(a, b, pad = 2) {
@@ -176,22 +200,23 @@ function placeOne(sx, sy, text, fontSize, order, obstacles, bounds) {
 // candidatesSvg: 表示位置 [[sx, sy], ...]（範囲外の候補は縁の印の位置）。
 // bounds: {minX,minY,maxX,maxY}。返す {selected, confidence} は絶対座標（box 付き）。
 // confidenceText が無ければ null。
-export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { selectedText = '', confidenceText = null, bounds = null } = {}) {
+export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { selectedText = '', confidenceText = null, bounds = null, rangeM = RADAR_RANGE_DEFAULT_M } = {}) {
   const sel = candidatesSvg[selectedIndex]
   if (!sel) return { selected: null, confidence: null }
   const [sx, sy] = sel
+  const { reach, headingY } = radarRobot(rangeM)
   const obstacles = [
-    radarTextBox(RADAR_CX, RADAR_CY - 26, 'middle', '前', 11), // 「前」の文字
-    { x1: RADAR_CX - 14, y1: RADAR_CY - 24, x2: RADAR_CX + 14, y2: RADAR_CY + 12 }, // 機体マーク
+    radarTextBox(RADAR_CX, headingY, 'middle', '前', 11), // 「前」の文字
+    { x1: RADAR_CX - reach, y1: RADAR_CY - reach, x2: RADAR_CX + reach, y2: RADAR_CY + reach }, // 機体の印
     ...candidatesSvg.filter((_, i) => i !== selectedIndex)
       .map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 })),
   ]
   const confidence = confidenceText != null
-    ? placeOne(sx, sy, confidenceText, 9, ['below', 'right', 'left', 'above', 'belowRight', 'belowLeft', 'aboveRight', 'aboveLeft', 'belowFar', 'aboveFar'], obstacles, bounds)
+    ? placeOne(sx, sy, confidenceText, 9, ['below', 'right', 'left', 'above', 'belowRight', 'belowLeft', 'aboveRight', 'aboveLeft', 'belowFar', 'aboveFar', 'rightFar', 'leftFar'], obstacles, bounds)
     : null
   const selected = placeOne(
     sx, sy, selectedText, 11,
-    ['above', 'below', 'right', 'left', 'aboveRight', 'aboveLeft', 'belowRight', 'belowLeft', 'aboveFar', 'belowFar'],
+    ['above', 'below', 'right', 'left', 'aboveRight', 'aboveLeft', 'belowRight', 'belowLeft', 'aboveFar', 'belowFar', 'rightFar', 'leftFar'],
     confidence ? [...obstacles, confidence.box] : obstacles, bounds)
   return { selected, confidence }
 }

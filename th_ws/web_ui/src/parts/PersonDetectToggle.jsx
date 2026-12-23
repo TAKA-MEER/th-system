@@ -2,6 +2,8 @@
 //
 // 左上の操作バーに置く（試験準備・試験で同じ場所）。入のときだけ明るく点ける。
 // 状態の正本は機体（tracker_enabled）。ここは表示と要求だけを持つ。
+import HelpTip from './HelpTip.jsx'
+
 export default function PersonDetectToggle({
   enabled = false,
   canToggle = true,
@@ -14,6 +16,7 @@ export default function PersonDetectToggle({
   return (
     <>
       <span className="cap tracker-cap">人検出</span>
+      <HelpTip helpKey="tracker" flat>
       <div className="tracker-sides" role="group" aria-label="人検出" data-testid={testId}>
         <button
           type="button"
@@ -36,6 +39,7 @@ export default function PersonDetectToggle({
           {labelOn}
         </button>
       </div>
+      </HelpTip>
     </>
   )
 }

@@ -4,11 +4,12 @@ import { test, expect } from '@playwright/test'
 import { gotoWithState } from './helpers.js'
 
 test('ヘルプはマウスホバーで出て、ヘッダに重ならない', async ({ page }) => {
+  await page.clock.install()
   await gotoWithState(page, { mode: 'IDLE', state: 'NONE' })
   const finishBtn = page.getByTestId('harness-finish')
   await expect(finishBtn).toBeVisible()
   await finishBtn.hover()
-  await page.waitForTimeout(900)
+  await page.clock.runFor(2100)
   const help = page.getByTestId('help-finish')
   await expect(help).toBeVisible()
   const helpBox = await help.boundingBox()
@@ -17,12 +18,13 @@ test('ヘルプはマウスホバーで出て、ヘッダに重ならない', as
 })
 
 test('ヘルプが出ていてもボタンのクリックは吸われない（1回で効く）', async ({ page }) => {
+  await page.clock.install()
   await gotoWithState(page, { mode: 'IDLE', state: 'NONE' })
   const finishBtn = page.getByTestId('harness-finish')
   let clicked = false
   await finishBtn.evaluate((el) => { el.addEventListener('click', () => { window.__helpClicked = true }) })
   await finishBtn.hover()
-  await page.waitForTimeout(900)
+  await page.clock.runFor(2100)
   await expect(page.getByTestId('help-finish')).toBeVisible()
   await finishBtn.click()
   clicked = await page.evaluate(() => window.__helpClicked === true)

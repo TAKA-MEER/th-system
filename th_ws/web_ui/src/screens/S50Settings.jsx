@@ -689,6 +689,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
       <div className="grp">
         <div>
           <h3 style={{ marginBottom: 8 }}>{S50_ORIENTATION_TITLE}</h3>
+          <HelpTip helpKey="s50-orientation" flat>
           <div className="btnrow n3">
             {[
               [ORIENTATION_AUTO, S50_ORIENTATION_AUTO, 's50-orientation-auto'],
@@ -706,9 +707,11 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
               </button>
             ))}
           </div>
+          </HelpTip>
         </div>
         <div>
           <h3 style={{ marginBottom: 8 }}>{S50_FONT_TITLE}</h3>
+          <HelpTip helpKey="s50-font" flat>
           <div className="btnrow n3">
             {FONT_OPTIONS.map(([key, label]) => (
               <button
@@ -722,6 +725,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
               </button>
             ))}
           </div>
+          </HelpTip>
         </div>
         <div>
           <h3 style={{ marginBottom: 8 }}>{S50_HELP_TITLE}</h3>

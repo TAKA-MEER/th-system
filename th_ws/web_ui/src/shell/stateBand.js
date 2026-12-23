@@ -9,7 +9,7 @@ import {
   BAND_LINK_DOWN_NAME, BAND_LINK_DOWN_NEXT, BAND_STALE_NAME, BAND_STALE_NEXT,
   BAND_STOP_REASONS, BAND_TARGET_LOST, BAND_GUIDES, BAND_SAVING, BAND_SAVED, BAND_SAVED_LENGTH,
   BAND_BLOCKED_NAME, BAND_BLOCKED_NEXT, BAND_BLOCKED_NEXT_SHORT, BAND_BLOCKED_SEARCHING,
-  BAND_BLOCKED_NO_PATH, BAND_BLOCKED_NO_PATH_SHORT,
+  BAND_BLOCKED_NO_PATH, BAND_BLOCKED_NO_PATH_SHORT, BAND_HELP_HINT, BAND_HELP_OFF,
 } from '../i18n/band.js'
 
 // 「終わった」（白）が出ている時間
@@ -111,10 +111,15 @@ export function stateBandItems({
   nowMs = 0, stale = false, activeFaultTypes = [], fault = null, mode = null,
   estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
   stopReasonKey = null, guides = [], targetLost = false, registerLostShown = false,
-  autoBrakeOff = false, save = null, arrivedEnd = '', blocked = null,
+  autoBrakeOff = false, save = null, arrivedEnd = '', blocked = null, helpHint = null,
 } = {}) {
+  // 「？」を押したときの一言（§3.3.6）。いちばん低い優先度で、並びの最後。
+  // 機体からの知らせを縮めずに入るかは StateBand.jsx が測り、入らなければ「？」のそばに出す
+  const hint = helpHint && nowMs - helpHint.shownAtMs < BAND_DONE_MS
+    ? [item('help_hint', 'white', helpHint.enabled ? BAND_HELP_HINT : BAND_HELP_OFF)] : []
+
   // 通信が切れている間は、機体の知らせは古いので何も出さない
-  if (stale) return [item('stale', 'red', BAND_STALE_NAME, { next: BAND_STALE_NEXT, icon: 'ng' })]
+  if (stale) return [item('stale', 'red', BAND_STALE_NAME, { next: BAND_STALE_NEXT, icon: 'ng' }), ...hint]
 
   const red = [
     ...faultItems(unionFaultTypes(activeFaultTypes, fault)),
@@ -165,18 +170,19 @@ export function stateBandItems({
   const saved = saveItem(save, nowMs)
   if (saved) white.push(saved)
 
-  return [...red, ...yellow, ...white]
+  return [...red, ...yellow, ...white, ...hint]
 }
 
-// ほかの知らせ（直近の異常を出すかの判定）。「自動ブレーキなし」は数えない。
+// ほかの知らせ（直近の異常を出すかの判定）。「自動ブレーキなし」と「？」の一言は数えない。
 export function hasNotices(items) {
-  return items.some((i) => i.key !== 'auto_brake_off')
+  return items.some((i) => i.key !== 'auto_brake_off' && i.key !== 'help_hint')
 }
 
 // 次に「終わった」が消える時刻（ms）。無ければ null。時計で描き直すのに使う。
-export function nextBandExpiryMs({ nowMs = 0, guides = [], save = null } = {}) {
+export function nextBandExpiryMs({ nowMs = 0, guides = [], save = null, helpHint = null } = {}) {
   const ends = guides.filter((g) => BAND_WHITE_GUIDES.includes(g.key)).map((g) => g.shownAtMs + BAND_DONE_MS)
   if (save?.phase === 'saved') ends.push(save.savedAtMs + BAND_DONE_MS)
+  if (helpHint) ends.push(helpHint.shownAtMs + BAND_DONE_MS)
   const future = ends.filter((t) => t > nowMs)
   return future.length ? Math.min(...future) : null
 }

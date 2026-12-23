@@ -28,6 +28,7 @@ import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
+import { recordStart } from './recordStart.js'
 import attributes from '../generated/attributes.json'
 import {
   S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
@@ -149,6 +150,8 @@ export default function S13TeachManual({ onFinish }) {
               pins={[]}
               robotPose={odomPose}
               plannedPath={routePreview ?? []}
+              routeEnds={selecting ? null : recordStart(routePreview, st)}
+              destRing={false}
               extentPoints={routePreview}
               mapKey={st?.current?.id ?? ''}
               testId="s13-map"
@@ -201,7 +204,7 @@ export default function S13TeachManual({ onFinish }) {
         )}
         ops={(
           <div className="row s13-ops">
-            <HelpTip helpKey="save">
+            <HelpTip helpKey="teach-save">
               <ReasonButton
                 className="btn save wide"
                 data-testid="s13-save"

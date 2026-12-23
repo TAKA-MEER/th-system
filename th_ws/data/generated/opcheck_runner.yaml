@@ -13,6 +13,7 @@ opcheck_runner:
     imu_wz_implausible_rad_s: 10.0
     motor_deadband_mps: 0.03
     motor_follow_min_ratio: 0.5
+    opcheck_blind_near_m: 0.45
     opcheck_blind_tolerance_deg: 5.0
     opcheck_deadman_timeout_s: 0.5
     opcheck_estop_release_timeout_ms: 30000

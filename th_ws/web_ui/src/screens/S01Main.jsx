@@ -37,6 +37,7 @@ import { useConfirmWindow } from '../shell/confirmWindow.js'
 import WindowShell from '../shell/WindowShell.jsx'
 import ArmedButton from '../parts/ArmedButton.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
+import HelpButton from '../parts/HelpButton.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { menuItems, TOP_TILES, GROUP_TILES, needsFinishEscape, AUTO_MEASURE_MODE } from './mainMenuItems.js'
 import attributes from '../generated/attributes.json'
@@ -505,6 +506,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
         {/* 接続確認は右端（モックアップ: margin-left:auto の空の印の後ろ） */}
         <span className="push" />
         {netDetail}
+        <HelpButton />
       </div>
       <div className="content g-menu">
         <div className="mcol" data-pos="main">

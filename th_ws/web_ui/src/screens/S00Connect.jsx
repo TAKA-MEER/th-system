@@ -15,6 +15,7 @@ import { useAutoCheckStatus } from '../ros/useAutoCheckStatus.js'
 import { useLinkStatus } from '../ros/useLinkStatus.js'
 import { linkRowView, linkDownKeys, isWiredPcLink, isApDown } from '../ros/linkStatusState.js'
 import HelpTip from '../parts/HelpTip.jsx'
+import HelpButton from '../parts/HelpButton.jsx'
 import LinkDiagram from '../parts/LinkDiagram.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
@@ -175,8 +176,8 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
 
   return (
     <div className="screen layout" id="s00">
-      {/* 骨組みは見る・変える型と同じ（モックアップ connectView）: 空の操作バー＋図と右列（380） */}
-      <div className="opbar" data-pos="opbar" />
+      {/* 骨組みは見る・変える型と同じ（モックアップ connectView）: 操作バー（「？」だけ）＋図と右列（380） */}
+      <div className="opbar" data-pos="opbar"><HelpButton /></div>
       <div className="content g-conn">
         <div className="diag" data-testid="s00-diagram" data-pos="main">
           {svg}

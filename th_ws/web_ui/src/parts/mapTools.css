@@ -23,6 +23,8 @@
 .mapLegend ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
 .mapLegend li{display:flex;align-items:center;gap:8px;color:var(--tx);font-size:calc(var(--fs,16px) * .75)}
 .mapLegend li > svg{flex:0 0 auto} /* 語が長くても見本は縮めない */
+/* 1 行目の右の語は、閉じるボタンの手前で折り返す */
+.mapLegend li:nth-child(2){padding-right:24px}
 .mapLegendClose{position:absolute;top:4px;right:4px;width:28px;height:28px;display:grid;place-items:center;
   border-radius:6px;color:var(--tx)}
 
@@ -32,3 +34,8 @@
 .mapctl .mapToolBtn.ico{min-width:56px;min-height:56px;padding:0;border-radius:4px;background:#ffffffee;box-shadow:0 1px 3px #0000001f}
 .mapctl .help-wrap,.mapctl .reason-wrap{display:flex}
 .mapctl .btn{min-height:56px;padding:0 16px;font-size:16px;font-weight:700;border-radius:4px;background:#ffffffee;border:1px solid var(--bd-hi);box-shadow:0 1px 3px #0000001f}
+
+/* 地図の印の名前。置く側が替わったときに薄く現れる（飛んで見えない。D145） */
+.mapName{animation:map-name-in .2s ease-out}
+@keyframes map-name-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.mapName{animation:none}}

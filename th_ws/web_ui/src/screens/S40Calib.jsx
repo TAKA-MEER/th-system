@@ -596,7 +596,8 @@ export default function S40Calib() {
     <div id="s40" className="screen">
       <StepsLayout
         opbar={(
-          <HelpTip helpKey="s40-abort">
+          // 「戻る」「やめる」は走っている校正を止める操作なので、説明の対象外（§3.3.6）
+          <HelpTip>
             <button type="button" className="btn exit" data-testid="s40-back" disabled={disabledAll} onClick={handleBack}>
               {T.S40_BACK}
             </button>
@@ -622,7 +623,7 @@ export default function S40Calib() {
         body={<div data-testid="s40-body">{renderBody()}</div>}
         foot={(
           <>
-            <HelpTip helpKey="s40-abort">
+            <HelpTip>
               <ReasonButton
                 data-testid="s40-abort"
                 disabled={!inWizard || disabledAll}

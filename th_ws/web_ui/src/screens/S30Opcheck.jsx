@@ -29,6 +29,7 @@ import { rangesFromFlat } from './calibCore.js'
 import ScanMaskView from '../parts/ScanMaskView.jsx'
 import HoldButton from '../parts/HoldButton.jsx'
 import WheelSpeedView from '../parts/WheelSpeedView.jsx'
+import { RobotPict } from '../parts/RobotMark.jsx'
 import ResultMark from '../parts/ResultMark.jsx'
 import EstopPict from '../parts/EstopPict.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
@@ -137,12 +138,6 @@ function useStickyVerdict(status, item) {
     }
   }, [status, item])
   return verdict
-}
-
-function RobotMini() {
-  return (
-    <svg viewBox="0 0 60 60" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="48" height="48" rx="4" style={{ fill: 'var(--robot-fp,rgba(63,138,224,.25))', stroke: 'var(--robot,#7fb4ee)' }} strokeWidth="2" /><path d="M20 40L30 16L40 40Z" style={{ fill: 'var(--robot,#7fb4ee)' }} /></svg>
-  )
 }
 
 export default function S30Opcheck() {
@@ -496,7 +491,7 @@ function MotorFig({ doneDirs, disabled, gate, motorDir, onPress, onRelease, whee
       <div className="arrows">
         <span />{a('FORWARD', S30_MOTOR_FORWARD)}<span />
         {a('LEFT', S30_MOTOR_LEFT)}
-        <span className="arrows-robot"><RobotMini /></span>
+        <span className="arrows-robot"><RobotPict /></span>
         {a('RIGHT', S30_MOTOR_RIGHT)}
         <span />{a('BACK', S30_MOTOR_BACK)}<span />
       </div>

@@ -28,6 +28,8 @@ export default function Header({
   bandItems = [],
   blockedElapsedMs = 0,
   onReroute,
+  guide = null,
+  onHintFit,
   chipOverride = null,
   obstacleWaiting = false,
 }) {
@@ -78,7 +80,8 @@ export default function Header({
         <div id="faultBox">
           {/* D123: 機体からの知らせは状態の帯に全部並べる。非常停止の板・「再表示」の手前まで。 */}
           <StateBand items={bandItems} recentText={recentFaultText} onRecentClick={onRecentFaultClick}
-            blockedElapsedMs={blockedElapsedMs} onReroute={onReroute} />
+            blockedElapsedMs={blockedElapsedMs} onReroute={onReroute}
+            guide={guide} onHintFit={onHintFit} />
           {faultBadgeVisible && (
             <button id="faultBadge" className="show" onClick={onFaultBadgeClick}>
               {REOPEN_WINDOW_LABEL}

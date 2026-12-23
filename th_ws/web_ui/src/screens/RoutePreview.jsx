@@ -5,7 +5,7 @@
 // odom-frame route preview, so this is a dedicated, lightweight canvas:
 //   layers: ⓪ /map background raster (when a map is available, WS-8B)
 //           ① preview polyline  ② /scan_filtered point cloud （濃い灰、近い点は
-//           注意の黄。§6.1) ③ robot marker（進むの色の三角＋実寸の四角）
+//           注意の黄。§6.1) ③ robot marker（parts/robotMark.js）
 //           ④ the pure-pursuit target point (a prominent ring) when
 //           targetIndex >= 0 and preview[targetIndex] exists.
 //
@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ROUTE_PREVIEW_EMPTY } from '../i18n/screens.js'
 import { fitTransform, ROUTE_PREVIEW_PAD, centeredTransform, ROUTE_PREVIEW_HALF_SPAN_M, scanToPoints, SCAN_FALLBACK_MAX_M, mapDestRect, smoothPose, occupancyGridToPixels } from './routePreviewGeom.js'
 import { MAP_GO, MAP_UNKNOWN, ROBOT_HALF_M } from '../parts/mapColors.js'
+import { drawRobotMark } from '../parts/robotMark.js'
 import { stopFromEdge, outlineDistanceFromPose, pointFill } from '../parts/nearEdge.js'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useStopDistance } from '../ros/useStopDistance.js'
@@ -238,21 +239,14 @@ export default function RoutePreview({ preview, pose, targetIndex, mapData, load
     }
     if (TEST_MODE) window.__thRoutePreviewScanDrawn = scanDrawn
 
-    // ③ robot marker（進むの色の三角＋実寸の四角。§6.1。odom frame）
+    // ③ robot marker（濃い緑の実寸の四角と白い三角。parts/robotMark.js。§6.1）
     if (pose) {
       const cx = px(pose), cy = py(pose)
       // WS-6.4: with the centred transform the robot fixes the canvas centre.
       ctx.save()
       ctx.translate(cx, cy)
-      ctx.rotate(Math.PI / 2 - pose.yaw)
-      const halfPx = ROBOT_HALF_M * fit.scale
-      ctx.strokeStyle = MAP_GO
-      ctx.lineWidth = 2
-      ctx.strokeRect(-halfPx, -halfPx, halfPx * 2, halfPx * 2)
-      ctx.beginPath()
-      ctx.moveTo(0, -9); ctx.lineTo(-7, 7); ctx.lineTo(7, 7); ctx.closePath()
-      ctx.fillStyle = MAP_GO
-      ctx.fill()
+      ctx.rotate(-pose.yaw)
+      drawRobotMark(ctx, ROBOT_HALF_M * fit.scale)
       ctx.restore()
     }
 

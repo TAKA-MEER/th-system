@@ -1,0 +1,80 @@
+/* parts/helpArt/helpArt.css — ヘルプの動く絵の動き（Spec-webui §3.3.6「絵」。D141）。
+ *
+ * 決まり（test/unit/help-art.test.js が縛る）:
+ *   - 1 回 4 秒。動き出しと止まりはなめらか（区間ごとに ease-in-out）。終わりの 1 秒以上は止めて結果を見せる。
+ *   - 4 秒の境で飛ばない: 0% と 100% が同じ形か、どちらも不透明度 0（薄れて切り替わる）。
+ *   - 各クラスの地の指定（アニメーション以外）＝「結果の場面」。動きを減らす設定では動きだけを切るので、
+ *     この場面で止まる。キーフレームを変えたら地の指定もそろえる。
+ * 位置・角度・大きさは絵の側（kit.jsx の A）が --ha-* で渡す。名前はすべて ha- で始める。 */
+
+.ha-art{display:block;background:var(--map-unk,#dde2e8)}
+.ha-an{animation:4s ease-in-out infinite both}
+
+/* 走る（10〜56%）／あとから走る（38〜68%） */
+@keyframes ha-go{0%{transform:translate(var(--ha-x,0px),var(--ha-y,0px));opacity:0}5%,10%{transform:translate(var(--ha-x,0px),var(--ha-y,0px));opacity:1}56%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-go{animation-name:ha-go;transform:none;opacity:1}
+@keyframes ha-go2{0%{transform:translate(var(--ha-x,0px),var(--ha-y,0px));opacity:0}5%,38%{transform:translate(var(--ha-x,0px),var(--ha-y,0px));opacity:1}68%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-go2{animation-name:ha-go2;transform:none;opacity:1}
+
+/* 角で止まり、向きを変えてから走る: 位置（ha-l2）と向き（ha-l2r）を入れ子で使う */
+@keyframes ha-l2{0%{transform:translate(var(--ha-x,0px),var(--ha-y,0px));opacity:0}5%,10%{transform:translate(var(--ha-x,0px),var(--ha-y,0px));opacity:1}32%,40%{transform:translate(var(--ha-x2,0px),var(--ha-y2,0px));opacity:1}64%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-l2{animation-name:ha-l2;transform:none;opacity:1}
+@keyframes ha-l2r{0%{transform:rotate(var(--ha-r,0deg));opacity:0}5%,32%{transform:rotate(var(--ha-r,0deg));opacity:1}40%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-l2r{animation-name:ha-l2r;transform:none;opacity:1}
+
+/* その場で向きを変える */
+@keyframes ha-tn{0%{transform:rotate(var(--ha-r,0deg));opacity:0}5%,14%{transform:rotate(var(--ha-r,0deg));opacity:1}52%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-tn{animation-name:ha-tn;transform:none;opacity:1}
+
+/* 出る（1〜3 番目） */
+@keyframes ha-s1{0%,16%{opacity:0}21%,94%{opacity:1}100%{opacity:0}}
+@keyframes ha-s2{0%,36%{opacity:0}41%,94%{opacity:1}100%{opacity:0}}
+@keyframes ha-s3{0%,57%{opacity:0}62%,94%{opacity:1}100%{opacity:0}}
+.ha-s1{animation-name:ha-s1;opacity:1}
+.ha-s2{animation-name:ha-s2;opacity:1}
+.ha-s3{animation-name:ha-s3;opacity:1}
+
+/* 消える（「出る」と対。同じ番号なら入れ替わる） */
+@keyframes ha-h1{0%{opacity:0}5%,16%{opacity:1}21%,100%{opacity:0}}
+@keyframes ha-h2{0%{opacity:0}5%,36%{opacity:1}41%,100%{opacity:0}}
+@keyframes ha-h3{0%{opacity:0}5%,57%{opacity:1}62%,100%{opacity:0}}
+.ha-h1{animation-name:ha-h1;opacity:0}
+.ha-h2{animation-name:ha-h2;opacity:0}
+.ha-h3{animation-name:ha-h3;opacity:0}
+
+/* 線を引く（pathLength=1 の線に使う。順に、ha-go・ha-go2・ha-l2 と同じ間合い） */
+@keyframes ha-dr{0%{stroke-dashoffset:1;opacity:0}5%,10%{stroke-dashoffset:1;opacity:1}56%,94%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes ha-dr2{0%{stroke-dashoffset:1;opacity:0}5%,38%{stroke-dashoffset:1;opacity:1}68%,94%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes ha-dl{0%{stroke-dashoffset:1;opacity:0}5%,10%{stroke-dashoffset:1;opacity:1}32%,40%{stroke-dashoffset:var(--ha-d,.5);opacity:1}64%,94%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.ha-dr{animation-name:ha-dr;stroke-dasharray:1;stroke-dashoffset:0;opacity:1}
+.ha-dr2{animation-name:ha-dr2;stroke-dasharray:1;stroke-dashoffset:0;opacity:1}
+.ha-dl{animation-name:ha-dl;stroke-dasharray:1;stroke-dashoffset:0;opacity:1}
+
+/* 伸びる */
+@keyframes ha-gr{0%{transform:scale(var(--ha-sx,1),var(--ha-sy,1));opacity:0}5%,10%{transform:scale(var(--ha-sx,1),var(--ha-sy,1));opacity:1}56%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-gr{animation-name:ha-gr;transform:none;opacity:1}
+
+/* 捨てる（ごみ箱へ縮みながら入って消える） */
+@keyframes ha-tr{0%{transform:none;opacity:0}5%,16%{transform:none;opacity:1}48%{transform:translate(var(--ha-x,0px),var(--ha-y,0px)) scale(.3);opacity:1}56%,100%{transform:translate(var(--ha-x,0px),var(--ha-y,0px)) scale(.3);opacity:0}}
+.ha-tr{animation-name:ha-tr;transform:translate(var(--ha-x,0px),var(--ha-y,0px)) scale(.3);opacity:0}
+
+/* 開く（入れ物から出て広がる） */
+@keyframes ha-op{0%{transform:translate(var(--ha-x,0px),var(--ha-y,0px)) scale(.3);opacity:0}5%,12%{transform:translate(var(--ha-x,0px),var(--ha-y,0px)) scale(.3);opacity:1}52%,94%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+.ha-op{animation-name:ha-op;transform:none;opacity:1}
+
+/* 見本（docs/plan/spec/img/help-sample.html）と同じ動き: 保存・地図を回す・全体表示・機体を追う */
+@keyframes ha-sv{0%{transform:none;opacity:0}5%,12%{transform:none;opacity:1}52%,94%{transform:translate(170px,0px) scale(.62);opacity:1}100%{transform:translate(170px,0px) scale(.62);opacity:0}}
+.ha-sv{animation-name:ha-sv;transform:translate(170px,0px) scale(.62);opacity:1}
+@keyframes ha-rt{0%,12%,100%{transform:none}45%,82%{transform:rotate(-15deg)}}
+.ha-rt{animation-name:ha-rt;transform:rotate(-15deg)}
+@keyframes ha-rr{0%,12%,100%{transform:none}45%,82%{transform:rotate(15deg)}}
+.ha-rr{animation-name:ha-rr;transform:rotate(15deg)}
+@keyframes ha-zo{0%,12%,100%{transform:scale(1.9)}50%,82%{transform:none}}
+.ha-zo{animation-name:ha-zo;transform:none}
+/* 流れ続ける。120px ごとに同じ形が並ぶ絵だけに使う（kit.jsx の LOOP_PX） */
+@keyframes ha-ml{0%{transform:none}100%{transform:translate(-120px,0px)}}
+.ha-ml{animation-name:ha-ml;animation-timing-function:linear;transform:none}
+
+@media (prefers-reduced-motion:reduce){
+  .ha-an{animation:none}
+}

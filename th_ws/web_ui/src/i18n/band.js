@@ -57,3 +57,7 @@ export const BAND_GUIDES = {
 export const BAND_SAVING = (name) => (name ? `「${name}」を保存しています` : '保存しています')
 export const BAND_SAVED = (name) => (name ? `「${name}」を保存しました` : '保存しました')
 export const BAND_SAVED_LENGTH = (m) => `${m.toFixed(1)} m`
+
+// 「？」を押したときの一言（§3.3.6）
+export const BAND_HELP_HINT = '調べたいボタンを 2 秒長押しすると説明が出ます'
+export const BAND_HELP_OFF = 'ボタンの説明は「設定」で切っています'
