@@ -1,5 +1,6 @@
 // parts/RadarSelect.jsx — 対象選択レーダー（Spec-webui.md §9.1「対象選択レーダー
-// （全画面で同一部品）」、mockup 2055〜2122 行）。S-10 / S-12 / S-20 / S-21 で共用する。
+// （全画面で同一部品）」、mockup 2055〜2122 行）。S-10 / S-12 で共用する。
+// 試験準備・試験（当日）は、レーダーではなく地図の上に人を出す（MapPeople.jsx。D155）。
 //
 // base_link 相対の候補座標（m、前方 +x / 左 +y）を機体中心の SVG に描き、
 // selectedIndex を強調する。タップ（Enter/Space も可）で onSelect(index) を呼ぶ。
@@ -13,22 +14,22 @@
 // （選択中なら反転の見た目）。スライダはレーダーの区画の中（下端）に置き、
 // 右列のボタンも画面の骨組みも動かさない。
 //
-// 追従系（S-10 / S-12）だけ、props で渡されたとき:
+// props で渡されたとき:
 //   scanPoints（/scan_filtered の点・base_link 相対）を小さな点で、nearPoints（近い点・止めている
 //   物の点）を黄で、nearEdge（近い側。parts/useNearEdge.js の useNear）を機体の縁の点滅で、
 //   pathPoints（/follow/path）を線で、候補の丸より下のレイヤに描く
-//   （どちらも pointer-events なし＝タップを妨げない）。S-20・S-21 は渡さない。
+//   （どちらも pointer-events なし＝タップを妨げない）。
 //
 // 対象を見失っても、候補（脚検出）は届き続けるので隠さずタップで選び直せるようにする
 // （2026-09-08 実機で確定。require_explicit_target_selection が既定 true で自動では再取得しない）。
 // 見失いの文はここには出さない（ヘッダ下段の状態の帯の 1 か所だけ。D135）。代わりに、最後に
 // 見えた位置に点線の丸を残す（機体が動いた分は shell/targetMemory.js が直す。直せなければ無い）。
 // 日本語は i18n/screens.js の RADAR_* 定数に置く（parts/ は c4）。onSelect を
-// 空関数にしない（e2e/s20-prep.spec.js が「レーダーのタップ → ui.select_target」
+// 空関数にしない（e2e/s10-follow.spec.js が「レーダーのタップ → ui.select_target」
 // として実在のハンドラであることを検証する）。
 import { memo, useContext, useEffect, useRef, useState } from 'react'
 import {
-  RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING,
+  RADAR_ARIA, RADAR_EMPTY, RADAR_HEADING,
   RADAR_SELECTED, RADAR_METERS, RADAR_RANGE_ARIA, RADAR_RANGE_LABEL,
   TRACKER_BOOTING,
 } from '../i18n/screens.js'
@@ -42,6 +43,8 @@ import {
 import HelpTip from './HelpTip.jsx'
 import { TargetGhostContext } from '../shell/targetGhost.js'
 import RobotMark from './RobotMark.jsx'
+import { PersonMark, PersonEdgeMark } from './PersonMark.jsx'
+import { PERSON_NUM_GAP } from './personSize.js'
 import { MAP_PIN, MAP_WARN, ROBOT_FILL } from './mapColors.js'
 import { SIDES, edgeRect } from './nearEdge.js'
 import { useBlink } from './useNearEdge.js'
@@ -99,14 +102,13 @@ export default function RadarSelect({
   candidates = [],
   selectedIndex = -1,
   onSelect,
-  confidence,
   // 起動中（人検出は入っているが最初の候補がまだ届いていない。Spec-webui §3.5）。
   // true のとき候補 0 件の中心表示を「起動中…」にする（追従系 S-10/S-12 が渡す）。
   booting = false,
   // 円のまわりの余白（viewBox の単位）。S-10・S-12 の区画いっぱいのレーダーは、モックアップと同じく
   // 外の輪を図の 8 割にする（30）。軸の線は輪の外へ 10 だけ伸ばす。既定 0 は従来どおり。
   pad = 0,
-  // 表示範囲の保存先（画面別。's10' / 's12' / 's20' / 's21'）。
+  // 表示範囲の保存先（画面別。's10' / 's12'）。
   storageKey = null,
   // 追従系だけ渡す。base_link 相対の点 [{x,y}]（/scan_filtered）と経路 [{x,y}]（/follow/path）。
   scanPoints = null,
@@ -133,13 +135,12 @@ export default function RadarSelect({
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
   const displays = candidates.map((c) => radarCandidateDisplay(c?.x ?? 0, c?.y ?? 0, rangeM))
   const coordList = displays.map((d) => [d.sx, d.sy])
-  const confText = typeof confidence === 'number' ? RADAR_CONFIDENCE(Math.round(confidence * 100)) : null
   // 小さいレーダー（余白なし）では、読めるように数字を大きめにする
   const ringFont = pad > 0 ? 9 : 12
   const ringLabels = radarRingLabels(rangeM, ringFont)
     .map((l) => ({ ...l, fontSize: ringFont, text: RADAR_METERS(formatRadarMeters(l.d)) }))
   const labelPlace = radarLabelPlacements(coordList, selectedIndex, {
-    selectedText: RADAR_SELECTED, confidenceText: confText,
+    selectedText: RADAR_SELECTED,
     bounds: { minX: vbX, minY: vbY, maxX: vbX + vbW, maxY: vbY + vbH },
     rangeM, ringLabels,
   })
@@ -262,8 +263,7 @@ export default function RadarSelect({
               if (outside) {
                 const deg = (Math.atan2(sy - CY, sx - CX) * 180) / Math.PI
                 // 番号と選択ラベルは回転させない（三角だけ向きに合わせる）。番号は縁から中心寄りに置く。
-                const numDx = -((sx - CX) / 100) * 17
-                const numDy = -((sy - CY) / 100) * 17
+                const numAt = [-((sx - CX) / 100) * PERSON_NUM_GAP, -((sy - CY) / 100) * PERSON_NUM_GAP]
                 return (
                   <g
                     key={i}
@@ -271,18 +271,9 @@ export default function RadarSelect({
                     transform={`translate(${sx} ${sy})`}
                     {...handle}
                   >
-                    <g transform={`rotate(${deg})`}>
-                      <circle className="rv-hit" r={15} fill="transparent" stroke="none" />
-                      <polygon className="rv-tri" points="11,0 -7,-9 -7,9" strokeLinejoin="round" />
-                    </g>
-                    <text x={numDx} y={numDy + 4} textAnchor="middle" className="rv-num">{i + 1}</text>
+                    <PersonEdgeMark number={i + 1} deg={deg} numAt={numAt} />
                     {sel && labelPlace.selected && (
                       <text x={labelPlace.selected.x - sx} y={labelPlace.selected.y - sy} textAnchor={labelPlace.selected.anchor} className="rv-sel" data-testid="radar-selected-label">{RADAR_SELECTED}</text>
-                    )}
-                    {sel && confText && labelPlace.confidence && (
-                      <text x={labelPlace.confidence.x - sx} y={labelPlace.confidence.y - sy} textAnchor={labelPlace.confidence.anchor} className="rv-cnf" data-testid="radar-confidence">
-                        {confText}
-                      </text>
                     )}
                   </g>
                 )
@@ -294,20 +285,9 @@ export default function RadarSelect({
                   transform={`translate(${sx} ${sy})`}
                   {...handle}
                 >
-                  <circle r={10} />
-                  {sel && <circle r={15} fill="none" stroke={MAP_PIN} strokeWidth="2.5" />}
-                  <text y={4} textAnchor="middle" className="rv-num">{i + 1}</text>
+                  <PersonMark number={i + 1} selected={sel} />
                   {sel && labelPlace.selected && (
                     <text x={labelPlace.selected.x - sx} y={labelPlace.selected.y - sy} textAnchor={labelPlace.selected.anchor} className="rv-sel" data-testid="radar-selected-label">{RADAR_SELECTED}</text>
-                  )}
-                  {/* 信頼度は選択中の候補にだけ添える（左上の見出しに出す画面は confidence を
-                      渡さない。D131）。confidence は追跡中の対象 1 つを
-                      表すスカラなので、未選択の先頭候補に出すと「信頼度 0%」が
-                      対象未選択なだけで出て誤解を招く（2026-09-10 実機フィードバック）。 */}
-                  {sel && confText && labelPlace.confidence && (
-                    <text x={labelPlace.confidence.x - sx} y={labelPlace.confidence.y - sy} textAnchor={labelPlace.confidence.anchor} className="rv-cnf" data-testid="radar-confidence">
-                      {confText}
-                    </text>
                   )}
                 </g>
               )

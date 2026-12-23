@@ -508,12 +508,19 @@ table.lst td.r{text-align:right}
 /* 見失った対象の最後に見えた位置（D135） */
 .rv-ghost{fill:none;stroke:var(--tx);stroke-width:2;stroke-dasharray:4 3;pointer-events:none}
 .rv-cand{cursor:pointer}
+.rv-cand:focus:not(:focus-visible){outline:none}
 .rv-cand circle{fill:#808080;stroke:#ffffff;stroke-width:1.5}
 .rv-cand.sel circle{fill:#1a1a1a;stroke:#ffffff;stroke-width:2}
 .rv-cand .rv-num{fill:#ffffff;font-size:11px;font-weight:800;pointer-events:none}
 .rv-cand text{fill:var(--mut);font-size:10px}
 .rv-cand.sel .rv-sel{fill:#1a1a1a;font-size:11px} /* 明るい地では濃い文字（旧値 #c8e6c9 は暗い地向け） */
-.rv-cnf{fill:var(--mut);font-size:9px}
+/* 地図の上の人（parts/MapPeople.jsx） */
+.rv-cand .map-person-label{fill:#1a1a1a;font-size:17px;font-weight:700;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
+/* 人の位置での登録・呼び寄せの帯の文（parts/PersonStepText.jsx。S-20・S-21）。長い文は折り返して全部見せ、帯の高さは変えない */
+#app .msg.person-msg.person-msg{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;
+  white-space:normal;text-overflow:clip;line-height:1.25}
+.person-msg .alert{padding:2px 10px;border-radius:4px;background:var(--jis-y);color:#161b22;font-weight:700;font-size:16px}
+.person-msg small{font-size:14px;color:var(--mut)}
 /* 表示範囲（2026-12-18）: レーダーの区画の下端にスライダ。区画の大きさは画面の骨組みが決め、
    スライダはその内側下端の帯に収める（右列・他の帯は動かさない）。SVG は残りの高さいっぱい。 */
 .radar-card{display:flex;flex-direction:column}

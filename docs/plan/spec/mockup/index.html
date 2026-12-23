@@ -166,8 +166,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .portrait .mainv.withtelem:has(.telem.tl-l) svg.map{width:calc(100% - 410px);height:100%;left:auto;right:0;top:0}
 .portrait .telem.tl-l{top:10px;bottom:10px;height:auto;width:390px;flex-direction:column;gap:4px}
 /* 地図の端の道具（D78・D79）: 右下に小さく。凡例は上へ開く */
-/* レーダーは地図の右上に重ねるだけ（H4）で、道具の場所は動かさない。
- * スティックだけは右下の道具と同じ角なので、道具はスティックの左へ寄せる */
+/* スティックだけは右下の道具と同じ角なので、道具はスティックの左へ寄せる */
 .mapkit{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .mainv.withstick .mapkit{right:284px}
 .mainv.withflow .mapkit{bottom:106px}
@@ -317,9 +316,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .sz-new .flow .msg{font-size:17px}
 .sz-new .center .card .b{min-height:64px}
 .sz-new .center .card p{font-size:17px}
-.sz-new .radar:not(.big){width:250px;height:250px}
-/* H4: レーダーは地図に重ねるだけ。地図（svg.map）・タップの印（svg.tapmk）は
- * レーダーが出ていても幅を変えない（下の帯の分 withflow だけ縮む）。 */
+/* 地図（svg.map）と印（svg.tapmk）は、下の帯の分 withflow だけ縮む。人の候補も地図の上に出す（D155） */
 .sz-new .mainv.withflow svg.map{height:calc(100% - 96px)}
 .sz-new .mapctl{top:10px;bottom:auto}
 .sz-new .b.caution{border-color:var(--warn);color:var(--warn-tx)}
@@ -467,7 +464,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 @media (prefers-reduced-motion:no-preference){.win .b.adv.blink{animation:blink2 2.4s ease-in-out infinite}}
 
 /* 2026-11-22 ユーザー決定（D54）: 試験準備は地図を手動で作るので、仮想スティックを常設する（「手動」ボタンで開閉しない）。
-   地図の右の帯（レーダーと同じ幅）の下に固定。レーダーの有無・登録中の帯に左右されず、いつも同じ場所 */
+   地図の右の帯の下に固定。登録中の帯に左右されず、いつも同じ場所 */
 .mainv.withstick svg.map{width:calc(100% - 274px)}
 .mainv.withstick .flow{right:274px}
 .stick{position:absolute;right:12px;bottom:12px;width:250px;height:216px;z-index:3;display:flex;align-items:center;justify-content:center;
@@ -775,7 +772,7 @@ const S = {
   day:{sub:'home', dest:null, sel:null, robot:'home', flowStep:0,
        abortLabel:'中断'},   // 2026-11-15: 「中断」のまま（D15）。別の語は案として残す
   ab:{k:'none', cause:null, recent:null},
-  target:0,   // 人検出の対象（レーダーの候補の番号。null＝選んでいない。見失っても自動で選び直さない）
+  target:0,   // 人検出の対象（候補の番号。null＝選んでいない。見失っても自動で選び直さない）
   order:['A-1','A-2','B-2','B-1','C-1'],   // 地点の順番（「次の地点」の順。D60）   // 異常（全画面に共通。D53）
   help:{on:true},   // ヘルプ表示（2026-11-15 ユーザー案。設定で切り替え）
   prep:{sel:null, edit:null, del:[], warn:null, nearWall:false, note:null, tap:null, ordering:null, sub:'mapping', method:'pose', reserved:'dim', reg:null, regStep:0, pins:6}, // D115: 入ったときは「いまの姿勢で」
@@ -1054,6 +1051,22 @@ function mapKit(costmap=true){
   const cst = costmap ? `<button class="mk2 ${S.map.costOn?'on':''}" data-btn data-act="costTog" aria-pressed="${S.map.costOn}" aria-label="入れない所を表示" title="入れない所を表示">${sw(box('#ffffff')+`<rect x="3" y="3" width="34" height="7" fill="rgba(90,100,115,.45)"/><rect x="3" y="3" width="34" height="3" fill="#7f8896"/>`)}</button>` : ''
   return `<div class="mapkit">${leg}<div class="mkr">${cst}<button class="mk2 ${S.map.leg?'on':''}" data-btn data-act="legTog" aria-expanded="${S.map.leg}"><span>凡例</span></button></div></div>`
 }
+// 地図の上の人（D155。Spec-webui §6.1）。番号・色・選んだ人の反転は追従のレーダーと同じ。
+// step: 2 点指示の手順（2 なら、記録した所に仮のピンを残し、人は向けたい方へ一歩進んでいる。D156）。num: 仮のピンの番号
+function peopleMap([rx,ry], step=0, kind='panel', num=''){
+  const {P} = mapProj(), M = 17.6/0.275, one=[0.9,-0.9], c='#1f4f96'
+  const at = (x,y) => P(rx+x*M, ry+y*M)
+  const cands = [step===2 && S.target===0 ? [one[0]+0.5, one[1]-0.1] : one, [-1.3,0.5], [0.5,1.2]]
+  let out=''
+  if (step===2 && S.target===0){ const [x,y]=at(...one), [px,py]=at(...cands[0]), a=Math.atan2(py-y,px-x)*180/Math.PI
+    out += `<rect x="${x-24}" y="${y-24}" width="48" height="48" transform="rotate(${a} ${x} ${y})" fill="#fff" fill-opacity=".75" stroke="#161b22" stroke-width="2" stroke-dasharray="6 4"/><path d="M${x} ${y}L${px} ${py}" stroke="${c}" stroke-width="5"/>`
+      + pinShape(kind, x, y, a, {fill:c, stroke:'#fff'}) + `<text x="${x}" y="${y+7}" text-anchor="middle" font-size="20" font-weight="800" style="fill:#fff">${num}</text>` }
+  cands.forEach((q,i)=>{ const [x,y]=at(...q), s=S.target===i
+    out += `<g data-act="cand" data-id="${i}" style="cursor:pointer;pointer-events:auto"><circle cx="${x}" cy="${y}" r="38" fill="transparent"/><circle cx="${x}" cy="${y}" r="${s?28:19}" fill="${s?'#1a1a1a':'#808080'}" stroke="#fff" stroke-width="3"/><text x="${x}" y="${y+8}" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">${i+1}</text>${s?`<text x="${x+36}" y="${y+8}" font-size="22" font-weight="700" fill="#1a1a1a" stroke="#fff" stroke-width="5" paint-order="stroke">対象</text>`:''}</g>` })
+  return `<svg class="tapmk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" style="pointer-events:none">${out}</svg>`
+}
+// 2 点指示の帯の文（手順＋対象と信頼度。人検出の状態の文もここ）
+const personMsg = guide => `<span class="msg" style="white-space:normal;line-height:1.3">${!S.tracker ? '人検出が止まっています　左上の「人検出」を「入」にする' : S.target==null ? '人を地図で押して選ぶ' : `${guide}<br><small style="color:var(--mut)">対象: ${S.target+1} 番（信頼度 87%）</small>`}</span>`
 // run: 走っている間。左の物に近いときの示し方（D148。点は黄、近い側の縁が点滅）を添える
 function radarSVG(big, off=false, run=false){
   if (off) return `<div class="radar ${big?'big':''}" style="display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:15px;padding:16px">人検出が止まっています<br>左上の「人検出」で動かします</div>`
@@ -1185,7 +1198,7 @@ function dayView(){
     mainInner = `<div class="center" style="background:var(--inset)"><div class="card"><p>機体を待機場所に置いてから押します</p><p class="note">地図を読み込んでいます 0 秒</p></div></div>`
   } else {
     mainInner = mapSVG({robot, path, sel: choose ? d.sel : null, selLabel:'行き先にする', dest: (s==='moving'||s==='paused'||s==='blocked') ? d.dest : null, order:true, block: s==='blocked' ? C(150,68) : null, visited: s==='panel'||s==='working' ? [S.order[0]] : []})
-    if (s==='summon') mainInner += radarSVG(false, !S.tracker) + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span><span class="msg">${d.flowStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'機体に来てほしい位置に立って「記録」'}</span>${btn('rec','記録',{cls:'adv',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}</div>`
+    if (s==='summon') mainInner += (S.tracker ? peopleMap(robot, d.flowStep||1) : '') + `<div class="flow reg" data-pos="band"><span class="stp">呼び寄せ ${d.flowStep||1}/2</span>${personMsg(d.flowStep===2?'機体を向けたい方へ、一歩進む':'機体に来てほしい場所に立つ')}${btn('rec',d.flowStep===2?'この向きで記録':'ここを記録',{cls:d.flowStep===2?'adv':'fwd',dis:!S.tracker||S.target==null,why:S.tracker?'先に、地図で人を押して対象を選ぶ':'人検出が止まっています'})}</div>`
     // 退避待ち（§3.11）: 呼び寄せの手順と同じ地図の下の帯に、距離と案内を出す（D108 で窓から帯へ）
     if (s==='waitclear') mainInner += `<div class="flow reg" data-pos="band"><span class="stp">退いてください</span><span class="msg">あと 0.8 m　空いたら自動で走り出します</span>${btn('waitStop','中止')}</div>`
   }
@@ -1315,10 +1328,10 @@ function prepView(){
   const editBody = !p.sel ? null
     : p.edit==='rename' ? `<input class="pin-name" value="${pinById(p.sel).custom ?? pinById(p.sel).name}" placeholder="地点 ${S.order.indexOf(p.sel)+1}" aria-label="ピンの名前"><div class="row">${btn('pinRenameOk','決める',{cls:'fwd'})}${btn('pinEditCancel','やめる')}</div>`
     : `${pinById(p.sel).kind==='panel' ? `<div class="ordrow"><span>順番 <b>${S.order.indexOf(p.sel)+1}</b> / ${S.order.length}</span>${btn('ordUp','前へ',{dis:S.order.indexOf(p.sel)===0,why:'いちばん前です'})}${btn('ordDown','後へ',{dis:S.order.indexOf(p.sel)===S.order.length-1,why:'いちばん後ろです'})}</div>` : ''}${btn('pinRename','名前を変える')}${btn('pinRereg', `${MNAME[p.method]}登録し直す`)}${btn('pinDel', p.edit==='delArm' ? 'もう一度押すと削除' : '削除', {cls:'caution'+(p.edit==='delArm'?' armed':'')})}`
-  // 主表示（Spec-webui §3.10）: 作成中の地図＋レーダー（右上）＋地図の道具（左上）＋登録の帯（地図の下）
+  // 主表示（Spec-webui §3.10）: 作成中の地図（「人の位置で」の間は人の候補も）＋地図の道具（左上）＋登録の帯（地図の下）
   let mainInner = mapSVG({robot:s==='return'?C(172,100,90):C(150,66,180), path:s==='return'?[C(172,100),C(172,150),C(175,176)]:null, partial:true, scan:true, pins:pinsNow, sel:p.ordering?null:p.sel, bubBody:editBody, order:true, orderList:p.ordering})
   mainInner += `<div class="mapctl">${btn('rotL','左へ回す',{icon:'rotL',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('rotR','右へ回す',{icon:'rotR',iconOnly:true,dis:!mapping,why:'地図作成中に変えられます'})}${btn('ordStart','順番を決める',{dis:!mapping||!!p.ordering,why:'地図作成中に決められます'})}</div>`
-  if (s!=='entry' && p.method==='person') mainInner += radarSVG(false, !S.tracker)   // H1-5: レーダーは「人の位置で」の登録の間だけ地図の右上に重ねる（§3.10）
+  if ((s==='mapping'||s==='reg') && p.method==='person' && S.tracker && !p.warn && !p.ordering) mainInner += peopleMap(C(150,66), s==='reg' ? p.regStep : 0, 'home')   // D155: 人の候補は地図の上（§3.10・§6.1）
   if (p.note) mainInner += `<div class="s20-notes" data-btn data-act="noteClose">${p.note}<div style="text-align:right"><span style="font-weight:800">閉じる</span></div></div>`   // #75: 登録の結果は上部中央（道具・窓・吹き出し・帯と重ならない）
   if (s==='entry') mainInner += `<div class="center"><div class="card"><p>前回の試験場内地図とピン（${p.pins} 件）が残っています</p><p>機体を待機場所に置いてから押してください</p>
       ${btn('resume','続きから再開',{icon:'play',cls:'fwd'})}
@@ -1351,9 +1364,9 @@ function prepView(){
         + `<g transform="translate(${hx} ${hy})"><circle r="26" fill="#fff" stroke="${c}" stroke-width="5"/><path d="M-11 5A12 12 0 1 1 10 5M16 -2L10 7L1 2" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>` }
     band = `<span class="stp">${t.re ? t.re+' を登録し直す' : kn+'を登録'}</span><span class="msg">${t.pt ? 'ピンを動かし、丸を回して向きを合わせる' : '地図を押して、仮のピンを置く'}</span>${t.pt ? btn('tapOk','この位置で登録',{cls:'fwd'}) : ''}${btn('tapCancel','やめる')}` }
   else if (s==='reg'){
-    band = `<span class="stp">待機場所 ${p.regStep}/2</span><span class="msg">${p.regStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'待機場所に立って「記録」'}</span>${btn('regRec','記録',{cls:'fwd',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}${btn('regCancel','やめる')}` }
+    band = `<span class="stp">待機場所 ${p.regStep}/2</span>${personMsg(p.regStep===2?'機体を向けたい方へ、一歩進む':'登録したい場所に立つ')}${btn('regRec',p.regStep===2?'この向きで記録':'ここを記録',{cls:'fwd',dis:!S.tracker||S.target==null,why:S.tracker?'先に、地図で人を押して対象を選ぶ':'人検出が止まっています'})}${btn('regCancel','やめる')}` }
   if (mk) mainInner += `<svg class="tapmk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" style="pointer-events:none">${mk}</svg>`
-  const regWhy = s==='entry' ? '地図作成を始めてから登録できます' : s==='return' ? '待機場所へ戻る途中は登録できません' : (needTrk ? '人検出を動かすと「人の位置で」登録できます（左上）' : needTgt ? '対象を選んでから（レーダーの候補を押す）' : '')
+  const regWhy = s==='entry' ? '地図作成を始めてから登録できます' : s==='return' ? '待機場所へ戻る途中は登録できません' : (needTrk ? '人検出を動かすと「人の位置で」登録できます（左上）' : needTgt ? '対象を選んでから登録できます' : '')
   const mseg = `<div class="mseg ${canReg?'':'dis'}" data-btn ${canReg?'':'data-dis'}>${METHODS.map(([k,n])=>`<div class="${p.method===k?'on':''}" data-act="${canReg?'method':''}" data-id="${k}">${n}</div>`).join('')}</div>`
   const regDis = !canReg || needTrk || needTgt
   // 帯はいつも出す（ふだんは登録: 方式 → 登録先。D5）。手順・警告のときはその帯に置き換える（高さは同じ）
@@ -1394,7 +1407,7 @@ function act(a, id){
   if (a==='legTog'){ S.map.leg=!S.map.leg; return render() }
   if (a==='followTog'){ S.map.follow=!S.map.follow; return render() }
   if (a==='fitAll'){ S.map.follow=false; return render() }
-  // 対象を選ぶ（M2）: レーダーの候補を押す。もう一度押すと外す
+  // 対象を選ぶ（M2）: レーダー（試験準備・試験は地図）の候補を押す。もう一度押すと外す
   if (a==='cand'){ S.target = S.target===+id ? null : +id; return render() }
   // 異常（全画面）
   if (a==='estopPress'){ if (S.ab.k!=='carry') setAb('estop'); return render() }
@@ -1507,6 +1520,7 @@ const NOTES = {
   },
   day:{
     changed:[
+      '<b>2026-12-23（D155・D156）</b>: 呼び寄せも、小窓のレーダーをやめて人の候補を地図の上に出す。「ここを記録」のあと仮のピン（番号なし）が残り、「この向きで記録」で決める',
       '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。右列 ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）、その下に行き先・到着。呼び寄せの手順と退避待ちは地図の下の帯（窓ではなく帯）。測定中の「停止を解く」は「測定機能へ」の場所（Spec-webui §3.11。窓は出さない）',
       '<b>2026-11-22</b>: 待機場所の宣言を廃止（D58。会場地図を開くと待機になる）。案の画面に無かった機能を窓で足した（options §3.4）: 経路が塞がれた（再検索・中断）／測定中の停止を解く（腕の格納を確かめる）／呼び寄せの退避待ち（中止）。地図の地点に順番の番号を出す。呼び寄せはレーダーの候補を押して対象を選ぶ',
       '<b>2026-11-22 ユーザー決定（D49〜D53）</b>: 異常は上の「異常（全画面）」で、どの画面にも同じ出し方で出す（画面の配置に左右されない）。窓の題は何が起きたか。画面の非常停止も窓を出して暗くする（ヘッダの「非常停止」を押しても出る）。解除の帯は白・小さめで本文の下端の中央',
@@ -1539,6 +1553,7 @@ const NOTES = {
   },
   prep:{
     changed:[
+      '<b>2026-12-23（D155・D156）</b>: 「人の位置で」の間は、右上の小窓のレーダーをやめて<b>人の候補を地図の上に</b>出す。押して選び、「ここを記録」のあと<b>仮のピン</b>が残り、人が動いた方を向く。よければ「この向きで記録」。対象と信頼度は地図の下の帯に出す',
       '<b>2026-12-23（D152〜D154）</b>: 「地図をタップして」は、押すと<b>仮のピン</b>が立つ。つまんで動かし、丸をつまんで回して直してから「この位置で登録」。2026-11-22（2）の「押してドラッグ」はやめた。壁に近いときの色・拡大縮小しながらの操作は見本 <code>img/map-place.html</code> で触れる',
       '<b>2026-12-23</b>: 入口の「続きから再開」は前回の会場地図を開いてから地図作成を続ける。「機体を待機場所に置いてから押してください」を足した',
       '<b>2026-12-17（#74・#75）</b>: 下がっても壁から離れない向きでは「壁から離して登録」と点線ピンを出さず案内だけ出す（切り替え「下がっても離れない向き」で試せる）。登録の結果は地図の上端中央に出て道具・窓・吹き出し・帯と重ならず折り返す',
