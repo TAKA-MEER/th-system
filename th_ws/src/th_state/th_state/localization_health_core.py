@@ -31,6 +31,7 @@ REASON_RESTART_TIMEOUT = "restart_timeout"  # O-e3/W-01 P5: 再起動・探索�
 REASON_GLOBAL_LOCALIZING = "global_localizing"  # W-01 P5: replay_runner が示す
 # 全域ローカライズの探索中（初期／widen／global。A・C・B′ を保留する。
 # フォルトではない。機体は LOCALIZE で止まっている間の上限付きの保留）
+REASON_RESTARTED = "restarted"  # D: 推定が計画なしに落ちて起き直った
 REASON_INACTIVE = "inactive"  # WP-SAFE-05修正: 自律走行しないモードのため監視外
 # （safety_monitor には ok=true として届く。transform_age_sec／node_present は生値）
 # ゆっくり間違っていく用（O-e2）の予約。範囲外のため出さない。
@@ -200,6 +201,31 @@ def check_explore_hold(now_ms: int,
             return (False, REASON_RESTART_TIMEOUT)
         return (True, REASON_GLOBAL_LOCALIZING)
     return None
+
+
+def track_crash_count(base: Optional[int], value: int) -> Tuple[int, bool]:
+    """D: 受けた回数から (新しい基準, 増えたか) を返す（純関数）。
+
+    最初の値は基準にするだけ。減ったら（slam_control の起き直り）基準を
+    取り直すだけで、異常にはしない。
+    """
+    return value, base is not None and value > base
+
+
+def apply_unplanned_restart(ok: bool, reason: str, now_ms: int,
+                            crashed_at_ms: Optional[int], hold_ms: int,
+                            in_warmup: bool) -> Tuple[bool, str]:
+    """D: 落ちを数えてから hold_ms の間は (False, 'restarted') にする（純関数）。
+
+    それまでの判定（計画的な再起動・探索の保留、jump、上限超過を含む）より
+    優先する。node_down・stale はそのまま（どれも ok=false）。起動猶予の間は
+    A・C・B′ と同じく出さない。
+    """
+    if (in_warmup or crashed_at_ms is None
+            or now_ms - crashed_at_ms >= hold_ms
+            or reason in (REASON_NODE_DOWN, REASON_STALE)):
+        return ok, reason
+    return False, REASON_RESTARTED
 
 
 def detect_jump(prev: Optional[TransformSample], curr: TransformSample,

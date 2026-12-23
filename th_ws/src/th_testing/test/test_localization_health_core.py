@@ -22,11 +22,13 @@ from th_state.localization_health_core import (
     HealthReport,
     Params,
     TransformSample,
+    apply_unplanned_restart,
     check_explore_hold,
     check_planned_restart,
     detect_jump,
     evaluate,
     is_localization_in_use,
+    track_crash_count,
 )
 
 
@@ -457,3 +459,45 @@ def test_mode_state_names_exist_in_config():
             prep_states.add(state)
     assert "RETURN" in prep_states, (
         "transitions.yaml に PREP の RETURN 状態が無い")
+
+
+# ── D: 推定が計画なしに落ちて起き直った（reason=restarted）─────────────
+
+def test_first_crash_count_is_only_the_base():
+    assert track_crash_count(None, 3) == (3, False)
+
+
+def test_crash_count_increase_is_detected_once():
+    base, increased = track_crash_count(0, 1)
+    assert (base, increased) == (1, True)
+    assert track_crash_count(base, 1) == (1, False)
+
+
+def test_crash_count_decrease_only_rebases():
+    assert track_crash_count(2, 0) == (0, False)
+    assert track_crash_count(0, 1) == (1, True)
+
+
+@pytest.mark.parametrize('ok,reason', [
+    (True, ''), (True, 'restarting'), (True, 'global_localizing'),
+    (False, 'jump'), (False, 'restart_timeout')])
+def test_unplanned_restart_overrides(ok, reason):
+    assert apply_unplanned_restart(ok, reason, 1000, 1000, 3000, False) \
+        == (False, 'restarted')
+
+
+@pytest.mark.parametrize('reason', ['node_down', 'stale'])
+def test_unplanned_restart_keeps_node_down_and_stale(reason):
+    assert apply_unplanned_restart(False, reason, 1000, 1000, 3000, False) \
+        == (False, reason)
+
+
+def test_unplanned_restart_hold_ends():
+    assert apply_unplanned_restart(True, '', 3999, 1000, 3000, False) \
+        == (False, 'restarted')
+    assert apply_unplanned_restart(True, '', 4000, 1000, 3000, False) == (True, '')
+
+
+def test_unplanned_restart_without_crash_or_in_warmup():
+    assert apply_unplanned_restart(True, '', 1000, None, 3000, False) == (True, '')
+    assert apply_unplanned_restart(True, '', 1000, 1000, 3000, True) == (True, '')

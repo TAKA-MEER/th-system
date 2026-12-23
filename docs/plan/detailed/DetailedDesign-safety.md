@@ -487,6 +487,16 @@ blind_angle_ranges の全ペアが幅ゼロ  →  obstacle_limiter は AUTO の�
 >
 > **2026-09-20 解除**: `WP-SAFE-05`（`25420016`）で `safety_monitor` が `LOCALIZATION_LOST` を出すようになった（台帳 §2）。
 
+#### 5.3.1 推定が落ちてすぐ起き直った場合（`Spec-safety.md` §3.5.0 の D）
+
+起き直りが速いと `map→odom` の凍結（A）にもノード不在（C）にも掛からず、空の地図のまま走り続けうる。
+
+| 役 | すること |
+| --- | --- |
+| `slam_control` | 推定のプロセスを 0.25 秒ごとに PID（起動時刻つき）で見る。覚えた分が生きていれば /proc 全体は読まない。居なくなった時点で 1 回数え、`/slam_control/estimator_crashes` に出す。自分で kill した PID は数えない（kill の道は `_kill_slam_toolbox` の 1 本）。計画的な再起動の間は判定せず、印を下ろす前に後継を覚える。一度も見ていない間は数えない |
+| `localization_health` | 最初の値を基準にし、増えたら `localization_unplanned_restart_hold_ms` の間 `ok=false`／`restarted`。減ったら基準を取り直すだけ。`node_down`・`stale` はそのまま。起動猶予の間は出さない |
+| `safety_monitor` | 変更なし（`ok=false` の継続で `LOCALIZATION_LOST`） |
+
 ### 5.4 人物ロストは 3 段になる
 
 **現状は 1 つしかない。**用途で猶予が違う（`C-05`）ので明示的に分ける。

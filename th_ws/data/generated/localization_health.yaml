@@ -9,4 +9,5 @@ localization_health:
     localization_post_restart_grace_ms: 5000
     localization_restart_max_ms: 90000
     localization_stale_ms: 2000
+    localization_unplanned_restart_hold_ms: 3000
     localization_warmup_ms: 30000

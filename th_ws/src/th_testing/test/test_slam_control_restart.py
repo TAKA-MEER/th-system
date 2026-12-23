@@ -16,6 +16,8 @@ CLAUDE.md の除外一覧）。kill・wait・service 呼び出しはすべて差
 実プロセスには触らない（実機稼働中でも安全）。
 """
 import os
+import shutil
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -359,3 +361,84 @@ def test_o_discard_stage_restarting_then_clear_on_service_back(stage_probe, slam
     slam._check_slam_restart()
     _spin(node, 0.5)
     assert stages[-1] == '', f'サービス復帰後に段が戻っていない: {stages}'
+
+
+# ── 推定の落ちの数え方と、自分の kill の順番（Spec-safety §3.5.0 D）──────
+# 本物の /proc を読み、代役のプロセス（名前だけ同じ sleep）を使う。ノードは
+# spin しないので、見張りのタイマは走らない（呼ぶ順番だけを確かめられる）。
+
+@pytest.fixture()
+def estimators(tmp_path):
+    exe = os.path.join(str(tmp_path), slam_control.SLAM_EXECUTABLE)
+    shutil.copy(shutil.which('sleep'), exe)
+    # 本物の推定が動いている場所では、止めてしまうので試験しない。
+    assert not slam_control._find_slam_toolbox_pids(), '別の推定が動いている'
+    procs = []
+
+    def start():
+        procs.append(subprocess.Popen([exe, '600']))
+        deadline = time.time() + 5.0
+        while slam_control._estimator_identity(procs[-1].pid) is None:
+            assert time.time() < deadline, '代役が立たない'
+            time.sleep(0.01)
+        return procs[-1]
+
+    yield start
+    for p in procs:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+
+
+def _die(proc):
+    proc.kill()
+    proc.wait()
+
+
+def _fake_reload(slam, monkeypatch, on_respawn):
+    def wait_for_restart(old_pids, timeout_s):
+        on_respawn()
+        return None
+    monkeypatch.setattr(slam, '_wait_for_slam_restart', wait_for_restart)
+    monkeypatch.setattr(slam, '_set_localization', lambda *a: None)
+    monkeypatch.setattr(slam_control, 'call_and_wait',
+                        lambda *a: (SimpleNamespace(), None))
+
+
+def test_crash_right_after_planned_reload_is_counted(
+        slam, estimators, tmp_path, monkeypatch):
+    """計画の読み直しは数えず、その直後に後継が落ちたら数える。"""
+    old = estimators()
+    slam._watch_estimator()
+    successor = []
+    _fake_reload(slam, monkeypatch,
+                 lambda: (old.wait(), successor.append(estimators())))
+    resp = SimpleNamespace(success=None, message='')
+    assert slam._handle_map_reload(
+        resp, _reload_base(tmp_path), _reload_request()).success is True
+    assert slam._estimator_watch.count == 0
+    _die(successor[0])                  # 見張りの周期が 1 度も来ないうちに落ちる
+    slam._watch_estimator()
+    assert slam._estimator_watch.count == 1
+
+
+def test_crash_just_before_planned_kill_is_counted(slam, estimators):
+    """直前に落ちていた分は、自分の kill に紛れさせない。"""
+    first = estimators()
+    slam._watch_estimator()
+    _die(first)
+    second = estimators()
+    slam._kill_slam_toolbox()
+    second.wait()
+    assert slam._estimator_watch.count == 1
+
+
+def test_own_kill_is_not_counted(slam, estimators):
+    old = estimators()
+    slam._watch_estimator()
+    slam._kill_slam_toolbox()
+    old.wait()
+    slam._watch_estimator()
+    estimators()
+    slam._watch_estimator()
+    assert slam._estimator_watch.count == 0

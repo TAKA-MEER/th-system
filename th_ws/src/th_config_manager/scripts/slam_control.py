@@ -16,6 +16,8 @@ WebUI / route_recorder / replay_runner からの地図操作要求を仲介す�
   - 地図操作を slam_toolbox のサービス呼び出しへ転送する（下表）
   - /slam_control/mapping_active (std_msgs/Bool, transient_local) に
     現在のマッピング状態を publish する
+  - slam_toolbox のプロセスが計画なしに居なくなった回数を
+    /slam_control/estimator_crashes (std_msgs/UInt32, transient_local) に出す
 
 提供する操作:
 
@@ -156,6 +158,9 @@ RESPAWN_WAIT_SEC           = 45.0   # WS-9S: reload のたび slam_toolbox を S
                                      # 輻輳すると 25s 超（STARTUP_SERVICE_TIMEOUT_SEC の
                                      # コメント参照）になる実績があるため長めに取る
 STATUS_PUBLISH_PERIOD_SEC   = 0.5
+ESTIMATOR_WATCH_PERIOD_SEC  = 0.25   # Spec-safety §3.5.0 D: 推定のプロセスの見張り
+                                     # （落ちた推定が起き直る前に数える。0.5 秒以下）
+ESTIMATOR_UNSEEN_SCAN_SEC   = 1.0    # まだ一度も推定を見ていない間の /proc 全走査の間隔
 
 import json
 import os
@@ -171,7 +176,7 @@ from rclpy.node import Node
 from rclpy.qos import (QoSHistoryPolicy, QoSProfile, QoSDurabilityPolicy,
                        QoSReliabilityPolicy)
 
-from std_msgs.msg import Bool, Float32, String
+from std_msgs.msg import Bool, Float32, String, UInt32
 from std_srvs.srv import SetBool, Trigger
 from slam_toolbox.srv import (DeserializePoseGraph, SaveMap,
                               SerializePoseGraph)
@@ -179,6 +184,7 @@ from slam_toolbox.srv import (DeserializePoseGraph, SaveMap,
 from th_system_msgs.msg import MapSessionStatus, PinList, StateEffect, StateEvent, SystemState
 from th_system_msgs.srv import OpenMapSession
 
+from th_config_manager.estimator_watch_core import EstimatorWatch
 from th_config_manager.map_freezer_core import make_anchor
 from th_config_manager.service_call import call_and_wait
 from th_config_manager.stop_only_guard import (
@@ -236,6 +242,35 @@ def _find_slam_toolbox_pids():
         if SLAM_EXECUTABLE in cmdline:
             found.append(pid)
     return found
+
+
+def _estimator_identity(pid: int):
+    """pid が推定のプロセスなら (pid, 起動時刻)。違う・居ない・終了済みは None。
+
+    見張りは grep などを推定と数えないよう、argv[0] の名前で確かめる
+    （終了して回収待ちのプロセスはコマンドラインが空なので None）。
+    """
+    try:
+        with open(f'/proc/{pid}/cmdline', 'rb') as f:
+            argv0 = f.read().split(b'\0', 1)[0].decode('utf-8', 'replace')
+        if os.path.basename(argv0) != SLAM_EXECUTABLE:
+            return None
+        with open(f'/proc/{pid}/stat', 'rb') as f:
+            stat = f.read()
+    except OSError:
+        return None
+    # 2 番目の欄（comm）は空白や括弧を含むので、最後の ')' より後ろを数える。
+    # 起動時刻は stat の 22 番目の欄。
+    return (pid, int(stat.rsplit(b')', 1)[1].split()[19]))
+
+
+def _scan_estimators():
+    found = (_estimator_identity(pid) for pid in _find_slam_toolbox_pids())
+    return [i for i in found if i is not None]
+
+
+def _estimator_alive(identity) -> bool:
+    return _estimator_identity(identity[0]) == identity
 
 
 class SlamControl(Node):
@@ -320,6 +355,14 @@ class SlamControl(Node):
         # 確認したため）
         self._lock = threading.Lock()
 
+        # Spec-safety §3.5.0 D: 推定が落ちて起き直った回数。localization_health が
+        # 増えたのを見て LOCALIZATION_LOST にする。見張りと自分の kill は
+        # 別々のスレッドで走るので、専用のロックで順番を守る（self._lock は
+        # 長いサービス呼び出しの間ずっと持たれるので使わない）。
+        self._estimator_watch = EstimatorWatch()
+        self._watch_lock = threading.Lock()
+        self._unseen_scan_at = 0.0
+
         cbg = ReentrantCallbackGroup()
         state_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
                                durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
@@ -386,6 +429,9 @@ class SlamControl(Node):
         # 起動時に一度 false を publish する（変化のたびに即 publish し、
         # 周期任せにしない。TRANSIENT_LOCAL なので後から来た購読者にも届く）。
         self._pub_restarting.publish(Bool(data=False))
+        self._pub_crashes = self.create_publisher(
+            UInt32, '/slam_control/estimator_crashes', status_qos)
+        self._pub_crashes.publish(UInt32(data=0))
         # #81: 地図を開く段（restarting/loading/空文字）。変化したときだけ出す。
         self._open_stage = ''
         self._pub_open_stage = self.create_publisher(
@@ -440,6 +486,8 @@ class SlamControl(Node):
         # (rosbridge 経由の遅延購読が変化直後の一度きりの publish を
         #  取りこぼし、WebUI の表示が古いまま固まるのを防ぐため)
         self.create_timer(STATUS_PUBLISH_PERIOD_SEC, self._publish_timer_cb,
+                           callback_group=cbg)
+        self.create_timer(ESTIMATOR_WATCH_PERIOD_SEC, self._watch_estimator,
                            callback_group=cbg)
 
         self.get_logger().info('slam_control 起動')
@@ -601,6 +649,27 @@ class SlamControl(Node):
                     f'{"地図作成中" if desired else "地図作成停止"}を再適用しました')
         finally:
             self._lock.release()
+
+    def _watch_estimator(self):
+        """推定のプロセスが居なくなった・入れ替わったことを数えて知らせる。"""
+        with self._watch_lock:
+            self._observe_estimator(
+                self._reload_in_progress or self._discard_deadline is not None)
+
+    def _observe_estimator(self, planned: bool) -> None:
+        """呼び出し側が self._watch_lock を持つこと。"""
+        if not self._estimator_watch.seen:
+            now = time.monotonic()
+            if now - self._unseen_scan_at < ESTIMATOR_UNSEEN_SCAN_SEC:
+                return
+            self._unseen_scan_at = now
+        if self._estimator_watch.observe(
+                _scan_estimators, _estimator_alive, planned):
+            self._pub_crashes.publish(
+                UInt32(data=self._estimator_watch.count))
+            self.get_logger().error(
+                'slam_toolbox が計画なしに終了しました'
+                f'（{self._estimator_watch.count} 回目）')
 
     def _report(self, text: str):
         self._pub_last_result.publish(String(data=text))
@@ -1265,15 +1334,23 @@ class SlamControl(Node):
 
         launch の `respawn=True` が作り直す。`_cb_discard_map` と共用。
         """
-        pids = _find_slam_toolbox_pids()
-        for pid in pids:
-            try:
-                os.kill(pid, signal.SIGTERM)
-                self.get_logger().warn(
-                    f'slam_toolbox (pid {pid}) を終了させました。'
-                    ' respawn による再起動を待ちます')
-            except OSError as e:
-                self.get_logger().warn(f'slam_toolbox (pid {pid}) を終了できません: {e}')
+        with self._watch_lock:
+            # 直前に落ちていた分は、計画の kill の前に数える。
+            self._observe_estimator(planned=False)
+            pids = _find_slam_toolbox_pids()
+            # kill より先に伝える（終了の途中のプロセスを後継と取り違えない）。
+            self._estimator_watch.planned_kill(
+                i for i in (_estimator_identity(p) for p in pids)
+                if i is not None)
+            for pid in pids:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                    self.get_logger().warn(
+                        f'slam_toolbox (pid {pid}) を終了させました。'
+                        ' respawn による再起動を待ちます')
+                except OSError as e:
+                    self.get_logger().warn(
+                        f'slam_toolbox (pid {pid}) を終了できません: {e}')
         return pids
 
     def _wait_for_slam_restart(self, old_pids, timeout_s: float) -> "str | None":
@@ -1451,6 +1528,8 @@ class SlamControl(Node):
                 self._publish_anchor('unloaded')
                 if continue_mapping:
                     self._freeze_blank_map()
+            # 印を下ろす前に後継を覚える（直後に落ちたら数えるため）。
+            self._watch_estimator()
             self._reload_in_progress = False
             # O-e3: finally で必ず下ろす（例外・タイムアウトでも true のままにしない）。
             self._sync_estimator_restarting()
@@ -1509,6 +1588,7 @@ class SlamControl(Node):
             self._set_open_stage('')
             # 途中で失敗しても、kill した時点で前の地図は無い
             self._publish_anchor('unloaded')
+            self._watch_estimator()   # 印を下ろす前に後継を覚える
             self._reload_in_progress = False
             self._sync_estimator_restarting()
 

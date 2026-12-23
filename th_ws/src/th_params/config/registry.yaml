@@ -1176,6 +1176,16 @@
   note: "再起動が終わってから最初の補正が届くまでの猶予。この間 A・C を
     保留する。出発点。実機で詰める"
 
+- name: localization_unplanned_restart_hold_ms
+  unit: ms
+  class: b
+  status: given
+  value: 3000
+  consumers: [localization_health]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-safety.md §3.5.0"
+  note: "推定が計画なしに落ちて起き直ったあと、ok=false（reason=restarted）を
+    出し続ける長さ（D）。過ぎれば他の理由が無いかぎり解除できる"
+
 - name: critical_fault_hold_ms
   unit: ms
   class: b
