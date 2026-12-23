@@ -433,12 +433,15 @@ class TestPinReregister(unittest.TestCase):
 
         # 制御系を起動し直した直後（まっさらな地図の新しい世代）の改名・順番・削除
         self._set_current_map('gen-B')
-        self._ok(self._call_edit(id=ids[0], new_name='改名'))
+        res = self._ok(self._call_edit(id=ids[0], new_name='改名'))
+        # 画面にそのまま出る文。id を入れない（D150）
+        self.assertEqual(res.message, 'ピンを改名しました')
         self._assert_generation('gen-A', '改名')
         req = EditPin.Request(id=ids[1], move=-1)
         self._ok(self._call_service(EditPin, '/onsite/edit_pin', req))
         self._assert_generation('gen-A', '順番')
-        self._ok(self._call_edit(id=ids[1], is_delete=True))
+        res = self._ok(self._call_edit(id=ids[1], is_delete=True))
+        self.assertEqual(res.message, 'ピンを削除しました')
         self._assert_generation('gen-A', '1 件の削除')
         self._ok(self._call_edit(id=ids[0], update_pose=True, x=-3.0, y=-3.5))
         self._assert_generation('gen-B', '登録し直し')
@@ -461,6 +464,7 @@ class TestPinReregister(unittest.TestCase):
         res = self._call_edit(id=_PIN_ID, update_pose=True,
                               x=_NEW_POSE[0], y=_NEW_POSE[1], yaw=_NEW_POSE[2])
         self.assertTrue(res.success, f'resuccess のはず: {res.message}')
+        self.assertEqual(res.message, 'ピンの位置を登録し直しました')
         pin = self._wait_pin_pose(*_NEW_POSE)
         self.assertIsNotNone(pin, '再登録後の pose が /onsite/pins に載らない')
         self.assertEqual(pin.id, _PIN_ID)  # 新しい id を振る変異はここで赤くなる
@@ -471,3 +475,4 @@ class TestPinReregister(unittest.TestCase):
         res = self._call_edit(id='no_such_pin', update_pose=True,
                               x=0.0, y=0.0, yaw=0.0)
         self.assertFalse(res.success)
+        self.assertEqual(res.message, 'ピンが見つかりません')

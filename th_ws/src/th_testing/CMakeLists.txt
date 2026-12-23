@@ -317,6 +317,10 @@ if(BUILD_TESTING)
     TIMEOUT 30)
 
   # 配電盤の順番変更の純ロジック (R-5。th_onsite の純ロジック。ROS2 不要)
+  # 機体から画面へ届く文の言葉（D150・D151）
+  ament_add_pytest_test(test_robot_screen_messages
+    test/test_robot_screen_messages.py
+  )
   ament_add_pytest_test(test_pin_order_core
     test/test_pin_order_core.py
     TIMEOUT 30)
