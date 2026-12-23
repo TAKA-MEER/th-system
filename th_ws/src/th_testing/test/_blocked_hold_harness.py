@@ -21,6 +21,7 @@ Nav2 の代役・UI のトリガ）。`evt.blocked`／`evt.unblocked` は入れ�
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -197,6 +198,7 @@ class BlockedHoldBase(unittest.TestCase):
         self.states: list[tuple[str, str]] = []  # (mode, state) 受信履歴
         self.event_names: list[str] = []
         self.effect_names: list[str] = []
+        self.effects: list[tuple[str, dict]] = []  # (name, args)
         # Nav2 代役の観測
         self.compute_count = 0
         self.follow_goals: list[list[tuple[float, float]]] = []  # 経路xy列
@@ -390,6 +392,7 @@ class BlockedHoldBase(unittest.TestCase):
     def _on_effect(self, msg: StateEffect):
         with self._lock:
             self.effect_names.append(msg.name)
+            self.effects.append((msg.name, json.loads(msg.args_json or '{}')))
 
     def _exec_compute(self, goal_handle):
         req = goal_handle.request

@@ -235,6 +235,14 @@ class PanelProgress:
         first = (NEXT_PANEL, self.order[0])
         if self._start_from_first():
             return first
+        # 盤への経路が塞がれて待つ間は、飛ばせるようにその次の番号（D136）。
+        # 一時停止と走り直しでは向かっていた盤に戻る。
+        if (self.mode == 'PANEL_NAV' and self.state == 'BLOCKED'
+                and self.heading in self._panels):
+            i = self.order.index(self.heading) + 1
+            if i < len(self.order):
+                return (NEXT_PANEL, self.order[i])
+            return (NEXT_HOME, self._home[0] if self._home else '')
         # 開いたときからいる待機場所では、記録の続きを出す。
         if self._is_on_home() and not self._home_from_open:
             return first
