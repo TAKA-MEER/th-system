@@ -39,8 +39,8 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
 from slam_toolbox.srv import DeserializePoseGraph
 from std_msgs.msg import Bool, UInt32
 from std_srvs.srv import SetBool, Trigger
-from th_system_msgs.msg import (FaultStatus, LocalizationHealth, StateEvent,
-                                SystemState)
+from th_system_msgs.msg import (FaultStatus, LocalizationHealth, RouteInfo,
+                                RouteList, StateEvent, SystemState)
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 SLAM_EXECUTABLE = 'map_and_localization_slam_toolbox_node'
@@ -173,6 +173,10 @@ class TestEstimatorCrashNode(unittest.TestCase):
         cls.pub_event = node.create_publisher(StateEvent, '/system/event', 10)
         cls.pub_ui_estop = node.create_publisher(Bool, '/safety/estop_ui', 10)
         cls.pub_hw = node.create_publisher(Bool, '/safety/estop_hw', 10)
+        # REPLAY の入口は教示済みの経路が 1 本要る。
+        cls.pub_routes = node.create_publisher(RouteList, '/route/catalog',
+                                               _LATCHED)
+        cls.pub_routes.publish(RouteList(routes=[RouteInfo(id='r1')]))
         node.create_service(
             SetBool, '/slam_toolbox/set_localization_mode',
             lambda req, res: SetBool.Response(success=True))
