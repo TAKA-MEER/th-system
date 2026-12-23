@@ -55,7 +55,7 @@ test('S-14 はタブを使わず、状態を変えても data-pos の位置が�
   await page.evaluate(() => window.__thSetTestRouteStatus({
     cross_track_m: 0.08, cross_track_max_m: 0.21, target_index: 1,
   }))
-  await expect(page.getByTestId('s14-xtrack')).toContainText('いま 0.08 m')
+  await expect(page.getByTestId('s14-xtrack')).toContainText('ずれ 0.08 m')
   await expect(page.getByTestId('s14-xtrack')).toContainText('最大 0.21 m')
   const posRun = await posMap(page)
 
