@@ -10,16 +10,15 @@ DetailedDesign-transit §1.4（2026-12-15 改定）のとおり:
     角をショートカットするため。機体側の進み具合（advance_index と軌跡に沿った
     先読み）で目標を取る。pure-pursuit の進み判定とランプは
     route_replay_core の関数をそのまま使う。
-  - 残り = min(対象との直線距離, 軌跡に沿った残り)。
-    残り < follow_stop_distance_m で停止、+ follow_resume_band_m 以上で再開。
+  - 残り = min(対象との直線距離, 軌跡に沿った残り)。停止・減速距離は機体前面基準から導く。
     近づいて止まったあとの再開では軌跡を始め直す。
-  - 速度 = min(巡航, √(2・減速・(残り−停止距離))) × max(0, cos(方位差))。
+  - 速度 = min(巡航, √(2・減速度・(残り−停止距離))) × max(0, cos(方位差))。
     cos が 0 以下（真後ろ・真横）なら v=0 でその場旋回（下駄 0.2 は使わない）。
     後退は一切しない。
   - CONFIRM は角速度だけ（v は必ず 0）。許容角の内側では w=0。
-  - 進む方向の扇の中の障害物で停止する。対象の脚は角度と距離の両方が近い
-    点だけを除くため、対象より手前の障害物は除かれない。
-    点が obstacle_min_points 以上で「あり」、塞がれたら直ちに停止し、
+  - 人の軌跡の帯の中で、機体の長方形を clearance だけ広げた経路を走査点と照合し、
+    通れる横ずれを選ぶ。対象の脚は対象位置からの距離で除外する。
+    点が obstacle_min_points 以上で不可、全候補不可なら直ちに停止し、
     unblocked_hold_ms 空いてから再開する（blocked_hold_ms で遅らせない）。
   - 姿勢なし・対象なし・スキャンなしは停止（スキャンの鮮度はノードが見る）。
 """
@@ -39,13 +38,20 @@ Pose2D = Tuple[float, float, float]
 class FollowParams:
     cruise_mps: float = 0.45                 # min(follow_cruise_mps, v_max)（ノードで解決）
     lookahead_m: float = 0.6                 # 軌跡に沿った先読み距離
-    decel_mps2: float = 0.3                  # 制動の減速度（残りベースの速度決定）
+    stop_from_front_m: float = 1.0           # 機体前面から対象まで停止距離
+    slow_from_front_m: float = 1.5           # 機体前面から対象まで減速開始距離
     linear_accel_mps2: float = 0.5           # 前進のランプ
     yaw_rate_rps: float = 0.9                # min(follow_yaw_rate_rps, w_max)（ノードで解決）
     angular_accel_rps2: float = 1.5          # 旋回のランプ
     yaw_gain: float = 2.0                    # 方位差への比例ゲイン
     face_tolerance_rad: float = 0.1          # CONFIRM で「向いた」とみなす許容角
-    stop_distance_m: float = 0.675           # follow_stop_distance_m
+    follow_stop_distance_m: float = 0.675    # A2c で照合する導出下限
+    body_half_length_m: float = 0.275
+    body_length_m: float = 0.55
+    body_width_m: float = 0.55
+    band_margin_m: float = 0.1
+    avoid_clearance_m: float = 0.05
+    band_step_m: float = 0.02
     resume_band_m: float = 0.3               # 停止→再開の帯
     trail_sample_interval_m: float = 0.05    # 軌跡に点を足す最小間隔
     obstacle_stop_distance_m: float = 0.72   # 挙動ノード側の障害物判定距離
@@ -60,6 +66,21 @@ class FollowParams:
     # 発進の加加速度制限（0.5 m/s³）でも 1 秒で 0.08 m 進むので、発進とは区別できる。
     held_ms: int = 1000
     held_move_m: float = 0.02
+
+    @property
+    def stop_distance_m(self) -> float:
+        return self.body_half_length_m + self.stop_from_front_m
+
+    @property
+    def slow_distance_m(self) -> float:
+        return self.body_half_length_m + self.slow_from_front_m
+
+    @property
+    def decel_mps2(self) -> float:
+        span = self.slow_distance_m - self.stop_distance_m
+        if span <= 0.0:
+            return 0.0
+        return self.cruise_mps * self.cruise_mps / (2.0 * span)
 
 
 @dataclass
@@ -123,6 +144,8 @@ class FollowCore:
         self._held_ref: Optional[Tuple[float, float, float]] = None   # (x, y, 時刻 ms)
         self._prev_v = 0.0
         self._prev_w = 0.0
+        self.lateral_offset_m = 0.0
+        self.follow_path: List[Pose2D] = []
 
     # ── 軌跡の管理 ──────────────────────────────────────
     def reset(self) -> None:
@@ -135,6 +158,8 @@ class FollowCore:
         self._held_ref = None
         self._prev_v = 0.0
         self._prev_w = 0.0
+        self.lateral_offset_m = 0.0
+        self.follow_path = []
 
     def begin_run(self, robot_pose: Pose2D, target_abs: Point2D) -> None:
         """RUN に入った時点で軌跡を「機体位置→対象位置」から始め直す。"""
@@ -144,6 +169,8 @@ class FollowCore:
         self._blocked = False
         self._clear_since_ms = None
         self._held_ref = None
+        self.lateral_offset_m = 0.0
+        self.follow_path = []
 
     def add_point(self, target_abs: Point2D) -> None:
         """対象の絶対位置を軌跡に足す（間隔未満なら足さない）。"""
@@ -180,62 +207,162 @@ class FollowCore:
         self.index = best_i
 
     # ── 軌跡に沿った残りと先読み目標 ──────────────────────
-    def _along(self, robot_pose: Pose2D) -> Tuple[float, Point2D]:
-        """添字以降の軌跡について (沿った残り [m], 先読み目標点)。
-
-        残りは機体の射影位置から軌跡の終端までの沿った長さ。
-        目標は射影位置から lookahead_m だけ先（終端まで足りなければ終端）。
-        """
+    def _projection(self, robot_pose: Pose2D):
+        """機体を添字以降の軌跡へ射影し、残距離・射影点・線分を返す。"""
         pts = self.trail
         if not pts:
-            return math.inf, (float(robot_pose[0]), float(robot_pose[1]))
+            return math.inf, (float(robot_pose[0]), float(robot_pose[1])), []
         if len(pts) == 1:
-            return math.hypot(pts[0][0] - robot_pose[0], pts[0][1] - robot_pose[1]), (pts[0][0], pts[0][1])
-        rx, ry = float(robot_pose[0]), float(robot_pose[1])
+            point = (pts[0][0], pts[0][1])
+            return math.hypot(point[0] - robot_pose[0], point[1] - robot_pose[1]), point, []
         start = max(0, min(self.index, len(pts) - 2))
-        # 区間の累積長（添字 start を起点にする）。
-        seg_lens: List[float] = []
-        total = 0.0
-        for i in range(start, len(pts) - 1):
-            seg = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
-            seg_lens.append(seg)
-            total += seg
-        # 機体から一番近い区間への射影で「過ぎた分」を測る。
-        best_along = 0.0
-        best_d2 = math.inf
+        segments = []
         acc = 0.0
-        for j, seg in enumerate(seg_lens):
-            i = start + j
-            px, py, _ = pts[i]
-            nx, ny, _ = pts[i + 1]
-            sx, sy = nx - px, ny - py
-            if seg > 1e-12:
-                t = ((rx - px) * sx + (ry - py) * sy) / (seg * seg)
-                t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
-            else:
-                t = 0.0
-            cx, cy = px + t * sx, py + t * sy
-            d2 = (rx - cx) ** 2 + (ry - cy) ** 2
+        best_d2 = math.inf
+        best_along = 0.0
+        projection = (pts[start][0], pts[start][1])
+        for i in range(start, len(pts) - 1):
+            x0, y0, _ = pts[i]
+            x1, y1, _ = pts[i + 1]
+            length = math.hypot(x1 - x0, y1 - y0)
+            segments.append((x0, y0, x1, y1, length, acc))
+            t = 0.0 if length <= 1e-12 else max(0.0, min(1.0,
+                ((robot_pose[0] - x0) * (x1 - x0) + (robot_pose[1] - y0) * (y1 - y0)) / (length * length)))
+            cx, cy = x0 + t * (x1 - x0), y0 + t * (y1 - y0)
+            d2 = (robot_pose[0] - cx) ** 2 + (robot_pose[1] - cy) ** 2
             if d2 < best_d2 - 1e-12:
                 best_d2 = d2
-                best_along = acc + t * seg
-            acc += seg
-        remaining_along = max(0.0, total - best_along)
-        # 先読み目標: 射影位置から lookahead 先を線形補間する。
-        goal_at = best_along + self.params.lookahead_m
-        acc = 0.0
-        goal = (pts[-1][0], pts[-1][1])
-        for j, seg in enumerate(seg_lens):
-            i = start + j
-            if acc + seg >= goal_at:
-                px, py, _ = pts[i]
-                nx, ny, _ = pts[i + 1]
-                t = 0.0 if seg <= 1e-12 else (goal_at - acc) / seg
-                t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
-                goal = (px + t * (nx - px), py + t * (ny - py))
+                best_along = acc + t * length
+                projection = (cx, cy)
+            acc += length
+        remaining_segments = []
+        relative_start = 0.0
+        for x0, y0, x1, y1, length, segment_start in segments:
+            segment_end = segment_start + length
+            if segment_end <= best_along + 1e-12 or length <= 1e-12:
+                continue
+            t0 = max(0.0, min(1.0, (best_along - segment_start) / length))
+            sx, sy = x0 + t0 * (x1 - x0), y0 + t0 * (y1 - y0)
+            remaining_length = math.hypot(x1 - sx, y1 - sy)
+            remaining_segments.append((sx, sy, x1, y1, remaining_length, relative_start))
+            relative_start += remaining_length
+        return max(0.0, acc - best_along), projection, remaining_segments
+
+    @staticmethod
+    def _point_on_segments(segments, distance: float, fallback: Point2D):
+        for x0, y0, x1, y1, length, start in segments:
+            if length > 1e-12 and distance <= start + length + 1e-12:
+                t = max(0.0, min(1.0, (distance - start) / length))
+                return (x0 + t * (x1 - x0), y0 + t * (y1 - y0)), math.atan2(y1 - y0, x1 - x0)
+        if segments:
+            x0, y0, x1, y1, _, _ = segments[-1]
+            return (x1, y1), math.atan2(y1 - y0, x1 - x0)
+        return fallback, 0.0
+
+    def _along(self, robot_pose: Pose2D) -> Tuple[float, Point2D]:
+        """沿った残りと射影位置から lookahead 先の目標を返す。"""
+        remaining, projection, segments = self._projection(robot_pose)
+        if not segments:
+            return remaining, projection
+        goal, _ = self._point_on_segments(segments, self.params.lookahead_m, projection)
+        return remaining, goal
+
+    @staticmethod
+    def _offset_point(point: Point2D, yaw: float, offset: float) -> Point2D:
+        return (point[0] - math.sin(yaw) * offset,
+                point[1] + math.cos(yaw) * offset)
+
+    def _path_from_projection(self, projection: Point2D, segments, remaining: float,
+                              offset: float = 0.0,
+                              max_length: float | None = None) -> List[Pose2D]:
+        if not segments:
+            if not self.trail:
+                return []
+            x, y = self._offset_point(projection, 0.0, offset)
+            return [(x, y, 0.0)]
+        length = remaining if max_length is None else min(remaining, max(0.0, max_length))
+        step = max(0.005, self.params.band_step_m)
+        out = []
+        distance = 0.0
+        while distance < length:
+            point, yaw = self._point_on_segments(segments, distance, projection)
+            x, y = self._offset_point(point, yaw, offset)
+            out.append((x, y, yaw))
+            distance += step
+        point, yaw = self._point_on_segments(segments, length, projection)
+        x, y = self._offset_point(point, yaw, offset)
+        out.append((x, y, yaw))
+        return out
+
+    def _path_ahead(self, robot_pose: Pose2D, offset: float = 0.0,
+                    max_length: float | None = None) -> List[Pose2D]:
+        remaining, projection, segments = self._projection(robot_pose)
+        return self._path_from_projection(projection, segments, remaining,
+                                          offset, max_length)
+
+    def _candidate_offsets(self) -> List[float]:
+        margin = max(0.0, self.params.band_margin_m)
+        step = max(0.005, self.params.band_step_m)
+        candidates = [0.0]
+        if 1e-9 < abs(self.lateral_offset_m) <= margin + 1e-9:
+            candidates.append(self.lateral_offset_m)
+        n = int(math.floor(margin / step + 1e-9))
+        candidates.extend(v for i in range(1, n + 1) for v in (i * step, -i * step))
+        if margin > n * step + 1e-9:
+            candidates.extend((margin, -margin))
+        ordered = [0.0]
+        if len(candidates) > 1:
+            ordered.append(candidates[1])
+        ordered.extend(sorted(set(candidates) - set(ordered), key=lambda d: (abs(d), d)))
+        return ordered
+
+    def _scan_points_odom(self, robot_pose: Pose2D, angles, ranges,
+                          target_abs: Point2D) -> List[Point2D]:
+        """スキャンの点を odom へ直し、対象の脚と遠すぎる点を除く（1 周期 1 回）。"""
+        p = self.params
+        rx, ry, yaw = robot_pose
+        half_diag = 0.5 * math.hypot(max(0.0, p.body_length_m),
+                                     max(0.0, p.body_width_m))
+        max_dist = (p.obstacle_stop_distance_m + half_diag
+                    + max(0.0, p.avoid_clearance_m)
+                    + max(0.0, p.band_margin_m))
+        c, s = math.cos(yaw), math.sin(yaw)
+        tx, ty = float(target_abs[0]), float(target_abs[1])
+        tol = p.person_exclude_tolerance_m
+        points = []
+        for angle, distance in zip(angles, ranges):
+            if not _finite(angle) or not _finite(distance):
+                continue
+            distance = float(distance)
+            if distance < 0.0 or distance > max_dist:
+                continue
+            bx, by = distance * math.cos(angle), distance * math.sin(angle)
+            ox, oy = rx + bx * c - by * s, ry + bx * s + by * c
+            if math.hypot(ox - tx, oy - ty) <= tol:
+                continue
+            points.append((ox, oy))
+        return points
+
+    def _path_blocked(self, triggers, scan_points: List[Point2D], offset: float) -> bool:
+        if not triggers:
+            return False
+        p = self.params
+        half_l = max(0.0, p.body_length_m) * 0.5 + p.avoid_clearance_m
+        half_w = max(0.0, p.body_width_m) * 0.5 + p.avoid_clearance_m
+        min_points = max(1, int(p.obstacle_min_points))
+        hits = 0
+        for ox, oy in scan_points:
+            for cx, cy, c, s in triggers:
+                dx, dy = ox - cx, oy - cy
+                if abs(dx * c + dy * s) > half_l:
+                    continue
+                if abs(-dx * s + dy * c - offset) > half_w:
+                    continue
+                hits += 1
                 break
-            acc += seg
-        return remaining_along, goal
+            if hits >= min_points:
+                return True
+        return False
 
     def _held_near(self, rx: float, ry: float, remaining: float, pushing: bool,
                    now_ms: float) -> bool:
@@ -317,7 +444,11 @@ class FollowCore:
             return self._ramp(0.0, 0.0, dt_s, "no_scan")
         self._advance(robot_pose)
         direct = math.hypot(float(target_abs[0]) - rx, float(target_abs[1]) - ry)
-        along, goal = self._along(robot_pose)
+        along, projection, segments = self._projection(robot_pose)
+        if segments:
+            goal, goal_yaw = self._point_on_segments(segments, p.lookahead_m, projection)
+        else:
+            goal, goal_yaw = projection, 0.0
         remaining = min(direct, along)
 
         # 近づいて止まったあとの再開では軌跡を始め直す。
@@ -326,7 +457,12 @@ class FollowCore:
                 self.stopped_close = False
                 self.begin_run(robot_pose, target_abs)
                 direct = math.hypot(float(target_abs[0]) - rx, float(target_abs[1]) - ry)
-                along, goal = self._along(robot_pose)
+                along, projection, segments = self._projection(robot_pose)
+                if segments:
+                    goal, goal_yaw = self._point_on_segments(
+                        segments, p.lookahead_m, projection)
+                else:
+                    goal, goal_yaw = projection, 0.0
                 remaining = min(direct, along)
         elif remaining < p.stop_distance_m:
             self.stopped_close = True
@@ -334,23 +470,31 @@ class FollowCore:
         if self.stopped_close:
             return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
 
-        # 障害物（進む方向の扇、対象の脚を除く）。塞がれたら直ちに停止。
-        bearing_goal = math.atan2(goal[1] - ry, goal[0] - rx)
-        direction = normalize_angle(bearing_goal - ryaw)
-        person_angle = person_range = None
-        if target_rel is not None and _valid_xy(target_rel):
-            person_angle = math.atan2(float(target_rel[1]), float(target_rel[0]))
-            person_range = math.hypot(float(target_rel[0]), float(target_rel[1]))
-        blocked_now = count_obstacle_points(
-            scan_angles, scan_ranges, direction, p.obstacle_cone_half_width_rad,
-            p.obstacle_stop_distance_m, person_angle, person_range,
-            p.person_exclude_tolerance_m) >= max(1, int(p.obstacle_min_points))
-        if blocked_now:
+        # 帯の中で通れる横ずれを選ぶ。全候補が不可なら直ちに停止。
+        scan_points = self._scan_points_odom(robot_pose, scan_angles, scan_ranges,
+                                             target_abs)
+        base_path = self._path_from_projection(projection, segments, along, 0.0,
+                                               p.obstacle_stop_distance_m)
+        triggers = [(cx, cy, math.cos(cyaw), math.sin(cyaw))
+                    for cx, cy, cyaw in base_path]
+        chosen = None
+        for offset in self._candidate_offsets():
+            if not self._path_blocked(triggers, scan_points, offset):
+                chosen = offset
+                break
+        if chosen is None:
+            self.follow_path = self._path_from_projection(
+                projection, segments, along, self.lateral_offset_m)
             self._blocked = True
             self._clear_since_ms = None
             if self._held_near(rx, ry, remaining, True, now_ms):
                 return self._ramp(0.0, 0.0, dt_s, "person_close", remaining)
             return self._ramp(0.0, 0.0, dt_s, "obstacle", remaining)
+        self.lateral_offset_m = chosen
+        self.follow_path = self._path_from_projection(
+            projection, segments, along, chosen)
+        goal = self._offset_point(goal, goal_yaw, chosen)
+        bearing_goal = math.atan2(goal[1] - ry, goal[0] - rx)
         if self._blocked:
             if self._clear_since_ms is None:
                 self._clear_since_ms = float(now_ms)

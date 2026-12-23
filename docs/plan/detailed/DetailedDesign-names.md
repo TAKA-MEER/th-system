@@ -460,6 +460,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/scan_filtered` | `sensor_msgs/LaserScan` | 死角マスク済み。costmap・人物追跡用（SLAM は `/scan_slam`。8-g P11） |
 | `/scan_slam` | `sensor_msgs/LaserScan` | 地図作り専用（`slam_toolbox` の入力）。死角マスク済みで、**自律測定（AUTO_MEASURE）の間だけ**跳ね返りの無い光線（inf・NaN・`range_max` 超え。死角を除く）を `no_return_free_range_m` に置き換えたもの。発行者は `lidar_filter`（8-g P11。DetailedDesign-measure §6.9） |
 | `/person/targets` | `PersonTargets` | 候補一覧＋選択中を 1 本に |
+| **`/follow/trail`** | `nav_msgs/Path`（`odom`） | 追従で人の通った軌跡のうち機体の添字から先。発行者 `follow_runner`。reliable, depth 1, 5 Hz（DetailedDesign-transit §1.4.2。2026-12-18） |
+| **`/follow/path`** | `nav_msgs/Path`（`base_link`） | 追従で機体がたどる経路（帯の中でずらした道を含む）。発行者 `follow_runner`。レーダーの描画用。reliable, depth 1, 5 Hz（同上） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 
@@ -563,7 +565,12 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `person_position_sigma_m` | m | **(c)**（`O-c3`） |
 | `blocked_lookahead_m` | m | (b) |
 | **`follow_lookahead_m`** | m | (b) | **軌跡に沿った先読み距離**（WP-TRANSIT-03。暫定値・実機未確認） |
-| **`follow_decel_mps2`** | m/s² | (b) | **残り距離から速度を決める減速度**（リミッタの通常ランプより小さく取る。WP-TRANSIT-03。暫定値・実機未確認） |
+| ~~`follow_decel_mps2`~~ | m/s² | (b) | **廃止**（2026-12-18。減速度は `follow_slow_from_front_m` と `follow_stop_from_front_m` の差から導く。DetailedDesign-transit §1.4） |
+| **`follow_stop_from_front_m`** | m | (b) | **追従の停止距離（機体の前面から対象まで）**。1.0（2026-12-18 ユーザー決定）。中心どうしは `body_half_length_m` を足す。`follow_stop_distance_m` を下回らない（A2c） |
+| **`follow_slow_from_front_m`** | m | (b) | **追従の減速を始める距離（機体の前面から対象まで）**。1.5（2026-12-18 ユーザー決定）。`follow_stop_from_front_m` より大きい |
+| **`follow_band_margin_m`** | m | (b) | **帯の中で避けるときの中心の横ずれの上限（片側）**。0.1（2026-12-18 ユーザー決定。Spec-transit §0.3） |
+| **`follow_avoid_clearance_m`** | m | (b) | **帯の中で避けるとき機体の形から空ける距離**。0.05（2026-12-18 ユーザー決定） |
+| **`follow_band_step_m`** | m | (b) | **帯の中で避ける横ずれの候補の刻み・形を置く間隔**。0.02（暫定値） |
 | **`follow_linear_accel_mps2`** | m/s² | (b) | **追従の前進ランプ**（WP-TRANSIT-03。暫定値・実機未確認） |
 | **`follow_angular_accel_rps2`** | rad/s² | (b) | **追従の旋回ランプ**（WP-TRANSIT-03。暫定値・実機未確認） |
 | **`follow_yaw_gain`** | 1/s | (b) | **方位差への角速度ゲイン**（WP-TRANSIT-03。暫定値・実機未確認） |

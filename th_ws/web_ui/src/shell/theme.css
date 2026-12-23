@@ -393,6 +393,30 @@ table.lst td.r{text-align:right}
 .rv-cand text{fill:var(--mut);font-size:10px}
 .rv-cand.sel .rv-sel{fill:#1a1a1a;font-size:11px} /* 明るい地では濃い文字（旧値 #c8e6c9 は暗い地向け） */
 .rv-cnf{fill:var(--mut);font-size:9px}
+/* 表示範囲（2026-12-18）: レーダーの区画の下端にスライダ。区画の大きさは画面の骨組みが決め、
+   スライダはその内側下端の帯に収める（右列・他の帯は動かさない）。SVG は残りの高さいっぱい。 */
+.radar-card{display:flex;flex-direction:column}
+.radar-card svg.radar{flex:1 1 0;min-height:0;height:auto;touch-action:none}
+.rv-range{display:flex;align-items:center;gap:8px;padding:4px 10px 6px;font-size:12px;color:var(--mut);flex:none}
+.rv-range label{flex:none;font-weight:700}
+.rv-range input[type=range]{flex:1 1 auto;min-width:60px;accent-color:var(--ok)}
+.rv-range-value{flex:none;min-width:3.2em;font-weight:700;color:var(--tx)}
+.rv-ring-label{fill:var(--mut);font-size:9px;pointer-events:none}
+/* 「前」の文字の縁取り。経路の線や点が文字の下を通っても読みにくくしない
+   （塗りの下にパネルの色の太い縁を敷く。候補より上のレイヤに描くことと対）。 */
+.rv-heading-text{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.rv-scan circle{fill:#5a6270;pointer-events:none}
+.rv-scan{pointer-events:none}
+.rv-path{fill:none;stroke:var(--ok);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+.rv-path-dot{fill:var(--ok);pointer-events:none}
+/* 範囲の外の候補の縁の印（三角）。選択中は反転の見た目（候補の丸と同じ濃淡）。 */
+.rv-edge .rv-tri{fill:#808080;stroke:#ffffff;stroke-width:1.5}
+.rv-edge.sel .rv-tri{fill:#1a1a1a;stroke:#ffffff;stroke-width:2}
+/* 縁の印の当たり判定の円は塗らない（.rv-cand circle の灰を上書きする） */
+.rv-cand circle.rv-hit{fill:transparent;stroke:none}
+.rv-cand.sel circle.rv-hit{fill:transparent;stroke:none}
+.rv-edge .rv-num{fill:var(--tx)}
+.rv-edge.sel .rv-num{fill:#1a1a1a}
 
 /* ---------- S-21 試験（WP-UI-07。screens/S21Test.jsx） ---------- */
 /* mockup #clearBar（退避待ちの進捗バー）: .bar.grow.warn の中の <i> で幅を表す。 */

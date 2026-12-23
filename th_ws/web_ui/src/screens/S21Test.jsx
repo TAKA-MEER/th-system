@@ -659,6 +659,7 @@ export default function S21Test({ onExit }) {
                 selectedIndex={personTargets.selected_index}
                 confidence={personTargets.confidence}
                 onSelect={handleSelectTarget}
+                storageKey="s21"
               />
             </div>
           )}
