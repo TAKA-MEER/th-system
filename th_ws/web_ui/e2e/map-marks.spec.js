@@ -169,25 +169,35 @@ test('教示の始点の印は教示再生の始点の印と同じ形', async ({
   expect(a.length).toBe(3)
 })
 
-test('レーダーの機体は実寸で上向き、候補はその手前、文は機体に重ならない', async ({ page }) => {
+test('レーダーの機体は範囲に合わせた実寸で上向き、手前にいてもタップを通し、文は機体に重ならない', async ({ page }) => {
   await page.addInitScript(() => {
     window.__thTestPersonTargets = { candidates: [{ x: 0.2, y: 0 }], selected_index: 0, confidence: 0.9, is_lost: false, lost_reason: '' }
   })
   await gotoScreen(page, 'S10', { mode: 'FOLLOW', state: 'RUN', tracker_enabled: true })
   const foot = page.getByTestId('radar-robot-footprint')
   await expect(foot).toBeVisible()
-  // 外の輪は半径 2 m
-  const ring = await rect(page.locator('.rv-ring').first())
+  // 外の輪の半径が表示範囲
+  const ring = await rect(page.locator('.rv-ring').last())
+  const heading = page.getByTestId('radar-heading-text')
+  for (const m of [1, 10, 3]) {
+    await page.getByTestId('radar-range-slider').fill(String(m))
+    await expect(page.getByTestId('radar-range-value')).toContainText(String(m))
+    const r = await rect(foot)
+    expect(Math.abs(r.w - (ring.w / (2 * m)) * 0.55), `${m} m`).toBeLessThan(0.6)
+    expect(hit(await rect(heading), r), `「前」が機体に重なる: ${m} m`).toBe(false)
+  }
   const f = await rect(foot)
-  expect(Math.abs(f.w - (ring.w / 4) * 0.55)).toBeLessThan(0.6)
   const head = page.getByTestId('radar-robot-head')
   expect(await head.evaluate((el) => {
     const p = el.getPointAtLength(0).matrixTransform(el.getScreenCTM())
     const c = new DOMPoint(0, 0).matrixTransform(el.getScreenCTM())
     return [Math.abs(p.x - c.x) < 0.5, p.y < c.y - 2]
   })).toEqual([true, true])
+  // 機体は最前面。下に隠れた候補も、機体の上から押せる
   expect(await page.evaluate(() => !!(document.querySelector('[data-testid="radar-heading"]')
-    .compareDocumentPosition(document.querySelector('[data-testid="radar-cand-0"]')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
+    .compareDocumentPosition(document.querySelector('[data-testid="radar-cand-0"]')) & Node.DOCUMENT_POSITION_PRECEDING))).toBe(true)
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('[data-testid="radar-cand-0"]'),
+    [f.x + f.w / 2, f.y + f.h / 2])).toBe(true)
   await page.evaluate(() => window.__thSetTestPersonTargets({ candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' }))
   const msg = page.locator('[data-testid="radar-empty"], [data-testid="radar-booting"]')
   await expect(msg).toBeVisible()

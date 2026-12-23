@@ -16,6 +16,9 @@ import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { useTrackerBooting } from '../ros/useTrackerBooting.js'
+import { useScan } from '../ros/useScan.js'
+import { useFollowPath } from '../ros/useFollowPath.js'
+import { scanToPoints } from '../parts/scanToPoints.js'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useRoutePreview } from '../ros/useRoutePreview.js'
@@ -53,6 +56,10 @@ export default function S12TeachFollow({ onFinish }) {
   const personTargets = usePersonTargets(ros)
   // 「起動中…」は人検出を入にしてから最初の検出が届くまでだけ（Spec-webui §3.5）。
   const booting = useTrackerBooting(state?.tracker_enabled, personTargets)
+  // 追従系レーダーの LiDAR 点（/scan_filtered）と、たどる経路（/follow/path）
+  const scan = useScan(ros)
+  const followPath = useFollowPath(ros)
+  const scanPoints = scan ? scanToPoints(scan) : []
   const routeStatus = useRouteStatus(ros)
   const routes = useRouteCatalog(ros)
   const routePreview = useRoutePreview(ros)
@@ -184,6 +191,9 @@ export default function S12TeachFollow({ onFinish }) {
                   booting={booting}
                   onSelect={handleSelectTarget}
                   pad={30}
+                  storageKey="s12"
+                  scanPoints={scanPoints}
+                  pathPoints={followPath}
                 />
               </div>
             </div>

@@ -1085,6 +1085,7 @@ export default function S20Prep() {
                   selectedIndex={personTargets.selected_index}
                   confidence={personTargets.confidence}
                   onSelect={handleSelectTarget}
+                  storageKey="s20"
                 />
               ) : (
                 <TrackerControl

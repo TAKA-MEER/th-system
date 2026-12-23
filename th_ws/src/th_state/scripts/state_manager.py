@@ -42,7 +42,7 @@ from th_state import guards as guards_module
 from th_state.onsite_context import derive_person_ctx, derive_pin_kinds
 from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
                                    OPCHECK_MODE, PREP_MODE, Context, Decision, Effect,
-                                   REPLAY_MODE, StateCore, TEACH_MODES, is_driving,
+                                   ONSITE_NAV_MODES, REPLAY_MODE, StateCore, TEACH_MODES, is_driving,
                                    is_manual_run, manual_run_jog_lease_expired)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
 # 集約して import する（このファイルにモード名リテラルを書かない。N-1）。
@@ -104,6 +104,7 @@ _EFFECT_DESTINATIONS = {
     "cancel_follow_path": "venue_navigator",
     "resume_follow_path": "venue_navigator",
     "replan": "venue_navigator",
+    "change_goal": "venue_navigator",  # SM-3.1.2-164 の行き先の入れ替え
     "measure_goal": "venue_navigator",  # 8-g P5b（SM-3.1.2-121 の目的地）
     "measure_adjust": "measure_adjuster",  # 8-g P3（SM-3.1.2-127・-136 の旋回・並進）
     "start_monitor": "opcheck_runner",
@@ -141,6 +142,10 @@ _MEASURE_CORNER_STALE_MS = 1000
 # ESP32_DISCONNECTED・必須通信系統の断）」。人物追跡は数えない。必須通信系統の断は
 # いまのところこの 2 種で表れる（新しい通信断を足したらここにも足す）。
 _ENTRY_BLOCKING_RECOVERABLE_FAULTS = frozenset({"LIDAR_LOST", "ESP32_DISCONNECTED"})
+
+
+# 行き先の入れ替え後、前の行き先の事象が遅れて届きうる時間。
+_STALE_GOAL_EVENT_MS = 5000
 
 
 def _fault_event_name(active: bool, severity: str) -> str:
@@ -382,6 +387,9 @@ class StateManager(Node):
         # 1b-7 SG-B3: TEACH で最後に選んだ経路（T-TEACH-01 の受理でラッチ。
         # ask_save／ask_save_if_unsaved に route_id として補完する）。
         self._teach_route = {}
+        # SM-3.1.2-164: 行き先の入れ替え・引き直しの通番と、最後に増やした時刻。
+        self._goal_seq = 0
+        self._goal_seq_ms = None
 
         now = self._now_ms()
         self._boot_ms = now
@@ -751,6 +759,22 @@ class StateManager(Node):
                     _dc_replace(e, args={**(e.args or {}),
                                          "route_id": self._teach_route["id"]})
                     if e.name in ("ask_save", "ask_save_if_unsaved") else e
+                    for e in decision.effects))
+
+        # SM-3.1.2-164／-060: 行き先の入れ替え・引き直しには通番を添える。
+        # venue_navigator はそれ以降の evt.blocked／unblocked に同じ通番を付け、
+        # 古い通番（前の行き先の遅れて届いた事象）は _on_event で捨てる。
+        # from_mode は「同じ行き先か」の判定用（状態の配信と effect の到着順は不定）。
+        if decision.accepted and self.mode in ONSITE_NAV_MODES and any(
+                e.name in ("change_goal", "replan") for e in decision.effects):
+            self._goal_seq += 1
+            self._goal_seq_ms = self._now_ms()
+            decision = _dc_replace(
+                decision,
+                effects=tuple(
+                    _dc_replace(e, args={**(e.args or {}), "goal_seq": self._goal_seq,
+                                         "from_mode": self.mode})
+                    if e.name in ("change_goal", "replan") else e
                     for e in decision.effects))
 
         self._apply_effects(decision.effects, requester)
@@ -1185,6 +1209,18 @@ class StateManager(Node):
                 f"(source={msg.source_node}) が来た。名前空間の分離により無視する（§11-7）")
             return
         arg = self._parse_arg_json(msg.arg_json)
+        # SM-3.1.2-164: 前の行き先の塞がれた／空いたが、入れ替えのあとに届いた
+        # ものは捨てる（新しい移動を止めない）。通番の無いもの（0 扱い）は入れ替えを
+        # まだ受け取っていない venue_navigator。期限は venue 側の起動し直しで
+        # 通番が合わなくなったまま捨て続けないため。
+        if (msg.source_node == "venue_navigator"
+                and msg.event in ("evt.blocked", "evt.unblocked")
+                and self._goal_seq_ms is not None
+                and self._now_ms() - self._goal_seq_ms < _STALE_GOAL_EVENT_MS
+                and arg.get("goal_seq", 0) != self._goal_seq):
+            self.get_logger().info(
+                f"前の行き先の {msg.event} が遅れて届いた → 捨てる")
+            return
         # 8-g P8（§6.9）: 塞がれた理由を覚える。理由が無い evt.blocked
         # （試験場内など）は path_blocked。塞がれて止まっている間だけ
         # /measure/status に出るので、unblocked で下ろし直す。

@@ -23,7 +23,7 @@
 #s20 .s20-radar{position:absolute;top:12px;right:12px;width:250px;height:250px;z-index:3;box-sizing:border-box;
   background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}
 #s20 .s20-radar > .card{position:absolute;inset:0;display:flex;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
-#s20 .s20-radar svg.radar{width:100%;height:100%;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
+#s20 .s20-radar svg.radar{width:100%;height:auto;flex:1 1 0;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
 #s20 .s20-radar .tracker-control{flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;font-size:15px;color:var(--mut)}
 
 /* 登録の結果・拒否の理由（#75。S-12・S-13 の .drv-notes の置き場は共通部品のまま、
