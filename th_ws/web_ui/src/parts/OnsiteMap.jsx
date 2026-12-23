@@ -63,6 +63,7 @@ import { markReach } from './robotMark.js'
 import { placeName, NAME_FONT_PX } from './mapNames.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
+import { pinName, hasOwnName } from './pinName.js'
 import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE } from '../i18n/screens.js'
 
 // viewBox の基準の大きさ。実際の viewBox は枠の縦横比に合わせて片方の辺を伸ばす
@@ -683,7 +684,8 @@ export default function OnsiteMap({
       key: `pin-${pin.id}`, pin, x: pin.pose?.position?.x ?? 0, y: pin.pose?.position?.y ?? 0, half: PIN_R,
       outline: [[home ? PIN_TIP.home : PIN_TIP.panel, 0], [-PIN_R, PIN_R], [-PIN_R, -PIN_R], [PIN_R, PIN_R], [PIN_R, -PIN_R]]
         .map(([x, y]) => rotateViewPoint(x, y, 0, 0, deg)),
-      name: pin.name || pin.id, number: home ? null : panelOrderOf(pins, pin.id),
+      // D145・D150: 自動の名前には番号が入っているので、番号を添えるのは付けた名前だけ
+      name: pinName(pin, pins), number: home || !hasOwnName(pin) ? null : panelOrderOf(pins, pin.id),
       testId: `${testId}-map-pin-label-${pin.id}`,
     }
   })

@@ -414,7 +414,7 @@ test('次の配電盤: 機体の値が届くまでは押せず、理由を出す
 test('次の配電盤: HOME は「次の行き先」「待機場所 へ」になり、押すと待機場所へ（select_pin なし）', async ({ page }) => {
   await goto21(page, ATP, { panelProgress: panelProgress('HOME', 'p3', { last: 'p2' }) })
   await expect(nextBtn(page)).toContainText('次の行き先')
-  await expect(nameOf(page)).toHaveText('最後の盤なので 待機場所 へ')
+  await expect(nameOf(page)).toHaveText('最後の地点なので 待機場所 へ')
   await nextBtn(page).click()
   const gotos = (await triggers(page)).filter((c) => c.trigger === 'ui.goto')
   expect(gotos).toHaveLength(1)
@@ -433,7 +433,7 @@ test('次の配電盤: 待機場所ピンが無ければ押せず、理由が出
 
 test('次の配電盤: 測定中（WORKING）は押せず、測定中の理由と「次の配電盤」', async ({ page }) => {
   await goto21(page, { mode: 'AT_PANEL', state: 'WORKING' }, { panelProgress: panelProgress('HOME', 'p3') })
-  await expect(nextBtn(page)).toContainText('次の配電盤')
+  await expect(nextBtn(page)).toContainText('次の地点')
   await expect(nextBtn(page)).not.toContainText('次の行き先')
   await expectUnpressable(nextBtn(page))
   await nextBtn(page).click({ force: true })

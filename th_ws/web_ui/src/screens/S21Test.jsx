@@ -55,6 +55,7 @@ import HelpTip from '../parts/HelpTip.jsx'
 import AutoBrakeDevCard from '../parts/AutoBrakeDevCard.jsx'
 import RadarSelect from '../parts/RadarSelect.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
+import { pinName } from '../parts/pinName.js'
 import LoadingNote from '../parts/LoadingNote.jsx'
 import { useScanOnMap } from '../ros/useScanOnMap.js'
 import attributes from '../generated/attributes.json'
@@ -283,7 +284,7 @@ export default function S21Test({ onExit }) {
     }
   }
 
-  // 「次の配電盤」→ 機体が決めた行き先へそのまま出発。名前を出したのと同じ値（dest）を
+  // 「次の地点」→ 機体が決めた行き先へそのまま出発。名前を出したのと同じ値（dest）を
   // 送る（押してから機体の値が変わっても、表示していた方へ行く）。
   async function handleNextPanel(dest) {
     if (!dest) return
@@ -488,7 +489,7 @@ export default function S21Test({ onExit }) {
   // #77: 一時停止中も移動中と同じ行き先を出す（MOVING_STATES 自体は停止の判定用に変えない）。
   if (arrived && mode === 'PANEL_NAV') {
     // 着いてから向きを合わせている間は「配電盤の前」（D134）。
-    whereText = pathDestPin ? S21_WHERE_AT_PANEL(pathDestPin.name || pathDestPin.id) : ''
+    whereText = pathDestPin ? S21_WHERE_AT_PANEL(pinName(pathDestPin, pins)) : ''
   } else if (arrived && mode === 'SUMMON') {
     whereText = S21_SUMMON_POS
   } else if (arrived && mode === 'HOME_NAV') {
@@ -496,7 +497,7 @@ export default function S21Test({ onExit }) {
   } else if (isNavMode && (MOVING_STATES.includes(stateName)
     || (stateName === 'PAUSE' && ['SUMMON', 'PANEL_NAV', 'HOME_NAV'].includes(mode)))) {
     if (pathDestPin) {
-      whereText = S21_WHERE_TO(pathDestPin.name || pathDestPin.id)
+      whereText = S21_WHERE_TO(pinName(pathDestPin, pins))
     } else if (mode === 'SUMMON') {
       whereText = S21_SUMMON_POS
     } else if (mode === 'HOME_NAV') {
@@ -507,7 +508,7 @@ export default function S21Test({ onExit }) {
   } else if (mode === 'AT_PANEL') {
     // 最後に着いた盤（機体の記録）。押した直後は行き先のピン。
     const cur = destPin ?? pins.find((p) => p.id === panelProgress?.lastId) ?? null
-    whereText = cur ? S21_WHERE_AT_PANEL(cur.name || cur.id) : S21_SELECT_HINT
+    whereText = cur ? S21_WHERE_AT_PANEL(pinName(cur, pins)) : S21_SELECT_HINT
   } else if (mode === 'SUMMON') {
     whereText = S21_SUMMON_POS
   } else if (mode === 'AT_HOME') {
@@ -638,7 +639,7 @@ export default function S21Test({ onExit }) {
           {selectedPin && (
             <div className="card s21-pin-bubble" data-testid="s21-pin-bubble">
               <span className="b sm" data-testid="s21-pin-bubble-name">
-                {selectedPin.name || selectedPin.id}
+                {pinName(selectedPin, pins)}
               </span>
               <HelpTip helpKey="pinGo">
                 <ReasonButton
@@ -812,7 +813,7 @@ export default function S21Test({ onExit }) {
         >
           <span>
             {nextIsHome ? S21_DEST_NEXT_DEST : S21_DEST_NEXT_PANEL}
-            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? (nextIsHome ? S21_DEST_LAST_HOME : `${nextPin.name || nextPin.id} へ`) : '\u00a0'}</small>
+            <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? (nextIsHome ? S21_DEST_LAST_HOME : `${pinName(nextPin, pins)} へ`) : '\u00a0'}</small>
           </span>
         </ReasonButton>
       </HelpTip>
