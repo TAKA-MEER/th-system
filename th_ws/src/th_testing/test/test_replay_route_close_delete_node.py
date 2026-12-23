@@ -9,6 +9,8 @@ state_manager＋route_recorder＋replay_runner を launch_testing で立ち上�
   close の間、速度指令は 0 以外にならない。
 
 PAUSE の間は「使われています」で断られること（close の前）も併せて見る。
+元に戻すと完全に消す（D158）も本物の state_manager の遷移で見る: 非常停止を挟んでも
+戻せて、戻しても再生の途中には戻らない。「終了」と非常停止からの「戻らない」で消える。
 既存の「使用中は断る」は test_route_delete_node.py が持つ。
 
 rclpy 要＝ホスト除外（CLAUDE.md の ROS 試験一覧に載せる）。TIMEOUT 180。
@@ -29,12 +31,13 @@ import launch_testing.actions
 
 from geometry_msgs.msg import Quaternion, Twist
 from nav_msgs.msg import Odometry
+from std_msgs.msg import Bool
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
 
 from th_system_msgs.msg import (RouteList, RouteStatus, StateEvent,
                                 SystemState)
-from th_system_msgs.srv import DeleteRoute, UiTrigger
+from th_system_msgs.srv import DeleteRoute, RestoreRoute, UiTrigger
 
 _OPEN_ID = 'close_me'
 _NEXT_ID = 'next_route'
@@ -122,6 +125,11 @@ class TestReplayRouteCloseDeleteNode(unittest.TestCase):
         self._odom_timer = self.node.create_timer(0.05, self._publish_odom)
         self.cli_trigger = self.node.create_client(UiTrigger, '/system/trigger')
         self.cli_delete = self.node.create_client(DeleteRoute, '/route/delete')
+        self.cli_restore = self.node.create_client(RestoreRoute, '/route/restore')
+        self._trashes = []
+        self.node.create_subscription(RouteList, '/route/trash',
+                                      self._trashes.append, _CATALOG_QOS)
+        self.pub_ui_estop = self.node.create_publisher(Bool, '/safety/estop_ui', 10)
         assert self.cli_trigger.wait_for_service(timeout_sec=15.0), \
             'state_manager が起動していない'
         assert self.cli_delete.wait_for_service(timeout_sec=15.0), \
@@ -263,6 +271,75 @@ class TestReplayRouteCloseDeleteNode(unittest.TestCase):
         assert res.accepted, f'別の経路を選べない: {res.reject_reason_key}'
         assert self._wait_state('REPLAY', 'READY'), \
             '別の経路を選んでも READY にならない'
+
+    # ── D158: 元に戻す・完全に消す ─────────────────────────────
+    def _restore(self, route_id):
+        fut = self.cli_restore.call_async(RestoreRoute.Request(id=route_id))
+        rclpy.spin_until_future_complete(self.node, fut, timeout_sec=10.0)
+        return fut.result()
+
+    def _wait_trash(self, ids, timeout=10.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._spin(0.1)
+            if self._trashes and [r.id for r in self._trashes[-1].routes] == ids:
+                return
+        raise AssertionError(
+            f'/route/trash が {ids} にならない: '
+            f'{[r.id for r in self._trashes[-1].routes] if self._trashes else None}')
+
+    def _wait_mode(self, mode, timeout=10.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._spin(0.1)
+            if self._states and self._states[-1].mode == mode:
+                return
+        raise AssertionError(f'{mode} にならない')
+
+    def _press_estop(self):
+        self.pub_ui_estop.publish(Bool(data=True))
+        self._wait_mode('ESTOP')
+        self.pub_ui_estop.publish(Bool(data=False))
+        self._spin(1.0)
+
+    def test_20_restore_and_purge_with_real_state_manager(self):
+        """test_10 で _OPEN_ID を消し、_NEXT_ID を開いて READY のまま始まる。"""
+        self._wait_trash([_OPEN_ID])
+        # 非常停止を挟んでも残り、戻れる。
+        self._press_estop()
+        self._wait_trash([_OPEN_ID])
+        res = self._trigger('ui.resume_yes')
+        assert res.accepted, res.reject_reason_key
+        self._wait_mode('REPLAY')
+        self._wait_trash([_OPEN_ID])
+        before_mode = (self._states[-1].mode, self._states[-1].state)
+        resp = self._restore(_OPEN_ID)
+        assert resp.success is True, resp.message
+        self._wait_trash([])
+        self._wait_catalog_has(_OPEN_ID)
+        # 戻しても状態は動かない（再生の途中には戻らない）。
+        self._spin(1.0)
+        assert (self._states[-1].mode, self._states[-1].state) == before_mode
+        # 「終了」で完全に消える。
+        assert self._delete(_OPEN_ID).success is True
+        res = self._trigger('ui.finish')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait_state('IDLE', 'NONE')
+        self._wait_trash([])
+        assert os.listdir(os.path.join(_ROUTES_DIR, '.trash')) == []
+        assert self._restore(_OPEN_ID).success is False
+        # 非常停止から「戻らない」で終えたときも消える。
+        res = self._trigger('ui.enter_mode', {'mode': 'REPLAY'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait_state('REPLAY', 'ROUTE_SEL')
+        assert self._delete(_NEXT_ID).success is True
+        self._press_estop()
+        self._wait_trash([_NEXT_ID])
+        res = self._trigger('ui.resume_no')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait_state('IDLE', 'NONE')
+        self._wait_trash([])
+        assert os.listdir(os.path.join(_ROUTES_DIR, '.trash')) == []
 
 
 if __name__ == '__main__':

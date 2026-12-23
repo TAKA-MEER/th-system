@@ -1128,6 +1128,17 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_replay_direction_node
     test/test_replay_direction_node.py
     TIMEOUT 600)
+  # D157〜D159: 消した経路の移動・戻す・完全に消す／地図の小さな絵（ROS2 不要）
+  ament_add_pytest_test(test_route_trash_core
+    test/test_route_trash_core.py
+    TIMEOUT 30)
+  ament_add_pytest_test(test_map_picture_core
+    test/test_map_picture_core.py
+    TIMEOUT 60)
+  # D159: /map_session/venue_map（slam_control をインプロセスで生成。rclpy 要）
+  ament_add_pytest_test(test_venue_map_info_node
+    test/test_venue_map_info_node.py
+    TIMEOUT 120)
   # D114: 削除の純判定（plan_route_delete。ROS2 不要）
   ament_add_pytest_test(test_route_delete
     test/test_route_delete.py
