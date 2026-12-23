@@ -1515,7 +1515,7 @@ const NOTES = {
       '近いピンの押し分けは作らない（地図を拡大できるため。2026-11-15）',
     ],
     opts:[
-      {q:'ヘルプ表示（設定で切り替える想定）', k:['help','on'], v:[[false,'しない'],[true,'する']], why:'<b>2026-11-15 に決定</b>（D19）。マウスはボタンに 0.7 秒重ねると出て、外すと消える。タップは長押しで出て、「×」か枠の外を押すと閉じる。停止│走行・ジョグ・非常停止は長押しの対象外。<b>ヘッダと赤い「停止する」は、ヘルプが出ていても 1 回で効く</b>。ヘッダには絶対に重ねず、停止│走行はなるべく避けて出す。この案の画面では試験（当日）だけ'},
+      {q:'ヘルプ表示（設定で切り替える想定）', k:['help','on'], v:[[false,'しない'],[true,'する']], why:'<b>2026-11-15 に決定</b>（D19。<b>2026-12-23 改定</b> D141）。マウスはボタンに 2 秒重ねると出て、外すと消える。タップは 2 秒の長押しで出て、「×」か枠の外を押すと閉じる。停止│走行・ジョグ・非常停止は長押しの対象外。<b>ヘルプが出ていても、ほかのボタンは 1 回で効く</b>。ヘッダには絶対に重ねず、停止│走行はなるべく避けて出す。この案の画面では試験（当日）だけ'},
       {q:'「中断」の語（別の語の案を残す）', k:['day','abortLabel'], v:[['中断','中断'],['行き先を取り消す','行き先を取り消す'],['選び直す','選び直す']], why:'<b>「中断」のままに決定</b>（D15。語が長いと認識しにくい）。ほかの人には違って見えるかもしれないので、別の語は案として残す'},
     ],
     look:['<b>異常時の画面</b>: 上の「異常（全画面）」を切り替えて、どの画面でも文を読まずに次に何をすればよいか分かるか',
@@ -1664,8 +1664,10 @@ function fit(){
   dev.style.transform=`scale(${sc})`; box.style.width=W*sc+'px'; box.style.height=H*sc+'px'
 }
 /* ---------------- ヘルプ表示（2026-11-15 ユーザー案・未決） ----------------
-   マウス: 重ねて 0.7 秒で出る。外すと消える。
-   タップ: 長押し 0.6 秒で出る（その指を離してもボタンは押されない）。「×」か枠の外を押すと閉じる。
+   2026-12-23 改定（D140〜D142。Spec-webui §3.3.6）: 出すまでを 2 秒にそろえた。説明が出ていてもほかのボタンは 1 回で効く。
+   絵・枠と線・「？」・手順の案内は、このモックアップには描いていない（動く見本は ../img/help-sample.html）。
+   マウス: 重ねて 2 秒で出る。外すと消える。
+   タップ: 長押し 2 秒で出る（その指を離してもボタンは押されない）。「×」か枠の外を押すと閉じる。
    停止│走行（data-nolong）は長押しの対象にしない。非常停止にはヘルプを付けない。 */
 const HELP = {
   motorgraph:['指令と実測','左のグラフが左のクローラ、右が右のクローラ。細い線＝指令・太い線＝実測（エンコーダから求めた速さ）。直近 15 秒で、真ん中の点線が 0（上が前進）。大きな数がいまの実測。'],
@@ -2420,7 +2422,7 @@ function showHelp(el, sticky){
 document.addEventListener('pointerover', e=>{
   if (!S.help.on || e.pointerType!=='mouse') return
   const el=e.target.closest('#dev [data-help]'); if (!el || document.querySelector('#dev .help.sticky')) return
-  clearTimeout(helpT); helpT=setTimeout(()=>showHelp(el,false),700)
+  clearTimeout(helpT); helpT=setTimeout(()=>showHelp(el,false),2000)
 })
 document.addEventListener('pointerout', e=>{
   if (e.pointerType!=='mouse') return
@@ -2430,7 +2432,7 @@ document.addEventListener('pointerout', e=>{
 document.addEventListener('pointerdown', e=>{
   if (!S.help.on || e.pointerType==='mouse') return
   const el=e.target.closest('#dev [data-help]'); if (!el || el.hasAttribute('data-nolong')) return
-  clearTimeout(helpT); helpT=setTimeout(()=>{ helpSwallow=true; showHelp(el,true) },600)
+  clearTimeout(helpT); helpT=setTimeout(()=>{ helpSwallow=true; showHelp(el,true) },2000)
 })
 for (const ev of ['pointerup','pointercancel','pointermove']) document.addEventListener(ev, e=>{
   if (e.pointerType==='mouse') return
@@ -2463,11 +2465,12 @@ document.addEventListener('click', e=>{
   clearTimeout(helpT)
   // 長押しでヘルプを出した指を離しても、ボタンは押されない
   if (helpSwallow){ helpSwallow=false; return }
-  // 出したままのヘルプは「×」か枠の外を押すと閉じる（その 1 回はボタンを押したことにしない）。
-  // ただしヘッダ（非常停止を含む）と赤い「停止する」は対象外で、ヘルプが出ていても 1 回で効く（2026-11-15 決定）
+  // 出したままのヘルプは「×」か枠の外を押すと閉じる。押したのがボタンなら、そのボタンも 1 回で効く（2026-12-23 改定。D141）
   const hb=document.querySelector('#dev .help')
-  if (hb){ const st=hb.classList.contains('sticky')
-    if (e.target.closest('[data-helpclose]') || !e.target.closest('.help')){ closeHelp(); if (st && !e.target.closest('.hdr,.estop-top,.nstop,.go-stop')) return } else return }
+  if (hb){
+    if (e.target.closest('[data-helpclose]')){ closeHelp(); return }
+    if (e.target.closest('.help')) return
+    closeHelp() }
   // 薄いボタンを押したら、そのボタンの理由を出す（D16。区切りは空白。「—」は「一」と紛れる）
   const dz=e.target.closest('#dev [data-why]')
   if (dz && dz.dataset.why && dz.matches('.dis,.off')){
