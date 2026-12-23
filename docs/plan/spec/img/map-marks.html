@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>地図の見本</title>
+<style>*{box-sizing:border-box;font-family:"Noto Sans JP","Yu Gothic UI",sans-serif}body{margin:0;background:#8b93a0;color:#161b22}
+.bar{display:flex;gap:10px;padding:10px 16px;background:#fff;align-items:center;font-size:17px}.bar button{font-size:17px;font-weight:700;padding:9px 16px;border:2px solid #5a6675;border-radius:6px;background:#fff;cursor:pointer}.bar .on{background:#5a6675;color:#fff}
+.two{display:flex;gap:16px;padding:14px 16px;justify-content:center}.two h3{margin:0 0 6px;color:#fff;font-size:20px}svg{display:block;background:#dde2e8;border-radius:8px}</style>
+<div class="bar"><b>見本</b><span id="bs"></span></div>
+<div class="two"><div><h3>いま</h3><svg id="a" width="630" height="460" viewBox="0 0 630 460"></svg></div><div><h3>案</h3><svg id="b" width="630" height="460" viewBox="0 0 630 460"></svg></div></div>
+<script>
+const K=62,HALF=.275*K // 1 m = 62 px（機体は実寸 0.55 m 角）
+const W=[[40,40,590,40],[590,40,590,420],[590,420,40,420],[40,420,40,40],[230,40,230,130],[230,130,330,130],[330,130,330,40],[430,420,430,330],[430,330,590,330]]
+const pins=[{k:'P',x:480,y:120,a:0,n:'盤 A-1',o:1},{k:'P',x:150,y:120,a:-90,n:'盤 A-2',o:2},{k:'H',x:150,y:340,a:-90,n:'待機場所'}]
+const SC=[['旋回しているとき','turn'],['盤の前に着くとき','panel'],['待機場所にいるとき','home'],['教示で記録しているとき','teach']]
+let sc='turn',t0=performance.now(),smp=null
+const lerp=(a,b,u)=>a+(b-a)*Math.max(0,Math.min(1,u)),ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)}
+function pose(t){if(sc=='turn'){const c=t%12;return[330,250,c<5.4?-90+ease(c/5.4)*200:c<6?110:110-ease((c-6)/5.4)*200]}
+ if(sc=='panel'){const c=t%8,u=ease(c/3.5);return[lerp(320,458,u),lerp(250,136,u),lerp(-40,0,ease((c-3)/1.2))]}
+ if(sc=='home')return[150,340,-90]
+ const c=t%9,u=ease(c/7);return u<.5?[lerp(150,360,u*2),300,0]:[360,lerp(300,190,u*2-1),lerp(0,-90,(u-.5)*12)]}
+function cast(p){const o=[];for(let i=0;i<150;i++){const g=i*2.4,r=(p[2]+g)*Math.PI/180,dx=Math.cos(r),dy=Math.sin(r);let m=1e9;for(const[x1,y1,x2,y2]of W){const ex=x2-x1,ey=y2-y1,d=dx*ey-dy*ex;if(Math.abs(d)<1e-9)continue;const s=((x1-p[0])*ey-(y1-p[1])*ex)/d,v=((x1-p[0])*dy-(y1-p[1])*dx)/d;if(s>0&&v>=0&&v<=1&&s<m)m=s}o.push([g,m])}return o}
+const wall=W.map(w=>`<path d="M${w[0]} ${w[1]}L${w[2]} ${w[3]}" stroke="#808080" stroke-width="7" stroke-linecap="square"/>`).join('')
+const floor='<path d="M40 40H230V130H330V40H590V330H430V420H40Z" fill="#fff"/>'
+function pinShape(q){const r=12;return `<g transform="translate(${q.x} ${q.y}) scale(1.25)"><g transform="rotate(${q.a})">${q.k=='H'?`<path d="M${r+6} 0L${r-2} ${-r}H${-r}V${r}H${r-2}Z" fill="#1a1a1a" stroke="#fff" stroke-width="2"/>`:`<rect x="-12" y="-12" width="24" height="24" rx="3" fill="#1a1a1a" stroke="#fff" stroke-width="2"/><path d="M13 -10L24 0L13 10Z" fill="#1a1a1a" stroke="#fff" stroke-width="2"/>`}</g>${q.o?`<text y="4.5" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">${q.o}</text>`:''}</g>`}
+const txt=(x,y,s,an='middle',o=1)=>`<text x="${x}" y="${y}" text-anchor="${an}" font-size="19" font-weight="700" fill="#1a1a1a" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${o}">${s}</text>`
+// 名前の置き場所: 下→上→右→左の順に、機体に重ならない最初の所。いまの所が空いている間は動かさない
+const lab={}
+function place(q,p){const w=(q.n.length*19+(q.o?22:0))/2,c=[[0,42,'middle'],[0,-32,'middle'],[34,7,'start'],[-34,7,'end']].map(([x,y,an])=>({x:q.x+x,y:q.y+y,an}))
+ const box=l=>{const x=l.an=='middle'?l.x-w:l.an=='start'?l.x:l.x-2*w;return[x,l.y-17,x+2*w,l.y+5]}
+ const R=HALF*1.2+2,hit=l=>{const b=box(l);return b[0]<p[0]+R&&b[2]>p[0]-R&&b[1]<p[1]+R&&b[3]>p[1]-R},wl=l=>W.some(([x1,y1,x2,y2])=>{const b=box(l);return Math.max(x1,x2)>=b[0]&&Math.min(x1,x2)<=b[2]&&Math.max(y1,y2)>=b[1]&&Math.min(y1,y2)<=b[3]})
+ const s=lab[q.n]??={i:0,at:-9e9};if(hit(c[s.i])||(s.i&&!hit(c[0]))){let i=c.findIndex(l=>!hit(l)&&!wl(l));if(i>=0&&i!=s.i){s.i=i;s.at=performance.now()}}
+ return{...c[s.i],o:Math.min(1,(performance.now()-s.at)/200)}}
+function route(p,t){const g=document.createElementNS('http://www.w3.org/2000/svg','path');if(sc=='panel')return`M320 250L${458} 136`;if(sc=='teach')return p[1]==300?`M150 300H${p[0]}`:`M150 300H360V${p[1]}`;return''}
+function draw(){const now=performance.now(),t=(now-t0)/1000,p=pose(t);if(!smp||now-smp.at>=500||smp.sc!=sc)smp={at:now,sc,p,c:cast(p)}
+ const pts=(q)=>smp.c.map(([g,m])=>{const r=(q[2]+g)*Math.PI/180;return`<circle cx="${(q[0]+m*Math.cos(r)).toFixed(1)}" cy="${(q[1]+m*Math.sin(r)).toFixed(1)}" r="2.6" fill="#222"/>`}).join('')
+ const d=route(p,t),P=sc=='teach'?[]:pins,h=HALF
+ a.innerHTML=floor+wall+pts(p)+(d?`<path d="${d}" fill="none" stroke="#4caf50" stroke-width="5"/>`:'')+P.map(q=>pinShape(q)+txt(q.x,q.y+42,q.n)).join('')+`<g transform="translate(${p[0]} ${p[1]}) rotate(${p[2]})"><rect x="${-h}" y="${-h}" width="${2*h}" height="${2*h}" fill="none" stroke="#4caf50" stroke-width="2"/><path d="M9 0L-7 -7L-7 7Z" fill="#4caf50" stroke="#fff" stroke-width="1.5"/></g>`
+ b.innerHTML=floor+wall+pts(smp.p)+(d?`<path d="${d}" fill="none" stroke="#4caf50" stroke-width="5"/>`:'')+(sc=='teach'?`<circle cx="150" cy="300" r="9" fill="#fff" stroke="#1a1a1a" stroke-width="4"/>${txt(150,334,'始点')}`:'')+P.map(pinShape).join('')+`<g transform="translate(${p[0]} ${p[1]}) rotate(${p[2]})"><rect x="${-h+.75}" y="${-h+.75}" width="${2*h-1.5}" height="${2*h-1.5}" rx="4" fill="#fff" stroke="#1a1a1a" stroke-width="1.5"/><rect x="${-h+4}" y="${-h+4}" width="${2*h-8}" height="${2*h-8}" rx="2" fill="#1f7a35"/><path d="M9 0L-6 -8L-6 8Z" fill="#fff"/></g>`+P.map(q=>{const l=place(q,p),cov=Math.hypot(p[0]-q.x,p[1]-q.y)<HALF+12;return txt(l.x,l.y,(cov&&q.o?q.o+'　':'')+q.n,l.an,l.o)}).join('')}
+const a=document.getElementById('a'),b=document.getElementById('b')
+bs.innerHTML=SC.map(s=>`<button data-s="${s[1]}">${s[0]}</button>`).join(' ')
+const pick=s=>{sc=s;t0=performance.now();smp=null;for(const k in lab)delete lab[k];document.querySelectorAll('[data-s]').forEach(e=>e.className=e.dataset.s==s?'on':'')}
+document.querySelectorAll('[data-s]').forEach(e=>e.onclick=()=>pick(e.dataset.s));pick('turn')
+;(function f(){draw();requestAnimationFrame(f)})()
+</script>
