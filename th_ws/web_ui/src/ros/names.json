@@ -138,6 +138,7 @@
     "FaultHistory.msg",
     "FaultRecord.msg",
     "FaultStatus.msg",
+    "FollowHold.msg",
     "GoToPanel.srv",
     "LimiterStatus.msg",
     "LinkQuality.msg",

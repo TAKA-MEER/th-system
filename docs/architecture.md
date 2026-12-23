@@ -333,6 +333,7 @@ person_tracker_bridge ─→ /person/targets ─→ follow_runner ← follow_cor
 - 停止・減速は機体前面基準の距離から導く。前面から対象まで 1.0 m で止まり、1.5 m から減速する（`follow_stop_distance_m` を下限とする）。
 - RUN の障害物判定は、人の軌跡の中心から左右 0.1 m まで機体の中心を動かせる帯（全幅 0.75 m = 機体幅 0.55 m＋片側 0.1 m）の中で、機体の長方形＋0.05 m の余裕で走査する。通れる横ずれだけを選び、全候補が塞がれば停止する。人の軌跡 `trail` は維持し、採用した道を先読み目標と `/follow/path` に反映する。
 - `/follow/trail` は odom 上の人の軌跡、`/follow/path` は base_link 上の現在姿勢から見た追従経路。5 Hz・reliable/depth 1 で CONFIRM/RUN/PAUSE 中に出す。
+- `/follow/hold`（`FollowHold`）は止まった理由（`obstacle`／`person_close`／`""`）と、`obstacle` のときの止めている物の点（base_link。対象の脚を除く、近い順に 64 点まで）を画面へ届ける。`CONFIRM`／`RUN` の役の間 5 Hz、理由が変わったらすぐ出し、役から外れたら `""` を 1 回出して黙る。点は `follow_core` が全候補を塞がれたと決めた周期の判定から取る（走り方は変えない）。
 - 人の位置は検出 stamp の odom 姿勢で軌跡へ置く。DR-SPAAM の stamp が 0 の場合は LiDAR スキャン stamp を使う。odom 履歴外は端の姿勢を使い、警告する。
 - 値は `registry.yaml` の `follow_*`（いずれも暫定値・実機未確認）。
 - `bringup.launch.py` では `stage>=4` か `use_stub` のときだけ起動する。

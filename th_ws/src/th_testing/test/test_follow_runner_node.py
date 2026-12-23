@@ -35,7 +35,8 @@ import launch_testing.actions
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy, qos_profile_sensor_data)
 
-from th_system_msgs.msg import PersonTargets, RouteStatus, StateEffect, StateEvent, SystemState
+from th_system_msgs.msg import (FollowHold, PersonTargets, RouteStatus, StateEffect,
+                                StateEvent, SystemState)
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _LAUNCH_DIR = os.path.join(_THIS_DIR, '..', '..', 'th_bringup', 'launch')
@@ -120,6 +121,8 @@ class TestFollowRunnerNode(unittest.TestCase):
                               history=QoSHistoryPolicy.KEEP_LAST)
         self.node.create_subscription(Path, '/follow/trail', self._trails.append, path_qos)
         self.node.create_subscription(Path, '/follow/path', self._paths.append, path_qos)
+        self._holds = []
+        self.node.create_subscription(FollowHold, '/follow/hold', self._holds.append, path_qos)
         self.node.create_subscription(StateEvent, '/system/event', self._events.append, 10)
         self.pub_state = self.node.create_publisher(SystemState, '/system/state', _STATE_QOS)
         self.pub_targets = self.node.create_publisher(PersonTargets, '/person/targets', 10)
@@ -645,6 +648,150 @@ class TestFollowRunnerNode(unittest.TestCase):
         self._spin(0.8)
         assert len(self._lost_events()) == 1, \
             f'入室時の evt が {len(self._lost_events())} 回（1 回だけのはず）'
+
+    # ── 止まった理由 /follow/hold（D147・D148）─────────────
+    def _cluster(self, x, y):
+        ranges = [math.inf] * _N_BEAMS
+        mid = round((math.atan2(y, x) - _ANGLE_MIN) / _ANGLE_INC)
+        for index in (mid - 1, mid, mid + 1):
+            ranges[index % _N_BEAMS] = math.hypot(x, y)
+        return ranges
+
+    def _wait_hold(self, pred, what, timeout=5.0):
+        start = len(self._holds)
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._spin(0.05)
+            for msg in self._holds[start:]:
+                if pred(msg):
+                    return msg
+        tail = [(m.reason, len(m.points)) for m in self._holds[-8:]]
+        raise AssertionError(f'{what} の /follow/hold が来ない（末尾 {tail}）')
+
+    def test_s_hold_obstacle_points_in_base_link_then_clears(self):
+        # 機体は原点に居ない（位置も向きも）。laser→base は 0.25 m 前・+90°。
+        self._odom_pose = (5.0, 3.0, math.pi / 2.0)
+        self._spin(0.3)
+        self._to_running((2.0, 0.0))
+        ranges = [math.inf] * _N_BEAMS
+        for idx in (89, 90, 91):           # laser の -90° 付近 → base の正面
+            ranges[idx] = 0.5
+        self._scan_ranges = ranges
+        msg = self._wait_hold(lambda m: m.reason == 'obstacle' and m.points, '物で停止')
+        assert msg.header.frame_id == 'base_link'
+        assert msg.header.stamp.sec > 0
+        assert len(msg.points) == 3
+        for p in msg.points:
+            assert abs(p.x - 0.75) < 0.01 and abs(p.y) < 0.02, (p.x, p.y)
+        self._scan_ranges = [math.inf] * _N_BEAMS
+        cleared = self._wait_hold(lambda m: m.reason == '', 'どけたあと')
+        assert list(cleared.points) == []
+        # 塞がりが解けて待つ間（0.5 秒）は obstacle のままで点は空。
+        waiting = [m for m in self._holds if m.reason == 'obstacle' and not m.points]
+        assert waiting, '待つ間の obstacle が無い'
+
+    def test_s2_hold_person_close_without_points(self):
+        self._person_xy = (1.0, 0.0)
+        self._set_state('FOLLOW', 'CONFIRM')
+        self._set_state('FOLLOW', 'RUN')
+        msg = self._wait_hold(lambda m: m.reason == 'person_close', '人に近づいて停止')
+        assert list(msg.points) == []
+
+    def test_s3_hold_rate_and_single_release_on_pause_and_mode_change(self):
+        for leave in (('FOLLOW', 'PAUSE'), ('IDLE', 'NONE')):
+            self._scan_frame = 'base_link'
+            self._scan_ranges = [math.inf] * _N_BEAMS
+            self._set_state('FOLLOW', 'SELECT')
+            self._to_running((2.0, 0.0))
+            self._scan_ranges = self._cluster(0.6, 0.0)
+            self._wait_hold(lambda m: m.reason == 'obstacle', '物で停止')
+            start = len(self._holds)
+            self._spin(2.0)
+            n = len(self._holds) - start
+            assert 7 <= n <= 13, f'2 秒で {n} 通（5 Hz のはず）'
+            start = len(self._holds)
+            self._set_state(*leave)
+            self._spin(1.0)
+            after = [m.reason for m in self._holds[start:]]
+            released = [r for r in after if r == '']
+            assert len(released) == 1 and after[-1] == '', f'{leave}: {after}'
+            start = len(self._holds)
+            self._spin(1.0)
+            assert self._holds[start:] == [], f'{leave} のあとも出続けた'
+
+    def test_s4_hold_confirm_and_lost_target_are_empty(self):
+        self._scan_frame = 'base_link'
+        self._scan_ranges = self._cluster(0.6, 0.0)
+        self._set_state('FOLLOW', 'CONFIRM')
+        self._holds.clear()
+        self._spin(1.0)
+        assert self._holds and all(m.reason == '' for m in self._holds)
+        self._set_state('FOLLOW', 'RUN')
+        self._wait_hold(lambda m: m.reason == 'obstacle', '物で停止')
+        self._targets_override = lambda: self.pub_targets.publish(
+            self._target_message(selected_index=-1, is_lost=True))
+        msg = self._wait_hold(lambda m: m.reason == '', '対象の途絶')
+        assert list(msg.points) == []
+        start = len(self._holds)
+        self._spin(0.6)
+        assert all(m.reason == '' for m in self._holds[start:])
+
+    def test_s5_hold_teach_record_waiting_is_empty(self):
+        self._scan_frame = 'base_link'
+        self._scan_ranges = self._cluster(0.6, 0.0)
+        pub = self.node.create_publisher(RouteStatus, '/route/status', 10)
+        timer = None
+        try:
+            self._set_state('TEACH_FOLLOW', 'REC')
+            self._holds.clear()
+            self._spin(1.0)
+            assert self._holds and all(m.reason == '' for m in self._holds), \
+                [m.reason for m in self._holds]
+            timer = self.node.create_timer(
+                0.1, lambda: pub.publish(RouteStatus(points=5)))
+            self._wait_hold(lambda m: m.reason == 'obstacle' and m.points,
+                            '記録中に物で停止', 8.0)
+            # 記録の確認が途絶えたら、古い理由を残さない。
+            timer.cancel()
+            self._wait_hold(lambda m: m.reason == '', '記録の確認の途絶', 4.0)
+        finally:
+            if timer is not None:
+                self.node.destroy_timer(timer)
+            self.node.destroy_publisher(pub)
+
+    def test_s6_hold_reason_change_does_not_wait_for_period(self):
+        # 5 Hz の発行の直後に物を置く。待たずに出すなら次の制御周期（50 ms）
+        # あたりで届き、前の 1 通との間隔は 0.2 秒より短い。
+        self._scan_frame = 'base_link'
+        self._to_running((2.0, 0.0))
+        self._scan_timer.cancel()
+
+        def stamp(m):
+            return m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+
+        def feed(ranges, pred, what):
+            self._scan_ranges = ranges
+            start = len(self._holds)
+            deadline = time.time() + 5.0
+            last_pub = 0.0
+            while time.time() < deadline:
+                if time.time() - last_pub >= 0.02:
+                    self._publish_scan()
+                    last_pub = time.time()
+                rclpy.spin_once(self.node, timeout_sec=0.005)
+                for i in range(start, len(self._holds)):
+                    if pred(self._holds[i]):
+                        return i
+            raise AssertionError(f'{what} が来ない')
+
+        clear = [math.inf] * _N_BEAMS
+        gaps = []
+        for _ in range(5):
+            feed(clear, lambda m: m.reason == '', '空き')
+            feed(clear, lambda m: m.reason == '', '空きの周期の 1 通')
+            i = feed(self._cluster(0.6, 0.0), lambda m: m.reason == 'obstacle', '停止')
+            gaps.append(stamp(self._holds[i]) - stamp(self._holds[i - 1]))
+        assert sum(g < 0.17 for g in gaps) >= 3, gaps
 
     def _set_stop_distance(self, value):
         cli = self.node.create_client(SetParameters, '/follow_runner/set_parameters')
