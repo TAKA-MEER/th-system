@@ -123,11 +123,67 @@ test('別の端末・機体の非常停止は鳴る', () => {
   assert.deepEqual(run([[0, hwItems]]), ['red'])
 })
 
+test('機体の非常停止ボタンは赤を 1 回鳴らし、10 秒ごとの繰り返しにしない（D138）', () => {
+  assert.deepEqual(run([[0, hwItems], [10000, hwItems], [25000, hwItems]]), ['red', null, null])
+  const r = stepBandSound(initialBandSound(), { nowMs: 0, items: hwItems, ready: true })
+  assert.equal(r.nextAtMs, null)
+})
+
+test('音を出せない間に出た機体の非常停止ボタンは、触れた時点で残っていれば 1 回だけ鳴らす', () => {
+  const off = { ready: false }
+  assert.deepEqual(run([[0, [], off], [100, hwItems, off], [5000, hwItems, off],
+    [6000, hwItems], [16000, hwItems], [26000, hwItems]]),
+  [null, null, null, 'red', null, null])
+  // 触れる前に消えたら鳴らさない
+  assert.deepEqual(run([[0, hwItems, off], [1000, [], off], [9000, [], off], [10000, []]]),
+    [null, null, null, null])
+})
+
+test('ほかの赤が残っていれば繰り返しは続き、機体の非常停止ボタンが後から加わったらすぐ 1 回鳴る', () => {
+  const fault = [red('LIDAR_LOST')]
+  const both = [...fault, ...hwItems]
+  assert.deepEqual(run([[0, fault], [3000, both], [12999, both], [13000, both], [23000, both]]),
+    ['red', 'red', null, 'red', 'red'])
+  const fromStart = stateBandItems({ mode: 'ESTOP', estopHw: true, activeFaultTypes: ['LIDAR_LOST'] })
+  assert.deepEqual(run([[0, fromStart], [9999, fromStart], [10000, fromStart], [20000, fromStart]]),
+    ['red', null, 'red', 'red'])
+})
+
+test('ほかの赤が消えて機体の非常停止ボタンだけが残ったら、繰り返しを止めて鳴らし直さない', () => {
+  const fault = [red('LIDAR_LOST')]
+  const both = [...fault, ...hwItems]
+  assert.deepEqual(run([[0, fault], [5000, both], [6000, hwItems], [16000, hwItems], [26000, hwItems]]),
+    ['red', 'red', null, null, null])
+})
+
+test('故障の赤が鳴っている最中に機体の非常停止ボタンが加わっても、音を重ねない', () => {
+  const fault = [red('LIDAR_LOST')]
+  const both = [...fault, ...hwItems]
+  const r = stepBandSound(initialBandSound(), { nowMs: 0, items: fault, ready: true })
+  assert.equal(r.play, 'red')
+  assert.ok(100 < toneMs(TONE_SPECS.red))
+  const r2 = stepBandSound(r.state, { nowMs: 100, items: both, ready: true })
+  assert.equal(r2.play, null)
+})
+
+test('赤の音の途中で加わった機体の非常停止ボタンは、故障が消えても鳴らし直さない', () => {
+  const fault = [red('LIDAR_LOST')]
+  const both = [...fault, ...hwItems]
+  const afterTone = toneMs(TONE_SPECS.red) + 100
+  assert.deepEqual(run([[0, fault], [100, both], [afterTone, hwItems], [afterTone + 10000, hwItems]]),
+    ['red', null, null, null])
+})
+
+test('機体の非常停止ボタンを離して押し直すと、また 1 回鳴らす', () => {
+  assert.deepEqual(run([[0, hwItems], [10000, hwItems], [11000, []], [12000, hwItems], [22000, hwItems]]),
+    ['red', null, null, 'red', null])
+})
+
 test('押したあとも、無関係の故障と機体のボタンは鳴る', () => {
   const withFault = stateBandItems({ mode: 'ESTOP', estopUi: true, activeFaultTypes: ['LIDAR_LOST'] })
   assert.deepEqual(run([[0, uiItems], [100, withFault]], PRESSED), [null, 'red'])
   const withHw = stateBandItems({ mode: 'ESTOP', estopUi: true, estopHw: true })
-  assert.deepEqual(run([[0, uiItems], [100, withHw], [10100, withHw]], PRESSED), [null, 'red', 'red'])
+  assert.deepEqual(run([[0, uiItems], [100, withHw], [10100, withHw]], PRESSED), [null, 'red', null])
   assert.deepEqual(run([[0, [yellow('obstacle')]]], PRESSED), ['yellow'])
 })
 
