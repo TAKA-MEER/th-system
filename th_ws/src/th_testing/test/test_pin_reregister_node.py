@@ -646,6 +646,11 @@ class TestPinReregister(unittest.TestCase):
                 TwoPointPress, '/onsite/two_point',
                 TwoPointPress.Request(purpose='PANEL', index=index))
             self.assertTrue(res.accepted, res.reject_reason_key)
+            # D156: ②を壁の警告で保留した返事にも①の点が入る
+            self.assertTrue(res.has_point)
+            self.assertAlmostEqual(res.x, 0.325, places=5)
+            self.assertAlmostEqual(res.y, 0.5, places=5)
+        self.assertEqual(res.reject_reason_key, 'pin_close_to_wall')
         self.assertIsNotNone(self._wait_active_warning())
         res = self._call_edit(id=pin.id, update_pose=True, x=-3.5, y=0.5)
         self.assertFalse(res.success)
