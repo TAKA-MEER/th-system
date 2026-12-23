@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   radarLabelPlacements, radarTextBox, radarToSvg, radarViewBox, radarCandidateDisplay,
-  radarPxPerM, radarRingDistances, radarRangeForPinch, formatRadarMeters,
+  radarMessageY, radarPxPerM, radarRobot, radarRingDistances, radarRangeForPinch, formatRadarMeters,
   clampRadarRange, parseRadarRange, readRadarRange, writeRadarRange,
   RADAR_CX, RADAR_CY, RADAR_OUTER_PX, RADAR_RANGE_DEFAULT_M,
 } from '../../src/parts/radarGeometry.js'
@@ -159,19 +159,22 @@ test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補で�
     [{ x: 1, y: 0 }, { x: 1, y: -0.7 }], // 右隣がいる正面
     [{ x: 1, y: 0 }, { x: 1, y: 0.7 }], // 左隣がいる正面
   ]
-  for (const cands of cases) {
+  // 機体は実寸なので、範囲で印の大きさが変わる
+  for (const range of [3, 1, 1.5, 10]) for (const cands of cases) {
     // 表示位置（範囲外は縁の印の位置）でラベルを置く
     const coords = cands.map((c) => {
-      const d = radarCandidateDisplay(c.x, c.y, 3)
+      const d = radarCandidateDisplay(c.x, c.y, range)
       return [d.sx, d.sy]
     })
     const vb = radarViewBox(30).split(' ').map(Number)
     const bounds = { minX: vb[0], minY: vb[1], maxX: vb[0] + vb[2], maxY: vb[1] + vb[3] }
     const { selected, confidence } = radarLabelPlacements(coords, 0, {
-      selectedText: '対象', confidenceText: '信頼度 92%', bounds,
+      selectedText: '対象', confidenceText: '信頼度 92%', bounds, rangeM: range,
     })
-    const heading = radarTextBox(RADAR_CX, RADAR_CY - 26, 'middle', '前', 11)
-    const robot = { x1: RADAR_CX - 14, y1: RADAR_CY - 24, x2: RADAR_CX + 14, y2: RADAR_CY + 12 }
+    const mark = radarRobot(range)
+    const heading = radarTextBox(RADAR_CX, mark.headingY, 'middle', '前', 11)
+    const robot = { x1: RADAR_CX - mark.reach, y1: RADAR_CY - mark.reach, x2: RADAR_CX + mark.reach, y2: RADAR_CY + mark.reach }
+    assert.ok(!overlaps(heading, robot), `「前」が機体と重なる: ${range} m`)
     const others = coords.slice(1).map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 }))
     for (const [name, p] of [['selected', selected], ['confidence', confidence]]) {
       assert.ok(p, `${name} が無い: ${JSON.stringify(cands)}`)
@@ -182,5 +185,17 @@ test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補で�
         `${name} が枠外: ${JSON.stringify(cands)} ${p.slot} ${JSON.stringify(p.box)}`)
     }
     assert.ok(!overlaps(selected.box, confidence.box), `selected と confidence が重なる: ${JSON.stringify(cands)}`)
+  }
+})
+
+test('機体の印は範囲に合わせた実寸で、「前」と候補が無いときの文がどの範囲でも重ならない', () => {
+  for (let range = 1; range <= 10; range += 0.1) {
+    const { half, reach, headingY } = radarRobot(range)
+    assert.ok(Math.abs(half * 2 - 0.55 * radarPxPerM(range)) < 1e-9, `実寸でない: ${range}`)
+    assert.ok(reach >= half)
+    assert.ok(headingY + 2.2 <= CY - reach, `「前」: ${range}`)
+    const box = radarTextBox(CX, radarMessageY(range), 'middle', '試験員が検出されていません', 11)
+    assert.ok(box.y1 >= CY + reach, `文が機体に重なる: ${range}`)
+    assert.ok(box.y2 <= CY + RADAR_OUTER_PX, `文が外の輪を出る: ${range}`)
   }
 })

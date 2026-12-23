@@ -446,9 +446,9 @@ table.lst td.r{text-align:right}
 .rv-range input[type=range]{flex:1 1 auto;min-width:60px;accent-color:var(--ok)}
 .rv-range-value{flex:none;min-width:3.2em;font-weight:700;color:var(--tx)}
 .rv-ring-label{fill:var(--mut);font-size:9px;pointer-events:none}
-/* 「前」の文字の縁取り。経路の線や点が文字の下を通っても読みにくくしない
+/* 「前」と、候補が無いときの文の縁取り。経路の線や点が文字の下を通っても読みにくくしない
    （塗りの下にパネルの色の太い縁を敷く。候補より上のレイヤに描くことと対）。 */
-.rv-heading-text{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.rv-heading-text,.rv-msg{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .rv-scan circle{fill:#5a6270;pointer-events:none}
 .rv-scan{pointer-events:none}
 .rv-path{fill:none;stroke:var(--ok);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
@@ -1466,8 +1466,6 @@ table.lst td.r{text-align:right}
 /* ---- S-30 始業点検のモーターの図（モックアップ .fig.mot・.arrows・.dirb・.mgs。UIR-F4） ----
    4 方向の矢印は 96 px 四方・間 10、角に方向の結果の印（0.8 倍）。右に左右の車輪のグラフ（高さ 150）。
    中身は pbody の高さいっぱいに広げ、図は上下の中央（モックアップの .fig は flex:1） */
-/* 機体の絵の色（モックアップ .theme-light.col-jis の --robot・--robot-fp） */
-#s30{--robot:var(--ok);--robot-fp:rgba(31,122,53,.16)}
 #s30 [data-testid="s30-body"]{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px}
 #s30 .fig{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:28px}
 #s30 .fig.mot{gap:24px;justify-content:space-around}

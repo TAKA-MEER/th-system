@@ -11,6 +11,7 @@
 // topic name lives here without going through names.json's dictionary gate.
 import { useEffect, useRef, useState } from 'react'
 import { quatToYaw } from '../mapGeometry.js'
+import { stampSec } from '../parts/scanPose.js'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 
@@ -72,7 +73,7 @@ export function useOdomPose(ros) {
       if (!odom?.pose?.pose) return
       const p = odom.pose.pose.position
       const q = odom.pose.pose.orientation
-      setPose({ x: p.x, y: p.y, yaw: quatToYaw(q) })
+      setPose({ x: p.x, y: p.y, yaw: quatToYaw(q), t: stampSec(odom.header) })
     })
     return () => {
       topicRef.current?.unsubscribe()
