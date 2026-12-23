@@ -436,8 +436,12 @@ export const S14_PROCEED = 'この経路で進む'
 export const S14_PROCEED_NO_ROUTE = '記録した経路がありません'
 export const S14_PROCEED_NO_SELECT = '経路を選んでください'
 export const S14_DELETE = '削除'
-export const S14_DELETE_ARMED = 'もう一度押すと削除'
 export const S14_DELETE_FAILED = (message) => message || '削除できませんでした'
+// D158: 名前は行の幅で省くので、文は 2 つに分ける
+export const S14_DELETED_NAME = (name) => `「${name}」を`
+export const S14_DELETED = '削除しました'
+export const S14_UNDO = '元に戻す'
+export const S14_UNDO_FAILED = (message) => message || '元に戻せませんでした'
 export const S14_POSE_TITLE = '初期姿勢'
 export const S14_POSE_LOCALIZE = '初期姿勢を推定しています…'
 export const S14_POSE_LOCALIZE_TIMEOUT =
@@ -653,6 +657,9 @@ export const S20_RESUME_HINT = '機体を待機場所に置いてから押して
 export const S20_START_MAPPING = '地図作成を開始'
 export const S20_ENTRY_REMAINING = (n) => `前回の試験場内地図とピン（${n} 件）が残っています`
 export const S20_PIN_COUNT = (n) => `ピン ${n} 件`
+// D159: 会場地図の入口（S-20・S-21）
+export const VENUE_PREV = '前回の会場地図'
+export const VENUE_SAVED_AT = (t) => `${t} に保存`
 export const S20_RESERVED_NOTE = '追従走行の予約'
 export const S20_ORDER_START = '順番を決める'
 export const S20_ORDER_COUNT = (n, total) => `順番 ${n} / ${total}`

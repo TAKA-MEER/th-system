@@ -1,0 +1,39 @@
+/* parts/routeList.css — 経路の一覧の行・選んだ経路の地図・会場地図の小さな絵（Spec-webui §3.6・§3.7・§3.10。
+   見本 docs/plan/spec/img/route-list.html）。 */
+
+/* 行（中身は parts/RouteRow.jsx）。長い名前・大きい文字でも高さを変えない */
+.rr{flex:none;display:flex;align-items:center;gap:12px;width:100%;height:76px;min-height:0;box-sizing:border-box;margin:0;padding:0 10px;
+  border:1px solid var(--bd-hi);border-radius:6px;background:var(--panel);color:var(--tx);box-shadow:0 1px 3px #0000001f;
+  font:inherit;text-align:left;justify-content:flex-start;cursor:pointer;overflow:hidden}
+.rr.on{background:var(--sel-bg);border-color:var(--sel-bg);color:var(--sel-tx)}
+.rr-thumb{flex:none;box-sizing:border-box;background:#fff;border:1px solid var(--bd);border-radius:4px}
+.rr-text{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.rr-name{display:flex;align-items:center;gap:8px}
+.rr-name > b{flex:1;min-width:0;font-size:calc(var(--fs) * 1.19);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rr-meta{display:flex;align-items:center;gap:1em;font-size:calc(var(--fs) * .94);font-weight:400;white-space:nowrap}
+.rr-tag{flex:none;border:1.5px solid var(--warn);border-radius:999px;padding:0 7px;background:#fff;color:var(--warn-tx);white-space:nowrap;
+  font-size:13px;font-weight:700}
+/* 録り直しの 1 回目（黄の「もう一度押すと上書き」） */
+.rr-armed{flex:none;background:var(--jis-y);color:#161b22;border-radius:4px;padding:8px 10px;font-size:max(15px,var(--fs));font-weight:700;white-space:nowrap}
+.rr.danger{background:var(--panel);border:2px solid var(--jis-y);padding:0 9px}
+.rr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* 選んだ経路の大きな地図 */
+.rmap{position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:6px;background:var(--map-unk)}
+.rmap > svg{position:absolute;inset:0;display:block;width:100%;height:100%}
+.rmap-name{font-size:15px;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;fill:#161b22;text-anchor:middle}
+.rmap-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:calc(var(--fs) * 1.19)}
+/* 地図の画像の無い経路の 1 行。地図に重ねるので、ボタンの位置は動かない */
+.rmap > .note{position:absolute;left:8px;right:8px;bottom:8px;margin:0;text-align:left}
+
+/* 会場地図のカード（S-20 の入口・S-21）: 左に絵、右に語とボタン。絵が無ければ右だけ */
+.vm-card{display:flex;align-items:center;gap:18px}
+.vm-card.has-map{width:718px}
+.vm-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.vm-map{flex:none;display:block;border-radius:6px;background:var(--map-unk)}
+.vm-card.has-info{text-align:left}
+.vm-head b{display:block;font-size:calc(var(--fs) * 1.25);font-weight:800}
+.vm-head span{font-size:calc(var(--fs) * 1.06)}
+.vm-card.has-info .btn{white-space:normal;line-height:1.25;padding:4px 12px}
+.vm-card.has-info .btn > span{word-break:auto-phrase}
+.vm-card .reason-wrap{flex:1;min-width:0}

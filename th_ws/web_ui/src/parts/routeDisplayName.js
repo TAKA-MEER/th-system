@@ -23,23 +23,21 @@ function isGeneratedId(id) {
   return typeof id === 'string' && (MS_RE.test(id) || STAMP_RE.test(id))
 }
 
+const isBlank = (name) => name == null || String(name).trim() === ''
+
+// 名前なしの経路で、名前（「名前なし 12/16 17:19」）に日時が入っているか
+export function isUnnamedWithDate(route) {
+  const { id, name } = route ?? {}
+  return isGeneratedId(id) && (name === id || isBlank(name))
+}
+
 export function routeDisplayName(route) {
   const id = route?.id
-  const name = route?.name
-  const emptyName = name == null || String(name).trim() === ''
-  if (name === id && isGeneratedId(id)) {
+  if (isUnnamedWithDate(route)) {
     const d = dateFromId(id)
     const mm = String(d.getMinutes()).padStart(2, '0')
     return `${ROUTE_UNNAMED_LABEL} ${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${mm}`
   }
-  if (emptyName) {
-    if (isGeneratedId(id)) {
-      const d = dateFromId(id)
-      const mm = String(d.getMinutes()).padStart(2, '0')
-      return `${ROUTE_UNNAMED_LABEL} ${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${mm}`
-    }
-    // 生成形でない id しか無いときは従来どおり id を出す
-    return id ?? ''
-  }
-  return name
+  // 生成形でない id しか無いときは id を出す
+  return isBlank(route?.name) ? (id ?? '') : route.name
 }

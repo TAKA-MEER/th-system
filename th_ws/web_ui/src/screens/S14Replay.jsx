@@ -1,7 +1,8 @@
 // screens/S14Replay.jsx — S-14, 教示再生 (SCREEN_NAMES.S14 in i18n/screens.js).
 // Spec-webui.md §3.7。型「走らせる」（RunLayout）。タブは無い。
 //
-// 入口は主表示の中央のカード（経路の一覧・「この経路で進む」）。進む向き（始点へ│終点へ。
+// 入口は主表示の中央のカード（左に経路の一覧と削除・元に戻す、右に選んだ経路の地図と
+// 「この経路で進む」。D157・D158）。進む向き（始点へ│終点へ。
 // D130）は機体が位置から決め、右列 ③ で切り替える（画面は機体の /route/status を映すだけ）。
 // 主表示は OnsiteMap（地図・経路・始点・終点・機体。読み込み中は地図の上）。
 // 右列 ① 確度の印／ずれ／終点、② 停止│再生、③ 完全グローバル・進む向き・再生速度・
@@ -16,13 +17,18 @@
 //           RUN --(evt.arrived)--> PAUSE、PAUSE --ui.route_select--> LOCALIZE（選び直す）
 //           PAUSE --ui.route_close--> ROUTE_SEL（開いている経路の削除の確定。#47）
 //           * --ui.finish--> IDLE（終了）
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useRouteDelete } from '../ros/useRouteDelete.js'
-import ArmedButton from '../parts/ArmedButton.jsx'
+import { useRouteTrash } from '../ros/useRouteTrash.js'
+import { useSelectedRouteMap } from '../ros/useSelectedRouteMap.js'
+import { sortRoutes } from '../parts/routeList.js'
+import { hasPicture } from '../parts/mapPicture.js'
+import RouteRow from '../parts/RouteRow.jsx'
+import RoutePane from '../parts/RoutePane.jsx'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
 import { useRoutePreview } from '../ros/useRoutePreview.js'
 import { useOdomPose } from '../ros/useOdomPose.js'
@@ -49,10 +55,10 @@ import {
   S14_SELECT_TITLE, S14_EMPTY, S14_DIR_TITLE, S14_DIR_TO_START, S14_DIR_TO_END,
   S14_DIR_REASON_RUN, S14_DIR_REASON_SEARCHING, S14_DIR_REASON_UNDECIDED, S14_PROCEED, S14_PROCEED_NO_ROUTE, S14_PROCEED_NO_SELECT,
   S14_POSE_PAUSE, S14_POSE_PAUSE_RESUMABLE,
-  S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE, S14_NO_MAP_TAG, S14_NO_MAP_LINE,
+  S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE,
   S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON,
   S14_END, S14_START_LABEL,
-  S14_DELETE, S14_DELETE_ARMED, S14_DELETE_FAILED,
+  S14_DELETE, S14_DELETE_FAILED, S14_DELETED_NAME, S14_DELETED, S14_UNDO, S14_UNDO_FAILED,
   S14_MAP_LOADING, S14_LOADING_CHIP, S14_QUALITY_SEARCHING, S14_POSE_LOCALIZE_TIMEOUT,
   S14_XTRACK_TITLE, S14_XTRACK_EMPTY, S14_XTRACK_VALUE,
   S21_WHERE_REMAIN,
@@ -96,10 +102,13 @@ export default function S14Replay({ onFinish }) {
   const [reselecting, setReselecting] = useState(false)
   const [speedRatio, setSpeedRatio] = useState(REPLAY_SPEED_RATIOS.mid)
   useReplaySpeedPublisher(ros, speedRatio)
-  const { deleteRoute } = useRouteDelete()
-  const [deleteMsg, setDeleteMsg] = useState(null)
-  const [deleting, setDeleting] = useState(false)
-  const deletingRef = useRef(false)
+  const { deleteRoute, restoreRoute } = useRouteDelete()
+  const trash = useRouteTrash(ros)
+  const undoRoute = trash[0] ?? null
+  // 削除・元に戻すの途中か（editing）と、失敗の理由（editMsg）
+  const [editing, setEditing] = useState(false)
+  const [editMsg, setEditMsg] = useState(null)
+  const editingRef = useRef(false)
   // 削除の途中で状態が ROUTE_SEL になるのを待つため、最新の状態・status を引く。
   const stateNameRef = useRef(null)
   const routeStatusRef = useRef(null)
@@ -114,16 +123,33 @@ export default function S14Replay({ onFinish }) {
     if (stateName !== 'PAUSE' && stateName !== 'READY') setReselecting(false)
   }, [stateName])
 
-  // #80: 経路が 1 件だけなら初めから選んでおく。選んだ経路が一覧から消えたら
-  // （削除で 2→1 件など）残りの 1 件を選び直し、消えた id を残さない。
-  // 2 件以上で選択が無いときは自動で選ばない。
+  // 選んだ経路は id で持ち、いまの一覧から引く。地図・「この経路で進む」・「削除」は必ずこの
+  // selected を使う（並びが変わっても、別の経路に効かない）。一覧から消えた経路は選んでいない扱い。
+  const selected = routes.find((r) => r.id === selectedId) ?? null
+  const selectedMap = useSelectedRouteMap(ros, selecting ? selected : null)
+
+  // #80: 画面を開いたとき経路が 1 件だけなら選んでおく。決めるのは開いたときの 1 回だけで、
+  // 消した直後（戻せる経路がある間）は残りが 1 件でも選ばない（D158）。
+  const openedRef = useRef(false)
   useEffect(() => {
-    if (routes.length === 1) {
-      if (selectedId !== routes[0].id) setSelectedId(routes[0].id)
-    } else if (selectedId != null && !routes.some((r) => r.id === selectedId)) {
-      setSelectedId(null)
-    }
-  }, [routes, selectedId])
+    if (openedRef.current || !routes.received || !trash.received) return
+    openedRef.current = true
+    if (routes.length === 1 && trash.length === 0) setSelectedId((cur) => cur ?? routes[0].id)
+  }, [routes, trash])
+
+  // 元に戻した経路が一覧の見えない所にあれば、見える所まで一覧だけを動かす
+  const listRef = useRef(null)
+  const [restoredId, setRestoredId] = useState(null)
+  const restoredShown = restoredId != null && selected?.id === restoredId
+  useLayoutEffect(() => {
+    if (!restoredShown) return
+    setRestoredId(null)
+    const list = listRef.current
+    const row = list?.querySelector('[aria-checked="true"]')
+    if (!row) return
+    const top = row.offsetTop - list.offsetTop
+    list.scrollTop = Math.min(top, Math.max(list.scrollTop, top + row.offsetHeight - list.clientHeight))
+  }, [restoredShown])
 
   const qualityView = localizeQualityView(routeStatus?.localize_quality)
   const qualityText = localizeQualityText(qualityView.level)
@@ -173,9 +199,14 @@ export default function S14Replay({ onFinish }) {
   }
 
   async function handleProceed() {
-    if (selectedId == null || !routes.some((r) => r.id === selectedId)) return
-    setDeleteMsg(null)
-    await fire('ui.route_select', { id: selectedId })
+    if (!selected) return
+    setEditMsg(null)
+    await fire('ui.route_select', { id: selected.id })
+  }
+
+  function pick(id) {
+    setSelectedId(id)
+    setEditMsg(null)
   }
 
   // D130: 向きの切り替え。画面の選択は機体の値（/route/status）が変わるまで動かさない。
@@ -189,61 +220,54 @@ export default function S14Replay({ onFinish }) {
     }
   }
 
-  // D114: 選んだ経路の削除（二段階は ArmedButton。2 回目だけ機体へ送る）。
-  // 成功したら一覧（/route/catalog）が作り直されて消える。失敗したら message を出す。
+  // D158: 選んだ経路の削除（1 回押し）。機体は戻せる所へ移すだけで、一覧（/route/catalog）から消える。
   // #47: 選んだのがいま開いている経路で一時停止中なら、先に ui.route_close を
   // 送って ROUTE_SEL になるのを見てから（上限 3 秒。来なければ失敗）削除する。
-  // 別の経路の削除では再生を終えない。処理の間は二重に送らない。
-  async function handleDelete() {
-    if (selectedId == null || deletingRef.current) return
-    const id = selectedId
-    deletingRef.current = true
-    setDeleting(true)
-    setDeleteMsg(null)
+  // 別の経路の削除では再生を終えない。
+  async function deleteSelected(id) {
+    const closeFirst = shouldCloseOpenRoute(
+      id, routeStatusRef.current?.current?.id ?? null, stateNameRef.current)
+    if (!closeFirst) return deleteRoute(id)
+    const closeRes = await sendTrigger('ui.route_close')
+    if (!closeRes?.accepted || !await waitForRouteSel(() => stateNameRef.current)) return null
+    // 閉じた直後は、機体側が新しい状態を受け取る前に削除が届いて「使われています」と
+    // 断られることがある。そのときだけ短い間隔で呼び直す（合計 2 秒以内）。
+    return deleteWithInUseRetry(deleteRoute, id)
+  }
+
+  // 削除と元に戻すは 1 つずつ。処理の間は、一覧の操作のボタンを押せない。
+  async function oneAtATime(call, failedText, onDone) {
+    if (editingRef.current) return
+    editingRef.current = true
+    setEditing(true)
+    setEditMsg(null)
     try {
-      const closeFirst = shouldCloseOpenRoute(
-        id, routeStatusRef.current?.current?.id ?? null, stateNameRef.current)
-      if (closeFirst) {
-        let closeRes
-        try {
-          closeRes = await sendTrigger('ui.route_close')
-        } catch {
-          setDeleteMsg(S14_DELETE_FAILED(''))
-          return
-        }
-        if (!closeRes?.accepted) {
-          setDeleteMsg(S14_DELETE_FAILED(''))
-          return
-        }
-        const arrived = await waitForRouteSel(() => stateNameRef.current)
-        if (!arrived) {
-          setDeleteMsg(S14_DELETE_FAILED(''))
-          return
-        }
-      }
-      let res
-      try {
-        // 開いている経路を閉じた直後は、機体側が新しい状態を受け取る前に
-        // 削除が届いて「使われています」と断られることがある。そのときだけ
-        // 短い間隔で呼び直す（合計 2 秒以内）。
-        res = closeFirst
-          ? await deleteWithInUseRetry(deleteRoute, id)
-          : await deleteRoute(id)
-      } catch {
-        setDeleteMsg(S14_DELETE_FAILED(''))
-        return
-      }
-      if (res?.success) {
-        // 削除した経路は一覧から消える。選択も外す（消えたものを選んだままにしない）。
-        // 一覧に留まる（メインメニューへは抜けない）。
-        setSelectedId(null)
-      } else {
-        setDeleteMsg(S14_DELETE_FAILED(res?.message))
-      }
+      const res = await call().catch(() => null)
+      if (res?.success) onDone(res)
+      else setEditMsg(failedText(res?.message))
     } finally {
-      deletingRef.current = false
-      setDeleting(false)
+      editingRef.current = false
+      setEditing(false)
     }
+  }
+
+  function handleDelete() {
+    if (!selected) return
+    const { id } = selected
+    // 消したら何も選ばない。待つ間に選び直していたら、その選択は残す
+    oneAtATime(() => deleteSelected(id), S14_DELETE_FAILED,
+      () => setSelectedId((cur) => (cur === id ? null : cur)))
+  }
+
+  // 戻すのは、画面が「戻す」と見せている経路（違えば機体が断る）。一覧に戻ったら選んだ状態になる
+  function handleUndo() {
+    if (!undoRoute) return
+    const { id } = undoRoute
+    oneAtATime(() => restoreRoute(id), S14_UNDO_FAILED, (res) => {
+      const back = res.id || id
+      setSelectedId(back)
+      setRestoredId(back)
+    })
   }
 
   async function handleGlobalLocalize() {
@@ -270,8 +294,6 @@ export default function S14Replay({ onFinish }) {
     endLabel: S14_END,
   } : null
 
-  // 地図の画像が無い経路の印は、読み込んだ経路（/route/status の has_map）だけで分かる。
-  // 一覧のほかの経路は機体が送っていないので作らない（値を出さない）。
   // D139: 右列 ① は向かう端と残り。残りは機体が経路に沿って数えた値だけを出す
   // （負・未受信・古い機体では数字を作らない）。ずれは地図の左上に出し続ける。
   const driving = stateName === 'RUN' || stateName === 'PAUSE'
@@ -285,9 +307,14 @@ export default function S14Replay({ onFinish }) {
     ? S14_XTRACK_VALUE(routeStatus.cross_track_m, routeStatus.cross_track_max_m)
     : S14_XTRACK_EMPTY
 
-  const currentNoMap = routeStatus?.has_map === false
-    && routeStatus?.current?.id != null
-  const selectedNoMap = currentNoMap && selectedId === routeStatus?.current?.id
+  // 地図の画像が無い経路か。分かるのは、一度選んだ経路（/route/preview の返事）と、いま開いて
+  // いる経路（/route/status の has_map）だけ。分からない経路には印を付けない。
+  function isNoMap(r) {
+    if (!r) return false
+    const seen = selectedMap.of(r)
+    if (seen) return !hasPicture(seen.picture)
+    return routeStatus?.has_map === false && routeStatus?.current?.id === r.id
+  }
 
   // D130: 着くと向きは反対に切り替わるので、着いた端の語は機体の arrived_end で決める。
   const arrivedLabel = routeStatus?.arrived_end === 'start' ? S14_START_LABEL : S14_END
@@ -296,7 +323,7 @@ export default function S14Replay({ onFinish }) {
   useHeaderChip(stateName === 'PAUSE' && arrived ? arrivedLabel
     : (loadingOnly ? S14_LOADING_CHIP : null))
   const currentRouteSrc = routeStatus?.current
-    ?? routes.find((r) => r.id === selectedId)
+    ?? selected
     ?? routes.find((r) => r.id === routeStatus?.current?.id)
     ?? null
   const currentRouteName = currentRouteSrc
@@ -350,73 +377,87 @@ export default function S14Replay({ onFinish }) {
       )}
       {selecting && (
         <div className="card s14-select-card" data-mc="entry-card" data-testid="s14-select-card">
-          <h3>{S14_SELECT_TITLE}</h3>
           {empty ? (
-            <div className="note" data-testid="s14-empty">{S14_EMPTY}</div>
+            <div className="s14-list-empty" data-testid="s14-empty">{S14_EMPTY}</div>
           ) : (
-            /* D120: 経路の一覧だけをスクロールする。進む・削除は下の固定の区画にある。 */
-            <div className="rtl rtl-list" data-mc="entry-list" data-testid="s14-route-list">
-              {routes.map((r) => (
+            /* D120: 経路の一覧だけをスクロールする。進む・削除・元に戻すは動かない。 */
+            <div ref={listRef} className="s14-list" role="radiogroup" aria-label={S14_SELECT_TITLE} data-mc="entry-list" data-testid="s14-route-list">
+              {sortRoutes(routes).map((r) => (
                 <div
                   key={r.id}
                   role="radio"
-                  aria-checked={selectedId === r.id}
+                  aria-checked={selected === r}
                   tabIndex={0}
-                  className={`rt${selectedId === r.id ? ' on' : ''}`}
+                  className={`rr${selected === r ? ' on' : ''}`}
                   data-testid={`s14-select-${r.id}`}
-                  onClick={() => { setSelectedId(r.id); setDeleteMsg(null) }}
+                  onClick={() => pick(r.id)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
-                      setSelectedId(r.id)
-                      setDeleteMsg(null)
+                      pick(r.id)
                     }
                   }}
                 >
-                  <span>{routeDisplayName(r)}</span>
-                  {currentNoMap && r.id === routeStatus?.current?.id && (
-                    <span className="tagx" data-testid="s14-route-no-map">{S14_NO_MAP_TAG}</span>
-                  )}
-                  <small>{`${r.length_m != null ? r.length_m.toFixed(2) : '--'} m`}</small>
+                  <RouteRow route={r} noMap={isNoMap(r)} />
                 </div>
               ))}
             </div>
           )}
-          <div className="s14-fixed" data-mc="entry-fixed">
-          {selectedNoMap && (
-            <div className="note mt" data-testid="s14-select-no-map">{S14_NO_MAP_LINE}</div>
-          )}
+          <RoutePane
+            route={selected}
+            preview={selectedMap.preview}
+            noMap={isNoMap(selected)}
+            emptyText={empty ? null : S14_PROCEED_NO_SELECT}
+          />
+          <div className="s14-del" data-mc="entry-fixed">
+            <HelpTip helpKey="s14-delete">
+              <button
+                type="button"
+                className="btn"
+                data-testid="s14-delete"
+                disabled={disabledAll || !selected || editing}
+                onClick={handleDelete}
+              >
+                {S14_DELETE}
+              </button>
+            </HelpTip>
+            {undoRoute && (
+              <>
+                <span className="s14-deleted" role="status" data-testid="s14-deleted">
+                  <span>{S14_DELETED_NAME(routeDisplayName(undoRoute))}</span>
+                  {S14_DELETED}
+                </span>
+                <HelpTip helpKey="s14-undo">
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="s14-undo"
+                    disabled={disabledAll || editing}
+                    onClick={handleUndo}
+                  >
+                    {S14_UNDO}
+                  </button>
+                </HelpTip>
+              </>
+            )}
+            {/* 失敗の理由。ボタンのすぐ上に重ね、ボタンも一覧も動かさない。次の操作か、押すと消える */}
+            {editMsg && (
+              <div className="note" role="alert" data-testid="s14-delete-msg" onClick={() => setEditMsg(null)}>{editMsg}</div>
+            )}
+          </div>
           <HelpTip helpKey="s14-proceed">
             <ReasonButton
               className="s14-proceed"
               data-testid="s14-proceed"
-              disabled={disabledAll || empty || !routes.some((r) => r.id === selectedId) || deleting}
-              reason={disabledAll || deleting ? null
-                : (empty ? S14_PROCEED_NO_ROUTE
-                  : (!routes.some((r) => r.id === selectedId) ? S14_PROCEED_NO_SELECT : null))}
+              disabled={disabledAll || !selected || editing}
+              reason={disabledAll || editing ? null
+                : (empty ? S14_PROCEED_NO_ROUTE : (!selected ? S14_PROCEED_NO_SELECT : null))}
               reasonTestId="s14-proceed-reason"
               onClick={handleProceed}
             >
               {S14_PROCEED}
             </ReasonButton>
           </HelpTip>
-          <HelpTip helpKey="s14-delete">
-            {/* key={selectedId}: 別の経路を選んだら 1 回目の状態は戻る。経路が
-                選ばれていない間は押せない（disabled）。 */}
-            <ArmedButton
-              key={selectedId ?? 'none'}
-              className="s14-delete"
-              testId="s14-delete"
-              idleLabel={<>{S14_DELETE}</>}
-              armedLabel={<>{S14_DELETE_ARMED}</>}
-              disabled={disabledAll || empty || selectedId == null || deleting}
-              onConfirm={handleDelete}
-            />
-          </HelpTip>
-          {deleteMsg && (
-            <div className="note warn" role="alert" data-testid="s14-delete-msg">{deleteMsg}</div>
-          )}
-          </div>
         </div>
       )}
     </div>

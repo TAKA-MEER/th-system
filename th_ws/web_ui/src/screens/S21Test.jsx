@@ -25,7 +25,9 @@ import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useParamsOverrides } from '../ros/useParamsOverrides.js'
 import { useSetFlag, TRACKER_FLAG } from '../ros/useSetFlag.js'
-import { useOnsitePins } from '../ros/useOnsitePins.js'
+import { useOnsitePinsState } from '../ros/useOnsitePins.js'
+import { useVenueMapInfo } from '../ros/useVenueMapInfo.js'
+import VenueMapCard from '../parts/VenueMapCard.jsx'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { usePersonStatus } from '../ros/usePersonStatus.js'
 import { useScan } from '../ros/useScan.js'
@@ -136,7 +138,8 @@ export default function S21Test({ onExit }) {
       setTrackerErr(UNKNOWN_REASON_LABEL)
     }
   }
-  const pins = useOnsitePins(ros)
+  const { pins, mapId: pinsMapId } = useOnsitePinsState(ros)
+  const venueMap = useVenueMapInfo(ros)
   // D126・D127: 着いた配電盤と次の行き先は機体が決める（表示して送るだけ）。
   const panelProgress = usePanelProgress(ros)
   const personTargets = usePersonTargets(ros)
@@ -535,6 +538,7 @@ export default function S21Test({ onExit }) {
     <>
       {!mapOpened && (
         <div className="card" data-testid="s21-map-gate">
+          <VenueMapCard info={venueMap} pins={pins} pinsMapId={pinsMapId}>
           <div className="note" data-testid="s21-map-gate-msg">{S21_OPEN_VENUE_HINT}</div>
           <div className="note mut" data-testid="s21-map-gate-how">{S21_OPEN_VENUE_HOW}</div>
           {venueBusy ? (
@@ -567,6 +571,7 @@ export default function S21Test({ onExit }) {
               )}
             </>
           )}
+          </VenueMapCard>
         </div>
       )}
 
