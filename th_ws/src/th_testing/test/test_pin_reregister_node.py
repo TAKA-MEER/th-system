@@ -361,6 +361,13 @@ class TestPinReregister(unittest.TestCase):
         self.assertAlmostEqual(saved[2], y, places=6)
         self.assertAlmostEqual(saved[3], yaw, places=3)
 
+    def test_a_rereg_without_map_is_accepted(self):
+        """地図が無い間は新規の登録と同じ扱い（壁を測れないので止めない）。
+        /map を出す試験より先に走る必要がある（名前順で最初）。"""
+        res = self._rereg(_PIN_ID, (1.2, 0.5))
+        self.assertTrue(res.success, res.message)
+        self.assertFalse(self._warning_active())
+
     def test_b_rereg_on_wall_rejected(self):
         pin = self._new_panel()
         before, ids = self._snapshot(pin.id), self._ids()
@@ -454,10 +461,10 @@ class TestPinReregister(unittest.TestCase):
         res = self._register_map_tap((-3.0, 0.5), (-3.0, 1.5), kind='HOME')
         self.assertTrue(res.success, res.message)
         self.assertIsNotNone(self._wait_until(lambda: self._pin(res.pin.id)))
-        home = res.pin.id
+        home, name = res.pin.id, self._pin(res.pin.id).name
         res = self._rereg(home, self._NEAR)
         self.assertTrue(res.success, f'待機場所 0.6 m が拒否された: {res.message}')
-        self._assert_pose(home, 0.325, 0.5, 0.0, 'test_home')
+        self._assert_pose(home, 0.325, 0.5, 0.0, name)
 
     def test_b_rename_and_reorder_do_not_judge_walls(self):
         pin = self._new_panel()
