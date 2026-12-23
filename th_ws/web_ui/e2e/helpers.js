@@ -497,3 +497,14 @@ export async function gotoScreenWithManualTelemetry(page, screen, state, telemet
   }, { s: state, scr: screen, t: telemetry })
   await page.goto('/')
 }
+
+// 自動ブレーキが止める距離（obstacle_limiter の obstacle_floor_distance_m）を種で与える。
+// 近い物の縁・距離・黄の点はこれを読めたときだけ出る（D137）。goto より前に呼ぶ。
+export async function stubStopDistance(page, floorM = 0.575) {
+  await page.addInitScript((f) => {
+    window.__thTunableStubs = {
+      ...(window.__thTunableStubs ?? {}),
+      obstacle_limiter: { values: { obstacle_floor_distance_m: f } },
+    }
+  }, floorM)
+}

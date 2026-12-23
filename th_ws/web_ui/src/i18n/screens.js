@@ -329,6 +329,9 @@ export const S11_AUTO_BRAKE_CONFIRM_YES = 'OFF にする'
 export const S11_AUTO_BRAKE_CONFIRM_NO = 'やめる'
 export const S11_APPROACH_WARNING = '障害物に近づいています（自動ブレーキ OFF のため減速しません）'
 // 接近警告の距離は機体の外形（一番近い面）から（A-17）。d は m。
+// 機体のまわりの図の近い物（D137）
+export const S11_NEAR_CM = (d) => `${Math.round(d * 100)} cm`
+export const S11_NEAR_UNREADY = '近い物の表示は準備中'
 export const S11_APPROACH_WARN = (d) => `機体から前方 ${Math.round(d * 100)} cm に障害物（警告）`
 export const S11_APPROACH_WARN_AROUND = (d) => `機体の周囲から ${Math.round(d * 100)} cm に障害物（警告）`
 export const S11_REAR_TITLE = '後退'
