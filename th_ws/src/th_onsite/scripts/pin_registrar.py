@@ -707,6 +707,12 @@ class PinRegistrar(Node):
         return response
 
     # ── /onsite/two_point (TwoPointPress) ─────────────────
+    @staticmethod
+    def _set_point(response, p1):
+        """返事に①の記録点を入れる（D156。画面の仮のピンの位置）。"""
+        response.has_point = True
+        response.x, response.y = float(p1[0]), float(p1[1])
+
     def _on_two_point(self, request, response):
         purpose = request.purpose
         index = request.index
@@ -742,6 +748,7 @@ class PinRegistrar(Node):
             self._p1 = tm
             response.accepted = True
             response.reject_reason_key = ''
+            self._set_point(response, tm)
             self.get_logger().info(f'P1 記録 (map {tm[0]:.3f}, {tm[1]:.3f})')
             return response
 
@@ -765,6 +772,8 @@ class PinRegistrar(Node):
 
         yaw = two_point_yaw(self._p1[0], self._p1[1], tm[0], tm[1])
         self._yaw = yaw
+        # 下の register_ok を受けた place_pin が _p1 を消すので、先に返事へ入れる
+        self._set_point(response, self._p1)
         response.accepted = True
         response.yaw = float(yaw)
         response.reject_reason_key = ''

@@ -200,6 +200,17 @@ class TestPrepRegisterCancel(unittest.TestCase):
         self._spin(0.5)   # begin_two_point が pin_registrar に届くまで
         res = self._press(1)
         assert res.accepted, f'1 点目が記録されない: {res.reject_reason_key}'
+        # D156: 返事の位置は記録した点（機体は原点・無回転なので対象の位置のまま）
+        self._assert_point(res, 1.0, 0.0)
+        return res
+
+    def _assert_point(self, res, x, y):
+        assert res.has_point, '記録した点が返っていない'
+        assert abs(res.x - x) < 1e-6 and abs(res.y - y) < 1e-6, f'({res.x}, {res.y})'
+
+    def _assert_no_point(self, res):
+        assert not res.has_point and res.x == 0.0 and res.y == 0.0, \
+            f'拒否なのに点がある ({res.has_point}, {res.x}, {res.y})'
 
     def test_a_cancel_returns_to_mapping_without_pin(self):
         before = self._pins
@@ -215,6 +226,7 @@ class TestPrepRegisterCancel(unittest.TestCase):
         res = self._press(2)
         assert not res.accepted, 'やめたのに 2 点目が受け付けられた（1 点目が残っている）'
         assert res.reject_reason_key == 'no_pending', res.reject_reason_key
+        self._assert_no_point(res)
 
         self._spin(1.5)
         assert self._pins == before, f'やめたのにピンが増えた ({before} → {self._pins})'
@@ -226,8 +238,18 @@ class TestPrepRegisterCancel(unittest.TestCase):
         self._person(2.0, 0.0)
         res = self._press(2)
         assert res.accepted, f'2 点目が受け付けられない: {res.reject_reason_key}'
+        # ②の返事も①の点（②の点 (2, 0) ではない）
+        self._assert_point(res, 1.0, 0.0)
         assert self._wait('PREP', 'MAPPING'), f'登録で MAPPING へ戻らない ({self._ms()})'
         end = time.time() + 6.0
         while self._pins == before and time.time() < end:
             self._spin(0.1)
         assert self._pins == before + 1, f'対照でピンが立たない ({before} → {self._pins})'
+
+    def test_c_too_close_has_no_point(self):
+        self._start_register()
+        self._person(1.05, 0.0)
+        res = self._press(2)
+        assert res.reject_reason_key == 'two_point_too_close', res.reject_reason_key
+        self._assert_no_point(res)
+
