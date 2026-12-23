@@ -10,7 +10,8 @@
 //   - コストマップの「入れない所」: 薄い灰（内接・致死のセルだけ。costmapPixels.js）
 //   - 進むの色（緑）: 経路・行き先の輪。機体は経路に紛れないよう濃い緑（形は robotMark.js）
 //   - 注意の黄: 経路が塞がれた所（BLOCKED の円）・近い点
-//   - 中立の色（黒・白）: ピン・追跡中の人・タップの印。選んでいるものは反転
+//   - 中立の色（黒・白）: ピン・追跡中の人。選んでいるものは反転
+//   - 青: 登録する前の仮のピンだけ（D152）
 //
 // 緑・黄はモックアップ（docs/plan/spec/mockup/index.html の col-jis）の
 // --route/--robot/--dest（#5cc477）と --jis-y（#ffd100）に合わせた。
@@ -27,6 +28,7 @@ export const ROBOT_FILL = '#1f7a35' // 機体の塗り＝濃い緑（D146。縁�
 export const MAP_WARN = '#ffd100' // 注意の黄（塞がれた所の円）
 export const MAP_PIN = '#1a1a1a' // ピン・人の中立の塗り（黒）
 export const MAP_PIN_EDGE = '#ffffff' // ピン・人の縁（白）
+export const MAP_PLACE = '#1f4f96' // 仮のピン（D152。まだ登録していないので、登録済みの黒と違う色）
 // 着いたことのある配電盤の塗り（D126・案A）。白い番号との明度比は 4.5:1 以上。
 export const MAP_PIN_VISITED = '#6b7380'
 

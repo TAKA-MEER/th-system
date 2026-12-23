@@ -13,7 +13,7 @@
 // 点群＝壁より濃い灰（減速が始まる距離より近い点は注意の黄）／
 // コストマップは「入れない所」（Nav2 の値 99・100 のセル）だけ薄い灰／
 // 経路・行き先の輪＝進むの色（緑）／機体＝濃い緑の四角に白い三角（parts/robotMark.js）／BLOCKED の円＝注意の黄（点線の縁）／
-// ピン・追跡中の人・タップの印は中立の色、選んでいるものは反転。
+// ピン・追跡中の人の印は中立の色、選んでいるものは反転。仮のピン（D152）だけ青。
 // 色の正本は parts/mapColors.js。
 // ラスタは canvas putImageData → dataURL を <image> に描くため、S-13/S-14 の
 // RoutePreview と同じ occupancyGridToPixels() を使う（見た目・行反転規則を一致させる）。
@@ -35,8 +35,8 @@
 // toolsClassName / toolsStyle で親から渡せる（既定は右下）。
 import { useContext, useEffect, useRef, useState } from 'react'
 import {
-  canvasToWorld, onsiteMapTransform, yawToSvgDeg, quatToYaw,
-  MAP_ROTATE_STEP_DEG, unrotateViewPoint, unrotateDelta, panelOrderOf,
+  onsiteMapTransform, yawToSvgDeg, quatToYaw,
+  MAP_ROTATE_STEP_DEG, unrotateDelta, panelOrderOf,
   rotateViewPoint, svgViewScale, scaleBarMeters, clearRectOutside, jogFollowView,
 } from '../mapGeometry.js'
 import {
@@ -60,6 +60,11 @@ import RouteArrows from './RouteArrows.jsx'
 import HelpTip from './HelpTip.jsx'
 import RobotMark from './RobotMark.jsx'
 import { markReach } from './robotMark.js'
+import PlacePinMark from './PlacePinMark.jsx'
+import { hitTestPin, handleViewPos, viewToWorld } from './placePin.js'
+import {
+  handleOffset, PLACE_PIN_HIT, PLACE_HANDLE_HIT, PLACE_HANDLE_LEN, PLACE_TAP_SLOP, PLACE_GRAB_SLOP, PLACE_EDGE,
+} from './placeHandle.js'
 import { placeName, NAME_FONT_PX } from './mapNames.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import './mapTools.css'
@@ -83,18 +88,14 @@ const PIN_TIP = { panel: PIN_R + 12, home: PIN_R + 6 }
 // 始点の印（画面の px）: 緑の丸・白い縁・細い黒の線の外側
 const START_R = { dot: 7, edge: 9.5, line: 10.5 }
 
+// 登録し直しの間の、元のピンの濃さ（仮のピンと見分ける）
+const PIN_DIM = 0.4
+
 // 手動操作パネル（W-6）で追っている間、この距離（viewBox の単位）より短い指の
 // 揺れは「地図を動かした」と数えない（地図を押しただけで追うのをやめない）。
 const JOG_PAN_SLOP = 4
 
-// SG-C7 (1b-11): ドラッグ中の読み値。yaw だけでなく x, y (m) も出す
-// （Spec-onsite.md §3.7）。保存される yaw はバックエンドが計算し直すので目安。
-function dragReadout(startW, curW) {
-  const deg = Math.round((Math.atan2(curW[1] - startW[1], curW[0] - startW[0]) * 180) / Math.PI)
-  return `x=${startW[0].toFixed(2)} y=${startW[1].toFixed(2)} ${deg}°`
-}
-
-// 机体の四角の半辺（SVG ピクセル）。実寸 0.55 m 角を地図の倍率で描く。
+// 機体の四角の半辺（SVG ピクセル）。実寸 0.55 m 角を地図の倍率で描く。
 function robotHalfPx(t) {
   const mPerPx = t.view ? t.view.mPerPx : 1 / 24
   return ROBOT_HALF_M / mPerPx
@@ -122,15 +123,13 @@ export default function OnsiteMap({
   // D130: plannedPath の順を「進む向き」として矢印を出す（S-14）。
   routeArrows = false,
   testId,
-  // brief-MAPTAP-FRONTEND: 地図タップ登録（方式C）。Spec-onsite.md §3.7。
-  // tapMode の間だけ地図背景への press→drag→release をタップ登録ジェスチャー
-  // として受け付け、release 時に onTapConfirm(tap1, tap2)（map frame [m]）を
-  // 1 回だけ呼ぶ。previewPose は親が確定待ちの候補を描かせるための pose。
-  tapMode = false,
-  onTapConfirm = null,
-  // #76: ドラッグの長さが下限より短い間だけ true を親へ知らせる（親が案内を出す）。
-  tapMinSpacingM = null,
-  onTapDragShort = null,
+  // 地図に仮のピンを置く登録（D152）。null でない間だけ、地図を押すと仮のピンが立ち、
+  // ピンと丸をつまめる。{ pin, near, number, locked, act }（parts/usePlacePin.js）。
+  // locked の間（機体の返事や 3 択を待つ間）は仮のピンを見せたまま動かさない。
+  place = null,
+  // 登録し直しの間、元のピンを薄くする（id）。
+  dimPinId = null,
+  // 壁から離して登録したときのピンの位置（D62）。
   previewPose = null,
   // §3.10: 地図の向きを変えられるのは試験準備だけ。「左へ回す」「右へ回す」で
   // 15° ずつ。回すのは表示だけで、ピンや経路の座標は変えない。
@@ -251,23 +250,6 @@ export default function OnsiteMap({
   const jogOpen = !!useContext(JogPanelContext)?.isOpen
   const [jogView, setJogView] = useState(null)
   const [clearRect, setClearRect] = useState(null) // 枠に対する割合
-  // ジェスチャー中のドラッグ表示（viewBox 座標）。release で消える。
-  const [drag, setDrag] = useState(null)
-  const dragShortRef = useRef(false)
-  const reportDragShort = (lenM) => {
-    if (tapMinSpacingM == null || !onTapDragShort) return
-    const short = lenM < tapMinSpacingM
-    if (short !== dragShortRef.current) {
-      dragShortRef.current = short
-      onTapDragShort(short)
-    }
-  }
-  const resetDragShort = () => {
-    if (dragShortRef.current) {
-      dragShortRef.current = false
-      onTapDragShort?.(false)
-    }
-  }
   const svgRef = useRef(null)
   // ピンと名前の大きさは画面上の大きさで固定する（§6.1: 当たり判定 60 論理 px・
   // 名前 15 px 以上。地図の表示倍率に引きずられないよう逆倍率をかける）。
@@ -355,6 +337,7 @@ export default function OnsiteMap({
   const stopM = stopFromEdge(useStopDistance(ros, Array.isArray(scanPoints) && scanPoints.length > 0))
   const trail = useMapTrail(trailId, robotPose)
   const panRef = useRef(null)
+  const grabRef = useRef(null) // 仮のピンをつまんでいる指 { id, part, start, off, moved, offset }
   // 実機確認（2026-09-15）: 同時に押されているポインタ（タッチ）を pointerId ごとに
   // 保持し、2本になったらピンチズームへ切り替える。1本の間はタップジェスチャー／パン。
   const pointersRef = useRef(new Map())
@@ -373,8 +356,10 @@ export default function OnsiteMap({
     ...(extentPoints ?? []),
     ...trail.hull.map(([x, y]) => ({ x, y })),
   ]
+  // 「全体表示」には仮のピンも入れる（置いた・動かしただけでは合わせ直さない）
+  const fitPoints = place?.pin ? [...usePoints, { x: place.pin.x, y: place.pin.y }] : usePoints
   const fit = () => fitCamera({
-    mapData, points: usePoints, robot, rotDeg, frame, k: displayK, marks,
+    mapData, points: fitPoints, robot, rotDeg, frame, k: displayK, marks,
     avoid: avoid.map(([x, y, w, h]) => ({ x: x * vbW, y: y * vbH, w: w * vbW, h: h * vbH })),
   })
   // 合わせ直すきっかけ。走っているだけでは変わらないものだけを並べる。
@@ -437,11 +422,16 @@ export default function OnsiteMap({
   const hasMap = !!(mapUrl && t.view)
   const following = jogOpen ? !jogView && canFollow : !!follow && canFollow
 
-  // tapMode を抜けたらジェスチャー途中の表示を捨てる。
+  // 登録をやめた・終わったら、つまんでいた指を忘れる
+  const placing = place != null
   useEffect(() => {
-    if (!tapMode) { setDrag(null); resetDragShort() }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tapMode])
+    if (!placing) grabRef.current = null
+  }, [placing])
+  // 地図・しきい値・表示の向きが変わったら、自分で回していない仮のピンの向きを決め直す
+  const placeAct = place?.act
+  useEffect(() => {
+    placeAct?.({ type: 'refresh' }, rotDeg)
+  }, [placeAct, mapData, place?.params, rotDeg])
 
   // ブラウザの clientX/clientY → SVG viewBox 座標。
   //
@@ -470,15 +460,72 @@ export default function OnsiteMap({
     return clientToViewBox(e.clientX, e.clientY)
   }
 
-  // 回した表示の座標を地図の座標へ戻す（逆回転してから canvasToWorld）。
-  // これで回した状態でタップしても正しい地図座標が送られる。
-  function toWorld(vb) {
-    const [ux, uy] = unrotateViewPoint(vb[0], vb[1], cx, cy, rotDeg)
-    return canvasToWorld(ux, uy, mapData.info, t.view)
+  // ── 仮のピン（D152）── 当たりの大きさと丸の長さは画面の px。丸の位置は viewBox の座標
+  const placePin = place && t.view ? place.pin : null
+  const placeView = placePin ? rotateViewPoint(...t.toPx(placePin.x, placePin.y), cx, cy, rotDeg) : null
+  const placeHandleAt = (offset) => handleViewPos(
+    placeView, placePin.yaw + offset, { info, rotDeg, lengthPx: PLACE_HANDLE_LEN / displayK })
+  // 回している間は、つまんだときのずれのまま（指の下から丸が逃げないように）
+  let placeOffset = 0
+  if (placePin) {
+    placeOffset = placePin.grab?.part === 'rotate' && grabRef.current
+      ? grabRef.current.offset
+      : handleOffset((d) => placeHandleAt(d).map((v) => v * displayK), {
+        w: vbW * displayK,
+        h: vbH * displayK,
+        avoid: avoid.map(([x, y, w, h]) => ({
+          x: x * vbW * displayK, y: y * vbH * displayK, w: w * vbW * displayK, h: h * vbH * displayK,
+        })),
+      })
+  }
+  const placeHandle = placePin ? placeHandleAt(placeOffset) : null
+  const worldAt = (vb) => viewToWorld(vb, { info, view: t.view, rotDeg, cx, cy })
+  const screenDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * displayK
+
+  function startGrab(id, pos) {
+    if (!placePin || place.locked) return false
+    const part = hitTestPin(pos, {
+      pinView: placeView, handleView: placeHandle, handleR: PLACE_HANDLE_HIT / displayK, pinR: PLACE_PIN_HIT / displayK,
+    })
+    if (!part) return false
+    grabRef.current = {
+      id, part, start: pos, moved: false, offset: placeOffset, off: [placeView[0] - pos[0], placeView[1] - pos[1]],
+    }
+    place.act({ type: 'grab', part, ...worldAt(pos) }, rotDeg)
+    return true
+  }
+
+  function moveGrab(pos) {
+    const g = grabRef.current
+    if (!placePin || place.locked) return
+    if (!g.moved && screenDist(pos, g.start) < PLACE_GRAB_SLOP) return
+    g.moved = true
+    if (g.part === 'rotate') {
+      // ピンの真上では向きが定まらない
+      if (screenDist(pos, placeView) < PLACE_EDGE) return
+      place.act({ type: 'drag', ...worldAt(pos) }, rotDeg)
+      return
+    }
+    // ピンの中心は枠の外へ出さない（離したあとにつまめなくなる）
+    const m = PLACE_EDGE / displayK
+    const inFrame = (v, off, size) => Math.min(Math.max(v + off, m), size - m) - off
+    place.act({
+      type: 'drag', ...worldAt([inFrame(pos[0], g.off[0], vbW), inFrame(pos[1], g.off[1], vbH)]),
+    }, rotDeg)
+  }
+
+  function endGrab(type) {
+    grabRef.current = null
+    place?.act({ type }, rotDeg)
+  }
+
+  // 何も無い所を押した。まだ無ければ置き、あればそこへ動かす（回した向きは保つ）
+  function tapPlace(pos) {
+    place.act({ type: place.pin ? 'moveTo' : 'place', kind: place.kind, ...worldAt(pos) }, rotDeg)
   }
 
   function handleWheel(e) {
-    if (!t.view) return
+    if (!t.view || grabRef.current) return
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
     const floor = zoomFloor()
     updateView((c) => zoomCamera(c, factor, frame, floor))
@@ -493,16 +540,15 @@ export default function OnsiteMap({
     // ピンを押したときはポインタキャプチャもパンも始めない。キャプチャを取ると
     // click が svg へ再送出され、ピンの onClick（選択）が届かなくなる
     // （Spec-webui §3.10「ピンを押すと吹き出し」、§3.11「ピンを押して行き先」）。
-    // tapMode 中はピン選択をしないので通常どおりドラッグのジェスチャーを始める。
-    if (!tapMode && e.target.closest?.('[data-testid*="-map-pin-"]')) return
+    // 仮のピンを置く間は登録済みのピンを選ばないので、その上も地図と同じに扱う。
+    if (!place && e.target.closest?.('[data-testid*="-map-pin-"]')) return
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* noop */ }
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     // 実機確認（2026-09-15）: タブレットでピンチズームができない不具合の対策。
     // 従来 onWheel（マウスホイール）しか無く、タッチのピンチ操作を一切見ていなかった。
     if (pointersRef.current.size === 2) {
-      // 2本目が触れた: 進行中のタップジェスチャー／パンは中断してピンチへ切り替える。
-      setDrag(null)
-      resetDragShort()
+      // 2本目が触れた: 置く・つまむ・パンは中断してピンチへ切り替える（仮のピンは元の所へ）。
+      if (grabRef.current) endGrab('revert')
       panRef.current = null
       const [a, b] = [...pointersRef.current.values()]
       pinchRef.current = { dist: pointerDist(a, b), cam }
@@ -511,12 +557,8 @@ export default function OnsiteMap({
     if (pointersRef.current.size > 2) return
     const pos = toViewBox(e)
     if (!pos) return
-    if (tapMode) {
-      setDrag({ start: pos, cur: pos })
-      reportDragShort(0)
-    } else {
-      panRef.current = { last: pos, moved: false }
-    }
+    if (startGrab(e.pointerId, pos)) return
+    panRef.current = { last: pos, start: pos, moved: false, tap: placing && !place.locked && !(e.button > 0) }
   }
 
   function handlePointerMove(e) {
@@ -535,18 +577,14 @@ export default function OnsiteMap({
     }
     const pos = toViewBox(e)
     if (!pos) return
-    if (tapMode) {
-      if (drag) {
-        setDrag({ start: drag.start, cur: pos })
-        const [sx, sy] = toWorld(drag.start)
-        const [cx, cy] = toWorld(pos)
-        reportDragShort(Math.hypot(cx - sx, cy - sy))
-      }
+    if (grabRef.current) {
+      if (grabRef.current.id === e.pointerId) moveGrab(pos)
     } else if (panRef.current) {
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
+      if (placing && !panRef.current.moved && screenDist(pos, panRef.current.start) <= PLACE_TAP_SLOP) return
       if (jogOpen && !jogView && !panRef.current.moved && Math.hypot(dx, dy) < JOG_PAN_SLOP) return
-      panRef.current = { last: pos, moved: true }
+      panRef.current = { ...panRef.current, last: pos, moved: true }
       // カメラは画面の向きで動かすので、回した地図でも指と同じ向きに動く（H2-2）。
       updateView((c) => panCamera(info, rotDeg, c, dx, dy))
     }
@@ -555,25 +593,20 @@ export default function OnsiteMap({
   function handlePointerUp(e) {
     pointersRef.current.delete(e.pointerId)
     if (pointersRef.current.size < 2) pinchRef.current = null
+    const pan = panRef.current
     panRef.current = null
-    if (!tapMode || !drag || !t.view) {
-      if (!tapMode) setDrag(null)
-      return
+    if (grabRef.current) {
+      if (grabRef.current.id === e.pointerId) endGrab('release')
+    } else if (pan?.tap && !pan.moved && place && !place.locked && t.view) {
+      tapPlace(pan.start)
     }
-    const pos = toViewBox(e) ?? drag.cur
-    const [x1, y1] = toWorld(drag.start)
-    const [x2, y2] = toWorld(pos)
-    setDrag(null)
-    resetDragShort()
-    if (onTapConfirm) onTapConfirm({ x: x1, y: y1 }, { x: x2, y: y2 })
   }
 
   function handlePointerCancel(e) {
     pointersRef.current.delete(e.pointerId)
     if (pointersRef.current.size < 2) pinchRef.current = null
     panRef.current = null
-    setDrag(null)
-    resetDragShort()
+    if (grabRef.current?.id === e.pointerId) endGrab('revert')
   }
 
   function handleResetView() {
@@ -714,9 +747,9 @@ export default function OnsiteMap({
       data-testid={`${testId}-map`}
       // 実機確認（2026-09-15）: パン・ピンチズームは JS 側（pointer イベント）で
       // 自前実装しているので、ブラウザの既定タッチ処理は常に止める
-      // （tapMode=false でも pan-y を許すと、ブラウザ既定のスクロールと自前パンが
+      // （pan-y だけでも許すと、ブラウザ既定のスクロールと自前パンが
       // 競合しうる）。
-      style={{ cursor: tapMode ? 'crosshair' : 'grab', touchAction: 'none' }}
+      style={{ cursor: placing && !place.pin ? 'crosshair' : 'grab', touchAction: 'none' }}
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -859,10 +892,8 @@ export default function OnsiteMap({
         const fill = sel ? MAP_PIN_EDGE : (visited ? MAP_PIN_VISITED : MAP_PIN)
         const edge = sel ? MAP_PIN : MAP_PIN_EDGE
         const textFill = sel ? MAP_PIN : MAP_PIN_EDGE
-        // brief-MAPTAP-FRONTEND: tapMode の間はドラッグ＝タップジェスチャーなので
-        // ピン選択とは排他にする（tapMode に入る前に見たい範囲へパンしておく運用）。
-        // 通常時（tapMode=false）のピンタップ＝選択の挙動は変えない。
-        const selectable = !tapMode
+        // 仮のピンを置く間は、登録済みのピンを選ばない（D152）。
+        const selectable = !placing
         const r = PIN_R
         return (
           <g
@@ -872,6 +903,7 @@ export default function OnsiteMap({
             role="button"
             tabIndex={selectable ? 0 : -1}
             data-testid={`${testId}-map-pin-${pin.id}`}
+            opacity={pin.id === dimPinId ? PIN_DIM : undefined}
             onClick={selectable ? () => onSelectPin(pin.id) : undefined}
             onKeyDown={(e) => {
               if (!selectable) return
@@ -959,7 +991,8 @@ export default function OnsiteMap({
             className="mapName"
             transform={`translate(${t.toPx(m.x, m.y).join(' ')}) scale(${1 / displayK}) rotate(${-rotDeg})`}
             pointerEvents={m.pin ? undefined : 'none'}
-            onClick={m.pin && !tapMode ? () => onSelectPin(m.pin.id) : undefined}
+            opacity={m.pin && m.pin.id === dimPinId ? PIN_DIM : undefined}
+            onClick={m.pin && !placing ? () => onSelectPin(m.pin.id) : undefined}
           >
             <text
               x={n.x} y={n.y} textAnchor={n.anchor} fontSize={NAME_FONT_PX} fontWeight="700"
@@ -1006,8 +1039,7 @@ export default function OnsiteMap({
       ) : null}
 
       {previewPose ? (
-        // brief-MAPTAP-FRONTEND: 確定待ちの候補（release 後も確定/キャンセル待ちの
-        // 間ずっと表示）。選んでいるもの＝反転（中立の色同士の反転。§6.1）。
+        // D62: 壁から離して登録したときのピン（中立の色の反転・点線の縁）。
         <g
           transform={`translate(${t.toPx(previewPose.x, previewPose.y)[0]} ${t.toPx(previewPose.x, previewPose.y)[1]}) rotate(${yawToSvgDeg(previewPose.yaw)})`}
           data-testid={`${testId}-map-preview`}
@@ -1017,27 +1049,23 @@ export default function OnsiteMap({
         </g>
       ) : null}
 
-      {drag ? (
-        // brief-MAPTAP-FRONTEND: ジェスチャー中の自前プレビュー（表示用）。
-        // 保存される yaw はバックエンドが two_point_core.two_point_yaw() で
-        // 計算し直すので、ここの角度は目安でよい。
-        // drag の座標は画面の viewBox そのもの。回転の内側にそのまま置くと
-        // 指の位置から回転して描かれるので、逆回転で画面の向きに戻す（H2-2）。
-        <g data-testid={`${testId}-map-tapline`} pointerEvents="none"
-          transform={rotDeg ? `rotate(${-rotDeg} ${cx} ${cy})` : undefined}>
-          <line
-            x1={drag.start[0]} y1={drag.start[1]}
-            x2={drag.cur[0]} y2={drag.cur[1]}
-            stroke={MAP_PIN_EDGE} strokeWidth={2} strokeDasharray="5 3"
+      {placePin ? (
+        <g
+          transform={`translate(${t.toPx(placePin.x, placePin.y).join(' ')}) scale(${1 / displayK})`}
+          pointerEvents="none"
+          data-testid={`${testId}-map-place`}
+        >
+          <PlacePinMark
+            kind={placePin.kind}
+            deg={yawToSvgDeg(placePin.yaw - quatToYaw(info.origin.orientation))}
+            upright={-rotDeg}
+            half={robotHalf}
+            near={place.near}
+            number={place.number}
+            handle={place.locked ? null : unrotateDelta(
+              (placeHandle[0] - placeView[0]) * displayK, (placeHandle[1] - placeView[1]) * displayK, rotDeg)}
+            testId={`${testId}-map-place`}
           />
-          <circle cx={drag.start[0]} cy={drag.start[1]} r={4} fill={MAP_PIN_EDGE} />
-          <text
-            x={drag.cur[0] + 8} y={drag.cur[1] - 8}
-            fontSize="11" fill={MAP_PIN_EDGE}
-            data-testid={`${testId}-map-tapreadout`}
-          >
-            {dragReadout(toWorld(drag.start), toWorld(drag.cur))}
-          </text>
         </g>
       ) : null}
       </g>

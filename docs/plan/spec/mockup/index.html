@@ -1335,14 +1335,17 @@ function prepView(){
   else if (p.ordering){ const n=p.ordering.length, all=S.order.length
     band = `<span class="stp">順番 ${n} / ${all}</span><span class="msg">${n<all ? `${n+1} 番目の地点を押す` : 'すべて決めました'}</span>${btn('ordOk','決める',{cls:'fwd',dis:n===0,why:'地点を 1 つ以上押してから'})}${btn('ordRedo','やり直す',{dis:n===0,why:'まだ押していません'})}${btn('ordCancel','やめる')}` }
   else if (p.tap){ const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '地点'
-    if (t.pt){ const [x,y]=t.pt; mk += `<circle cx="${x}" cy="${y}" r="14" style="fill:var(--sel-bg,#1f2733)" stroke="#fff" stroke-width="3"/>`   // 登録する位置は「選んでいるもの」（D37）。進むの色にしない
-      if (t.dir){ const a=Math.atan2(t.dir[1]-y, t.dir[0]-x); mk += arrow(x,y,a,Math.min(90,Math.hypot(t.dir[0]-x,t.dir[1]-y)),'var(--sel-bg,#1f2733)') } }
-    const deg = t.dir ? Math.round((Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])*180/Math.PI+360)%360) : null
-    const msg = !t.pt ? `${kn}の位置を押し、そのまま向けたい方へドラッグ` : `x 3.42 m　y 1.18 m　向き ${deg==null?'－':deg+'°'}`
-    band = `<span class="stp">${t.re ? t.re+' を登録し直す' : kn}</span><span class="msg">${msg}</span>${btn('tapOk','この位置で確定',{cls:'fwd',dis:!t.done,why:'地図を押してドラッグしてから'})}${btn('tapCancel','やめる')}` }
+    // D152: 仮のピン（青）。点線は実寸の機体、丸は回すつまみ。登録済みのピンと違う色にする
+    if (t.pt){ const [x,y]=t.pt, a=tapAng(t), [hx,hy]=tapKnob(t), c='#1f4f96'
+      const num = t.kind==='HOME' ? '' : t.re ? S.order.indexOf(t.reId)+1 : S.order.length+1
+      mk += `<rect x="${x-24}" y="${y-24}" width="48" height="48" transform="rotate(${a*180/Math.PI} ${x} ${y})" fill="#fff" fill-opacity=".75" stroke="#161b22" stroke-width="2" stroke-dasharray="6 4"/><path d="M${x} ${y}L${hx} ${hy}" stroke="${c}" stroke-width="5"/>`
+        + pinShape(t.kind==='HOME'?'home':'panel', x, y, a*180/Math.PI, {fill:c, stroke:'#fff'})
+        + `<text x="${x}" y="${y+7}" text-anchor="middle" font-size="20" font-weight="800" style="fill:#fff">${num}</text>`
+        + `<g transform="translate(${hx} ${hy})"><circle r="26" fill="#fff" stroke="${c}" stroke-width="5"/><path d="M-11 5A12 12 0 1 1 10 5M16 -2L10 7L1 2" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>` }
+    band = `<span class="stp">${t.re ? t.re+' を登録し直す' : kn+'を登録'}</span><span class="msg">${t.pt ? 'ピンを動かし、丸を回して向きを合わせる' : '地図を押して、仮のピンを置く'}</span>${t.pt ? btn('tapOk','この位置で登録',{cls:'fwd'}) : ''}${btn('tapCancel','やめる')}` }
   else if (s==='reg'){
     band = `<span class="stp">待機場所 ${p.regStep}/2</span><span class="msg">${p.regStep===2?'機体に向いてほしい方向へ 1 歩動いて「記録」':'待機場所に立って「記録」'}</span>${btn('regRec','記録',{cls:'fwd',dis:!S.tracker||S.target==null,why:'対象を選んでから（レーダーの候補を押す）'})}${btn('regCancel','やめる')}` }
-  if (mk) mainInner += `<svg class="map tapmk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" style="pointer-events:none">${mk}</svg>`
+  if (mk) mainInner += `<svg class="tapmk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" style="pointer-events:none">${mk}</svg>`
   const regWhy = s==='entry' ? '地図作成を始めてから登録できます' : s==='return' ? '待機場所へ戻る途中は登録できません' : (needTrk ? '人検出を動かすと「人の位置で」登録できます（左上）' : needTgt ? '対象を選んでから（レーダーの候補を押す）' : '')
   const mseg = `<div class="mseg ${canReg?'':'dis'}" data-btn ${canReg?'':'data-dis'}>${METHODS.map(([k,n])=>`<div class="${p.method===k?'on':''}" data-act="${canReg?'method':''}" data-id="${k}">${n}</div>`).join('')}</div>`
   const regDis = !canReg || needTrk || needTgt
@@ -1435,20 +1438,21 @@ function act(a, id){
       case 'resume': p.sub='mapping'; break
       case 'fresh': p.sub='mapping'; p.pins=0; toast('前回の地図とピンを消して、地図作成を始めた'); break
       case 'method': p.method=id; break
-      case 'ordStart': p.ordering=[]; p.sel=null; p.edit=null; break
+      case 'ordStart': p.ordering=[]; p.tap=null; p.sel=null; p.edit=null; break
       case 'ordOk': S.order=[...p.ordering, ...S.order.filter(q=>!p.ordering.includes(q))]; p.ordering=null; toast('順番を決めた'); break
       case 'ordRedo': p.ordering=[]; break
       case 'ordCancel': p.ordering=null; break
-      case 'pin': if (p.ordering){ if (pinById(id).kind==='panel' && !p.ordering.includes(id)) p.ordering.push(id); break }
+      case 'pin': if (p.tap) break; if (p.ordering){ if (pinById(id).kind==='panel' && !p.ordering.includes(id)) p.ordering.push(id); break }
         if (s0==='mapping'){ p.sel = p.sel===id ? null : id; p.edit=null } else toast('ピンの編集は地図作成中にできます'); break
       case 'pinRename': p.edit='rename'; break
       case 'pinRenameOk': { const v=document.querySelector('#dev .pin-name')?.value.trim(); if (v !== undefined) pinById(p.sel).name=v; p.sel=null; p.edit=null; break }
       case 'pinEditCancel': p.edit=null; break
       case 'pinDel': if (p.edit==='delArm'){ p.del.push(p.sel); S.order=S.order.filter(q=>q!==p.sel); p.pins--; toast('ピンを削除した'); p.sel=null; p.edit=null } else p.edit='delArm'; break
-      case 'pinRereg': { const nm=pinById(p.sel).name; p.sel=null; p.edit=null
+      case 'pinRereg': { const rp=pinById(p.sel), nm=rp.name; p.sel=null; p.edit=null
         if (p.method==='person'){ p.sub='reg'; p.regStep=1; toast(`${nm} を人の位置で登録し直す`) }
         else if (p.method==='pose') toast(`${nm} をいまの機体の位置と向きで登録し直した`)
-        else p.tap={kind:'PANEL', pt:null, dir:null, re:nm}
+        else { const {P}=mapProj(), pt=P(rp.x,rp.y), a=(rp.yaw+S.map.rot)*Math.PI/180   // 今の位置と向きから始める
+          p.tap={kind: rp.kind==='home'?'HOME':'PANEL', pt, dir:[pt[0]+90*Math.cos(a), pt[1]+90*Math.sin(a)], re:nm, reId:rp.id} }
         break }
       case 'regHome': case 'regPanel': {
         const kind = a==='regHome' ? '待機場所' : '地点'
@@ -1457,7 +1461,7 @@ function act(a, id){
         else { p.tap={kind: a==='regHome'?'HOME':'PANEL', pt:null, dir:null}; p.sel=null }
         break }
       case 'regRec': if (p.regStep<2) p.regStep=2; else { p.sub='mapping'; registered('待機場所') } break
-      case 'tapOk': { const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '地点'; p.tap=null; registered(kn, {pos:t.pt, ang:Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])}); break }
+      case 'tapOk': { const t=p.tap, kn = t.kind==='HOME' ? '待機場所' : '地点'; p.tap=null; registered(kn, {pos:t.pt, ang:tapAng(t)}); break }
       case 'tapCancel': p.tap=null; break
       case 'wallMove': p.warn=null; p.note='壁から離した位置で登録した'; p.pins++; setTimeout(()=>{ if (p.note==='壁から離した位置で登録した'){ p.note=null; render() } },3000); break
       case 'wallKeep': p.warn=null; p.note='このまま登録した'; p.pins++; setTimeout(()=>{ if (p.note==='このまま登録した'){ p.note=null; render() } },3000); break
@@ -1528,6 +1532,7 @@ const NOTES = {
   },
   prep:{
     changed:[
+      '<b>2026-12-23（D152〜D154）</b>: 「地図をタップして」は、押すと<b>仮のピン</b>が立つ。つまんで動かし、丸をつまんで回して直してから「この位置で登録」。2026-11-22（2）の「押してドラッグ」はやめた。壁に近いときの色・拡大縮小しながらの操作は見本 <code>img/map-place.html</code> で触れる',
       '<b>2026-12-23</b>: 入口の「続きから再開」は前回の会場地図を開いてから地図作成を続ける。「機体を待機場所に置いてから押してください」を足した',
       '<b>2026-12-17（#74・#75）</b>: 下がっても壁から離れない向きでは「壁から離して登録」と点線ピンを出さず案内だけ出す（切り替え「下がっても離れない向き」で試せる）。登録の結果は地図の上端中央に出て道具・窓・吹き出し・帯と重ならず折り返す',
       '<b>2026-11-29（D108）</b>: 走らせる型の骨組み（drvView）で描き直した。左上の操作バー・主表示（地図＋レーダー＋地図の道具＋地図の下の登録の帯）・右列 ① ピンの件数 ② 停止│走行（予約。S-14 と同じ高さ）③ 保存・待機場所に戻る ④ 手動（常設）。A〜C の配置の案は消した',
@@ -2443,26 +2448,29 @@ for (const ev of ['pointerup','pointercancel','pointermove']) document.addEventL
 })
 document.addEventListener('contextmenu', e=>{ if (e.target.closest('#dev')) e.preventDefault() })
 
-// 試験準備: 地図をタップして登録（M4。Spec-onsite.md §3.3）: 押した所が位置、押したまま向けたい方へドラッグし、離した所が向き
-let tapDrag=false, tapRaf=0
+// 試験準備: 地図をタップして登録（D152。Spec-onsite.md §3.7。触れる見本は img/map-place.html）:
+// 地図を押すと仮のピンが立ち、ピンをつまむと動き、丸をつまむと回る。このモックアップでは、はじめは画面の上を向く（壁の計算はしない）
+const tapAng = t => Math.atan2(t.dir[1]-t.pt[1], t.dir[0]-t.pt[0])
+const tapKnob = t => [t.pt[0]+96*Math.cos(tapAng(t)), t.pt[1]+96*Math.sin(tapAng(t))]
+let tapGrab=null, tapRaf=0
 function mapPt(e){ const sv=document.querySelector('#dev .mainv svg.map'); if (!sv) return null
   const pt=sv.createSVGPoint(); pt.x=e.clientX; pt.y=e.clientY; const q=pt.matrixTransform(sv.getScreenCTM().inverse()); return [q.x,q.y] }
 document.addEventListener('pointerdown', e=>{
   const t=S.scr==='prep' && S.prep.tap; if (!t) return
-  if (!e.target.closest('#dev .mainv') || e.target.closest('.mapctl,.radar,.bub,[data-act]')) return
+  if (!e.target.closest('#dev .mainv') || e.target.closest('.mapctl,.radar,.bub,.flow,[data-act]:not([data-act="pin"])')) return
   const q=mapPt(e); if (!q) return
-  t.pt=q; t.dir=null; t.done=false; tapDrag=true; e.preventDefault(); render()
+  const near=(p,r)=>Math.hypot(p[0]-q[0], p[1]-q[1])<r
+  tapGrab = t.pt && near(tapKnob(t),38) ? 'turn' : 'move'
+  if (tapGrab==='move' && !(t.pt && near(t.pt,40))){ t.dir = t.pt ? [t.dir[0]+q[0]-t.pt[0], t.dir[1]+q[1]-t.pt[1]] : [q[0], q[1]-90]; t.pt=q }
+  e.preventDefault(); render()
 })
 document.addEventListener('pointermove', e=>{
-  if (!tapDrag) return; const q=mapPt(e); if (!q) return
-  S.prep.tap.dir=q; if (!tapRaf) tapRaf=requestAnimationFrame(()=>{ tapRaf=0; render() })
+  const t=S.prep.tap; if (!tapGrab || !t?.pt) return; const q=mapPt(e); if (!q) return
+  if (tapGrab==='turn') t.dir=q
+  else { t.dir=[t.dir[0]+q[0]-t.pt[0], t.dir[1]+q[1]-t.pt[1]]; t.pt=q }
+  if (!tapRaf) tapRaf=requestAnimationFrame(()=>{ tapRaf=0; render() })
 })
-document.addEventListener('pointerup', e=>{
-  if (!tapDrag) return; tapDrag=false; const t=S.prep.tap
-  t.done = !!t.dir && Math.hypot(t.dir[0]-t.pt[0], t.dir[1]-t.pt[1]) > 12   // 動かさずに離したら向きが無いので確定できない
-  if (!t.done) t.dir=null
-  render()
-})
+document.addEventListener('pointerup', ()=>{ tapGrab=null })
 document.addEventListener('click', e=>{
   clearTimeout(helpT)
   // 長押しでヘルプを出した指を離しても、ボタンは押されない

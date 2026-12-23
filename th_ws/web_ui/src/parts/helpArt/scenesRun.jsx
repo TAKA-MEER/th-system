@@ -87,12 +87,12 @@ export const RUN = {
   ),
   summon: () => (
     <>
-      <Room /><Spot x={225} y={120} line={false} /><A c="go" x={-105} y={40}><Person x={330} y={75} k={0.95} /></A><A c="go2" x={-150}><Robot x={225} y={120} k={1.2} /></A>
+      <Room /><Spot x={225} y={120} /><A c="go" x={-105} y={40}><Person x={330} y={75} k={0.95} /></A><A c="go2" x={-150}><Robot x={225} y={120} k={1.2} /></A>
     </>
   ),
   record: () => (
     <>
-      <Room /><A c="s1"><Spot x={120} y={128} line={false} /></A><A c="s3"><Arrow x={140} y={128} w={84} /></A><A c="go2" x={-140}><Person x={260} y={98} /></A>
+      <Room /><A c="s1"><Spot x={120} y={128} /></A><A c="s3"><Arrow x={140} y={128} w={84} /></A><A c="go2" x={-140}><Person x={260} y={98} /></A>
     </>
   ),
   measure: () => <><AtBoard /><A c="s1"><Halt x={104} y={48} k={0.75} /></A><Opened><Bars /></Opened></>,

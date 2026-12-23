@@ -551,13 +551,17 @@ export const S20_REG_HERE_OK = (kind) =>
   `${kind === 'HOME' ? '待機場所' : '地点'}を機体のいまの姿勢で登録しました`
 // 失敗で機体の message が空のときの既定文言（失敗の知らせは自動で消えず残るため）。
 export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
-// brief-MAPTAP-FRONTEND: 地図タップ登録（方式C）。Spec-onsite.md §3.7。
-export const S20_REG_HOME_MAPTAP = '地図タップで待機場所を登録'
-export const S20_REG_PANEL_MAPTAP = '地図タップで地点を登録'
-export const S20_MAPTAP_CONFIRM = 'この位置で確定'
-export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くドラッグしてください'
-export const S20_MAPTAP_CANCEL = 'キャンセル'
-export const S20_MAPTAP_PREVIEW = (x, y, deg) => `x=${x.toFixed(2)}m y=${y.toFixed(2)}m 向き${deg}°`
+// 地図をタップして登録（D152〜D154。Spec-onsite.md §3.7）。地図の下の帯の文とボタン。
+export const S20_PLACE_CONFIRM = 'この位置で登録'
+export const S20_PLACE_EMPTY = '地図を押して、仮のピンを置く'
+export const S20_PLACE_ADJUST = 'ピンを動かし、丸を回して向きを合わせる'
+export const S20_PLACE_NEAR = '壁に近すぎます　壁から離す'
+export const S20_PLACE_WALL = '壁の上には置けません　壁の無い所を押す'
+export const S20_PLACE_WALL_MOVE = '壁の上には動かせません　壁の無い所へ'
+export const S20_PLACE_SENDING = '登録しています'
+export const S20_PLACE_OK = '登録しました'
+export const S20_PLACE_NO_REPLY = '機体から返事がありません。もう一度「この位置で登録」を押してください'
+export const S20_PLACE_YAW = '向き'
 export const S20_MAP_RESET_VIEW = '全体表示'
 export const MAP_FOLLOW_ROBOT = '機体を追う'
 export const MAP_FOLLOW_NO_POSE = '機体の位置が分かりません'
@@ -659,7 +663,6 @@ export const S20_REASON_RETURNING = '待機場所へ戻る途中です'
 export const S20_ENTRY_CHIP = '準備中'
 export const S20_REASON_REG_RETURNING = '待機場所へ戻る途中は登録できません'
 export const S20_REASON_ENTRY = '地図作成を始めてから押せます'
-export const S20_TAPMODE_MSG = '地図を押して、そのまま向けたい方へドラッグしてください'
 export const S20_REASON_NO_HOME = '待機場所が登録されていません'
 export const S20_REASON_STICK_SAVE = 'スティックに触れている間は保存できません'
 export const S20_REASON_SAVE_STOP = '停止してから保存できます'

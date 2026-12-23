@@ -209,6 +209,23 @@ def two_point_pose(p1: tuple[float, float], p2: tuple[float, float]) -> Pose2D:
 | `kind=PANEL` | 何個でも。`id` は `panel_01` から自動採番 |
 | 座標系 | **`map` フレーム。**登録時に `map→base_link` ではなく、**追従対象の位置を `map` へ変換して使う** |
 
+#### 3.3.1 地図に仮のピンを置く登録（方式 C・`Spec-onsite.md` §3.7・D152〜D154。画面側）
+
+| 部品（`th_ws/web_ui/src/`） | 役割 |
+| --- | --- |
+| `parts/placePin.js` | 計算だけ（React なし）。仮のピンの状態（`placePinReduce`）・壁の近さ・一番近い壁の向き・画面と地図の座標・機体へ送る 2 点 |
+| `parts/placeHandle.js` | 指でつまむ所の大きさ（画面の px）と、回す丸の置き場所。丸が枠の外や地図の上のボタンの下に入るときは、ピンのまわりを回した所に出す |
+| `parts/usePlacePin.js` | 状態を持つ。`revert` はつまむ前に戻す（2 本目の指が触れてピンチになったとき） |
+| `parts/OnsiteMap.jsx`（`place`） | 指の動きを「置く・つまむ・動かす・地図の移動・拡大」に分ける。`PlacePinMark.jsx` で描く |
+| `ros/usePinRegistrarParams.js` | 壁の判定のしきい値を `pin_registrar` から読む。画面に固定値を持たない |
+| `screens/S20Prep.jsx` | 帯の文とボタン・登録・3 択・途中でやめる条件 |
+
+* 新しい登録は `/onsite/register_pin`（`method="MAP_TAP"`）に 2 点を送る。① はピンの位置、② は向きの先 3 m の点（向きを伝えるためだけの点で、保存されない）。
+  登録し直しは `/onsite/edit_pin`（`update_pose=true`）に位置と向きを送る。
+* 画面の壁の判定は知らせるためのもの。登録してよいかは `pin_registrar` が決める。壁に近いときの 3 択（`/onsite/pin_warning` → `/onsite/resolve_pin`）は、新しい登録と登録し直しで同じ。
+* 仮のピンは、成功の返事か 3 択の決定（登録・離して登録）でだけ消える。断られた・返事が無い（5 秒）・3 択で「やめる」のときは残し、直して押し直せる。
+  登録できない状態（`PREP` 以外・`RETURN`・`REGISTER`・地図の開き直し・登録し直すピンの削除）と「順番を決める」では消す。
+
 ### 3.4 手順 9「1 ボタンで待機場所へ」
 
 **保存前の、作りかけの地図で自己位置推定して戻る**（`Spec-onsite.md` §2.1）。想定どおり。

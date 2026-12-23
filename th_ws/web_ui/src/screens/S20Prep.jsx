@@ -36,7 +36,7 @@
 //
 // 終了は ui.finish を送るだけ。受理されれば FSM が IDLE になり main.jsx が S-01 に戻す。
 // onTrigger/onClick を空関数にしない（全操作ボタンを e2e/s20-prep.spec.js で検証）。
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
@@ -81,10 +81,17 @@ import ArmedButton from '../parts/ArmedButton.jsx'
 import { IconPin } from '../parts/icons.jsx'
 import { OP_LABELS } from '../i18n/states.js'
 import { baseToWorld, quatToYaw } from '../mapGeometry.js'
+import { usePlacePin } from '../parts/usePlacePin.js'
+import { clearanceState, nextPinNumber, pinTapPoints } from '../parts/placePin.js'
+import PlaceNumbers from '../parts/PlaceNumbers.jsx'
+import { usePinRegistrarParams } from '../ros/usePinRegistrarParams.js'
+import { useDevMode } from '../ros/useDevMode.js'
+import { readDevMode } from '../parts/devMode.js'
 import { REJECT_REASONS, reasonLabel, UNKNOWN_REASON_LABEL } from '../i18n/reasons.js'
 import {
   S20_MAP_ARIA, S20_MAP_NO_POSE, S20_MAP_ROBOT, S20_MAP_TARGET,
-  S20_MAPTAP_CANCEL, S20_MAPTAP_CONFIRM, S20_MAPTAP_PREVIEW, S20_MAPTAP_SHORT,
+  S20_PLACE_CONFIRM, S20_PLACE_EMPTY, S20_PLACE_ADJUST, S20_PLACE_NEAR, S20_PLACE_WALL, S20_PLACE_WALL_MOVE,
+  S20_PLACE_SENDING, S20_PLACE_NO_REPLY, S20_PLACE_OK,
   S20_PIN_CANCEL, S20_PIN_DELETE, S20_PIN_DELETE_ARMED, S20_PIN_RENAME,
   S20_PIN_REREGISTER_HERE, S20_PIN_REREGISTER_MAPTAP, S20_PIN_REREGISTER_NO_POSE,
   S20_PIN_REREGISTER_PERSON, S20_PIN_YAW,
@@ -100,7 +107,6 @@ import {
   S20_PIN_COUNT, S20_RESERVED_NOTE, S20_ORDER_FAILED, S20_ORDER_START, S20_ORDER_COUNT,
   S20_ORDER_NEXT, S20_ORDER_DONE, S20_ORDER_COMMIT, S20_ORDER_REDO,
   S20_PIN_CLOSE, S20_PIN_ORDER_POS, S20_PIN_PREV, S20_PIN_NEXT,
-  S20_TAPMODE_MSG,
   S20_KIND_HOME, S20_KIND_PANEL, S20_WIZ_STEP_KIND, S20_PINWARN_TITLE, S20_REREG_TITLE,
   S20_WHERE_REG, S20_WHERE_REG_PANEL, S20_WHERE_RETURN, AB_CAP, JOG_HEADING, S20_REASON_RETURNING, S20_REASON_REG_RETURNING, S20_ENTRY_CHIP, S20_REASON_ENTRY,
   S20_REASON_NO_HOME, S20_REASON_STICK_SAVE, S20_REASON_SAVE_STOP,
@@ -110,10 +116,8 @@ import {
   TRACKER_OFF,
 } from '../i18n/screens.js'
 import './S20Prep.css'
-import twoPointMinSpacing from '../generated/two_point_min_spacing.json'
-
-// #76: 向きドラッグの下限は registry が正本（生成物から渡す。画面に直書きしない）。
-const TAP_MIN_SPACING_M = twoPointMinSpacing.two_point_min_spacing_m
+// 仮のピンの登録に、機体の返事がこの時間来なければ、押し直せるようにする（D152）。
+const PLACE_REPLY_MS = 5000
 
 // 登録成功の知らせを自動で消すまでの時間（Spec-webui §3.10）。
 const REG_OK_AUTOCLOSE_MS = 3000
@@ -235,17 +239,13 @@ export default function S20Prep() {
     const t = setTimeout(() => setHereMsg(null), REG_OK_AUTOCLOSE_MS)
     return () => clearTimeout(t)
   }, [hereMsg])
-  // 地図タップ登録（方式 tap）。押してドラッグ（押した所＝位置、離した所＝向き）。
-  const [tapMode, setTapMode] = useState(false)
+  // 地図をタップして登録（方式 tap。D152）。{ kind, reregId, mapId }。null でない間、地図に仮のピンを置ける。
+  // reregId は登録し直すピンの id（新しく登録するときは null）。
+  const [placing, setPlacing] = useState(null)
+  const [placeSending, setPlaceSending] = useState(false)
+  const placeSeq = useRef(0) // やめた・押し直したあとに届いた、前の返事を見分ける
   // いまの姿勢での登録（方式「いまの姿勢」）の呼び出し中。その間も登録中として出す（#70）。
   const [poseRegistering, setPoseRegistering] = useState(false)
-  const [pendingTap, setPendingTap] = useState(null)
-  // #76: ドラッグ中（離す前）に長さが下限より短い間だけ true。
-  const [tapDragShort, setTapDragShort] = useState(false)
-  // SG-C7: 確定前の数値補正（Spec-onsite.md §3.7）。
-  const [tapDraft, setTapDraft] = useState(null)
-  // SG-B16: 地図タップで既存ピンを登録し直すときの対象 id。
-  const [reregTargetId, setReregTargetId] = useState(null)
   // 順番を決める（押した順に番号 →「決める」。R-5 の order_ids で機体へ送る）。
   const [ordering, setOrdering] = useState(null)
   const [orderSeq, setOrderSeq] = useState(0) // 順番を機体が受け付けた回数
@@ -271,9 +271,29 @@ export default function S20Prep() {
   useGuideBand(guide, { onStep: prepGuide.goTo, onAct: prepGuide.advance })
   // #70: 登録中（3 方式とも）の出し分け。人の位置＝REGISTER、いまの姿勢＝呼び出し中、
   // 地図タップ＝タップ中。登録し直し（タップ）は対象ピンの種類で出す。
-  const reregPin = reregTargetId != null ? pins.find((p) => p.id === reregTargetId) : null
+  const reregId = placing?.reregId ?? null
+  const reregPin = reregId != null ? pins.find((p) => p.id === reregId) : null
   const regKindNow = reregPin ? reregPin.kind : registerKind
-  const isRegistering = isRegister || tapMode || pendingTap != null || poseRegistering
+  const isRegistering = isRegister || placing != null || poseRegistering
+
+  // 仮のピン（D152〜D154）。壁の判定のしきい値は機体から読む
+  const pinParams = usePinRegistrarParams(ros, method === 'tap' || placing != null)
+  const { pin: placePin, rejected: placeRejected, act: placeAct } = usePlacePin({ map: routeMap, params: pinParams })
+  const { dev } = useDevMode(ros)
+  const devMode = dev ? dev.dev_mode : readDevMode()
+  const placeNear = useMemo(
+    () => (placePin ? clearanceState(routeMap, placePin.x, placePin.y, placePin.kind, pinParams).near : false),
+    [placePin, routeMap, pinParams])
+  // 登録できない状態になったら（非常停止・モードの変化・待機場所へ戻る・別の登録・
+  // 地図の開き直し・登録し直すピンの削除）、仮のピンを残さない
+  const mapId = mapSession?.instance_id ?? ''
+  const placeStale = placing != null && (
+    (state?.mode != null && state.mode !== 'PREP') || returning || isRegister || !showMap
+    || (placing.mapId !== '' && placing.mapId !== mapId) || (reregId != null && !reregPin))
+  useEffect(() => {
+    if (placeStale) endPlace()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeStale])
 
   // brief-tracker-default-off §3.4: 人検出フラグと「起動中（候補まだ出ない）」判定。
   const trackerEnabled = state?.tracker_enabled === true
@@ -401,7 +421,7 @@ export default function S20Prep() {
     } else if (method === 'pose') {
       await handleRegisterHere(kind)
     } else {
-      setTapMode(true)
+      startPlace(kind)
     }
   }
 
@@ -417,75 +437,54 @@ export default function S20Prep() {
     }
   }
 
-  // brief-MAPTAP-FRONTEND: 地図タップのジェスチャー完了。確定ボタンを待つ。
-  function handleMapTapConfirm(tap1, tap2) {
-    setPendingTap({ tap1, tap2 })
+  // ── 地図をタップして登録（D152）──
+  function startPlace(kind, saved = null) {
+    placeSeq.current += 1
+    setPlaceSending(false)
+    placeAct({ type: 'cancel' })
+    if (saved) placeAct({ type: 'rereg', saved })
+    setPlacing({ kind, reregId: saved?.id ?? null, mapId })
   }
 
-  const previewYawRad = pendingTap
-    ? Math.atan2(pendingTap.tap2.y - pendingTap.tap1.y, pendingTap.tap2.x - pendingTap.tap1.x)
-    : null
-  // #76: 判定はドラッグの長さ（数値の欄で向きを直しても変わらない）。
-  const pendingDragLength = pendingTap
-    ? Math.hypot(pendingTap.tap2.x - pendingTap.tap1.x, pendingTap.tap2.y - pendingTap.tap1.y)
-    : null
-  const pendingShort = pendingDragLength != null && pendingDragLength < TAP_MIN_SPACING_M
-
-  // SG-C7: pendingTap が立ったら数値補正の初期値を入れる。キャンセル・確定で消す。
-  useEffect(() => {
-    if (pendingTap) {
-      const yaw = Math.atan2(pendingTap.tap2.y - pendingTap.tap1.y,
-        pendingTap.tap2.x - pendingTap.tap1.x)
-      setTapDraft({
-        x: pendingTap.tap1.x.toFixed(2),
-        y: pendingTap.tap1.y.toFixed(2),
-        deg: Math.round((yaw * 180) / Math.PI),
-      })
-    } else {
-      setTapDraft(null)
-    }
-  }, [pendingTap])
-
-  // brief-MAPTAP-FRONTEND: 確定ボタン。MAP_TAP でサービスを呼ぶ。
-  // SG-C7: 送る値は数値補正の draft（tapDraft が無ければ pendingTap のまま）。
-  async function handleMapTapCommit() {
-    if (!pendingTap || pendingShort) return
-    const draft = tapDraft ?? {
-      x: pendingTap.tap1.x, y: pendingTap.tap1.y,
-      deg: Math.round((previewYawRad * 180) / Math.PI),
-    }
-    const tap1 = { x: Number(draft.x), y: Number(draft.y) }
-    // 向きを触っていなければドラッグで得た値をそのまま使う（度への丸めで
-    // 微小に変えない）。触ったときは②までの距離 L を保ったまま向きだけ変える
-    // （L は 2 点の間隔チェックの対象なので変えない）。
-    const dragDeg = Math.round((previewYawRad * 180) / Math.PI)
-    const yawRad = Number(draft.deg) === dragDeg
-      ? previewYawRad : (Number(draft.deg) * Math.PI) / 180
-    const span = Math.hypot(pendingTap.tap2.x - pendingTap.tap1.x,
-      pendingTap.tap2.y - pendingTap.tap1.y)
-    const tap2 = {
-      x: tap1.x + span * Math.cos(yawRad),
-      y: tap1.y + span * Math.sin(yawRad),
-    }
-    let res
-    if (reregTargetId != null) {
-      // SG-B16: 同じ id・同じ名前のまま位置と向きだけ上書き（新しい id を振らない）。
-      res = await editPin({
-        id: reregTargetId, new_name: '', is_delete: false, update_pose: true,
-        x: tap1.x, y: tap1.y, yaw: yawRad,
-      })
-    } else {
-      res = await registerPinMapTap({ kind: registerKind, tap1, tap2 })
-    }
-    setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? '' : S20_REG_FAILED_DEFAULT) })
-    cancelTap()
+  function endPlace() {
+    placeSeq.current += 1
+    setPlaceSending(false)
+    placeAct({ type: 'cancel' })
+    setPlacing(null)
   }
 
-  function cancelTap() {
-    setPendingTap(null)
-    setTapMode(false)
-    setReregTargetId(null)
-    setTapDragShort(false)
+  function cancelPlace() {
+    setHereMsg(null)
+    endPlace()
+  }
+
+  // 「この位置で登録」。断られた・壁に近い（下の 3 択）・返事が無いときは仮のピンを残し、直して押し直せる。
+  async function commitPlace() {
+    if (!placePin || placeSending) return
+    placeSeq.current += 1
+    const seq = placeSeq.current
+    setHereMsg(null)
+    setPlaceSending(true)
+    const timer = setTimeout(() => {
+      if (placeSeq.current !== seq) return
+      setPlaceSending(false)
+      setHereMsg({ ok: false, text: S20_PLACE_NO_REPLY })
+    }, PLACE_REPLY_MS)
+    let res = null
+    try {
+      res = reregId != null
+        // SG-B16: 同じ id・同じ名前のまま位置と向きだけ上書き（新しい id を振らない）。
+        ? await editPin({
+          id: reregId, new_name: '', is_delete: false, update_pose: true,
+          x: placePin.x, y: placePin.y, yaw: placePin.yaw,
+        })
+        : await registerPinMapTap({ kind: placePin.kind, ...pinTapPoints(placePin, pinParams) })
+    } catch { /* 送れなかった。下で断られたときと同じに扱う */ }
+    clearTimeout(timer)
+    if (placeSeq.current !== seq) return
+    setPlaceSending(false)
+    setHereMsg({ ok: !!res?.success, text: res?.message || (res?.success ? S20_PLACE_OK : S20_REG_FAILED_DEFAULT) })
+    if (res?.success) endPlace()
   }
 
   // 2 点指示（index 1 → 2）。拒否されたら理由を出して Step 1 からやり直し（§2.3）。
@@ -517,11 +516,18 @@ export default function S20Prep() {
   // evt.register_ok / evt.register_rejected を出して FSM が REGISTER を抜け、
   // ウィザードが閉じる。robot_pose 経由は FSM を経由しないのでここで出すだけ。
   async function handlePinWarnResolve(action) {
-    const res = await resolvePin(action)
+    let res = null
+    try {
+      res = await resolvePin(action)
+    } catch {
+      res = { success: false }
+    }
     if (res?.success === false) {
       setHereMsg({ ok: false, text: res?.message || S20_REG_FAILED_DEFAULT })
     } else {
       setHereMsg(null)
+      // 「やめる」では仮のピンに戻り、位置や向きを直して押し直せる（D152）
+      if (action !== 'cancel' && placing) endPlace()
     }
   }
 
@@ -601,6 +607,7 @@ export default function S20Prep() {
   function startOrdering() {
     setSelectedPinId(null)
     setHereMsg(null)
+    if (placing) endPlace()
     setOrdering([])
   }
 
@@ -625,7 +632,7 @@ export default function S20Prep() {
 
   // 登録ボタンの押せなさと理由。地図の入口カードが出ている間でも、
   // 機体が MAPPING なら登録は受け付ける（入口カードは表示の段差で、受付の条件ではない）。
-  const regBusy = isRegister || pinWarn.active || pendingTap != null
+  const regBusy = isRegister || pinWarn.active || placing != null
   // 待機場所へ戻る途中（RETURN）は登録を受けない（T-PREP-01 は MAPPING から。モックアップも押せない）
   const regDisabled = disabledAll || regBusy || returning
     || (method === 'person' && !trackerEnabled)
@@ -851,9 +858,8 @@ export default function S20Prep() {
               disabled={disabledAll || isRegister || pinWarn.active}
               onClick={() => {
                 setHereMsg(null)
-                setReregTargetId(selectedPin.id)
+                startPlace(selectedPin.kind, selectedPin)
                 setSelectedPinId(null)
-                setTapMode(true)
               }}
             >
               <IconPin />
@@ -970,47 +976,26 @@ export default function S20Prep() {
         </HelpTip>
       </div>
     )
-  } else if (tapMode && !pendingTap) {
+  } else if (placing) {
+    const alert = placeRejected === 'wall' ? (placePin ? S20_PLACE_WALL_MOVE : S20_PLACE_WALL)
+      : placeNear ? S20_PLACE_NEAR : null
+    const guideText = !placePin ? S20_PLACE_EMPTY : placeSending ? S20_PLACE_SENDING : S20_PLACE_ADJUST
     band = (
-      <div className="s20-bandrow" data-testid="s20-tapmode">
-        <span className="stp">{reregTargetId ? S20_REREG_TITLE : kindLabel}</span>
-        <span className="msg">{tapDragShort ? (
-          <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
-        ) : S20_TAPMODE_MSG}</span>
-        <HelpTip helpKey="s20-reg-cancel" flat>
-        <button type="button" className="btn" data-testid="s20-tapmode-cancel" onClick={cancelTap}>{S20_PIN_CANCEL}</button>
-        </HelpTip>
-      </div>
-    )
-  } else if (pendingTap) {
-    band = (
-      <div className="s20-bandrow" data-testid="s20-maptap-confirm-card">
-        <span className="stp">{reregTargetId ? S20_REREG_TITLE : kindLabel}</span>
-        <span className="msg s20-maptap-msg">
-          <span className="sr" data-testid="s20-maptap-preview">
-            {S20_MAPTAP_PREVIEW(pendingTap.tap1.x, pendingTap.tap1.y, Math.round((previewYawRad * 180) / Math.PI))}
-          </span>
-          {/* SG-C7: 数値で補正する入力欄（Spec-onsite.md §3.7）。短いドラッグの間は入力欄を出さず、同じ場所に案内の1行だけを出す（#76 差し戻し）。ドラッグし直している間（tapDragShort）も入力欄は出さない。 */}
-          {(pendingShort || tapDragShort) ? (
-            <span className="note" data-testid="s20-maptap-short-guide">{S20_MAPTAP_SHORT}</span>
-          ) : (
-          <span className="s20-maptap-edit" data-testid="s20-maptap-edit">
-            <label>x<input type="number" step="0.01" data-testid="s20-maptap-x" value={tapDraft?.x ?? ''}
-              onChange={(e) => setTapDraft((d) => ({ ...d, x: e.target.value }))} />m</label>
-            <label>y<input type="number" step="0.01" data-testid="s20-maptap-y" value={tapDraft?.y ?? ''}
-              onChange={(e) => setTapDraft((d) => ({ ...d, y: e.target.value }))} />m</label>
-            <label>向き<input type="number" step="1" data-testid="s20-maptap-yaw" value={tapDraft?.deg ?? ''}
-              onChange={(e) => setTapDraft((d) => ({ ...d, deg: e.target.value }))} />°</label>
-          </span>
-          )}
+      <div className="s20-bandrow" data-testid="s20-place">
+        <span className="stp">{reregId != null ? S20_REREG_TITLE : placing.kind === 'PANEL' ? S20_WHERE_REG_PANEL : S20_WHERE_REG}</span>
+        <span className="msg s20-place-msg">
+          <span className={alert ? 'alert' : undefined} data-testid="s20-place-msg">{alert ?? guideText}</span>
+          {devMode && placePin && <PlaceNumbers pin={placePin} disabled={placeSending} act={placeAct} />}
         </span>
-        <HelpTip helpKey="s20-maptap-confirm" flat>
-        <ReasonButton className="fwd" data-testid="s20-maptap-confirm" disabled={pendingShort}
-          reason={pendingShort ? S20_MAPTAP_SHORT : null} reasonTestId="s20-maptap-confirm-reason"
-          onClick={handleMapTapCommit}>{S20_MAPTAP_CONFIRM}</ReasonButton>
-        </HelpTip>
-        <HelpTip helpKey="s20-maptap-cancel" flat>
-        <button type="button" className="btn" data-testid="s20-maptap-cancel" onClick={cancelTap}>{S20_MAPTAP_CANCEL}</button>
+        {placePin && (
+          <HelpTip helpKey="s20-maptap-confirm" flat>
+          <button type="button" className="btn fwd" data-testid="s20-maptap-confirm" disabled={disabledAll || placeSending} onClick={commitPlace}>
+            {S20_PLACE_CONFIRM}
+          </button>
+          </HelpTip>
+        )}
+        <HelpTip helpKey="s20-reg-cancel" flat>
+        <button type="button" className="btn" data-testid="s20-maptap-cancel" onClick={cancelPlace}>{S20_PIN_CANCEL}</button>
         </HelpTip>
       </div>
     )
@@ -1068,7 +1053,7 @@ export default function S20Prep() {
     <>
       <div className="mapWrap s20-mapwrap" onClick={(e) => {
         // 吹き出しの外を押すと閉じる（§2.3）。ピン・吹き出し自身のクリックは除く。
-        if (!selectedPinId || tapMode) return
+        if (!selectedPinId || placing) return
         if (e.target.closest('[data-testid="s20-pin-balloon"]')) return
         if (e.target.closest('[data-testid^="s20-map-pin-"]')) return
         setSelectedPinId(null)
@@ -1092,10 +1077,12 @@ export default function S20Prep() {
               testId="s20"
               mapKey={mapSession?.instance_id ?? ''}
               trailId={mapSession?.slot === 'VENUE' ? mapSession.instance_id : ''}
-              tapMode={tapMode}
-              onTapConfirm={handleMapTapConfirm}
-              tapMinSpacingM={TAP_MIN_SPACING_M}
-              onTapDragShort={setTapDragShort}
+              place={placing ? {
+                kind: placing.kind, pin: placePin, near: placeNear, params: pinParams, act: placeAct,
+                number: placePin ? nextPinNumber(pins, placePin.kind, placePin.reregId) : null,
+                locked: placeSending || pinWarn.active,
+              } : null}
+              dimPinId={reregId}
               rotationDeg={mapSession && mapSession.slot === 'VENUE' ? mapSession.view_rotation_deg : null}
               onRotationChange={setRotationSend}
               rotateEnabled
@@ -1113,17 +1100,11 @@ export default function S20Prep() {
                   </ReasonButton>
                 </HelpTip>
               )}
-              previewPose={pendingTap ? {
-                x: tapDraft != null ? Number(tapDraft.x) : pendingTap.tap1.x,
-                y: tapDraft != null ? Number(tapDraft.y) : pendingTap.tap1.y,
-                yaw: tapDraft != null
-                  ? (Number(tapDraft.deg) * Math.PI) / 180
-                  : previewYawRad,
-              } : (pinWarn.active && pinWarn.retreat_ok !== false
+              previewPose={pinWarn.active && pinWarn.retreat_ok !== false
                 && pinWarn.retreat_x != null && pinWarn.retreat_y != null ? {
                 // #74 / D62: 退避後のピンを点線で重ねる（効かない向きでは出さない）
-                x: pinWarn.retreat_x, y: pinWarn.retreat_y, yaw: pinWarn.retreat_yaw ?? 0,
-              } : null)}
+                  x: pinWarn.retreat_x, y: pinWarn.retreat_y, yaw: pinWarn.retreat_yaw ?? 0,
+                } : null}
             />
             {/* H1-5: 人検出の窓（人の候補を選ぶ窓）は「人の位置で」の登録の間だけ出す。
                 いまの姿勢で／地図をタップしての間は出さない（S-21 等の他画面は変えない）。
