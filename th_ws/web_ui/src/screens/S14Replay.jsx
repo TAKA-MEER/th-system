@@ -43,8 +43,7 @@ import { routeDisplayName } from '../parts/routeDisplayName.js'
 import { REPLAY_SPEED_RATIOS } from '../parts/replaySpeed.js'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import LoadingNote from '../parts/LoadingNote.jsx'
-import { scanToPoints } from '../parts/scanToPoints.js'
-import { baseToWorld } from '../mapGeometry.js'
+import { useScanOnMap } from '../ros/useScanOnMap.js'
 import './S14Replay.css'
 import {
   S14_SELECT_TITLE, S14_EMPTY, S14_DIR_TITLE, S14_DIR_TO_START, S14_DIR_TO_END,
@@ -257,13 +256,7 @@ export default function S14Replay({ onFinish }) {
 
   // 地図の上で重ねるもの：経路・始点・終点・機体・スキャン（§3.7・§6.1）。
   const robotPose = routePose ?? odomPose
-  let scanPoints = null
-  if (robotPose && scan) {
-    scanPoints = scanToPoints(scan).map(({ x, y }) => {
-      const [wx, wy] = baseToWorld(x, y, robotPose)
-      return { x: wx, y: wy }
-    })
-  }
+  const scanPoints = useScanOnMap(scan, robotPose)
   const previewPts = Array.isArray(routePreview) ? routePreview : []
   // preview は進む順なので、始点へ向かう間は末尾が始点。
   const toStart = routeStatus?.reverse === true
