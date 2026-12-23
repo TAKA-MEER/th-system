@@ -15,6 +15,7 @@ import { useAutoCheckStatus } from '../ros/useAutoCheckStatus.js'
 import { useLinkStatus } from '../ros/useLinkStatus.js'
 import { linkRowView, linkDownKeys, isWiredPcLink, isApDown } from '../ros/linkStatusState.js'
 import HelpTip from '../parts/HelpTip.jsx'
+import LinkDiagram from '../parts/LinkDiagram.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
 import {
@@ -29,6 +30,7 @@ import {
   s00AutoResultLabel,
 } from '../i18n/screens.js'
 import { DISCONNECTED_LABEL } from '../i18n/states.js'
+import { LIDAR_BLIND_MISMATCH_GUIDE } from '../i18n/checks.js'
 
 // 自動判定の総合 → 印の形と色クラス。
 function autoOverallMark(auto) {
@@ -54,7 +56,7 @@ function autoItemMark(result) {
 // 図の配置（モックアップ connectView と同じ。viewBox 920×470）。
 const N = {
   pc: { x: 140, y: 250, name: S00_DIAG_PC, req: true },
-  ap: { x: 450, y: 250, name: S00_DIAG_AP, req: true },
+  ap: { x: 450, y: 250, name: S00_DIAG_AP, req: true, w: 270 },
   tab: { x: 450, y: 70, name: S00_DIAG_TABLET, req: true },
   lidar: { x: 760, y: 110, name: S00_DIAG_LIDAR, req: true },
   esp: { x: 760, y: 250, name: S00_DIAG_ESP32, req: true },
@@ -118,96 +120,27 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   }
   DATA.ap = nodes.ap.m === 'ng' ? nodes.ap.detail : ''
 
-  // つながっていない機器から先の線を灰の点線に。必須でない（カメラ）の
-  // 無到達では線を灰にしない（D101）。
-  function edgeDead(to) {
-    if (to === 'cam') return false
-    return nodes[to].m !== 'ok'
-  }
-  const edge = (a, b) => {
-    const [p, q] = [N[a], N[b]]
-    const dead = edgeDead(b)
-    return (
-      <line
-        key={`${a}-${b}`}
-        x1={p.x} y1={p.y} x2={q.x} y2={q.y}
-        stroke={dead ? 'var(--bd-hi)' : 'var(--ok)'}
-        strokeWidth={dead ? 3 : 5}
-        strokeDasharray={dead ? '10 10' : undefined}
-        data-testid={`s00-edge-${b}`}
-        data-dead={dead ? 'true' : 'false'}
-      />
-    )
-  }
-  const node = (k) => {
-    const n = N[k]
-    const m = nodes[k].m
-    // 大きさ・字はモックアップ（AP 270・必須 200・任意 170 ／ 高さ 76・62）。ただし実データ（受信の間隔）は
-    // モックアップの見本より長いので必須の箱を 230 にし、実データの字は §1.2 の 15 px 以上に保つ
-    // （図は横長で 0.91 倍に縮むので 17）。
-    const w = k === 'ap' ? 270 : n.req ? 230 : 170
-    const h = n.req ? 76 : 62
-    const sym = { ok: '✓', ng: '×', none: '—' }[m]
-    const fill = { ok: 'var(--ok)', ng: 'var(--jis-y,#ffd100)', none: 'var(--ctrl-hi)' }[m]
-    return (
-      <g key={k} data-testid={`s00-node-${k}`} data-m={m} data-tone={nodes[k].tone}>
-        <rect
-          x={n.x - w / 2} y={n.y - h / 2} width={w} height={h} rx="8"
-          style={{ fill: 'var(--panel)', stroke: m === 'ng' ? 'var(--warn)' : 'var(--bd-hi)' }}
-          strokeWidth={m === 'ng' ? 4 : 2}
-        />
-        {m === 'ng' ? (
-          <rect x={n.x - w / 2 + 10} y={n.y - 15} width="30" height="30" rx="5" style={{ fill }} />
-        ) : (
-          <circle cx={n.x - w / 2 + 26} cy={n.y} r={n.req ? 16 : 12} style={{ fill }} />
-        )}
-        <text
-          x={n.x - w / 2 + 26 - (m === 'ng' ? 1 : 0)} y={n.y + 7} textAnchor="middle"
-          fontSize={n.req ? 20 : 16} fontWeight="900"
-          style={{ fill: m === 'ok' ? '#fff' : '#161b22' }}
-        >
-          {sym}
-        </text>
-        <text
-          x={n.x - w / 2 + 50} y={n.y + (DATA[k] ? -1 : 7)}
-          fontSize={n.req ? 20 : 17} fontWeight={n.req ? 800 : 600}
-          style={{ fill: 'var(--tx)' }}
-        >
-          {k === 'ap' && wired ? S00_DIAG_RPI_AP_WIRED : n.name}
-        </text>
-        {DATA[k] ? (
-          <text x={n.x - w / 2 + 50} y={n.y + 21} fontSize="17" style={{ fill: 'var(--mut)' }}>
-            {DATA[k]}
-          </text>
-        ) : null}
-      </g>
-    )
-  }
-  // F-69: 有線のときも線の組み（EDGES）は無線と同じ。PC→「Wi-Fi AP（ラズパイ）」の箱の線
-  // （s00-edge-ap）だけを生死に従う色の二重線（太い線の上に背景色の細い線）にし、
-  // ラベル「有線（LAN ケーブル）」を付ける。箱の名前は「ラズパイ（Wi-Fi AP）」に変える
-  // （PC はラズパイへケーブルで直接つながり、AP はタブレット・カメラ用に残る、が読める）。
+  // 図の部品は異常の窓（W-1）と共通（parts/LinkDiagram.jsx）。つながっていない機器から先の線は
+  // 灰の点線。必須でない（カメラ）の無到達では線を灰にしない（D101）。
+  // F-69: 有線のときは PC→機体の通信装置の線だけを二重線にし、ラベルを付ける。
   // タブレットの節点と必須扱いは変えない: Spec-webui §3.1 の図の説明はタブレットを
   // 残したままで、有線のときの変更は PC↔ラズパイの線だけと定めている（§6.1.1 の
   // 「有線のときは PC の画面だけで操作」は運用の約束であって、図から落とす定めではない）。
-  const wiredPcEdge = () => {
-    const [p, q] = [N.pc, N.ap]
-    const dead = edgeDead('ap')
-    const common = {
-      x1: p.x, y1: p.y, x2: q.x, y2: q.y,
-      strokeDasharray: dead ? '10 10' : undefined,
-    }
-    return (
-      <g key="pc-ap-wired" data-testid="s00-edge-ap" data-dead={dead ? 'true' : 'false'} data-wired="true">
-        <line {...common} stroke={dead ? 'var(--bd-hi)' : 'var(--ok)'} strokeWidth={dead ? 3 : 5} />
-        <line {...common} stroke="var(--panel)" strokeWidth={dead ? 1 : 2} />
-      </g>
-    )
-  }
+  const diagNodes = Object.fromEntries(Object.entries(N).map(([k, n]) => [k, {
+    ...n,
+    ...nodes[k],
+    name: k === 'ap' && wired ? S00_DIAG_RPI_AP_WIRED : n.name,
+    data: DATA[k],
+  }]))
   const svg = (
-    <svg viewBox="0 0 920 470" preserveAspectRatio="xMidYMid meet" data-testid="s00-diag">
-      {EDGES.map(([a, b]) => (wired && a === 'pc' && b === 'ap' ? wiredPcEdge() : edge(a, b)))}
-      {wired ? (
+    <LinkDiagram
+      viewBox="0 0 920 470"
+      testPrefix="s00"
+      nodes={diagNodes}
+      edges={EDGES}
+      keepLive={['cam']}
+      wiredEdge={wired ? 'pc-ap' : null}
+      wiredLabel={wired ? (
         <text
           x={295} y={200} textAnchor="middle" fontSize="20" fontWeight="800"
           style={{ fill: 'var(--tx)', paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 6 }}
@@ -216,8 +149,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
           {S00_DIAG_WIRED}
         </text>
       ) : null}
-      {Object.keys(N).map(node)}
-    </svg>
+    />
   )
 
   // 対処の 1 行（だめな機器だけ）。
@@ -285,7 +217,11 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
                       <span>{S00_AUTO_ITEM_LABELS[key]}</span>
                       {/* 結果は印の形で読む（P1）。語は読み上げ用。理由（no_data など）は要確認・異常のときだけ見せる */}
                       {it.result && <span className="vh">{s00AutoResultLabel(it.result)}</span>}
-                      {it.reason && it.result !== 'OK' ? <span className="rs">{it.reason}</span> : null}
+                      {it.reason && it.result !== 'OK' ? (
+                        <span className="rs">
+                          {key === 'LIDAR' && it.reason === 'blind_mismatch' ? LIDAR_BLIND_MISMATCH_GUIDE : it.reason}
+                        </span>
+                      ) : null}
                     </div>
                   )
                 })}

@@ -160,6 +160,21 @@ export function unrotateDelta(dx, dy, deg) {
   return [dx * Math.cos(rad) - dy * Math.sin(rad), dx * Math.sin(rad) + dy * Math.cos(rad)]
 }
 
+// ── SVG の表示倍率と縮尺 ───────────────────────────────────────────
+// SVG の viewBox を既定の xMidYMid meet で (cssW x cssH) の箱に収めたときの
+// 倍率（viewBox の 1 単位が何 CSS px か）。幅と高さのうち窮屈な方で決まる。
+// 大きさがまだ取れない（非表示など）間は null。
+export function svgViewScale(cssW, cssH, vbW, vbH) {
+  if (!(cssW > 0 && cssH > 0)) return null
+  return Math.min(cssW / vbW, cssH / vbH)
+}
+
+// 画面上で長さ barCssPx の線が表す実距離 [m]。mPerVbUnit は viewBox の 1 単位あたりの
+// m（computeMapView() の mPerPx）、cssPerVbUnit は svgViewScale()。
+export function scaleBarMeters(barCssPx, mPerVbUnit, cssPerVbUnit) {
+  return (barCssPx / cssPerVbUnit) * mPerVbUnit
+}
+
 // 配電盤ピンの順番（1 から）。PinList の並び（配列の順）で数える。
 // 順番を決める並べ替えの機体側は別（ブリーフ R）。ここでは並びの順に振るだけ。
 // 配電盤でなければ null。
@@ -172,4 +187,47 @@ export function panelOrderOf(pins, id) {
     if (p.id === id) return n
   }
   return null
+}
+
+// ── 手動操作パネル（W-6）を開いている間の地図の寄せ方（Spec-webui §4.0・D128）────
+// 機体のまわりに見せる広さ（機体から上下左右それぞれの距離）[m]。
+export const JOG_FOLLOW_RADIUS_M = 2
+
+// 地図の枠 frame から、手前に浮いたパネル panel に隠れていない長方形を返す
+// （どちらも { x, y, w, h }、同じ座標系）。パネルの左・右・上・下の帯のうち、
+// 短い方の辺が最も長いもの（同じなら広いもの）。重ならなければ枠そのもの。
+// 全部隠れていれば null。
+export function clearRectOutside(frame, panel) {
+  const fx1 = frame.x + frame.w, fy1 = frame.y + frame.h
+  const x0 = Math.max(frame.x, panel.x), x1 = Math.min(fx1, panel.x + panel.w)
+  const y0 = Math.max(frame.y, panel.y), y1 = Math.min(fy1, panel.y + panel.h)
+  if (x0 >= x1 || y0 >= y1) return { x: frame.x, y: frame.y, w: frame.w, h: frame.h }
+  const strips = [
+    { x: frame.x, y: frame.y, w: x0 - frame.x, h: frame.h },
+    { x: x1, y: frame.y, w: fx1 - x1, h: frame.h },
+    { x: frame.x, y: frame.y, w: frame.w, h: y0 - frame.y },
+    { x: frame.x, y: y1, w: frame.w, h: fy1 - y1 },
+  ].filter((r) => r.w > 0 && r.h > 0)
+  strips.sort((a, b) => (Math.min(b.w, b.h) - Math.min(a.w, a.h)) || (b.w * b.h - a.w * a.h))
+  return strips[0] ?? null
+}
+
+// 機体が clear（viewBox の座標の長方形）の中央に来る表示 { zoom, pan } を返す。
+// 倍率は clear の短い辺に機体の前後左右 radiusM ずつが入る値。すでに baseZoom が
+// それより大きければ縮めない。上限は maxZoom。地図が無ければ null。
+// rotDeg は地図の回転表示（viewW/viewH の中心まわり）。
+export function jogFollowView({
+  mapData, viewW, viewH, insetPx = 0, pose, clear, baseZoom = 1, rotDeg = 0,
+  maxZoom = 8, radiusM = JOG_FOLLOW_RADIUS_M,
+}) {
+  const at = (zoom) => onsiteMapTransform(mapData, viewW, viewH, 24, insetPx, { zoom })
+  const one = at(1)
+  if (!one.view) return null
+  const fit = (one.view.mPerPx * Math.min(clear.w, clear.h)) / (2 * radiusM)
+  const zoom = Math.min(maxZoom, Math.max(baseZoom, fit))
+  const [rx, ry] = at(zoom).toPx(pose.x, pose.y)
+  // 回転は pan のあとに掛かるので、行き先の点を回転の手前へ戻してから差を取る
+  const [tx, ty] = unrotateViewPoint(clear.x + clear.w / 2, clear.y + clear.h / 2,
+    viewW / 2, viewH / 2, rotDeg)
+  return { zoom, pan: { x: tx - rx, y: ty - ry } }
 }

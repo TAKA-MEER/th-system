@@ -74,9 +74,9 @@ test('S-01 の要約に、繋がっていない機器の名前が出る', async 
     window.__thTestLinkStatus = l
   }, { l: PARTIAL })
   await page.goto('/')
-  await expect(page.getByTestId('s01-net-link-down')).toContainText('RaspberryPi4（LiDAR）')
+  await expect(page.getByTestId('s01-net-link-down')).toContainText('機体の通信装置（LiDAR）')
   await expect(page.getByTestId('s01-net-link-down')).toContainText('PC（ノード起動）')
-  await expect(page.getByTestId('s01-net-link-down')).not.toContainText('ホイールフィードバック')
+  await expect(page.getByTestId('s01-net-link-down')).not.toContainText('走行制御MCU')
 })
 
 // 1b-6 SG-C4: 項目別の状態が届いているのに揃わないときは、押せない理由に

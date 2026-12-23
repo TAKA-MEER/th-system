@@ -97,7 +97,7 @@ RPLIDAR S1 → ラズパイの `rplidar_ros` → `/scan` (`ROS_DOMAIN_ID=10`)。
   wlo1 をインターネットに戻すときは `nmcli device set wlo1 autoconnect yes` で NM に選ばせる。
 
 - **固定 IP にしている理由**: ラズパイの時計は PC（`NTP=192.168.5.50`）を時刻源にしているため
-  （**現状残っている**。時刻源の変更は別に扱う）。2026-11-19 までは「ラズパイの
+  （**現状残っている**。「ラズパイ: 時計の基準の導入」の `rpi-time-source` を入れると、制御中の PC など `192.168.5.50` 以外も時刻源に選ぶので、固定でなくても時計は合うようになる。ただし `NTP=192.168.5.50` は予備として残す）。2026-11-19 までは「ラズパイの
   `pi_serial_relay` が `192.168.5.50` 決め打ちで接続しに行く」理由もあったが、向きを逆にしたため
   中継側の理由は消えた（中継は待ち受けで、IP を決め打ちにしない）。
 - `never-default` を付けているのは、ロボット AP（インターネットなし）が既定経路を
@@ -134,7 +134,7 @@ nmcli -t -f DEVICE,CONNECTION dev | grep -E '^wl'     # 屋内: AIC8800 が th-r
 | シリアル区間の完全性 | ESP32↔ラズパイ間は `serial_framer.py`（sync+len+CRC8 のエンベロープ）で境界と破損検知を行う。ブート時 ASCII バナー等が混ざっても resync して後続フレームを拾う |
 | 多重接続 | **先着 1 台。**中継は制御中の接続がある間、新しい接続を 409 で断る（制御中の PC のアドレスを `X-Controlling-PC` 見出しと本文に入れる）。制御 PC から無通信が 1.5 秒を超えたら手放す（半開き TCP でも空く）。断られた PC は `/esp32/bridge_blocked` で「別の PC が制御中」と表示される（Spec-safety §6.4） |
 | PC↔ラズパイの実測 | 3 分ソークでロス **0%**、`/scan_filtered` **10.07Hz・最大ギャップ 0.12s・標準偏差 0.006s**（2026-09-02。ESP32 のデータもこの経路に相乗りする） |
-| DDS ディスカバリ | 現行 AP では**マルチキャストで正常に動く**。ユニキャストピア設定は使わない（後述の落とし穴を参照） |
+| DDS ディスカバリ | 現行 AP では**マルチキャストで正常に動く**。PC 側はユニキャストピア設定を使わない（後述の落とし穴を参照）。ラズパイの `~/fastdds_peers.xml` は、名乗り先にマルチキャスト `239.255.0.1`（どの PC にも届く）と `192.168.5.50` の両方を書く |
 | `/scan` の QoS | センサストリームなので**必ず `qos_profile_sensor_data`（BEST_EFFORT）で購読する。** RELIABLE で購読すると 1 件も届かない |
 
 ---
@@ -229,7 +229,8 @@ ping -c3 192.168.5.1
    同じ日に 1 回、届かない回があった。受信バッファを 32 MB（`rmem_max` 32 MB・`receiveBufferSize` 16 MB を
    kernel が 2 倍）に広げたが、**5 回測っても捨てる数は変わらなかった**（11 万〜16 万件・9912 番で 4.5 万〜8 万件）。
    あふれは一時的なものではなく、`rplidar_node` の受信の処理が届く速さに追いつかないため。根本の対策は
-   ラズパイが相手にする参加者を減らすこと（未着手）。**届かないときに LiDAR のノードを `kill`・`systemctl restart` しない**
+   ラズパイが相手にする参加者を減らすこと（未着手。名乗り先のマルチキャストは、どの PC も相手にするためのもので、
+   複数の PC で ROS を動かすと、その分だけ参加者は増える）。**届かないときに LiDAR のノードを `kill`・`systemctl restart` しない**
    （LiDAR 本体が応答しなくなり `SL_RESULT_OPERATION_TIMEOUT` を繰り返した。USB の挿し直しで戻る）。
    戻すのは `start.sh` の起動し直しか LiDAR の USB の挿し直し。測り方は bringup の前後で `/proc/net/snmp` の
    `RcvbufErrors` と、9912 番の `skmem` の `d` の差を見る。
@@ -335,7 +336,15 @@ PC 側の `speaker_announcer`（bringup で起動）が `/speaker/cue`（2 Hz）
    `python3 th_ws/scripts/make_speaker_chimes.py`）。PC 側の判定の変更は
    `th_ws/src/th_state/scripts/speaker_announcer.py`（bringup の `speaker_announcer`。
    入力が変わった瞬間に送る。D119）で、ラズパイへ送るものは上の 2 本のスクリプトと
-   6 本の wav（`drive`・`manual`・`blocked`・`warning`・`arm`・`lift`）だけ。
+   9 本の wav（`drive`・`manual`・`blocked`・`warning`・`arm`・`lift`・`boot`・
+   `drive_slow`・`manual_slow`）だけ。
+   **`boot.wav` は起動完了の音（#35。1 回だけ鳴らす）。ラズパイの `rpi_speaker_play.py`・
+   `rpi_speaker_logic.py` と wav を入れ替えるまで、起動完了の音は鳴らない**
+   （ほかの音は今までどおり鳴る。古い再生側は `/speaker/cue` の `boot` 欄を読まないだけ）。
+   **`drive_slow.wav`・`manual_slow.wav` は障害物で減速している間の音（#50。走行・手動の
+   同じ曲を 3 半音下げ・1/0.7 倍の長さにしたもの）。ラズパイのスクリプト 2 本と wav を
+   入れ替えるまで、減速中も普通の曲が鳴る**（古い再生側は `/speaker/cue` の `slowing`
+   欄を読まない。新しい再生側でも slow の wav だけ無ければ普通の曲を鳴らし、error は立てない）。
 2. ラズパイにログインして（`ssh mirs2602@192.168.5.1`）、現行ユニットを控えてから入れ替える:
    ```bash
    chmod +x ~/rpi_speaker_play.py
@@ -514,6 +523,13 @@ ESP32 側は同じ形をそのアドレス・ポートへ送り、返事の `pla
    ```
    起動ログに `rpi_serial_relay_run: ESP32 のポート = ...` が出る。候補が 0 個なら 60 秒待って
    終了、2 個以上なら取り違え防止のため起動せず候補を列挙して終了する（`Restart=always` で再試行）。
+
+   > **2026-12-21 から、実機は自動選択ではなく駆動用 ESP32 の ID を固定している。**昇降機 ESP32 も
+   > ラズパイに USB でつなぎ、候補が 2 個になって中継が起動しなくなったため。固定はラズパイの
+   > `/etc/systemd/system/rpi-serial-relay.service.d/port.conf` の `RELAY_SERIAL_PORT`（by-id のパス）で行う。
+   > **駆動用 ESP32 を交換したら、このファイルの ID を直して** `sudo systemctl daemon-reload` と
+   > `sudo systemctl restart rpi-serial-relay` を実行する。
+   > ID（末尾）: 駆動用 = `80763483d099ef11b77f117161ce3355`、昇降機 = `2220e2ce0324ed11ac9e8ee8f9a97352`。
 4. **導入直後に必ず確認すること（advisor 指摘・2026-09-05）**: `pi_serial_relay`
    の起動・再起動のたびに ESP32 が誤って再リセットされていないか。ESP32 の
    起動バナーは電源投入直後の一度しか出ないはずなので、`journalctl -u
@@ -532,12 +548,81 @@ ESP32 側は同じ形をそのアドレス・ポートへ送り、返事の `pla
 | 症状 | 原因 | 対処 |
 | --- | --- | --- |
 | `wheel_feedback` が毎周期バーストする（標準偏差 0.04〜0.08s） | `pi_serial_relay` の `ser.read` が固定50msポーリングになっており、ESP32 の100ms送信周期とビート（うなり）を起こしていた。pyserial の `read(size)` は「timeout の間 size バイト溜まるまで待つ」実装なので、`size > 1` に有限 timeout を付けると必ず timeout の粒度で足止めされる | `read(1, timeout=None)` で1バイト待ち → `in_waiting` 分をまとめて読む2段構えに変更（[`ad3960d`](https://github.com/TAKA-MEER/th-system/commit/ad3960d)）。**教示再生のふらつきの直接原因だった** |
-| サービスが起動しない | （旧構成）unit に固定した by-id が ESP32 交換で消えた（2026-10-14）。現行はラッパーが自動選択するので起きない | `journalctl -u rpi-serial-relay` でラッパーの「候補が 0／複数」メッセージを見る。`ls -l /dev/serial/by-id/` で LiDAR 以外が 1 つか確認 |
+| サービスが起動しない | （旧構成）unit に固定した by-id が ESP32 交換で消えた（2026-10-14）。ラッパーの自動選択では起きないが、2026-12-21 から実機は ID を固定しているので、交換したら `port.conf` を直す（手順 3）。固定が無いまま USB-UART を増やすと「候補が 2 個」で起動しない | `journalctl -u rpi-serial-relay` でラッパーの「候補が 0／複数」メッセージを見る。`ls -l /dev/serial/by-id/` で LiDAR 以外が 1 つか確認 |
 | `pip3: command not found` | ラズパイに `pip3` が無く、`ip route` に default gateway も無い（インターネット非接続） | 上記の wheel 手配り方式（手順2） |
 
 ESP32 の誤リセット（ラッパーの `stty -hupcl` と `open()` 前の DTR/RTS 落としが
 効いているか）は、サービス再起動時に `/safety/fault_lock` が `false` のまま
 ・`wheel_feedback` が途切れないことで確認した（2026-09-05）。
+
+---
+
+## ラズパイ: 時計の基準の導入
+
+**まだ実機に入れていない（#34）。**導入すると、ラズパイの時計の基準（NTP サーバ）を
+① 機体を制御している PC ② `192.168.5.50` ③ 同じネットワークのほかの PC の順に自動で選ぶ。
+時計を合わせるのは `systemd-timesyncd` で、サービスは `/run` の drop-in に基準を書いて
+`systemd-timesyncd` を再起動するだけ。方針の背景は
+[DetailedDesign-hardware.md](plan/detailed/DetailedDesign-hardware.md) §2.3、挙動は
+[Spec-safety.md](plan/spec/Spec-safety.md) §6.4。
+
+### 置くファイル
+
+| ファイル（リポジトリ `th_ws/scripts/`） | 置き先（ラズパイ） |
+| --- | --- |
+| `rpi_time_source_core.py`・`rpi_time_source.py` | `/home/mirs2602/`（0644） |
+| `rpi-time-source.service` | `/etc/systemd/system/` |
+| `/run/systemd/timesyncd.conf.d/50-th-time-source.conf` | サービスが書く（`/run` なので再起動で消える） |
+
+`rpi-time-source.service` は **`time-sync.target` を `After`・`Before`・`Wants` のどれにも書かない**。
+時刻が合うのを待つと、時刻を合わせる基準を決める側が永遠に始まらないため。
+
+### 導入
+
+PC から送って、ラズパイの上で 1 回実行する（`sudo` は対話の SSH で）。
+
+```bash
+# PC
+scp th_ws/scripts/rpi_time_source_core.py th_ws/scripts/rpi_time_source.py \
+    th_ws/scripts/rpi-time-source.service th_ws/scripts/rpi_install_time_source.sh \
+    mirs2602@192.168.5.1:/tmp/
+ssh -t mirs2602@192.168.5.1 'cd /tmp && sudo bash rpi_install_time_source.sh'
+```
+
+`rpi_install_time_source.sh` は 3 つのファイルを置き（既に unit があればバックアップ）、
+`daemon-reload` → `enable` → `restart` する（`enable --now` は動いているサービスを再起動しないので、入れ直しでも新しいコードで動くよう `restart` にしてある）。`/etc/systemd/timesyncd.conf` に
+`RootDistanceMaxSec=30` が無ければ警告だけ出す（書き換えない）。
+**`/etc` の `NTP=192.168.5.50` は予備として残す。**
+
+導入前に確かめたいときは、ラズパイで `sudo python3 /tmp/rpi_time_source.py --once --dry-run`
+（調べた結果を 1 行出すだけ。書き込みも再起動もしない）。
+
+### 確かめ方
+
+```bash
+# ラズパイ
+systemctl status rpi-time-source          # active (running)
+journalctl -u rpi-time-source -n 20       # 基準が変わったとき・使える相手が居ないときだけ 1 行出る
+cat /run/systemd/timesyncd.conf.d/50-th-time-source.conf   # NTP=<選ばれた相手>
+timedatectl timesync-status               # Server: が選ばれた相手
+```
+
+**替えてから 60 秒を過ぎて起きた時計の飛びは、自動では再起動しない。**`/scan` が来ないときは `sudo systemctl restart rplidar`。
+
+制御中の PC（8766 につながっている相手）が 2 周期続けて見えて、その PC が時刻を返すなら
+`Server` がその PC になる。基準を替えて時計が 1 秒以上飛んだら、60 秒の間に 1 回だけ
+`rplidar.service`・`rpi_speaker.service` を `try-restart` する（動いていなければ何もしない）。
+
+### 戻し方
+
+```bash
+# ラズパイ
+sudo systemctl disable --now rpi-time-source
+sudo rm /etc/systemd/system/rpi-time-source.service
+sudo rm -f /run/systemd/timesyncd.conf.d/50-th-time-source.conf
+sudo systemctl daemon-reload
+sudo systemctl restart systemd-timesyncd   # /etc の NTP=192.168.5.50 に戻る
+```
 
 ---
 
@@ -612,7 +697,7 @@ bash ap_band_switch.sh status
 | NM の AP だと 20MHz にしかならない | NM 1.36 の AP は幅を指定できない | hostapd の `ht_capab=[HT40-]`（ch48 指定で 44+48 の 40MHz。ドライバを読み直すと主チャネルの表示が 44 になることがあるが同じ帯域） |
 | 2.4GHz 側に誰も繋がれない（`denied association (code=38)`） | hostapd に `ieee80211w=0` を明示すると brcmfmac のファームウェアが拒否する | 内蔵側の設定からその行を消す（Elecom 側は書いてあっても繋がる） |
 | ラズパイ再起動後、PC が 2.4GHz を拾って 5GHz に戻らない | 5GHz の AP の起動が遅い。予備の 2.4GHz が自動接続だった | 予備を `autoconnect no`、5GHz 側を `autoconnect-retries 0` |
-| 再起動後に `rplidar.service` が起動しない | `time-sync.target` 待ち。ラズパイの時刻源は PC（`NTP=192.168.5.50`、PC の chrony）で、PC に届くまで待ち続ける | PC が AP につながれば同期して起動する。`timedatectl` の `System clock synchronized` を見る |
+| 再起動後に `rplidar.service` が起動しない | `time-sync.target` 待ち。ラズパイの時刻源は PC（`NTP=192.168.5.50`、PC の chrony）で、PC に届くまで待ち続ける | PC が AP につながれば同期して起動する。`timedatectl` の `System clock synchronized` を見る。`rpi-time-source` を入れると、`192.168.5.50` 以外の PC（制御中の PC など）が時刻を配っていればそれで合う。基準を替えて時計が飛んだら `rplidar`・`rpi_speaker` を自動で再起動する |
 | PLANEX GW-USValue-EZ（RTL8188CUS）を 2.4GHz の AP にした | 約 15〜20Mbps しか出ず、カーネルに UBSAN（`rtl8192cu/trx.c:502`）が出た | 不採用。映像の上限が旧構成と変わらない |
 
 ---

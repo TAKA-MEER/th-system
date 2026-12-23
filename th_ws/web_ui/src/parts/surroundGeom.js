@@ -53,14 +53,52 @@ export function limitOf(limiter) {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
 }
 
-// 自動ブレーキで削った分 (m/s)。in_linear - out_linear が正で、かつ
-// 実際に削っている (action が PASS でない) ときだけ。無ければ 0。
+// 入力より出力が小さい分 (m/s)。action が PASS でないときだけ。
+// 加速の途中や速度の段の上限でも正になるので「障害物で減速」の意味には使わない
+// （それは slowingOf）。使うのは「障害物で止まっている」の判定（isStoppedOut と組む）だけ。
 export function brakeCutOf(limiter) {
   if (!limiter) return 0
   const { in_linear: inL, out_linear: outL, action } = limiter
   if (typeof inL !== 'number' || typeof outL !== 'number') return 0
   if (action == null || action === 'PASS') return 0
   return Math.max(0, inL - outL)
+}
+
+// 障害物が理由で速度が落ちていて、まだ止まっていない間だけ true（機体の LimiterStatus.slowing。#50）。
+// 欄が無い古い機体では false。
+export function slowingOf(limiter) {
+  return limiter?.slowing === true
+}
+
+// 出力が止まっている（out_linear の絶対値が 0.001 未満）。欄が無ければ false。
+export const STOPPED_EPS = 0.001
+export function isStoppedOut(limiter) {
+  const o = limiter?.out_linear
+  return typeof o === 'number' && Math.abs(o) < STOPPED_EPS
+}
+
+// 「減速中」を出し続ける秒数（細かい点滅を防ぐ）。
+export const SLOWING_HOLD_SEC = 0.5
+
+// 「減速中」の表示の保ち（純関数。時刻は引数。秒）。
+//   slowing が true ならすぐ出す。false になってから SLOWING_HOLD_SEC は出したまま。
+//   止まったとき（isStoppedOut）はすぐ消し、保ちも捨てる（止まった理由は画面上の帯が出す）。
+// prevLastTrueSec: 前回までに slowing が true だった最後の時刻（無ければ null）。
+// 返り値 { shown, lastTrueSec }（lastTrueSec は次回の prevLastTrueSec に渡す）。
+export function slowingHold(prevLastTrueSec, limiter, nowSec) {
+  if (isStoppedOut(limiter)) return { shown: false, lastTrueSec: null }
+  if (slowingOf(limiter)) return { shown: true, lastTrueSec: nowSec }
+  const held = typeof prevLastTrueSec === 'number' && nowSec - prevLastTrueSec < SLOWING_HOLD_SEC
+  return { shown: held, lastTrueSec: held ? prevLastTrueSec : null }
+}
+
+// 自動ブレーキで削った分 (m/s)。障害物で減速している（slowing）間だけ |in|-|out|。
+// 後退でも出る。slowing が false なら 0。
+export function slowCutOf(limiter) {
+  if (!slowingOf(limiter)) return 0
+  const { in_linear: inL, out_linear: outL } = limiter
+  if (typeof inL !== 'number' || typeof outL !== 'number') return 0
+  return Math.max(0, Math.abs(inL) - Math.abs(outL))
 }
 
 // 目標と実際の乖離 (m/s)。どちらかが無ければ null。

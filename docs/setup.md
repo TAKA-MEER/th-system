@@ -242,6 +242,34 @@ ssh -t mirs2602@192.168.5.1 'sudo bash /tmp/rpi_fix_clock.sh'
 - ② は `systemd-time-wait-sync` を有効にし、`rplidar.service` に `time-sync.target` 待ちを足す。
 - 確認: ラズパイで `timedatectl status` が `System clock synchronized: yes`。
 
+### 時計の基準を自動で選ぶ（#34。導入すると）
+
+上の `NTP=192.168.5.50` 決め打ちだと、その PC が居ないときに時計が合わない。
+**ラズパイに `rpi-time-source` を入れると**、時計の基準を次の順に自動で選ぶ。
+時計を合わせるのはこれまでどおり `systemd-timesyncd` で、サービスは「誰に聞くか」を
+`/run/systemd/timesyncd.conf.d/50-th-time-source.conf` に書いて再起動するだけ。
+
+1. 機体を制御している PC（`pi_serial_relay` の 8766 につながっている相手）
+2. `192.168.5.50`
+3. 同じネットワーク（`192.168.5.0/24`・`10.42.0.0/24`）のほかの PC
+
+- **運用で使う PC は、どれも時刻を配れるようにしておく**（上の `pc_setup_ntp_server.sh`）。
+  制御する PC が基準に選ばれるので、配っていない PC で制御すると ① は使われず ② に落ちる
+  （落ちるだけで壊れはしない）。時刻を返さない相手は SNTP で 1 往復して確かめ、選ばない。
+- ラズパイへの導入（一度だけ。PC で scp しておく）:
+
+  ```bash
+  scp th_ws/scripts/rpi_time_source_core.py th_ws/scripts/rpi_time_source.py \
+      th_ws/scripts/rpi-time-source.service th_ws/scripts/rpi_install_time_source.sh \
+      mirs2602@192.168.5.1:/tmp/
+  ssh -t mirs2602@192.168.5.1 'cd /tmp && sudo bash rpi_install_time_source.sh'
+  ```
+
+- **`/etc/systemd/timesyncd.conf` の `NTP=192.168.5.50` は消さず予備として残す**
+  （サービスが動いていない・`/run` が空の起動直後は、これで従来どおり合う）。
+  `RootDistanceMaxSec=30` も要る（無いと導入スクリプトが警告する）。
+- 詳細・確かめ方・戻し方は [network.md](network.md)「ラズパイ: 時計の基準の導入」。
+
 ### 時計がずれると DDS ごと壊れる（実機で 2 回遭遇・2026-08-20）
 
 症状は次のとおりで、原因が時刻だと気づきにくい。
@@ -383,7 +411,7 @@ sudo systemctl enable --now rplidar
 #### DDS の設定と UDP の受信バッファ（AP を作った後）
 
 6-5・6-6 のユニット（LiDAR・スピーカー）は `~/fastdds_peers.xml` を読む（無線の `192.168.5.1` だけを使い、
-PC の `192.168.5.50` を初期ピアにする）。あわせて UDP の受信バッファを広げる（bringup のたびに `/scan` が
+名乗り先はマルチキャスト `239.255.0.1`（どの PC にも届く）と PC の `192.168.5.50`）。あわせて UDP の受信バッファを広げる（bringup のたびに `/scan` が
 「たまに」届かない対策。[network.md](network.md)「`/scan` がコンテナに届かない」の 6）:
 
 ```bash
@@ -547,7 +575,7 @@ w32tm /resync /force   # 自身も外部 NTP に同期させておく
 w32tm /query /status   # Source が time.windows.com 等になっていること
 ```
 
-ラズパイ側の `timesyncd.conf` は 4 節と同じ（`NTP=192.168.5.50`）。`RootDistanceMaxSec=30` に
+ラズパイ側の `timesyncd.conf` は 4 節と同じ（`NTP=192.168.5.50`。4 節の `rpi-time-source` を入れると、制御中の PC があればそちらが優先される。この PC も時刻を配れるようにしておくこと）。`RootDistanceMaxSec=30` に
 緩めているのは、W32Time が `RootDispersion` を実測より悲観的に（常に数秒オーダーで）申告し、
 既定の 5 のままだと `Server has too large root distance. Disconnecting.` で拒否されるため
 （実際の同期精度は 0.3 秒未満）。w32tm の精度は ±0.5 秒程度なので、ずれが残るときは

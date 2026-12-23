@@ -30,6 +30,7 @@ import ScanMaskView from '../parts/ScanMaskView.jsx'
 import HoldButton from '../parts/HoldButton.jsx'
 import WheelSpeedView from '../parts/WheelSpeedView.jsx'
 import ResultMark from '../parts/ResultMark.jsx'
+import EstopPict from '../parts/EstopPict.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import { StepsLayout } from '../shell/Layouts.jsx'
@@ -44,6 +45,7 @@ import {
   S30_MOTOR_FORWARD, S30_MOTOR_BACK, S30_MOTOR_LEFT, S30_MOTOR_RIGHT,
   S30_STATUS_DETAIL_TITLE, S30_STATUS_WAITING, S30_STATUS_MEASURING, S30_NO_REPLY,
   S30_IMU_CALIB_TITLE, S30_IMU_CALIB_LABELS, S30_LIDAR_VIEW_TITLE, S30_LIDAR_NO_SCAN, S30_LIDAR_MASK_UNKNOWN,
+  S30_LIDAR_KEEP_AWAY,
   S30_BASIS_TITLE, S30_BASIS_VALUE, S30_BASIS_THRESHOLD, S30_BASIS_LABELS,
   s30BasisValueText, s30BasisThresholdText,
   S30_BACK, S30_CONFIRM, S30_ABORT2, S30_STEPS, s30StepIndex,
@@ -135,18 +137,6 @@ function useStickyVerdict(status, item) {
     }
   }, [status, item])
   return verdict
-}
-
-function EstopPict({ pushed }) {
-  return (
-    <svg viewBox="0 0 200 170" aria-hidden="true">
-      <rect x="30" y={pushed ? 96 : 80} width="140" height={pushed ? 40 : 56} rx="10" fill="#b71c1c" />
-      <rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" strokeWidth="2" />
-      {pushed
-        ? <path d="M100 10v60M80 50l20 22 20-22" stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round" />
-        : <path d="M60 40a45 45 0 0 1 80 0M140 40l4-22M140 40l-20-6" stroke="currentColor" strokeWidth="8" fill="none" strokeLinecap="round" />}
-    </svg>
-  )
 }
 
 function RobotMini() {
@@ -370,7 +360,12 @@ export default function S30Opcheck() {
         )
       }
       if (shownItem === 'IMU') return <div className="fig"><ImuLive ros={ros} /></div>
-      return <div className="fig"><LidarLive ros={ros} /></div>
+      return (
+        <div>
+          <p className="note warn" data-testid="s30-lidar-keep-away">{S30_LIDAR_KEEP_AWAY}</p>
+          <div className="fig"><LidarLive ros={ros} /></div>
+        </div>
+      )
     }
     // Running.
     if (activeItem === 'ESTOP') {
@@ -437,6 +432,7 @@ export default function S30Opcheck() {
     return (
       <div>
         <div className="row"><ResultMark result="UNKNOWN" testId="s30-running-mark" />{runningText}</div>
+        <p className="note warn" data-testid="s30-lidar-keep-away">{S30_LIDAR_KEEP_AWAY}</p>
         <LidarLive ros={ros} />
       </div>
     )

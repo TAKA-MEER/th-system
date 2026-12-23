@@ -41,7 +41,9 @@ from gazebo_msgs.msg import ModelStates, LinkStates
 from geometry_msgs.msg import Point
 from th_system_msgs.msg import PersonStatus, PersonTargets, StateEvent
 
-from gazebo_person_relay_core import LostEdgeState, lost_edge_step
+from gazebo_person_relay_core import (
+    LostEdgeState, is_actor_underground, lost_edge_step,
+)
 
 
 class GazeboPersonRelay(Node):
@@ -83,6 +85,8 @@ class GazeboPersonRelay(Node):
         self._rel_y: float | None = None
         self._last_update_t = None
         self._source = 'none'
+        # 床下へ退かした人（sim の「人を消す」）は見えていない扱いにする。
+        self._actor_underground = False
 
         # ── Publisher ───────────────────────────────────────
         self._pub = self.create_publisher(PersonStatus, '/person/status', 10)
@@ -171,11 +175,13 @@ class GazeboPersonRelay(Node):
         try:
             resp = future.result()
             if resp.success:
+                pos = resp.state.pose.position
+                if is_actor_underground(pos.z):
+                    self._actor_underground = True
+                    return
+                self._actor_underground = False
                 # reference_frame=robot_name なので、そのまま相対座標として使用
-                self._update_rel_position(
-                    resp.state.pose.position.x,
-                    resp.state.pose.position.y,
-                    'service')
+                self._update_rel_position(pos.x, pos.y, 'service')
         except Exception as e:
             self.get_logger().debug(
                 f'get_entity_state 失敗: {e}',
@@ -195,10 +201,16 @@ class GazeboPersonRelay(Node):
 
         ax = msg.pose[ai].position.x
         ay = msg.pose[ai].position.y
+        az = msg.pose[ai].position.z
         rx = msg.pose[ri].position.x
         ry = msg.pose[ri].position.y
         rq = msg.pose[ri].orientation
         ryaw = 2.0 * math.atan2(rq.z, rq.w)
+
+        if is_actor_underground(az):
+            self._actor_underground = True
+            return
+        self._actor_underground = False
 
         # 遮蔽中は更新をスキップ → lost_timeout 経過で is_lost になる
         if self._is_occluded(rx, ry, ax, ay):
@@ -228,10 +240,16 @@ class GazeboPersonRelay(Node):
                 robot_pos  = (msg.pose[i].position.x, msg.pose[i].position.y)
                 robot_quat = msg.pose[i].orientation
             if name.startswith(actor_prefix) and actor_pos is None:
-                actor_pos = (msg.pose[i].position.x, msg.pose[i].position.y)
+                actor_pos = (msg.pose[i].position.x, msg.pose[i].position.y,
+                             msg.pose[i].position.z)
 
         if robot_pos is None or actor_pos is None or robot_quat is None:
             return
+
+        if is_actor_underground(actor_pos[2]):
+            self._actor_underground = True
+            return
+        self._actor_underground = False
 
         if self._is_occluded(robot_pos[0], robot_pos[1],
                              actor_pos[0], actor_pos[1]):
@@ -309,6 +327,7 @@ class GazeboPersonRelay(Node):
         msg.header.frame_id = self._base_frame
 
         is_lost = (
+            self._actor_underground or
             self._rel_x is None or
             self._last_update_t is None or
             (t - self._last_update_t) > self._lost_timeout

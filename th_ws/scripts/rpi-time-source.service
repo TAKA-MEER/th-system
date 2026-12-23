@@ -1,0 +1,25 @@
+# rpi-time-source.service の雛形（#34。時計の基準を自動で選ぶ）。
+# /etc/systemd/system/rpi-time-source.service としてラズパイに置く。
+# 導入は rpi_install_time_source.sh、説明は docs/network.md「ラズパイ: 時計の基準の導入」。
+#
+# 重要: time-sync.target は After にも Before にも Wants にも書かない。
+#   このサービスは「時計を合わせる相手」を決める側。時刻が合うのを待ってから
+#   始まる作りにすると、時刻を合わせる側が永遠に始まらない（鶏と卵）。
+#   rplidar.service は time-sync.target を待つが、それとは逆向きで、
+#   このサービスは時刻が合っていなくても先に動く。
+# 時計そのものは systemd-timesyncd が合わせる。このサービスは
+# /run/systemd/timesyncd.conf.d/ に相手を書いて timesyncd を再起動するだけ。
+# 時計の飛びを検知したら rplidar.service・rpi_speaker.service を try-restart する
+# ので root で動かす（User= は書かない）。
+[Unit]
+Description=TH clock source selector (chooses the NTP server for systemd-timesyncd)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /home/mirs2602/rpi_time_source.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

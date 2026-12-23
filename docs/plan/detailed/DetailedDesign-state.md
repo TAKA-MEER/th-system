@@ -182,7 +182,9 @@ class StateCore:
 | `restart_control_stack` | — | `connectivity_checker` | プロセス再起動 |
 | `start_record` / `resume_record` / `finalize_route` | `{route_id?}` | `route_recorder` | srv |
 | **`discard_route`** | — | **`route_recorder`** | 開いている記録を保存せず捨てる（`T-IDLE-02`。1b-7） |
-| `load_route` | `{route_id, reverse}` | `replay_runner` | srv |
+| `load_route` | `{route_id, reverse?}` | `replay_runner` | srv。`reverse` は再開（`C-09c-localize`／`C-11-localize`）のときだけ載る（機体側のいまの向きを保つ）。経路の選択では載せず、`replay_runner` が機体の位置から決める（D130） |
+| `set_replay_direction` | `{reverse}` | `replay_runner` | 位置を探し直さずに向きを変える。`true`＝始点へ（`T-REPLAY-15`） |
+| `relocalize_direction` | `{reverse}` | `replay_runner` | 反対の端のまわりで位置を探し直し、合ったときだけ位置と向きを替える（`T-REPLAY-16`） |
 | `rotate_to_start_yaw` / `resume_path` | — | `replay_runner` | 状態で自動 |
 | `widen_search` / `global_localize` | — | `replay_runner` | srv |
 | `commit_map_patch` / `commit_venue_map` | — | `map_session` | srv `/map_session/save` |
@@ -338,6 +340,8 @@ class StateCore:
 | `target_confident` | `target_selected and target_confident` | 同 |
 | `route_arg_valid` | `arg["id"] in route_ids` または `arg.get("new") is True` | `route_ids`, `arg` |
 | `route_exists` | `arg["id"] in route_ids` | 同 |
+| `replay_direction_valid` | `route_loaded and arg["reverse"] が真偽値`（D130） | `route_loaded`, `arg` |
+| `replay_direction_correction` | `replay_direction_valid and arg["reverse"] != route_reverse and route_robot_end == (start if arg["reverse"] else end)`（SM-3.1.2-163） | `route_reverse`, `route_robot_end`（`/route/status`） |
 | `home_pin_exists` | `"HOME" in pin_kinds` | `pin_kinds` |
 | `map_update` | `flags["map_update"] and map_update_available` | `flags`, **`map_update_available`** |
 | `line_visible` | `line_visible` | 同名 |
@@ -592,6 +596,8 @@ class StateCore:
 | `T-REPLAY-08` | `PAUSE` | `ui.save` | `map_update` | `SAVED` | `commit_map_patch` |
 | `T-REPLAY-09` | `RUN` | `evt.arrived` | — | `PAUSE` | `guide("route_end")` |
 | `T-REPLAY-10` | `SAVED` | `ui.run` | — | `RUN` | `resume_path`（**再プランしない**） |
+| `T-REPLAY-16` | `READY` | `ui.replay_direction` | `replay_direction_correction` | `LOCALIZE` | `relocalize_direction{reverse}`（SM-3.1.2-163。`T-REPLAY-15` より先に評価） |
+| `T-REPLAY-15` | `READY` ／ `PAUSE` | `ui.replay_direction` | `replay_direction_valid` | 同じ状態 | `set_replay_direction{reverse}`（SM-3.1.2-162。`RUN` には行が無く拒否） |
 
 `T-REPLAY-09` / `-10` は**正本 `Spec-modes.md` §3.1.2 に反映済み**
 （§9-(h) / §9-(d) ／ `Spec-open.md` F-36 / F-32）。
@@ -860,7 +866,7 @@ fan-out は 12 行**（`SPEC_FANOUT` が機械的に縛る）。
 | `FOLLOW` | `T-FOLLOW-01`→**004** ／ `-02`→**004** ／ `-03`→005 ／ `-04`→006 ／ `-05`→007 ／ `-06`→008 ／ `-07`→009 |
 | `MANUAL` | `T-MANUAL-01`→010 ／ `-02`→011 |
 | `TEACH_*` | `T-TEACH-01`→012 ／ `-02`→013 ／ `-03`→014 ／ `-03M`→015 ／ `-04`→016 ／ `-05`→017 ／ `-05M`→018 ／ `-06`→019 ／ `-12`→151 ／ `-14`・`-14X`→152 ／ `-08`・`-13`・`-13N`・`-15`→153 ／ `-16`・`-17`→154 |
-| `REPLAY` | `T-REPLAY-01`→020 ／ `-02`→021 ／ `-03`→022 ／ `-04`→023 ／ `-05`→024 ／ `-06`→025 ／ `-07`→026 ／ **`-08`→028** ／ **`-09`→027** ／ `-10`→029 |
+| `REPLAY` | `T-REPLAY-01`→020 ／ `-02`→021 ／ `-03`→022 ／ `-04`→023 ／ `-05`→024 ／ `-06`→025 ／ `-07`→026 ／ **`-08`→028** ／ **`-09`→027** ／ `-10`→029 ／ `-15`→162 ／ `-16`→163 |
 | `LINE` | `T-LINE-01`→030 ／ `-02`→031 ／ `-03`→032 ／ `-04`→033 ／ `-05`→034 ／ `-06`→035 |
 | `LEASH` | `T-LEASH-01`→036 ／ **`-07`→037** ／ `-02`→**038** ／ `-03`→**038** ／ `-04`→039 ／ `-05`→040 ／ `-06`→041 |
 | `PREP` | `T-PREP-01`→042 ／ `-02`→**043** ／ `-03`→**043** ／ `-04`→044 ／ `-05`→045 ／ `-06`→046 ／ `-07`→047 ／ `-08`→048 ／ `-09`→049 ／ `-10`→050 ／ `-11`→051 ／ `-12`→052 ／ `-13`→053 ／ **`-16`→04 ／ `-17`→05**（1b-1 SG-A7） |
@@ -1233,10 +1239,8 @@ python3 -m pytest src/th_testing/test/test_transition_table.py -v
 | 手段 | 実装 |
 | --- | --- |
 | WebUI | S-00 の機器ごとの状態と総合判定 |
-| **機体側** | ESP32 の GPIO に LED を足す。**4 状態**（起動中／運用可／フォルト／非常停止）を `esp32_bridge` が `/system/state` と `/safety/fault` から決めて送る。**フレーム定義・GPIO・部品は [hardware](DetailedDesign-hardware.md) §3.2 が正** |
+| **機体側** | **スピーカーの短い音を 1 回**（2026-12-17 ユーザー決定。#35。旧: ESP32 の LED）。`speaker_announcer` が `/system/state` の `INIT` → `IDLE` を見て `/speaker/cue` に起動完了を載せ、ラズパイの再生が 1 回だけ鳴らす。起動して最初に見た状態が `INIT` でなければ鳴らさない（運用中に報知のノードだけが起動し直したとき）。古い再生側は知らない項目を無視する |
 
-**フレーム定義・GPIO・部品の手配は [hardware](DetailedDesign-hardware.md) §3.2・§5 が正。**
-**`WP-ESP32-01` では部品の確認までを行い、実装は段階 2 の後半に回す**（`LED_STATE` が来なくてもフォルトにしない）。
 
 ### 12.5 終了（`Spec-ops.md` §4）
 

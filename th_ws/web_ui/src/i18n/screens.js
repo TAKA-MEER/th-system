@@ -41,22 +41,22 @@ export const SCREEN_NAMES = {
 // 再起動中の札（Spec-webui §3.1「状態の札 確認中／再起動中　2 回目」・D21）
 export const S00_RESTART_CHIP = (n) => `再起動中　${n} 回目`
 export const S00_DIAG_PC = 'PC'
-export const S00_DIAG_AP = 'Wi-Fi AP（ラズパイ）'
+export const S00_DIAG_AP = '機体の通信装置'
 export const S00_DIAG_TABLET = 'タブレット'
 export const S00_DIAG_LIDAR = 'LiDAR'
-export const S00_DIAG_ESP32 = 'ESP32'
+export const S00_DIAG_ESP32 = '走行制御MCU'
 export const S00_DIAG_CAM = 'カメラ'
 export const S00_DIAG_WIRED = '有線（LAN ケーブル）'
-export const S00_DIAG_RPI_AP_WIRED = 'ラズパイ（Wi-Fi AP）'
+export const S00_DIAG_RPI_AP_WIRED = '機体の通信装置'
 export const S00_DIAG_REQUIRED = '必須'
 export const S00_DIAG_OPTIONAL = '任意'
 export const S00_DIAG_CHECKED_AT = (time) => `確かめた時刻 ${time}`
 export const S00_DIAG_FIX_LIDAR = 'LiDAR の電源とケーブルを確かめる'
-export const S00_DIAG_FIX_ESP32 = 'ESP32 の電源とケーブルを確かめる'
+export const S00_DIAG_FIX_ESP32 = '走行制御MCU の電源とケーブルを確かめる'
 export const S00_DIAG_FIX_PC = 'PC 側のノードの起動を確かめる'
-export const S00_DIAG_FIX_AP = 'タブレットを AP に近づけて確かめる'
+export const S00_DIAG_FIX_AP = 'タブレットを機体の通信装置に近づけて確かめる'
 // #36: 機体側が「PC からラズパイへ届く経路が無い・口が落ちている」と言うとき（pc_link.up が false）。
-export const S00_DIAG_FIX_AP_DOWN = 'PC がラズパイの Wi-Fi AP につながっていません。AP の電源・ケーブル・PC のつなぎ先を確かめる'
+export const S00_DIAG_FIX_AP_DOWN = 'PC が機体の通信装置につながっていません。機体の通信装置の電源・ケーブル・PC のつなぎ先を確かめる'
 export const S00_DIAG_AP_DOWN_DETAIL = 'PC から届かない'
 export const S00_DIAG_FIX_CAM = 'カメラの電源を確かめる（なくても運用に入れます）'
 export const S00_CHECK_TITLE = '疎通確認'
@@ -69,9 +69,9 @@ export const S00_MONITOR = '監視'
 // DetailedDesign-state.md §12.2's four pass/fail rows. key は /system/link_status の
 // items のキーと同じ（各行は項目別の状態を出す。2026-10-04）。
 export const S00_ITEMS = [
-  { key: 'esp32_feedback', label: 'ESP32（ホイールフィードバック）' },
-  { key: 'esp32_loopback', label: 'ESP32（速度指令の折り返し）' },
-  { key: 'lidar', label: 'RaspberryPi4（LiDAR）' },
+  { key: 'esp32_feedback', label: '走行制御MCU（クローラのフィードバック）' },
+  { key: 'esp32_loopback', label: '走行制御MCU（速度指令の折り返し）' },
+  { key: 'lidar', label: '機体の通信装置（LiDAR）' },
   { key: 'nodes', label: 'PC（ノード起動）' },
 ]
 
@@ -84,15 +84,15 @@ export const S00_LINK_TEXT = {
   nodesOk: '必須ノードが揃っている', nodesMissing: '不足: ', unknown: '不明',
   never: '一度も受信していない', lastRx: '最後の受信 ', points: '点数 ',
   ignored: '（開発モードで無視中）', msAgo: ' ms 前', secAgo: ' 秒前',
-  loopNoReport: 'ESP32 が折り返しを報告していない（ファームの書き込みが必要）',
-  loopNotAlive: 'ESP32 に速度指令が届いていない',
+  loopNoReport: '走行制御MCU が折り返しを報告していない（ファームの書き込みが必要）',
+  loopNotAlive: '走行制御MCU に速度指令が届いていない',
   blockedBy: '別の PC が制御中（',
 }
 
 // DetailedDesign-safety.md §8.3 / this packet's brief: Wi-Fi AP is a single
 // point of failure, shown here explicitly, and it is *not* one of the four
 // required rows above (C-01).
-export const S00_AP_LABEL = 'Wi-Fi AP'
+export const S00_AP_LABEL = '機体の通信装置'
 export const S00_AP_NOTE = '単一障害点'
 // 1b-6 SG-C4: AP とタブレットの状態。どちらもこの画面（タブレット）が rosbridge に
 // 繋がっているかで決める（AP を直接測る手段は無い。繋がっていれば AP を通れている）。
@@ -329,6 +329,9 @@ export const S11_AUTO_BRAKE_CONFIRM_YES = 'OFF にする'
 export const S11_AUTO_BRAKE_CONFIRM_NO = 'やめる'
 export const S11_APPROACH_WARNING = '障害物に近づいています（自動ブレーキ OFF のため減速しません）'
 // 接近警告の距離は機体の外形（一番近い面）から（A-17）。d は m。
+// 機体のまわりの図の近い物（D137）
+export const S11_NEAR_CM = (d) => `${Math.round(d * 100)} cm`
+export const S11_NEAR_UNREADY = '近い物の表示は準備中'
 export const S11_APPROACH_WARN = (d) => `機体から前方 ${Math.round(d * 100)} cm に障害物（警告）`
 export const S11_APPROACH_WARN_AROUND = (d) => `機体の周囲から ${Math.round(d * 100)} cm に障害物（警告）`
 export const S11_REAR_TITLE = '後退'
@@ -336,7 +339,7 @@ export const S11_REAR_NOTE = '後方は LiDAR の死角。後退速度を制限�
 export const S11_MANUAL_TITLE = '手動操作'
 // S-11 計器（Spec-webui.md §3.5 D81・D82）。語は間の列に 1 つずつだけ。
 export const S11_GAUGE_SPEED_UNIT = 'm/s'
-export const S11_GAUGE_ROT_UNIT = 'rad/s'
+export const S11_GAUGE_ROT_UNIT = '°/s'
 export const S11_GAUGE_ACTUAL = '速度'
 export const S11_GAUGE_TARGET = '目標'
 export const S11_GAUGE_OUTPUT = '出力'
@@ -347,6 +350,8 @@ export const S11_GAUGE_PERCENT = '%'
 export const S11_GAUGE_PER_SEC = '/秒'
 export const S11_GAUGE_NO_VALUE = '—'
 export const S11_GAUGE_NEAR_LABEL = (text) => text
+// #50: 障害物で速度が落ちている間、機体のそばに出す（Spec-webui §3.5）
+export const S11_SLOWING = '減速中'
 
 // ---------------------------------------------------------------- S-10（追従走行）・S-12（教示（追従））----
 // Spec-webui.md §3.4・§3.6。型「走らせる」。主表示は対象選択レーダー
@@ -418,8 +423,15 @@ export const S13_REC_DIRECTION = '新規か既存かを選ぶと、すぐに記�
 export const S14_TAB_REPLAY = '再生'
 export const S14_SELECT_TITLE = '経路を選択'
 export const S14_EMPTY = '教示済みの経路がありません'
-export const S14_FWD = '順再生'
-export const S14_REV = '逆再生'
+// D130: 進む向き（「順再生」「逆再生」の語は画面に出さない）
+export const S14_DIR_TITLE = '進む向き'
+export const S14_DIR_TO_START = '始点へ'
+export const S14_DIR_TO_END = '終点へ'
+export const S14_DIR_REASON_RUN = '停止中に変更'
+export const S14_DIR_REASON_SEARCHING = '位置を探しています'
+export const S14_DIR_REASON_UNDECIDED = '位置が決まると選べます'
+export const S14_NOTE_AMBIGUOUS = '機体がいるのは始点側か終点側か、確かめてください'
+export const S14_NOTE_OPPOSITE_FAILED = '反対の端では位置が合いません'
 export const S14_PROCEED = 'この経路で進む'
 export const S14_PROCEED_NO_ROUTE = '記録した経路がありません'
 export const S14_PROCEED_NO_SELECT = '経路を選んでください'
@@ -432,7 +444,7 @@ export const S14_POSE_LOCALIZE_TIMEOUT =
   '初期姿勢を推定できません。機体を始点マークに置き直すか、教示からやり直してください'
 export const S14_POSE_READY = `推定できました。地図と位置を確認して『${TOGGLE_REPLAY}』を押してください`
 export const S14_POSE_RUN = '再生中'
-export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。終了を押してください）'
+export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。戻るなら再生する、終わるなら終了を押してください）'
 // WS-9P (2026-09-04): PAUSE は終端到達だけでなくフォルト・ジョグ介入・停止ボタンでも
 // 起きる。以前はすべて上の「終了を押してください」を出していたため、ESP32 が一瞬
 // 途切れて止まっただけの操作者に「もう終わりだ」と誤って案内していた。
@@ -479,8 +491,9 @@ export const S14_START_LABEL = '始点'
 // 経路を選び直す（§3.7。一時停止中だけ。T-REPLAY-11）。押せない間の理由も出す。
 export const S14_RESELECT = '経路を選び直す'
 export const S14_RESELECT_REASON = '再生の前か一時停止中に選び直せます'
-export const S14_AT_END_FWD = '機体は経路の終点にいます。始点へ戻すか、逆再生を選んでください（「経路を選び直す」から）'
-export const S14_AT_END_REV = '機体は経路の始点にいます。終点へ戻すか、順再生を選んでください（「経路を選び直す」から）'
+// 向かう先の端にもういるとき（#52・D130）。END＝終点へ向かう向きで終点にいる
+export const S14_AT_END_FWD = '機体は終点にいます'
+export const S14_AT_END_REV = '機体は始点にいます'
 // 経路を選ぶまでは「再生」は押せない（§3.7 入口）。押せない理由（§3.3.3）。
 export const S14_SELECT_REASON = '経路を選んでから'
 // 「地図全体から探す」ボタン（Spec-webui.md §3.7）。押すと ui.localize_global。
@@ -545,6 +558,8 @@ export const S20_MAPTAP_SHORT = '向きを決めるには、もっと長くド�
 export const S20_MAPTAP_CANCEL = 'キャンセル'
 export const S20_MAPTAP_PREVIEW = (x, y, deg) => `x=${x.toFixed(2)}m y=${y.toFixed(2)}m 向き${deg}°`
 export const S20_MAP_RESET_VIEW = '全体表示'
+export const MAP_FOLLOW_ROBOT = '機体を追う'
+export const MAP_FOLLOW_NO_POSE = '機体の位置が分かりません'
 export const S20_WIZ_STEP = (n) => `Step ${n}/2`
 // Step 1: 立ち位置。Step 2: 向きたい方向へ一歩進んだ場所（Spec-onsite §3.1 F-08）。
 // 同じ文言だと「2 回目も同じ場所で押せばよい」と誤解される
@@ -608,6 +623,8 @@ export const S20_REG_HOME_SHORT = '待機場所を登録'
 export const S20_RETURN_HOME_SHORT = '待機場所に戻る'
 export const S20_REG_PANEL_SHORT = '配電盤を登録'
 export const S20_RESUME = '続きから再開'
+// 続きから再開の前提（前回の会場地図を開く初期姿勢＝待機場所ピン。Spec-webui §3.10）。
+export const S20_RESUME_HINT = '機体を待機場所に置いてから押してください'
 export const S20_START_MAPPING = '地図作成を開始'
 export const S20_ENTRY_REMAINING = (n) => `前回の試験場内地図とピン（${n} 件）が残っています`
 export const S20_PIN_COUNT = (n) => `ピン ${n} 件`
@@ -651,16 +668,10 @@ export const S20_REASON_REREG_PERSON = '人の位置での登録し直しは機�
 
 // 対象選択レーダー（parts/RadarSelect.jsx。S-20 / S-21 で共用。Spec-webui.md §9.1）。
 export const RADAR_ARIA = '対象選択レーダー'
-export const RADAR_LOST = '対象を見失っています'
-// 実機で確認（2026-09-08）: multiple_sensor_person_tracking は require_explicit_target_selection
-// が既定 true なので、対象を見失うと自動では再取得しない（安全設計。誤って別人を追わない）。
-// 一方で脚検出（候補）自体は見失っている間も届き続けるので、タップで選び直せるようにする必要が
-// ある。以前は isLost の間、候補を隠して「見失っています」だけを出していたため、候補が複数いる
-// （＝自動再選択が働かない）と操作者に選び直す手段が無いまま復帰不能になっていた。
-export const RADAR_LOST_RESELECT = '対象を見失いました。候補をタップして選び直してください'
 export const RADAR_EMPTY = '試験員が検出されていません'
 export const RADAR_SELECTED = '対象'
-export const RADAR_CONFIDENCE = (c) => `確信度 ${c}`
+// 左上の見出しが無いレーダー（S-20・S-21 の小窓）だけで、選んでいる候補に添える（D131）
+export const RADAR_CONFIDENCE = (c) => `信頼度 ${c}%`
 // brief-onsite-fix F-2: レーダー機体マークの「前」ラベル。
 export const RADAR_HEADING = '前'
 // 表示範囲（2026-12-18 決定）。スライダのラベルと、輪・スライダ横の距離の数字（m）。
@@ -722,7 +733,11 @@ export const S21_HOME_RETRY_LATER = 'あとで'
 export const S21_PIN_MOVE = '移動'
 export const S21_NEXT_DEST_TITLE = '次の行き先'
 export const S21_DEST_HOME = '待機場所'
+// #68: 行き先が無い待機（AT_HOME）で機体が待機場所ピンの上にいないときの見出し
+export const S21_WHERE_MIDWAY = '途中で止まっています'
 export const S21_DEST_NEXT_PANEL = '次の配電盤'
+// 次の行き先は機体が決める（D127）。届くまでは押せない見た目にして理由を出す。
+export const S21_NEXT_UNKNOWN = '次の行き先がまだ届いていません'
 // 最後の配電盤の前では「次の配電盤」の語が「次の行き先」になり、名前の行が「待機場所 へ」になる
 export const S21_DEST_NEXT_DEST = '次の行き先'
 export const S21_DEST_LAST_HOME = '最後の盤なので 待機場所 へ'
@@ -912,6 +927,8 @@ export const S50_PRESET_NOTE =
 export const S50_PRESET_SAVE = '保存'
 export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
 export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
+// 速度の段の割合の下に添える（D131）。速さが求められないときは % だけ
+export const S50_PRESET_PERCENT = (pct, mps) => (mps == null ? `${pct} %` : `${pct} %（手動走行で約 ${mps} m/s）`)
 export const S50_PRESET_NEXT_PREFIX = '次の起動から'
 // 一般タブ: 機体のスピーカー（Spec-safety §11。周囲への報知。実行中に変えられる）
 export const S50_SEC_SPEAKER_TAB = 'スピーカー'
@@ -945,7 +962,7 @@ export const S50_SEC_CAMERA_TAB = 'カメラ'
 export const S50_SEC_CAMERA = 'カメラ機能の画面の場所'
 export const S50_CAMERA_NOTE =
   '試験画面（S-21）の「カメラ」ボタンが別タブで開く先です。'
-  + 'カメラの IP はラズパイの AP が配るので、現場で変わったらここで直します。'
+  + 'カメラの IP は機体の通信装置が配るので、現場で変わったらここで直します。'
   + '「保存」は走行中の値に触れません。次の起動から有効になります。'
   + 'http:// か https:// で始まるものだけ保存できます。'
 export const S50_CAMERA_URL_LABEL = 'アドレス（http:// または https:// で始めます）'
@@ -963,11 +980,14 @@ export const S50_FONT_TITLE = '文字サイズ'
 export const S50_FONT_NORMAL = '標準'
 export const S50_FONT_LARGE = '大'
 export const S50_FONT_XLARGE = '特大'
-// SG-C14: 表示タブ（音声 ON/OFF のみ・縦横の固定 3 択・コストマップ表示/非表示）。
+// SG-C14: 表示タブ（タブレットの音の出す／出さない・縦横の固定 3 択・コストマップ表示/非表示）。
 // いずれもブラウザに記憶され、すぐ反映される（機体を動かさない表示だけの設定）。
-export const S50_VOICE_TITLE = '音声'
-export const S50_VOICE_ON = 'ON'
-export const S50_VOICE_OFF = 'OFF'
+export const S50_VOICE_TITLE = 'タブレットの音'
+export const S50_VOICE_ON = '出す'
+export const S50_VOICE_OFF = '出さない'
+export const S50_VOICE_TEST = '試しに鳴らす'
+export const S50_VOICE_TEST_OFF = '「出す」にすると鳴らせます'
+export const S50_VOICE_UNAVAILABLE = 'この端末では音を出せません'
 export const S50_ORIENTATION_TITLE = '縦横の固定'
 export const S50_ORIENTATION_AUTO = '自動'
 export const S50_ORIENTATION_PORTRAIT = '縦固定'
@@ -986,7 +1006,7 @@ export const S50_DEV_NOTE =
 export const S50_DEV_ITEMS_TITLE = '無視する警告（項目ごと）'
 export const S50_DEV_ITEM_LINK = '機器未接続・通信不通'
 export const S50_DEV_ITEM_LINK_DESC = '起動時の機器確認を進める（INIT/CHECK→IDLE）'
-export const S50_DEV_ITEM_LIDAR_FAULT = 'LiDAR 途絶のフォルト'
+export const S50_DEV_ITEM_LIDAR_FAULT = 'LiDAR 切断のフォルト'
 export const S50_DEV_ITEM_LIDAR_FAULT_DESC = 'LIDAR_LOST を出さない（出ていれば解除する）'
 export const S50_DEV_ITEM_SCAN_STOP = 'LiDAR 無しの手動停止'
 export const S50_DEV_ITEM_SCAN_STOP_DESC =
@@ -1134,12 +1154,13 @@ export const S30_CONFIRM = '確かめる'
 export const S30_ABORT2 = 'やめる'
 export const S30_GOTO_REPAIR = '故障診断へ'
 export const S30_COUNTS_TITLE = '結果の数'
+export const S30_LIDAR_KEEP_AWAY = '機体から 1 m 以上離れてください'
 // 選んだ項目の手順文（Spec-checks.md §2.4。モックアップ CHECK_STEPS と同じ文）。
 export const S30_STEPS = {
   ESTOP: ['「確かめる」を押す', '非常停止ボタンを押す', '画面の「押す」に印が付いたら、実物と見比べる', 'ボタンを回して戻す', '「戻す」に印が付いたら、実物と見比べる'],
   MOTOR: ['機体のまわりを空けて「確かめる」を押す', '前・後・左・右を 1 つずつ押し続ける（押している間だけ動く）', '機体が動いたかを目で見る', '4 方向とも指令と実測が合えば印が付く'],
   IMU: ['機体を動かさずに「確かめる」を押す', '止まったまま待つ（ジャイロのずれを測る）', 'だめなら IMU の校正へ'],
-  LIDAR: ['「確かめる」を押す', '図の柱の位置と実物の柱を見比べる', '死角がずれていれば LiDAR の死角の校正へ'],
+  LIDAR: ['「確かめる」を押す', '機体から 1 m 以上離れてください', '図の柱の位置と実物の柱を見比べる', '死角がずれていれば LiDAR の死角の校正へ'],
 }
 // いまの段（0始まり）。実行中だけ 1 へ進み、押下・解除の進みで動く。
 export function s30StepIndex(item, { running, sawPress, sawRelease, answered }) {

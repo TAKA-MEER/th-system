@@ -30,7 +30,9 @@ test('有線のときは PC→ラズパイの線が二重線（data-wired）に�
   // 二重線: 太い線の上に背景色の細い線が重なっている
   await expect(edgeAp.locator('line')).toHaveCount(2)
   await expect(page.getByTestId('s00-wired-label')).toContainText('有線（LAN ケーブル）')
-  await expect(page.getByTestId('s00-node-ap')).toContainText('ラズパイ（Wi-Fi AP）')
+  await expect(page.getByTestId('s00-node-ap')).toContainText('機体の通信装置')
+  await expect(page.getByTestId('s00-node-ap')).not.toContainText('ラズパイ')
+  await expect(page.getByTestId('s00-node-ap')).not.toContainText('Wi-Fi')
   // 線の組みは無線と同じ: AP→カメラ・LiDAR・ESP32 の線も出る
   await expect(page.getByTestId('s00-edge-cam')).toHaveAttribute('data-dead', 'false')
   await expect(page.getByTestId('s00-edge-lidar')).toHaveAttribute('data-dead', 'false')
@@ -43,8 +45,9 @@ test('無線のときは data-wired が無く、ラベルなし、箱の名前�
   await expect(edgeAp).toHaveCount(1)
   await expect(edgeAp).not.toHaveAttribute('data-wired', 'true')
   await expect(page.getByTestId('s00-wired-label')).toHaveCount(0)
-  await expect(page.getByTestId('s00-node-ap')).toContainText('Wi-Fi AP（ラズパイ）')
-  await expect(page.getByTestId('s00-node-ap')).not.toContainText('ラズパイ（Wi-Fi AP）')
+  await expect(page.getByTestId('s00-node-ap')).toContainText('機体の通信装置')
+  await expect(page.getByTestId('s00-node-ap')).not.toContainText('Wi-Fi')
+  await expect(page.getByTestId('s00-node-ap')).not.toContainText('ラズパイ')
 })
 
 test('pc_link が無い（古い機体側）ときも無線と同じ図になる', async ({ page }) => {
@@ -52,5 +55,5 @@ test('pc_link が無い（古い機体側）ときも無線と同じ図になる
   await expect(page.getByTestId('s00-edge-ap')).toHaveCount(1)
   await expect(page.getByTestId('s00-edge-ap')).not.toHaveAttribute('data-wired', 'true')
   await expect(page.getByTestId('s00-wired-label')).toHaveCount(0)
-  await expect(page.getByTestId('s00-node-ap')).toContainText('Wi-Fi AP（ラズパイ）')
+  await expect(page.getByTestId('s00-node-ap')).toContainText('機体の通信装置')
 })

@@ -218,9 +218,10 @@ def verify_blind(estimated: Sequence[Pair], selected: Sequence[Pair],
 
 
 def count_masked(selected: Sequence[Pair], angle_min: float, angle_increment: float,
-                 ranges: Sequence[float]) -> int:
-    """このマスクで `ranges` のうち有効な点（有限・正）がいくつ消えるか（プレビュー）。
+                 ranges: Sequence[float], *, max_range_m: float = 0.0) -> int:
+    """このマスクで `ranges` のうち実際に消える点（有限・正、かつ `max_range_m` 以下）の数。
 
+    `max_range_m <= 0` なら距離で限らず角度内の有効点を全部数える（従来どおり）。
     添字は `lidar_filter` と同じ `scan_geometry.sector_indices` で引く（食い違いを作らない）。
     """
     from th_perception.scan_geometry import sector_indices
@@ -241,10 +242,16 @@ def count_masked(selected: Sequence[Pair], angle_min: float, angle_increment: fl
         else:
             idx.update(range(i0, n))
             idx.update(range(0, i1 + 1))
-    return sum(1 for i in idx if math.isfinite(ranges[i]) and ranges[i] > 0.0)
+    return sum(1 for i in idx
+               if math.isfinite(ranges[i]) and ranges[i] > 0.0
+               and (max_range_m <= 0.0 or ranges[i] <= max_range_m))
 
 
 def unmasked_inside(selected: Sequence[Pair], angle_min: float, angle_increment: float,
-                    filtered: Sequence[float]) -> int:
-    """`/scan_filtered` の、選んだ範囲の内側でまだ有限な点の数（0 でなければマスクが効いていない）。"""
-    return count_masked(selected, angle_min, angle_increment, filtered)
+                    filtered: Sequence[float], *, max_range_m: float = 0.0) -> int:
+    """`/scan_filtered` の、選んだ範囲の内側でマスクされるはずの近い点の数。
+
+    0 でなければマスクが効いていない（`max_range_m` より遠い点はもともと消さない）。
+    """
+    return count_masked(selected, angle_min, angle_increment, filtered,
+                        max_range_m=max_range_m)

@@ -18,22 +18,17 @@
 //   pathPoints（/follow/path）を線で、候補の丸より下のレイヤに描く
 //   （どちらも pointer-events なし＝タップを妨げない）。S-20・S-21 は渡さない。
 //
-// is_lost（対象を見失った）の扱い（2026-09-08 実機で確定・修正）:
-// multiple_sensor_person_tracking は require_explicit_target_selection が既定 true
-// で、見失うと自動では再取得しない（安全設計）。候補（脚検出）自体は見失っている間も
-// 届き続けるので、**候補が 1 件以上あるときは isLost でも候補を隠さずタップ可能に
-// する**（RADAR_LOST_RESELECT を添えるだけ）。候補が 0 件で isLost のときだけ
-// 「見失っています」の全面メッセージにする（本当にタップする対象が無い）。
-// 以前は isLost の間は無条件で候補を隠していたため、候補が複数いて自動再選択
-// （bridge の auto_select、候補 1 件限定）が働かない状況だと、操作者が選び直す
-// 手段が無いまま復帰不能になっていた。
+// 対象を見失っても、候補（脚検出）は届き続けるので隠さずタップで選び直せるようにする
+// （2026-09-08 実機で確定。require_explicit_target_selection が既定 true で自動では再取得しない）。
+// 見失いの文はここには出さない（ヘッダ下段の状態の帯の 1 か所だけ。D135）。代わりに、最後に
+// 見えた位置に点線の丸を残す（機体が動いた分は shell/targetMemory.js が直す。直せなければ無い）。
 // 日本語は i18n/screens.js の RADAR_* 定数に置く（parts/ は c4）。onSelect を
 // 空関数にしない（e2e/s20-prep.spec.js が「レーダーのタップ → ui.select_target」
 // として実在のハンドラであることを検証する）。
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import {
-  RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING, RADAR_LOST,
-  RADAR_LOST_RESELECT, RADAR_SELECTED, RADAR_METERS, RADAR_RANGE_ARIA, RADAR_RANGE_LABEL,
+  RADAR_ARIA, RADAR_CONFIDENCE, RADAR_EMPTY, RADAR_HEADING,
+  RADAR_SELECTED, RADAR_METERS, RADAR_RANGE_ARIA, RADAR_RANGE_LABEL,
   TRACKER_BOOTING,
 } from '../i18n/screens.js'
 import {
@@ -42,6 +37,7 @@ import {
   radarRangeForPinch, radarRingDistances, radarToSvg, radarViewBox,
   readRadarRange, roundRadarRange, writeRadarRange,
 } from './radarGeometry.js'
+import { TargetGhostContext } from '../shell/targetGhost.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 
 // 論理 viewBox は 240x240（radarGeometry 参照）。範囲によらず常に同じ大きさで、
@@ -56,7 +52,6 @@ const rangeStorageKey = (key) => `th.radarRange.${key || 'default'}`
 export default function RadarSelect({
   candidates = [],
   selectedIndex = -1,
-  isLost = false,
   onSelect,
   confidence,
   // 起動中（人検出は入っているが最初の候補がまだ届いていない。Spec-webui §3.5）。
@@ -85,6 +80,8 @@ export default function RadarSelect({
   const pxPerM = radarPxPerM(rangeM)
   const ax = pxPerM * rangeM + (pad > 0 ? 10 : 0)
   const viewBox = radarViewBox(pad)
+  // 最後に見えた位置（見失ったときだけ。D135）。範囲の外なら縁の印の位置に寄せる。
+  const ghost = useContext(TargetGhostContext)
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
   const displays = candidates.map((c) => radarCandidateDisplay(c?.x ?? 0, c?.y ?? 0, rangeM))
   const coordList = displays.map((d) => [d.sx, d.sy])
@@ -184,11 +181,12 @@ export default function RadarSelect({
         {pathSvg.length === 1 && (
           <circle className="rv-path-dot" data-testid="radar-path" cx={pathSvg[0][0]} cy={pathSvg[0][1]} r={3} />
         )}
-        {isLost && candidates.length === 0 ? (
-          <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-lost">
-            {RADAR_LOST}
-          </text>
-        ) : candidates.length === 0 ? (
+        {/* 最後に見えた位置。候補より下に描き、タップを妨げない */}
+        {ghost && (() => {
+          const g = radarCandidateDisplay(ghost.x, ghost.y, rangeM)
+          return <circle className="rv-ghost" cx={g.sx} cy={g.sy} r={13} data-testid="radar-ghost" />
+        })()}
+        {candidates.length === 0 ? (
           booting ? (
             <text x={CX} y={CY} textAnchor="middle" className="rv-msg" data-testid="radar-booting">
               {TRACKER_BOOTING}
@@ -200,14 +198,6 @@ export default function RadarSelect({
           )
         ) : (
           <>
-            {isLost && (
-              <text
-                x={CX} y={16} textAnchor="middle" className="rv-msg-lost"
-                data-testid="radar-lost-reselect"
-              >
-                {RADAR_LOST_RESELECT}
-              </text>
-            )}
             {displays.map((disp, i) => {
               const { sx, sy, outside } = disp
               const sel = i === selectedIndex
@@ -266,8 +256,9 @@ export default function RadarSelect({
                   {sel && labelPlace.selected && (
                     <text x={labelPlace.selected.x - sx} y={labelPlace.selected.y - sy} textAnchor={labelPlace.selected.anchor} className="rv-sel" data-testid="radar-selected-label">{RADAR_SELECTED}</text>
                   )}
-                  {/* 確信度は選択中の候補にだけ添える。confidence は追跡中の対象 1 つを
-                      表すスカラなので、未選択の先頭候補に出すと「確信度 0%」が
+                  {/* 信頼度は選択中の候補にだけ添える（左上の見出しに出す画面は confidence を
+                      渡さない。D131）。confidence は追跡中の対象 1 つを
+                      表すスカラなので、未選択の先頭候補に出すと「信頼度 0%」が
                       対象未選択なだけで出て誤解を招く（2026-09-10 実機フィードバック）。 */}
                   {sel && confText && labelPlace.confidence && (
                     <text x={labelPlace.confidence.x - sx} y={labelPlace.confidence.y - sy} textAnchor={labelPlace.confidence.anchor} className="rv-cnf" data-testid="radar-confidence">

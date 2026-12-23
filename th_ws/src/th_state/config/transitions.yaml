@@ -1693,7 +1693,6 @@
   - name: load_route
     args:
       route_id: $arg.id
-      reverse: $arg.reverse
   spec_ref: SM-3.1.2-020
 - id: T-REPLAY-02
   layer: 10
@@ -1854,8 +1853,40 @@
   - name: load_route
     args:
       route_id: $arg.id
-      reverse: $arg.reverse
   spec_ref: SM-3.1.2-103
+# T-REPLAY-15〜-17: D130 向き（始点へ／終点へ）の切り替え。arg は {reverse: bool}。
+# -16（SM-3.1.2-163）は「まだ走り始めておらず端にいると判定」の READY で、機体が
+# いる側の端へ向かう向きを選んだとき。位置を反対の端で探し直す（向きだけ替えない）。
+# それ以外の READY／PAUSE は -15（SM-3.1.2-162。位置は探し直さない）。
+# RUN には行が無い（拒否）。-15 は -16 より後ろに置く（ガードの狭い行が先）。
+- id: T-REPLAY-16
+  layer: 10
+  mode: REPLAY
+  state: READY
+  event: ui.replay_direction
+  guard: replay_direction_correction
+  to_mode: '='
+  to_state: LOCALIZE
+  effects:
+  - name: relocalize_direction
+    args:
+      reverse: $arg.reverse
+  spec_ref: SM-3.1.2-163
+- id: T-REPLAY-15
+  layer: 10
+  mode: REPLAY
+  state:
+  - READY
+  - PAUSE
+  event: ui.replay_direction
+  guard: replay_direction_valid
+  to_mode: '='
+  to_state: '='
+  effects:
+  - name: set_replay_direction
+    args:
+      reverse: $arg.reverse
+  spec_ref: SM-3.1.2-162
 # T-REPLAY-12 / -13: 1b-11 SG-B19（Spec-transit.md §4.2.3）。
 # load_route を受けた replay_runner が経路・骨格地図を読めなかったときの
 # 受け口。LOCALIZE に留めたうえで、原因どおりの案内（W-3）を出す。

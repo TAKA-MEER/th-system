@@ -306,6 +306,8 @@ EFFECT_ARG_SPECS: Dict[str, Dict[str, str]] = {
     "finalize_route": {"route_id": _STR},
     "discard_route": {},
     "load_route": {"route_id": _STR, "reverse": _STR},
+    "set_replay_direction": {"reverse": _BOOL},
+    "relocalize_direction": {"reverse": _BOOL},
     "rotate_to_start_yaw": {},
     "resume_path": {},
     "widen_search": {},
@@ -387,6 +389,9 @@ class Context:
     route_loaded: bool = False
     # まだ走り始めていない再生で機体が走る向きの先の端にいるか（#52）。
     route_at_end: bool = False
+    # D130: /route/status の reverse と robot_end（向きの切り替えのガード用）。
+    route_reverse: bool = False
+    route_robot_end: str = ""
     # 会場地図を持たない（/map_session/status の VENUE が UNLOADED）か。SM-3.1.2-119。
     # 未受信・LOCALIZING・MAPPING は False（塞がない。起動直後を巻き込まない）。
     venue_unloaded: bool = False

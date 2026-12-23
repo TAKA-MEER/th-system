@@ -59,6 +59,7 @@ PARS: dict = {
     "opcheck_deadman_timeout_s": 0.5,
     "opcheck_spin_w_rad_s": 0.3,
     "opcheck_blind_tolerance_deg": 5.0,
+    "opcheck_blind_near_m": 0.45,
     "opcheck_scan_coverage_gap_deg": 20.0,
     "v_check": 0.05,
     # 整数で宣言する（registry の value: 300 は生成 yaml に整数で載る。rclpy は
@@ -97,6 +98,8 @@ class OpcheckAuto(Node):
             opcheck_spin_w_rad_s=float(self.get_parameter("opcheck_spin_w_rad_s").value),
             opcheck_blind_tolerance_deg=float(
                 self.get_parameter("opcheck_blind_tolerance_deg").value),
+            opcheck_blind_near_m=float(
+                self.get_parameter("opcheck_blind_near_m").value),
             opcheck_scan_coverage_gap_deg=float(
                 self.get_parameter("opcheck_scan_coverage_gap_deg").value),
             v_check=float(self.get_parameter("v_check").value),
@@ -225,7 +228,8 @@ class OpcheckAuto(Node):
                 angle_increment_deg=math.degrees(self._scan_angle_inc),
                 configured_ranges=self._configured_blind(),
                 p=self._p,
-                angle_min_deg=math.degrees(self._scan_angle_min))
+                angle_min_deg=math.degrees(self._scan_angle_min),
+                near_m=self._p.opcheck_blind_near_m)
             overall = combine_overall(estop, imu, lidar)
 
         suppressed = is_suppressed(self._dev_raw, now, self._dev_recv_ms)

@@ -22,16 +22,16 @@ test('ESTOP no_press: 症状と、バイパス確認を含むチェック手順�
   await expect(hints.locator('li')).not.toHaveCount(0)
 })
 
-test('MOTOR: 理由ごとに違う手順が出る（符号逆と片輪の追従なし）', async ({ page }) => {
+test('MOTOR: 理由ごとに違う手順が出る（符号逆と片クローラの追従なし）', async ({ page }) => {
   await gotoS31(page, { item: 'MOTOR', result: 'NG', detail: 'sign_mismatch_L', next_screen: 'repair' })
   await expect(page.getByTestId('s31-hints-MOTOR')).toContainText('エンコーダの極性')
-  await expect(page.getByTestId('s31-hints-MOTOR')).toContainText('左輪')
+  await expect(page.getByTestId('s31-hints-MOTOR')).toContainText('左クローラ')
 })
 
-test('MOTOR no_follow_R は右輪の手順', async ({ page }) => {
+test('MOTOR no_follow_R は右クローラの手順', async ({ page }) => {
   await gotoS31(page, { item: 'MOTOR', result: 'NG', detail: 'no_follow_R', next_screen: 'repair' })
-  await expect(page.getByTestId('s31-hints-MOTOR')).toContainText('右輪')
-  await expect(page.getByTestId('s31-hints-MOTOR')).not.toContainText('左輪')
+  await expect(page.getByTestId('s31-hints-MOTOR')).toContainText('右クローラ')
+  await expect(page.getByTestId('s31-hints-MOTOR')).not.toContainText('左クローラ')
 })
 
 // brief-a13（SG-A13）: 確定 NG の理由は `DIR:reason` 形。症状は方向込みで出て、

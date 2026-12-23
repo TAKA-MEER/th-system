@@ -138,6 +138,8 @@ export default function S12TeachFollow({ onFinish }) {
           pins={[]}
           robotPose={odomPose}
           plannedPath={routePreview ?? []}
+          extentPoints={routePreview}
+          mapKey={routeStatus?.current?.id ?? ''}
           testId="s12-map"
           toolsStyle={mapLarge ? undefined : { display: 'none' }}
         />
@@ -183,8 +185,6 @@ export default function S12TeachFollow({ onFinish }) {
                 <RadarSelect
                   candidates={candidates}
                   selectedIndex={selectedIndex}
-                  isLost={personTargets?.is_lost ?? false}
-                  confidence={personTargets?.confidence}
                   booting={booting}
                   onSelect={handleSelectTarget}
                   pad={30}

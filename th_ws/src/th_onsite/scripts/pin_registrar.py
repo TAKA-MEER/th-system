@@ -12,9 +12,12 @@
 #
 # 純コア (two_point_core) に方位・距離・対象妥当性・base_link→map 合成を寄せる。
 # 登録の対象妥当性は走行時の 500ms 猶予を効かせない（Spec-onsite §3.5）。
+import datetime
 import json
 import math
 import os
+import threading
+import time
 import uuid
 
 import yaml
@@ -32,10 +35,12 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid
 from std_msgs.msg import Header
 from std_srvs.srv import Trigger
-from th_system_msgs.msg import (MapSessionStatus, Pin, PinList, PersonStatus,
-                                PinWarning, StateEffect, StateEvent)
+from th_system_msgs.msg import (MapSessionStatus, PanelArrival, PanelProgress,
+                                Pin, PinList, PersonStatus, PinWarning,
+                                StateEffect, StateEvent, SystemState)
 from th_system_msgs.srv import EditPin, RegisterPin, ResolvePin, TwoPointPress
 
+from th_onsite.panel_progress_core import PanelProgress as ProgressCore
 from th_onsite.pin_clearance_core import (
     cell_occupied, clearance_verdict, nearest_lethal_distance, retreat_helps,
     retreat_pose, retreat_search_pose,
@@ -74,6 +79,37 @@ def _dump_pins(path, pins, map_instance_id=''):
     with open(tmp, 'w', encoding='utf-8') as f:
         yaml.safe_dump({'pins': pins, 'map_instance_id': map_instance_id}, f,
                        allow_unicode=True, default_flow_style=False)
+    os.replace(tmp, path)
+
+
+def _load_pins_instance_id(path) -> str:
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return str((yaml.safe_load(f) or {}).get('map_instance_id') or '')
+    except Exception:
+        return ''
+
+
+def _load_progress(path, logger):
+    """着いた配電盤の記録を読む。壊れていれば空から始める（起動は続ける）。"""
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = yaml.safe_load(f)
+        if not isinstance(data, dict):
+            raise ValueError('中身が辞書でない')
+        return data
+    except Exception as e:
+        logger.warn(f'着いた配電盤の記録が読めないので空から始めます ({path}): {e}')
+        return None
+
+
+def _dump_progress(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        yaml.safe_dump(data, f, allow_unicode=True, default_flow_style=False)
     os.replace(tmp, path)
 
 
@@ -145,6 +181,18 @@ class PinRegistrar(Node):
         # （その間に保存されたピンは「不明」扱いになり、後で slam_control 側の
         # 突き合わせが安全側＝不一致として扱う）。
         self._map_instance_id = ''
+        # ピンを保存した時点の地図の生存世代（pins.yaml の値）。/onsite/pins に
+        # 載せるのはこちら。いまの地図の値を載せると、制御系を起動し直したとき
+        # 保存した地図と必ず食い違い、待機場所の姿勢が使われなくなる。
+        self._pins_instance_id = _load_pins_instance_id(self._pins_path)
+
+        # D126・D127: 着いた配電盤の記録と「次の配電盤」（panel_progress_core）。
+        self._progress_path = os.path.join(venue_dir, 'panel_progress.yaml')
+        saved = _load_progress(self._progress_path, self.get_logger())
+        self._progress = ProgressCore(saved)
+        self._progress_saved = self._progress.to_dict() if saved else None
+        self._progress_sent = None
+        self._progress_lock = threading.RLock()
 
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
@@ -186,6 +234,9 @@ class PinRegistrar(Node):
         # transient_local で latched し、mode が SUMMON に入った時に読めるようにする。
         self._pub_summon_goal = self.create_publisher(
             PoseStamped, '/onsite/summon_goal', pins_qos)
+        # D126・D127: 着いた盤と次の行き先。画面はこれを表示するだけ。
+        self._pub_progress = self.create_publisher(
+            PanelProgress, '/onsite/panel_progress', pins_qos)
         # WS-9AB: 壁近接警告（latched）。WebUI が 3 択ダイアログを出す。
         self._pub_pin_warning = self.create_publisher(
             PinWarning, '/onsite/pin_warning', pins_qos)
@@ -209,6 +260,17 @@ class PinRegistrar(Node):
 
         # 起動時に既存ピンを publish（再起動後も残る）
         self._publish_pins()
+
+        # D126・D127: 着いたかの判定の入力。state は途中の値を落とさないよう depth 10。
+        state_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE,
+                               durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+                               history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(SystemState, '/system/state', self._on_state,
+                                 state_qos, callback_group=sub_cbg)
+        self.create_subscription(PanelArrival, '/onsite/panel_goal',
+                                 self._on_panel_goal, pins_qos,
+                                 callback_group=sub_cbg)
+        self.create_timer(0.2, self._on_progress_timer, callback_group=sub_cbg)
         self.get_logger().info(
             f'pin_registrar 起動 (pins_path={self._pins_path}, '
             f'pins={len(self._pins)} 件)')
@@ -302,14 +364,76 @@ class PinRegistrar(Node):
         pin.registered_at.sec = int(p.get('registered_at', 0))
         return pin
 
+    def _save_pins(self, rebase_kind=None):
+        """ピンを pins.yaml へ書く。ピンの世代は「位置を決めた地図」の世代。
+
+        rebase_kind は、いまの地図の上で位置を決めたピンの種類（登録・登録し直し）か、
+        全部消したときの 'ALL'。改名・順番・1 件の削除は None で、世代は前のまま
+        （位置は前の地図のものだから）。いまの世代がまだ届かず分からないときは、
+        配電盤の位置決めでは前の世代を残し、待機場所の位置決めでは '' にする
+        （どの地図の姿勢か分からないものを、地図を開く初期姿勢に使わない）。
+        """
+        if rebase_kind == 'ALL' or (rebase_kind and (
+                self._map_instance_id or rebase_kind == 'HOME')):
+            self._pins_instance_id = self._map_instance_id
+        _dump_pins(self._pins_path, self._pins, self._pins_instance_id)
+
     def _publish_pins(self):
         pl = PinList()
         pl.header = Header()
         pl.header.stamp = self.get_clock().now().to_msg()
         for p in self._pins:
             pl.pins.append(self._pin_to_msg(p))
-        pl.map_instance_id = self._map_instance_id
+        pl.map_instance_id = self._pins_instance_id
         self._pub_pins.publish(pl)
+        # ピンの増減・順番はすべてここを通る。記録と次の行き先を同じ所で合わせる。
+        with self._progress_lock:
+            self._progress.on_pins([
+                (m.id, m.kind, m.pose.position.x, m.pose.position.y)
+                for m in pl.pins])
+            self._sync_progress()
+
+    # ── D126・D127: 着いた配電盤と次の行き先 ───────────────
+    def _sync_progress(self):
+        """日付を当て、変わっていれば保存して出す（_progress_lock を持って呼ぶ）。"""
+        # 時計は PC のローカル時刻（走らせたまま 0 時をまたいでも消える）。
+        self._progress.on_date(datetime.date.today().isoformat())
+        data = self._progress.to_dict()
+        if data != self._progress_saved:
+            try:
+                _dump_progress(self._progress_path, data)
+                self._progress_saved = data
+            except OSError as e:
+                self.get_logger().warn(f'着いた配電盤の記録を保存できません: {e}',
+                                       throttle_duration_sec=30.0)
+        visited, last, kind, next_id = self._progress.snapshot()
+        out = (tuple(visited), last, kind, next_id)
+        if out == self._progress_sent:
+            return
+        self._progress_sent = out
+        msg = PanelProgress()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.visited_ids = visited
+        msg.last_id = last
+        msg.next_kind = kind
+        msg.next_id = next_id
+        self._pub_progress.publish(msg)
+
+    def _on_state(self, msg: SystemState):
+        with self._progress_lock:
+            self._progress.on_mode(msg.mode, msg.state)
+            self._sync_progress()
+
+    def _on_panel_goal(self, msg: PanelArrival):
+        with self._progress_lock:
+            self._progress.on_panel_goal(msg.panel_id)
+            self._sync_progress()
+
+    def _on_progress_timer(self):
+        mp = self._map_pose()
+        with self._progress_lock:
+            self._progress.on_pose(time.monotonic(), None if mp is None else mp[:2])
+            self._sync_progress()
 
     # ── /system/effect 受信 ───────────────────────────────
     def _on_effect(self, msg: StateEffect):
@@ -346,7 +470,7 @@ class PinRegistrar(Node):
             self._kind, x1, y1, float(self._yaw), self._pins)
         self._pins.append(new_pin)
         pid = new_pin['id']
-        _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+        self._save_pins(self._kind)
         self._publish_pins()
         self.get_logger().info(
             f'place_pin: ピン登録 {pid} (kind={self._kind}, '
@@ -368,13 +492,12 @@ class PinRegistrar(Node):
     def _on_map_session_status(self, msg: MapSessionStatus):
         if msg.slot != 'VENUE':
             return
+        with self._progress_lock:
+            self._progress.on_venue(msg.mode, msg.instance_id)
+            self._sync_progress()
         if msg.instance_id == self._map_instance_id:
             return
-        self._map_instance_id = msg.instance_id
-        # 起動直後は値が届く前に一度 '' で publish 済みなので、判明ししだい
-        # /onsite/pins を出し直す（pins.yaml 自体は次にピンが変わるまで
-        # 書き換えない。既存ピンは元々どの世代のものか変わらないため）。
-        self._publish_pins()
+        self._map_instance_id = msg.instance_id   # 次にピンを保存するときの世代
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
     def _min_clearance_for(self, kind):
@@ -751,7 +874,7 @@ class PinRegistrar(Node):
                 response.message = err
                 return response
             self._pins = new_pins
-            _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+            self._save_pins()
             self._publish_pins()
             response.success = True
             response.message = f'配電盤 {request.id} の順番を変えました'
@@ -760,7 +883,7 @@ class PinRegistrar(Node):
             if p.get('id') == request.id:
                 if request.is_delete:
                     self._pins.remove(p)
-                    _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+                    self._save_pins()
                     self._publish_pins()
                     response.success = True
                     response.message = f'ピン {request.id} を削除しました'
@@ -774,14 +897,14 @@ class PinRegistrar(Node):
                     pose['yaw'] = float(request.yaw)
                     if request.new_name:
                         p['name'] = request.new_name
-                    _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+                    self._save_pins(p.get('kind'))
                     self._publish_pins()
                     response.success = True
                     response.message = f'ピン {request.id} の位置を登録し直しました'
                     return response
                 # 改名
                 p['name'] = request.new_name
-                _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+                self._save_pins()
                 self._publish_pins()
                 response.success = True
                 response.message = f'ピン {request.id} を改名しました'
@@ -799,7 +922,7 @@ class PinRegistrar(Node):
         """
         n = len(self._pins)
         self._pins = []
-        _dump_pins(self._pins_path, self._pins, self._map_instance_id)
+        self._save_pins('ALL')
         self._publish_pins()
         self._clear_pin_warning()
         response.success = True

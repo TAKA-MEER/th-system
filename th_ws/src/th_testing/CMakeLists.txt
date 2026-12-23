@@ -65,6 +65,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_slam_control_logic
     test/test_slam_control_logic.py
     TIMEOUT 30)
+  # #92: deserialize_map の返事の通り道を空のファイル名で確かめる呼び直し
+  # （response_retry_call）の純ロジック。ROS2 不要
+  ament_add_pytest_test(test_deserialize_warmup_core
+    test/test_deserialize_warmup_core.py
+    TIMEOUT 30)
   # Spec-onsite §4.0.2: 地図更新 OFF の間 /map を凍結する判定と状態機械
   # （map_freezer_core）と配線の静的確認。ROS2 不要
   ament_add_pytest_test(test_map_freezer_core
@@ -576,6 +581,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_venue_loaded_node
     test/test_venue_loaded_node.py
     TIMEOUT 120)
+  # 「続きから再開」: 本物の slam_toolbox・slam_control・pin_registrar で、開いてから
+  # 地図作成した範囲が保存に残ることを縛る（launch_testing。ROS2・numpy 要）
+  ament_add_pytest_test(test_venue_resume_node
+    test/test_venue_resume_node.py
+    TIMEOUT 600)
   # Spec-onsite §4.0.2: 本物の map_freezer を起動し /map_live・/system/state・
   # freeze_anchor を流して購読者の見る /map を確かめる（launch_testing。ROS2 要）
   ament_add_pytest_test(test_map_freezer_node
@@ -878,6 +888,14 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_pin_order_node
     test/test_pin_order_node.py
     TIMEOUT 180)
+  # D126・D127: 着いた配電盤の記録と次の行き先（純コア・pytest）
+  ament_add_pytest_test(test_panel_progress_core
+    test/test_panel_progress_core.py
+    TIMEOUT 60)
+  # 同じく pin_registrar の配線（再起動は respawn。launch_testing）
+  ament_add_pytest_test(test_panel_progress_node
+    test/test_panel_progress_node.py
+    TIMEOUT 240)
   # 退避待ちゲートの disabled 結合テスト（brief-tracker-default-off §3.3。
   # /person/status が is_lost=True / lost_reason="disabled" の間 clear_ok を
   # 出さない。見えている人が十分離れると発火する対照を含む）
@@ -1093,6 +1111,19 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_replay_at_end_node
     test/test_replay_at_end_node.py
     TIMEOUT 180)
+  # #83: 行って戻る経路の順再生（折り返しのその場旋回。閉ループ。
+  # state_manager＋route_recorder＋replay_runner の本番の経路。rclpy 要＝ホスト除外）
+  ament_add_pytest_test(test_replay_out_and_back_node
+    test/test_replay_out_and_back_node.py
+    TIMEOUT 180)
+  # D130: 教示再生の向き（純コアと、state_manager＋route_recorder＋replay_runner の
+  # 本番の経路。起動試験は rclpy・numpy 要＝ホスト除外）
+  ament_add_pytest_test(test_replay_direction_core
+    test/test_replay_direction_core.py
+    TIMEOUT 30)
+  ament_add_pytest_test(test_replay_direction_node
+    test/test_replay_direction_node.py
+    TIMEOUT 600)
   # D114: 削除の純判定（plan_route_delete。ROS2 不要）
   ament_add_pytest_test(test_route_delete
     test/test_route_delete.py
@@ -1251,11 +1282,25 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_ring_allows_direction_shared
     test/test_ring_allows_direction_shared.py
     TIMEOUT 120)
+  # #29: ラズパイの DDS の名乗り先（マルチキャストと固定の PC）。ROS2 不要
+  ament_add_pytest_test(test_rpi_fastdds_peers
+    test/test_rpi_fastdds_peers.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_rpi_rplidar_run
     test/test_rpi_rplidar_run.py
     TIMEOUT 120)
   ament_add_pytest_test(test_rpi_speaker_logic
     test/test_rpi_speaker_logic.py
+    TIMEOUT 120)
+  # #34 前半: ラズパイの時計の基準を選ぶ純コア（/proc の解析・SNTP・drop-in・
+  # SourceSelector。時計・ソケット・入出力に触れない。ROS2 不要）
+  ament_add_pytest_test(test_rpi_time_source_core
+    test/test_rpi_time_source_core.py
+    TIMEOUT 120)
+  # #34 後半: 同じ実行部（run_cycle と周期のループ）。偽の System で本物を回し、
+  # SNTP の 1 往復だけ本物の UDP（127.0.0.1）で確かめる。ROS2 不要
+  ament_add_pytest_test(test_rpi_time_source_run
+    test/test_rpi_time_source_run.py
     TIMEOUT 120)
   ament_add_pytest_test(test_rpi_speaker_shutdown
     test/test_rpi_speaker_shutdown.py
@@ -1274,6 +1319,9 @@ if(BUILD_TESTING)
     TIMEOUT 300)
   ament_add_pytest_test(test_speaker_announce_core
     test/test_speaker_announce_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_speaker_slow_wavs
+    test/test_speaker_slow_wavs.py
     TIMEOUT 120)
   ament_add_pytest_test(test_wifi_check_core
     test/test_wifi_check_core.py

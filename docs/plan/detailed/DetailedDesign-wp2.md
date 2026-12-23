@@ -296,6 +296,11 @@ def sector_indices(a0_deg: float, a1_deg: float, scan) -> tuple[int, int]:
 
 ### 5. 表駆動データ — `blind_angle_ranges` の型と変換
 
+**距離の限り（2026-12-17 #30）**: 死角マスクが除くのは、LiDAR の中心から `blind_max_range_m`（registry・既定 0.7 m。
+0 以下で距離で限らない）より近い点だけ。それより遠い点は死角の角度でも障害物として残す（[Spec-safety.md](../spec/Spec-safety.md) §2.3.1）。
+`lidar_filter` の `/scan_filtered`・`/scan_slam` と `obstacle_limiter` の `observe_surround` が同じ `blind_max_range_m` を使い、
+`blind_angle_ranges` の角度判定そのものは従来どおり。校正（`calib_runner`）が消える点を数える・確かめるのも同じ `blind_max_range_m`。写り込む帯の推定だけは 0.6 m のまま（[DetailedDesign-maintenance.md](DetailedDesign-maintenance.md) §2.5）。
+
 **現行 `perception_params.yaml:15-23` は flat な 8 要素リスト**（`- 40.0` / `- 40.0` / …）。
 **registry では pair 列にする。**型が変わるので変換規則を決めておく。
 

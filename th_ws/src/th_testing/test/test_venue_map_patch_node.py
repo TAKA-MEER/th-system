@@ -147,3 +147,43 @@ def test_e_venue_patch_failure_is_save_failed(env, monkeypatch):
     monkeypatch.setattr(env.slam, '_serialize', lambda b: 'disk full')
     _patch_effect(env.slam)
     assert env.rec.events() == ['saving', 'save_failed']
+
+
+# ── D126: 着いた配電盤の記録は会場地図の instance_id で見分ける ──
+def _venue_statuses(env):
+    seen = []
+    env.slam._pub_venue_status = SimpleNamespace(
+        publish=lambda m: seen.append((m.mode, m.instance_id)))
+    return seen
+
+
+def test_f_map_without_id_keeps_the_same_id_across_reopens(env):
+    """id の付く前に保存した地図は、開いたときの id を付けて次も同じにする。"""
+    assert not os.path.exists(env.venue + '.instance_id')
+    assert _open(env.slam, 'VENUE').success is True
+    first = env.slam._instance_id
+    assert open(env.venue + '.instance_id').read() == first
+    env.slam._instance_id = 'after-restart'
+    seen = _venue_statuses(env)
+    assert _open(env.slam, 'VENUE').success is True
+    assert env.slam._instance_id == first
+    # 開いている（LOCALIZING）値に、別の id が混ざらない。
+    assert [s for s in seen if s[0] == 'LOCALIZING' and s[1] != first] == []
+    assert ('LOCALIZING', first) in seen
+
+
+def test_g_continuing_the_prep_and_saving_keeps_the_id(env, monkeypatch):
+    """会場地図を開いたまま試験準備で続きを足して保存しても、同じ地図。"""
+    assert _open(env.slam, 'VENUE').success is True
+    iid = env.slam._instance_id
+    monkeypatch.setattr(env.slam, '_reject_if_mode_disallows', lambda r: None)
+    monkeypatch.setattr(env.slam, '_reject_if_restarting', lambda r: None)
+
+    def _apply(active, *a):
+        env.slam._mapping_active = active
+    monkeypatch.setattr(env.slam, '_apply_mapping', _apply)
+    env.slam._cb_set_mapping(SimpleNamespace(data=True),
+                             SimpleNamespace(success=None, message=''))
+    assert _open(env.slam, 'VENUE', mode='save').success is True
+    assert env.slam._instance_id == iid
+    assert open(env.venue + '.instance_id').read() == iid

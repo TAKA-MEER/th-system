@@ -529,3 +529,22 @@ def test_load_pgm_map_search_finds_wall_pose(tmp_path):
     assert res.best is not None
     assert math.hypot(res.best.x - 2.0, res.best.y - 2.5) <= 0.5, res.best
     assert lc.judge_localize(res.s, res.m) in ("high", "low_margin"), (res.s, res.m)
+
+
+def test_side_restriction_splits_the_two_ends():
+    """D130: side を指定すると、相手の端に近い位置は候補にしない。
+
+    真値が始点側にあるとき、終点側の探索は真値の近くを返さない。
+    """
+    occ = make_l_corridor()
+    fld = _make(occ)
+    x, y, yaw = 2.0, 2.0, 0.4
+    ranges = raycast(occ, x, y, yaw, 12.0)
+    start, end = (x, y), (x + 3.0, y)
+    here = _search(fld, ranges, center=start, radius=5.0, side=(start, end))
+    there = _search(fld, ranges, center=end, radius=5.0, side=(end, start))
+    assert _pos_err(here.best, x, y) < 0.2
+    for c in there.candidates:
+        assert math.hypot(c.x - end[0], c.y - end[1]) <= \
+            math.hypot(c.x - start[0], c.y - start[1]) + 1e-6
+    assert here.s > there.s

@@ -127,7 +127,7 @@ export function radarRangeForPinch(startRangeM, startDistPx, curDistPx) {
   return clampRadarRange(startRangeM * (startDistPx / curDistPx))
 }
 
-// 選択中ラベル（「対象」・「確信度 nn」）の置き場所（#42）。正面の候補では確信度が
+// 選択中ラベル（「対象」・「信頼度 nn」）の置き場所（#42）。正面の候補では信頼度が
 // 機体マークの「前」と重なっていた。候補のまわり 10 か所を順に試し、「前」・機体・
 // 他の候補・もう一方のラベルと重ならず、viewBox の中にも収まる所を選ぶ純関数。
 // 文字の幅は fontSize×文字数で見積もる（日本語はほぼ正方形。実測より広めで安全側）。

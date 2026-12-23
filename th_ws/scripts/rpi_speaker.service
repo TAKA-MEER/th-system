@@ -4,8 +4,8 @@
 # FASTRTPS_DEFAULT_PROFILES_FILE=/home/mirs2602/fastdds_peers.xml）。
 #
 # 導入手順は docs/network.md「ラズパイ: スピーカー再生の導入」参照。
-# 先に rpi_speaker_play.py・rpi_speaker_logic.py・wav 6 つ（drive/manual/blocked/
-# warning/arm/lift）を /home/mirs2602/ へ置くこと。
+# 先に rpi_speaker_play.py・rpi_speaker_logic.py・wav 9 つ（drive/manual/blocked/
+# warning/arm/lift/boot/drive_slow/manual_slow）を /home/mirs2602/ へ置くこと。
 #
 # 注意: Environment= の FASTRTPS_DEFAULT_PROFILES_FILE は実機の現行ユニットに合わせた値。
 # 導入前に `systemctl cat rplidar` で現行ユニットと見比べ、違う行があれば現行に合わせる。

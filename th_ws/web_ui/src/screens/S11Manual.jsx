@@ -13,7 +13,7 @@ import { useWheelSpeeds } from '../ros/useWheelSpeeds.js'
 import { useOdomTwist } from '../ros/useOdomTwist.js'
 import { useTunableParams } from '../ros/useTunableParams.js'
 import { useEffect } from 'react'
-import { canToggleAutoBrake, approachDistance, approachIsAround, showApproachWarning } from '../shell/autoBrake.js'
+import { canToggleAutoBrake } from '../shell/autoBrake.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
@@ -22,10 +22,12 @@ import SpeedGauge from '../parts/SpeedGauge.jsx'
 import SurroundView from '../parts/SurroundView.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
-import { guideFor, brakeCutOf } from '../parts/surroundGeom.js'
+import { guideFor, ROT_EPS } from '../parts/surroundGeom.js'
+import { isMoving } from '../parts/nearEdge.js'
+import { useStopDistance } from '../ros/useStopDistance.js'
+import { useSlowingHold } from '../parts/useSlowingHold.js'
 import { rangesFromFlat } from './calibCore.js'
 import attributes from '../generated/attributes.json'
-import { S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
 import './manualRun.css'
 import './drive.css'
@@ -61,6 +63,8 @@ export default function S11Manual({ onFinish }) {
   const wheels = useWheelSpeeds(ros)
   const twist = useOdomTwist(ros)
   const blindRanges = useBlindRanges(ros)
+  const stopFromLidarM = useStopDistance(ros)
+  const [stickHeld, setStickHeld] = useState(false)
   const disabledAll = stale || state?.mode == null
 
   const [brake] = useAutoBrake(state)
@@ -72,13 +76,10 @@ export default function S11Manual({ onFinish }) {
   const latestM = measured[measured.length - 1] ?? null
   const v = latestM ? (latestM.left + latestM.right) / 2 : null
   const guide = guideFor(v, twist?.wz)
-  const brakeActive = brakeCutOf(limiter) > 0
-
-  // 近い点の距離（機体の外形から。LimiterStatus の approach_clearance_m など）。
-  const nearDist = approachDistance(limiter)
-  const nearText = (showApproachWarning(limiter, brake) || brakeCutOf(limiter) > 0) && nearDist != null && Number.isFinite(nearDist)
-    ? (approachIsAround(limiter) ? S11_APPROACH_WARN_AROUND(nearDist) : S11_APPROACH_WARN(nearDist))
-    : null
+  // #50: 黄のガイド線と「減速中」は、障害物で減速している間（機体の slowing。0.5 秒の保ち付き）だけ。
+  // 加速の途中や速度の段の上限で in > out になっても出さない。
+  const slowing = useSlowingHold(limiter)
+  const brakeActive = slowing
 
   async function handleFinish() {
     try {
@@ -121,7 +122,10 @@ export default function S11Manual({ onFinish }) {
                   blindRanges={blindRanges}
                   guide={guide}
                   brakeActive={brakeActive}
-                  nearText={nearText}
+                  slowing={slowing}
+                  stopFromLidarM={stopFromLidarM}
+                  moving={isMoving(latestM, twist?.wz, ROT_EPS)}
+                  touched={stickHeld && !stale}
                 />
               </HelpTip>
             </div>
@@ -131,27 +135,25 @@ export default function S11Manual({ onFinish }) {
         where={<div aria-hidden="true" />}
         toggle={(
           // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（RUN）間だけ押せる。
-          // 走行の契機はスティックだけ（Spec-webui §3.4）
+          // 走行の契機はスティックだけ（Spec-webui §3.4）。止める操作なのでヘルプは付けない（§3.3.6）
           <div className="stopone-wrap" data-testid="s11-stop-run">
-            <HelpTip helpKey="toggle">
-              <ReasonButton
-                className="stopone"
-                data-testid="s11-stop-run-stop"
-                disabled={disabledAll || stateName !== 'RUN'}
-                reason={STOPONE_DENY}
-                reasonTestId="s11-stop-reason"
-                onClick={() => sendTrigger('ui.stop')}
-              >
-                <span>停止する</span>
-              </ReasonButton>
-            </HelpTip>
+            <ReasonButton
+              className="stopone"
+              data-testid="s11-stop-run-stop"
+              disabled={disabledAll || stateName !== 'RUN'}
+              reason={STOPONE_DENY}
+              reasonTestId="s11-stop-reason"
+              onClick={() => sendTrigger('ui.stop')}
+            >
+              <span>停止する</span>
+            </ReasonButton>
           </div>
         )}
         ops={<div aria-hidden="true" />}
         jog={(
           <>
             <h3>{JOG_HEADING}</h3>
-            <JogConsole ros={ros} disabled={stale} keyboard />
+            <JogConsole ros={ros} disabled={stale} keyboard onHeldChange={setStickHeld} />
           </>
         )}
       />

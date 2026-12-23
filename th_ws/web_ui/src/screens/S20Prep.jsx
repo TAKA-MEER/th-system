@@ -89,7 +89,7 @@ import {
   S20_WIZ_MSG_STEP1, S20_WIZ_MSG_STEP2, S20_WIZ_REGISTER,
   S20_UNSAVED,
   S20_METHOD_PERSON, S20_METHOD_POSE, S20_METHOD_TAP,
-  S20_REG_HOME_SHORT, S20_REG_PANEL_SHORT, S20_RESUME, S20_START_MAPPING,
+  S20_REG_HOME_SHORT, S20_REG_PANEL_SHORT, S20_RESUME, S20_RESUME_HINT, S20_START_MAPPING,
   S20_ENTRY_REMAINING, S20_RETURN_HOME_SHORT, S20_MAP_GATE_MSG,
   S20_PIN_COUNT, S20_RESERVED_NOTE, S20_ORDER_START, S20_ORDER_COUNT,
   S20_ORDER_NEXT, S20_ORDER_DONE, S20_ORDER_COMMIT, S20_ORDER_REDO,
@@ -154,7 +154,8 @@ export default function S20Prep() {
   // brief-MAP-COSTMAP: 地図に Nav2 の costmap と直近の経路を重ねる。
   const costmapData = useOnsiteCostmap(ros)
   const plannedPath = usePlannedPath(ros, state)
-  const { twoPoint, editPin, registerPinHere, registerPinMapTap, resolvePin } = useOnsiteService()
+  const { twoPoint, editPin, registerPinHere, registerPinMapTap, resolvePin,
+    resumeVenueMap } = useOnsiteService()
   const pinWarn = usePinWarning(ros)
   // /slam_control/mapping_active: 地図作成中か（入口かどうかは機体の状態から導く。A-9）。
   // 押したときは set_mapping{data:true} で開始する（冪等。toggle は押下が重なると反転する）。
@@ -319,8 +320,10 @@ export default function S20Prep() {
   }, [ordering, pins])
 
   // ── 操作 ─────────────────────────────────────────────
-  // 「地図作成を開始」／「続きから再開」。mappingActive が true でも false でも
-  // set_mapping{data:true} を呼ぶ。機体側は受理で未保存（dirty）を立てるので、
+  // 「続きから再開」（前回のピンがある）は /map_session/open の resume。機体が前回の
+  // 会場地図を開いて（持っていればそのまま）地図作成を続ける。開けなければ始めない
+  // （Spec-onsite §2）。「地図作成を開始」（前回が無い）は mappingActive が true でも
+  // false でも set_mapping{data:true} を呼ぶ。機体側は受理で未保存（dirty）を立てるので、
   // 地図作成が起動時から動いていて入口がラッチで残っている場合（true）も呼ばないと、
   // 終了のときに保存の確認が出ないままになる（fix-37 #37）。true で呼んでも機体側は
   // 冪等で、地図作成は止まらない。null（未受信）のときは今までどおり送らない
@@ -334,7 +337,7 @@ export default function S20Prep() {
     try {
       startingRef.current = true
       try {
-        const res = await setMapping(true)
+        const res = pins.length > 0 ? await resumeVenueMap() : await setMapping(true)
         if (res?.success === false) {
           setEntryErr(res?.message || S20_RESET_FAIL)
           return
@@ -652,6 +655,7 @@ export default function S20Prep() {
       {pins.length > 0 ? (
         <>
           <div className="note" data-testid="s20-map-gate-msg">{S20_ENTRY_REMAINING(pins.length)}</div>
+          <div className="note" data-testid="s20-map-gate-hint">{S20_RESUME_HINT}</div>
           {entryBusy ? (
             <LoadingNote active stage={openStage} stale={stale} testId="s20-map-gate-busy" />
           ) : (
@@ -1035,6 +1039,8 @@ export default function S20Prep() {
               noPoseLabel={S20_MAP_NO_POSE}
               robotLabel={S20_MAP_ROBOT}
               testId="s20"
+              mapKey={mapSession?.instance_id ?? ''}
+              trailId={mapSession?.slot === 'VENUE' ? mapSession.instance_id : ''}
               tapMode={tapMode}
               onTapConfirm={handleMapTapConfirm}
               tapMinSpacingM={TAP_MIN_SPACING_M}
@@ -1077,7 +1083,6 @@ export default function S20Prep() {
                 <RadarSelect
                   candidates={personTargets.candidates}
                   selectedIndex={personTargets.selected_index}
-                  isLost={personTargets.is_lost}
                   confidence={personTargets.confidence}
                   onSelect={handleSelectTarget}
                   storageKey="s20"

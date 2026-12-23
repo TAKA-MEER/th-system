@@ -23,6 +23,8 @@
   --stop:#161b22; --stop-tx:#ffffff;
   --warn:#d9a800; --warn-tx:#5c4700; --jis-y:#ffd100;
   --ng:#d9a800; --ng-tx:#5c4700;
+  /* 故障・切断（D124）: 結果の「×」と異常の窓。非常停止（--estop）とは別に持つ。 */
+  --fault:#b3261e; --fault-on:#ffffff; --fault-tx:#b3261e;
   --estop:#b71c1c; --estop-hi:#e53935; --estop-bg:#ffd100;
   --carry:#111111; --carry-tx:#ffffff;
   --sel-bg:#5b6675; --sel-tx:#ffffff;
@@ -43,6 +45,7 @@
   --stop:#0b0d10; --stop-tx:#ffffff;
   --warn:#e6b800; --warn-tx:#ffd84d; --jis-y:#ffd100;
   --ng:#e6b800; --ng-tx:#ffd84d;
+  --fault:#d32f2f; --fault-on:#ffffff; --fault-tx:#ff9b98;
   --estop:#c62828; --estop-hi:#e53935; --estop-bg:#ffd100;
   --sel-bg:#e6e8ec; --sel-tx:#0f1117;
   --map-unk:#3a3f4a; --pt:#0b0d12;
@@ -143,20 +146,40 @@ table{border-collapse:collapse;width:100%}
 #hdr .row2{flex:1;display:flex;align-items:stretch;min-height:0;background:var(--hdr-row2,#d1d7e0);
   border-bottom:1px solid var(--hdr-row2-bd,#b9c2ce);padding-right:var(--estop-plate-w)}
 #faultBox{flex:1 1 auto;display:flex;align-items:stretch;gap:0;padding:0;min-width:0;color:var(--tx);font-size:18px}
-#faultBox > .spacer.grow{flex:1 1 0;min-width:0}
-#faultDot{display:none}
-/* 異常の文（モックアップ .hdr .r2 .al）。異常＝黄・非常停止中／切断＝赤 */
-#faultTx{display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#faultTx.ab{background:var(--jis-y);color:#161b22}
-#faultTx.em{background:#b71c1c;color:#fff}
-#faultTx svg{width:24px;height:24px;flex:none}
-/* 直近の異常（モックアップ .al.past）。押すと履歴 */
-#recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#faultBox:has(.stop-banner) #recentFault{display:none}
-/* 自動ブレーキなし（D74。モックアップ .al.brkoff）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま */
-#autoBrakeOff{flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:800;
-  background:var(--jis-y);color:#161b22;white-space:nowrap}
+/* 状態の帯（D123。Spec-webui §1.0.1。見本 docs/plan/spec/img/state-band-*.png）。
+   平らに塗る（影・グラデーション・角丸のボタン風にしない＝非常停止と見分ける）。
+   段の数・名前の字の大きさ・省く「次にすること」は shell/bandFit.js が幅を測って決める。 */
+#stateBand{flex:1 1 0;min-width:0;min-height:0;display:flex;align-items:stretch;align-content:flex-start;
+  flex-wrap:nowrap;overflow:hidden}
+#stateBand:not([data-rows="1"]){flex-wrap:wrap}
+#stateBand .bi{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:0 14px;overflow:hidden;
+  border-right:2px solid #161b22;border-bottom:1px solid transparent;height:var(--bi-h,auto)}
+#stateBand:not([data-rows="1"]) .bi{flex-grow:1;gap:8px;padding:0 10px;border-bottom-color:#161b22}
+#stateBand:not([data-rows="1"]) .bi.lead{flex-basis:100%}
+#stateBand .bi[data-tone="red"]{background:var(--fault);color:var(--fault-on);border-right-color:#fff}
+#stateBand .bi[data-tone="yellow"]{background:var(--jis-y);color:#161b22}
+#stateBand .bi[data-tone="white"]{background:#fff;color:#161b22}
+/* 両方切れたときの共通の元は太枠 */
+#stateBand .bi.lead{box-shadow:inset 0 0 0 4px #fff}
+/* 3 段以上は 1 段が低いので、枠を細くして名前に重ねない */
+#stateBand[data-rows="3"] .bi.lead,#stateBand[data-rows="4"] .bi.lead{box-shadow:inset 0 0 0 2px #fff}
+#stateBand .bi-mark{font-size:14px;margin-right:4px}
+#stateBand:not([data-rows="1"]) .bi-mark{display:none}
+#stateBand .bi-ic{width:28px;height:28px;flex:none}
+#stateBand:not([data-rows="1"]) .bi-ic{width:18px;height:18px}
+#stateBand .bi-text{display:flex;flex-direction:column;gap:2px}
+#stateBand:not([data-rows="1"]) .bi-text{flex-direction:row;align-items:baseline;gap:10px}
+#stateBand .bi-name{font-size:var(--band-fs,20px);font-weight:800;line-height:1.15;white-space:nowrap}
+#stateBand .bi-next,#stateBand .bi-alt{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap}
+#stateBand .bi-alt,#stateBand .bi[data-short] .bi-next{display:none}
+#stateBand .bi[data-short] .bi-alt{display:inline}
+#stateBand .bi[data-nonext] .bi-next,#stateBand .bi[data-nonext] .bi-alt{display:none}
+#stateBand[data-wrap] .bi{flex-shrink:1;min-width:0}
+#stateBand[data-wrap] .bi-text{min-width:0}
+#stateBand[data-wrap] .bi-name{white-space:normal;overflow-wrap:anywhere;min-width:0}
+/* 直近の異常（モックアップ .al.past）。ほかの知らせが無いときだけ。押すと履歴 */
+#recentFault{display:flex;align-items:center;align-self:stretch;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);flex:0 1 auto;min-width:0;text-align:left}
+/* 自動ブレーキなし（D74）: 注意の黄で 1 Hz 点滅。reduced-motion では点けたまま。縮めない */
 @media (prefers-reduced-motion:no-preference){#autoBrakeOff{animation:abBlink 1s steps(1,end) infinite}}
 @keyframes abBlink{50%{opacity:.15}}
 #faultBadge{flex:none;display:none;align-self:center;margin-right:12px;font-size:15px;font-weight:700;padding:3px 10px;border-radius:999px;
@@ -269,7 +292,7 @@ table{border-collapse:collapse;width:100%}
 .spd-num .spd-sign{display:inline-block;width:1em;text-align:center}
 .spd-num .spd-digits{display:inline-block;font-variant-numeric:tabular-nums}
 .b{font-weight:700}
-.tone-ok{color:var(--ok-tx)}.tone-ng{color:var(--ng-tx)}.tone-warn{color:var(--warn-tx)}
+.tone-ok{color:var(--ok-tx)}.tone-ng{color:var(--fault-tx)}.tone-warn{color:var(--warn-tx)}
 .mt{margin-top:8px}.mb{margin-bottom:8px}
 
 .btn{
@@ -343,7 +366,9 @@ table.lst td.r{text-align:right}
    地図 SVG と対象選択レーダー。mockup の .mapWrap svg とデータテンプレート
    radar の狙い（幅なりに伸びて、操作カードを画面外へ押さない）を踏襲する。
    max-height はモックアップの .mapWrap svg{max-height:min(42cqh,300px)} 相当。 */
-.screen#s20 .mapWrap svg,.screen#s21 .mapWrap svg{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
+/* 当てるのは地図の本体（.mapWrapInner の直下の SVG）だけ。子孫すべてに当てると、同じ部品の中の
+   凡例の見本・地図の道具のアイコンや、ピンの吹き出しのボタンのアイコン（svg.ic）まで広がる。 */
+.screen#s20 .mapWrapInner > svg,.screen#s21 .mapWrapInner > svg{display:block;width:100%;height:auto;max-height:min(42cqh,300px);
   background:var(--map-unk);border:1px solid var(--bd);border-radius:var(--r)}
 /* brief-onsite-ux2 F-3: 占有格子ラスタは canvas→toDataURL()→SVG <image> で
    描いており、S-13/S-14（RoutePreview、canvas 直描き + imageSmoothingEnabled
@@ -359,9 +384,8 @@ table.lst td.r{text-align:right}
 .rv-ring{fill:none;stroke:var(--bd);stroke-width:1}
 .rv-axis{stroke:var(--bd);stroke-width:1}
 .rv-msg{fill:var(--mut);font-size:11px;pointer-events:none}
-/* 2026-09-08: 候補があるまま isLost のときに出す非ブロッキングの帯（候補は隠さない）。
-   .rv-msg と違って中心を占有しない（候補のタップを妨げない）ので pointer-events は既定のまま。 */
-.rv-msg-lost{fill:var(--warn);font-size:10px;font-weight:700}
+/* 見失った対象の最後に見えた位置（D135） */
+.rv-ghost{fill:none;stroke:var(--tx);stroke-width:2;stroke-dasharray:4 3;pointer-events:none}
 .rv-cand{cursor:pointer}
 .rv-cand circle{fill:#808080;stroke:#ffffff;stroke-width:1.5}
 .rv-cand.sel circle{fill:#1a1a1a;stroke:#ffffff;stroke-width:2}
@@ -466,6 +490,8 @@ table.lst td.r{text-align:right}
 .s50-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 12px}
 .s50-field{display:flex;flex-direction:column;gap:3px;font-size:calc(var(--fs) * .82)}
 .s50-field-label{color:var(--mut);line-height:1.3}
+/* 速度の段の下の 1 行。横長・特大でも区画がスクロールしないように詰める（D131） */
+.s50-field-note{color:var(--mut);line-height:1.15;min-height:1.15em;margin-top:-1px}
 .s50-field input{
   background:var(--inset);border:1px solid var(--bd-hi);border-radius:6px;color:var(--tx);
   padding:8px 9px;font:inherit;font-variant-numeric:tabular-nums;width:100%;
@@ -528,12 +554,13 @@ table.lst td.r{text-align:right}
 .win > footer{padding:11px 14px;display:flex;gap:8px;justify-content:flex-end;
   border-top:1px solid var(--bd);flex-wrap:wrap}
 /* 窓の題は白い地に濃い文字（明るい地に合わせる）。状態の色は題の前の印で出す
-   （異常は注意の黄の印、解消は緑の✓、非常停止は赤に黄の地の印。§3.3.1・D42）。 */
+   （異常は赤の地に×の印、解消は緑の✓、非常停止は赤に黄の地の印。§3.3.1・D42・D124）。 */
 .win.fault > header,.win.resolved > header,.win.carry > header,.win.blocked > header{background:var(--panel);color:var(--tx)}
 .win-mark{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:800;flex:none}
 .win-mark.warn{background:var(--jis-y);color:#1a1a1a}
 .win-mark.ok{background:var(--ok);color:#fff}
 .win-mark.estop{background:var(--jis-y);color:#c62828}
+.win-mark.ng{background:var(--fault);color:var(--fault-on);border-radius:4px;font-size:18px}
 .win.confirm > header.s21-win-head{background:var(--panel);color:var(--tx)}
 .win.confirm > header{background:#1f2634}
 
@@ -561,7 +588,7 @@ table.lst td.r{text-align:right}
    実機 report). See the S-20/S-21 override below (案A: dock right, capped to
    the right column's width instead). */
 /* W-6（モックアップ .w6。UIR-F4）: 本文（y 134〜）の右下、右列（幅 400＋間）の左に 420×470 で浮かせる。
-   右列（停止│走行・中断）を覆わない（Spec-webui §4.0）。縦長は主表示の上（左右 26・本文の上から 94・高さ 430） */
+   右列（停止│走行・中断）を覆わない（Spec-webui §4.0）。縦長も同じ大きさで主表示の右下 */
 #jogWin{
   position:absolute;display:none;z-index:60;
   right:440px;bottom:26px;width:420px;height:470px;box-sizing:border-box;
@@ -569,7 +596,9 @@ table.lst td.r{text-align:right}
   background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;box-shadow:0 6px 20px #0004;
 }
 #jogWin.show{display:flex}
-#stage[data-orientation="portrait"] #jogWin{left:26px;right:26px;top:calc(var(--hdr) + 94px);bottom:auto;width:auto;height:430px}
+/* 縦長も横長と同じ大きさで主表示の右下（D128）。下端は主表示の下に並ぶ操作の高さで変わるので、
+   shell/useJogWinPlacement.js が主表示を測って style に入れる。ここは主表示の無い画面の置き場所 */
+#stage[data-orientation="portrait"] #jogWin{right:26px}
 #jogWin .jw-hd{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
 #jogWin .jw-hd .jw-t{flex:1;min-width:0}
 #jogWin .jw-hd .btn{font-size:18px}
@@ -643,18 +672,6 @@ table.lst td.r{text-align:right}
 #release .rt{font-size:calc(var(--fs) * .85);color:var(--tx)}
 #releaseBtn{background:#ffffff;border:3px solid #161b22;border-radius:0;padding:9px 16px;
   font-weight:800;color:#161b22;min-height:56px}
-
-/* WS-9R / #49: 止まっている理由はヘッダ下段の項目として表示する。
-   ヘッダや安全表示を覆わず、固定高の下段内で帯の文は折り返して全文を見せる。
-   自動ブレーキと再表示ボタンは縮めない。幅が足りなければ帯が先に縮み、
-   それでも足りなければ異常の文（faultTx）を省略記号で縮める。
-   帯が存在するときは帯自身を折り返し、文字を省略しない。 */
-.stop-banner{
-  display:flex;align-items:center;align-self:stretch;flex:0 1000 auto;min-width:0;
-  background:#3a1414;border:1px solid #8a3030;border-radius:0;
-  padding:4px 10px;color:#ffd7d7;font-size:calc(var(--fs) * .95);line-height:1.2;
-  white-space:normal;overflow-wrap:anywhere;overflow:hidden;
-}
 
 /* ================= UX-2: ボタンの形とアイコン（brief-onsite-ux UX-2-a） ==============
    識別を色だけにしない。形（塗りつぶし/枠線、停止は丸太枠）とアイコン、ラベルの
@@ -876,6 +893,8 @@ table.lst td.r{text-align:right}
 /* ---------- W0a: ヘルプ・形（§3.3.6/§3.3.7） ---------- */
 .help-wrap{position:relative;display:inline-flex}
 .help-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:90;width:280px;max-width:82vw;background:var(--panel);border:2px solid var(--bd-hi);border-radius:8px;padding:10px 34px 10px 12px;box-shadow:0 8px 28px #00000033;display:flex;flex-direction:column;gap:4px}
+/* マウスで出た吹き出しは下のボタンへポインタを通す */
+.help-pop.hover{pointer-events:none}
 .help-title{font-weight:800;font-size:max(15px,calc(var(--fs) * .95))}
 .help-body{font-size:max(15px,calc(var(--fs) * .85));line-height:1.5;color:var(--mut)}
 .help-close{position:absolute;right:6px;top:6px;width:40px;height:40px;border:1px solid var(--bd-hi);border-radius:8px;background:var(--ctrl)}
@@ -1025,8 +1044,6 @@ table.lst td.r{text-align:right}
 /* S-21: 次の配電盤は出発の色（進むの緑）で塗る（モックアップ）。押せない間は塗りを外す。 */
 .btn.go-paint{background:var(--ok);color:#fff}
 .btn.go-paint.dis{background:transparent;color:var(--dim)}
-/* 経路が塞がれた（再試行中）の停止理由も注意の帯（明るい地・濃い文字）。 */
-.stop-banner.warn{background:#f7e3a1;border-color:#b58900;color:#3a2d00}
 /* ---------- 手順を進める型（S-30/S-31/S-40。Layouts.jsx の StepsLayout） ----------
    モックアップ .content.g-list と同じ値: 左=一覧・右=手順。操作バー高さ 68・
    左右余白 14・中身上下 12・左右 14・区画間 12。主表示は高さいっぱい。
@@ -1080,7 +1097,7 @@ table.lst td.r{text-align:right}
 .rm.sm{width:24px;height:24px;font-size:14px}
 .rm-ok{background:var(--ok);color:#fff}
 .rm-warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
-.rm-ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.rm-ng{background:var(--fault);color:var(--fault-on);border-radius:4px}
 .rm-unknown{border:2px solid var(--bd-hi);color:var(--dim)}
 @container app (max-width:759px){
   .content.g-list{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
@@ -1206,11 +1223,11 @@ table.lst td.r{text-align:right}
 /* 理由（no_data など）は同じ行の右に小さく。行の高さを変えない */
 #s00 .ac .rs{font-size:15px;color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis}
 #s00 .push-bottom{margin-top:auto}
-/* 結果の印（モックアップ .mk。P1: 形で分ける。赤は使わない） */
+/* 結果の印（モックアップ .mk。P1: 形で分ける。赤は ×＝故障・切断だけ。D124） */
 .mk{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:50%;font-size:20px;font-weight:900;line-height:1}
 .mk.ok{background:var(--ok);color:#fff}
 .mk.warn{border:3px solid var(--warn);color:var(--warn-tx);background:transparent}
-.mk.ng{background:var(--jis-y,#ffd100);color:#161b22;border-radius:4px}
+.mk.ng{background:var(--fault);color:var(--fault-on);border-radius:4px}
 .mk.none{border:2px solid var(--bd-hi);color:var(--dim)}
 .mk.sm{width:24px;height:24px;font-size:14px}
 /* 見た目に出さず読み上げにだけ残す語 */
@@ -1253,9 +1270,15 @@ table.lst td.r{text-align:right}
 .layout > .content{flex:1 1 auto;min-height:0;min-width:0;padding:12px 14px}
 
 /* ---- 走らせる型: 主表示＋右列（400）。右列 ①どこへ（40）②停止│走行 ③その画面の操作 ④手動 ---- */
-.content.g-drv{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr)}
+.content.g-drv{display:grid;column-gap:12px;row-gap:0;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr)}
 .g-drv > .mainv{position:relative;min-width:0;min-height:0;background:var(--inset);border:1px solid var(--bd);border-radius:8px;overflow:hidden}
 .g-drv > .rcol{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+/* 主表示の下の帯。横長は主表示の列だけに置き、右列は下まで使う（帯の分だけ右列を縮めると「手動」が入らない）。
+   余白は、帯を骨組みの外に置いていたとき（主表示の下 12・画面の下 10）と同じ位置になる値。 */
+.g-drv > .under{grid-column:1;grid-row:2;min-width:0}
+.g-drv > .under:empty{display:none}
+.g-drv > .under > .card{margin:12px 0 -2px}
+.g-drv > .under:not(:empty) ~ .rcol{grid-row:1 / span 2}
 .g-drv .rops{display:flex;flex-direction:column;gap:10px;flex:none;min-width:0}
 .g-drv .rops > [data-pos]{min-width:0}
 .g-drv .where{display:flex;align-items:baseline;gap:12px;height:40px;flex:none;padding:0 2px;white-space:nowrap;overflow:hidden}
@@ -1266,7 +1289,10 @@ table.lst td.r{text-align:right}
 .g-drv .rrow .row > *{flex:1}
 .g-drv .rjog{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 .g-drv .rjog h3,.g-drv .rrow h3{font-size:15px;color:var(--mut);font-weight:700;letter-spacing:.05em}
-#stage[data-orientation="portrait"] .content.g-drv{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+#stage[data-orientation="portrait"] .content.g-drv{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;row-gap:12px}
+#stage[data-orientation="portrait"] .g-drv > .under{grid-row:3}
+#stage[data-orientation="portrait"] .g-drv > .under > .card{margin-top:0}
+#stage[data-orientation="portrait"] .g-drv > .under:not(:empty) ~ .rcol{grid-row:2}
 #stage[data-orientation="portrait"] .g-drv > .rcol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 #stage[data-orientation="portrait"] .g-drv .rjog{height:330px;flex:none}
 
@@ -1314,13 +1340,14 @@ table.lst td.r{text-align:right}
 .stoprun .sr-sep{flex:none;width:2px;background:var(--bd-hi)}
 
 /* ---- 窓（モックアップ .win・.scrim）: 本文の中央（ヘッダの下の中央）。幕はヘッダを暗くしない（ヘッダが上の層）。
-   幅 min(620, 本文−48)・枠 2・角 8・余白 16 18。異常＝黄の枠 3／非常停止＝赤の枠 3。
+   幅 min(620, 本文−48)・枠 2・角 8・余白 16 18。異常＝赤の枠 3（D124）／非常停止＝赤の枠 3／端末離脱の一時停止でフォルトが残るとき＝黄の枠 3。
    題 26/800・本文 18・ボタンは高さ 64・字 20 を横に等分 ---- */
 #overlay{padding-top:134px}
 #overlay .backdrop{top:134px;background:rgba(10,14,22,.55)}
 .win{font-size:16px;width:min(620px,calc(100% - 48px));max-height:calc(100% - 48px);border:2px solid var(--bd-hi);border-radius:8px;
   padding:16px 18px;gap:12px;box-shadow:0 6px 18px #0003;background:var(--panel)}
-.win.ab{border:3px solid var(--jis-y,#ffd100)}
+.win.ab{border:3px solid var(--fault)}
+.win.hold{border:3px solid var(--jis-y,#ffd100)}
 .win.em{border:3px solid #b71c1c}
 .win > header{padding:0;border:none;background:transparent;color:var(--tx);display:flex;align-items:center;gap:12px;font-size:26px;font-weight:800}
 .win.confirm > header{background:transparent}
@@ -1332,11 +1359,22 @@ table.lst td.r{text-align:right}
 .win > footer > .help-wrap > .btn,.win > footer > .help-wrap > .reason-wrap{flex:1;min-width:0}
 .win > footer > .help-wrap > .reason-wrap > .btn{width:100%}
 /* 対処の 1 行（モックアップ .win .wl）・薄い 1 行（.wl.mut）・機体のボタンの絵（.pict） */
+/* 異常の窓のつながりの図（D123）。図の字が §1.2 の大きさを保つように、図があるときだけ窓を広げる */
+.win.has-diag{width:min(840px,calc(100% - 48px))}
+.win .w1-diag{background:var(--inset);border-radius:8px;margin-top:8px;padding:8px}
+.win .w1-diag svg{display:block;width:100%;height:auto}
+.win .w1-diag ~ .wl{margin-top:10px}
 .win .wl{font-size:18px;line-height:1.5;margin:0}
 .win .wl.mut{color:var(--mut);font-size:16px}
 .win .bodyw > .wl + .wl{margin-top:12px}
 .win .pict{display:flex;align-items:center;gap:18px}
-.win .pict svg{width:96px;height:96px;flex:none;color:var(--tx)}
+.win .pict svg{width:128px;height:110px;flex:none;color:var(--tx);margin-left:auto}
+/* 非常停止の窓の手順（D133）と、題の行の右端の時刻 */
+.win .estop-steps{margin:0;padding:0;list-style:none;counter-reset:step;font-size:18px;line-height:1.5;font-weight:700}
+.win .estop-steps li{counter-increment:step;display:flex;gap:14px}
+.win .estop-steps li::before{content:counter(step);flex:none}
+.win .estop-steps li + li{margin-top:6px}
+.win > header .win-time{margin-left:auto;flex:none;font-size:16px;font-weight:400;color:var(--mut)}
 /* 解除の帯（D52・D53。モックアップ .relbar）: 本文の下端の中央に重ねる（以前は本文の下に段を足し、本文の高さが縮んだ）。
    白地・黒の太い枠・角なし。300×56・字 20/800。説明の文は読み上げ用に残し、見た目は帯だけ */
 #release{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);padding:0;z-index:70}

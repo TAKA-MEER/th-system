@@ -78,6 +78,26 @@ ros2 topic echo /safety/link_quality --once   # p99 が WP-MEAS-04 の実測か�
 
 ---
 
+### 2.3 RaspberryPi4 の時計の基準（PC-3・#34）
+
+`Spec-safety.md` §6.4 の「時計の基準」の実現。**ラズパイの上の小さなサービスが基準の PC を選び、
+`systemd-timesyncd` に渡す。**時刻合わせ自体は timesyncd に任せる（自前で時計を動かさない）。
+
+| 項目 | 設計 |
+| --- | --- |
+| 置き場 | `th_ws/scripts/rpi_time_source.py`（実行）・`rpi_time_source_core.py`（純コア。標準ライブラリだけ）・`rpi-time-source.service`。root で動かす |
+| ① 制御している PC | **ESP32 への経路（TCP 8766。`pi_serial_relay`）に接続し続けている相手のアドレス**を `/proc/net/tcp`・`tcp6` から読む。中継は変えない（安全に関わる経路に手を入れない）。断られた PC の接続は一瞬で消えるので、2 回続けて見えた相手だけを採る。いまの基準が接続中ならそれを保つ |
+| ② ③ の候補 | `192.168.5.50`、次に `ip neigh` に出る同じネットワークの機器（アドレスの小さい順。自分・ゲートウェイでないもの） |
+| 使えるかの確認 | 候補へ SNTP（UDP 123）を 1 回送り、正しい形で同期済み（LI≠3・stratum 1〜15）の返事が来たものだけを使う。時刻を配っていない機器（カメラ・ESP32）はここで落ちる |
+| 渡し方 | `/run/systemd/timesyncd.conf.d/50-th-time-source.conf` に `[Time]`・`NTP=`（空にしてから）・`NTP=<選んだ 1 台>` を書き、**選んだ相手が変わったときだけ** `systemd-timesyncd` を再起動する。`/run` なので再起動で消え、`/etc` の `NTP=192.168.5.50` が予備として残る |
+| 見直す間隔 | 同期するまで 5 秒、同期したあと 15 秒 |
+| 替える条件 | ①が見えて、いまの基準と違えば替える。①が見えないだけでは替えない。いまの基準が 3 回続けて返事をしないときは選び直す |
+| 時刻が大きく動いたとき | 替えたあと、時計の飛び（`CLOCK_REALTIME` と `CLOCK_MONOTONIC` の差の変化）が **1 秒以上**なら `rplidar.service` と `rpi_speaker.service` を `try-restart` する |
+| 壊れたとき | サービスが止まっても `/etc` の設定（`192.168.5.50`）で今までどおり動く |
+| PC 側 | どの PC も時刻を配れるようにしておく（Linux は `pc_setup_ntp_server.sh`、Windows は W32Time。`docs/setup.md` 4 節・付録 A-5） |
+
+---
+
 ## 3. ESP32 のフレーム（**このファイルが正**）
 
 **現行 4 種に 2 種を足し、1 種を拡張する。**
@@ -104,6 +124,9 @@ ros2 topic echo /safety/link_quality --once   # p99 が WP-MEAS-04 の実測か�
 | `LED_STATE` / `BATTERY` | **来なければ来ないだけ。**フォルトにしない（`enabled_targets` に入れない） |
 
 ### 3.2 `LED_STATE (0x05)`
+
+**機体側の起動完了の提示には使わない**（2026-12-17 ユーザー決定。#35。搭載済みのスピーカーの短い音に替えた。
+[state](DetailedDesign-state.md) §12.4）。下の表はフレームの定義として残す。LED は足さない。
 
 **現場で PC を見るとは限らない**（`CL-B-8`）。
 

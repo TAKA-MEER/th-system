@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_GO, MAP_WARN,
-  MAP_UNKNOWN, SLOWDOWN_DISTANCE_M, scanPointFill, isNearPoint, occupancyGray,
+  MAP_UNKNOWN, occupancyGray,
 } from '../../src/parts/mapColors.js'
 
 function grayOf(hex) {
@@ -33,15 +33,6 @@ test('未探索は床の白と見分けられる薄い灰（D117。壁の中間�
   // 濃淡の順序: 床（白 255）＞ 未探索（薄い灰）＞ 壁（中間の灰 128）＞ 点群
   assert.ok(grayOf(MAP_FREE) > grayOf(MAP_UNKNOWN) && grayOf(MAP_UNKNOWN) > grayOf(MAP_OCCUPIED),
     `床 ${MAP_FREE} ＞ 未探索 ${MAP_UNKNOWN} ＞ 壁 ${MAP_OCCUPIED}`)
-})
-
-test('scanPointFill: 減速距離以下は黄、それより遠い点は濃い灰', () => {
-  assert.equal(scanPointFill(0.3), MAP_NEAR)
-  assert.equal(scanPointFill(SLOWDOWN_DISTANCE_M), MAP_NEAR)
-  assert.equal(scanPointFill(SLOWDOWN_DISTANCE_M + 0.01), MAP_SCAN)
-  assert.equal(scanPointFill(undefined), MAP_SCAN)
-  assert.equal(isNearPoint(0.1), true)
-  assert.equal(isNearPoint(10), false)
 })
 
 test('occupancyGray: 未知は薄い灰（不透明）、0 は白、100 は中間の灰', () => {

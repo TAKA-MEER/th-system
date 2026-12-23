@@ -97,12 +97,14 @@ def judge_imu_auto(calib_status: int, gyro_bias_rad_s: float,
 def judge_lidar_auto(alive: bool, period_s: float | None,
                      frames: Sequence[Sequence[float]], angle_increment_deg: float,
                      configured_ranges: Sequence[float],
-                     p: CheckParams, *, angle_min_deg: float) -> AutoItemVerdict:
+                     p: CheckParams, *, angle_min_deg: float,
+                     near_m: float) -> AutoItemVerdict:
     """LiDAR の自動判定（check_core.judge_lidar の写し）。
 
     死活・周期・全周の有効性・死角マスクのズレを順に見る。`frames` は直近の
     `/scan` の `ranges` 列（複数フレーム）。`angle_min_deg` は
     `LaserScan.angle_min` の度数（必須キーワード。そのまま渡す）。
+    `near_m` は写り込みとみなす近距離の上限（必須キーワード。`opcheck_blind_near_m`）。
     """
     verdict = judge_lidar(
         alive=alive,
@@ -112,6 +114,7 @@ def judge_lidar_auto(alive: bool, period_s: float | None,
         configured_ranges=configured_ranges,
         p=p,
         angle_min_deg=angle_min_deg,
+        near_m=near_m,
     )
     return AutoItemVerdict(verdict.result, verdict.reason)
 

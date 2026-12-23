@@ -43,7 +43,11 @@
 .s12-map.small { left: 12px; bottom: 12px; width: 300px; height: 200px; z-index: 2; border: 1px solid var(--bd-hi); border-radius: 8px; background: var(--panel); overflow: hidden; }
 .s12-map.large { inset: 0; }
 .s12-map .mapWrap { position: relative; flex: 1 1 auto; min-height: 0; }
-.s12-map .mapWrap svg { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+/* 地図の viewBox は枠の縦横比に合わせるので、枠の高さは SVG の中身から決めない */
+.s12-map .mapWrapInner { height: 100%; }
+/* 大きい地図では左下に小さいレーダーが重なるので、「全体表示」「機体を追う」はその右 */
+.s12-map.large [data-map-bar] { left: 320px !important; }
+.s12-map .mapWrapInner > svg { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
 .s12-map-swap { position: absolute; left: 8px; top: 6px; z-index: 3; }
 /* 小さい地図（左下 300x200）がレーダーの下端に重なるとき、表示範囲スライダの左半分が
    地図の下に隠れる。スライダ帯だけ地図の右から始める（地図・レーダー・区画は動かさない）。 */

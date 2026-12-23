@@ -39,6 +39,17 @@ test('S-00: NG のとき自動判定の警告が出て、項目別の理由も�
   await expect(page.locator('[data-testid="s00-auto-ESTOP"]')).toContainText('正常')
 })
 
+test('S-00: LiDAR の blind_mismatch は理由の欄に離れる・校正の案内を出す', async ({ page }) => {
+  const blindAuto = {
+    ...NG_AUTO,
+    items: { ...NG_AUTO.items, LIDAR: { result: 'NG', reason: 'blind_mismatch' } },
+  }
+  await gotoScreenWithAutoCheck(page, 'S00', { mode: 'IDLE' }, blindAuto)
+  await expect(page.locator('[data-testid="s00-auto-LIDAR"]')).toContainText(
+    '人や物が近いと NG になります。1 m 以上離れて、もう一度確かめてください。離れても NG なら校正してください')
+  await expect(page.locator('[data-testid="s00-auto-LIDAR"]')).not.toContainText('blind_mismatch')
+})
+
 test('S-00: NG でもメインメニューへ進める（警告のみでゲートしない）', async ({ page }) => {
   await gotoScreenWithAutoCheck(page, 'S00', { mode: 'IDLE' }, NG_AUTO)
   const advance = page.locator('[data-testid="s00-advance"]')

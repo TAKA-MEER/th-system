@@ -302,7 +302,7 @@ def derive_limits(screens, now_ms, p):
 | **`ActiveFaults.msg`** | `Header header` / `string[] types`（いま立っているフォルト種別。辞書順で安定） / `string[] severities`（`types` と同じ順。`RECOVERABLE`／`CRITICAL`） | **`safety_monitor` が `active_faults_` の変化のたびに出す（Spec-safety §3.5.5 の記録用）。`/safety/fault` は代表 1 件しか運ばず複数同時が見えないため別に出す。判定には使わない** |
 | **`FaultRecord.msg`** | `string fault_type` / `float64 started_at`（epoch 秒） / `float64 duration_s`（継続中は -1.0） / `bool ongoing` / `string mode` / `string state`（発生時） / `string severity` / `string outcome`（`PAUSE`／`ESTOP`／`NONE`） | **フォルト履歴の 1 件** |
 | **`FaultHistory.msg`** | `Header header` / `FaultRecord[] records`（新しい順・最大 50 件） | **`fault_recorder` が出す履歴。表示は WebUI（Spec-webui §3.15）** |
-| **`LimiterStatus.msg`** | `Header header` / `bool alive` / `string action`（`PASS`/`CLAMP`/`STOP`/`ZERO_STALE`/**`BLOCKED_UNCALIBRATED`**） / `float32 in_linear` / `float32 out_linear` / `float32 nearest_obstacle_m` / `string source_class`（`MANUAL`/`AUTO`） / `float32 applied_limit_mps` / `bool approach_warning`（自動ブレーキ OFF の手動系が、ON なら減速が始まる距離に入った。速度は落とさない。1b-15 SG-B10。止まっているときは死角を除く周囲で判定） / `float32 approach_distance_m`（警告の元の距離。LiDAR の中心から。動いている間は進む向き・止まっている間は周囲の最近傍。判定に使う） / `bool approach_warning_moving`（approach_warning のうち機体が動いている間だけ立つもの。スピーカーの警告音用） / `float32 approach_clearance_m`（**画面に出す**距離。機体の外形（一番近い面）から。同じ点の集まりで最小。2026-11-13 A-17） | 監視と画面表示の両方に使う |
+| **`LimiterStatus.msg`** | `Header header` / `bool alive` / `string action`（`PASS`/`CLAMP`/`STOP`/`ZERO_STALE`/**`BLOCKED_UNCALIBRATED`**） / `float32 in_linear` / `float32 out_linear` / `float32 nearest_obstacle_m` / `string source_class`（`MANUAL`/`AUTO`） / `float32 applied_limit_mps` / `bool approach_warning`（自動ブレーキ OFF の手動系が、ON なら減速が始まる距離に入った。速度は落とさない。1b-15 SG-B10。止まっているときは死角を除く周囲で判定） / `float32 approach_distance_m`（警告の元の距離。LiDAR の中心から。動いている間は進む向き・止まっている間は周囲の最近傍。判定に使う） / `bool approach_warning_moving`（approach_warning のうち機体が動いている間だけ立つもの。スピーカーの警告音用） / `float32 approach_clearance_m`（**画面に出す**距離。機体の外形（一番近い面）から。同じ点の集まりで最小。2026-11-13 A-17） / `bool slowing`（障害物が理由で速度が落ちている。自動ブレーキが効き、出力が障害物の上限 v_allow に張り付いて〈0.03 m/s の幅〉、その v_allow が画面・モード・測定の上限と指令の大きさより小さく、並進が 0 でないときだけ立つ。加速の途中・他の上限で抑えられているとき・止まりきったあと・回転だけ・OFF・早期 return は false。出力・action は変えない読み取り専用。#50） | 監視と画面表示の両方に使う |
 | **`LocalizationHealth.msg`** | `Header header` / `bool ok` / `string reason`（`""` 正常／`stale` A: `map→odom` が凍結／`node_down` C: 推定ノード不在／`jump` B′: `map→odom` が比較周期に許容超で動いた／`restarting` O-e3: 計画的な推定器の再起動中（A・C・B′ を保留）／`restart_timeout` O-e3: 再起動が上限（`localization_restart_max_ms`）を超過／`low_confidence` B 用の予約。出さない） / `float32 transform_age_sec` / `bool node_present` | **`safety_monitor` の `localization` 監視の入力（WP-SAFE-05）。`reason` の文字列定義はこの .msg のコメントが正。優先順位は `node_down` ＞ `stale` ＞ `jump`（localization_health_core.py の docstring に理由を記載）** |
 | **`WaitClearStatus.msg`** | `Header header` / `float32 distance_m` / `float32 remaining_sec` / `bool satisfied` / `string verdict`（`OK`/`WAITING`/`NOT_CLEAR`） | 退避待ちの表示 |
 | **`RouteList.msg`** | `Header header` / `RouteInfo[] routes` | transient_local。トピック `/route/catalog` |
@@ -312,10 +312,11 @@ def derive_limits(screens, now_ms, p):
 | **`Pin.msg`** | `string id` / `string name` / `string kind`（`HOME`/`PANEL`） / `geometry_msgs/Pose pose` / `builtin_interfaces/Time registered_at` | 待機場所ピンと配電盤ピン |
 | **`PinList.msg`** | `Header header` / `Pin[] pins` / `string map_instance_id`（`MapSessionStatus.instance_id` と同じ意味。ピン登録時点の地図の生存世代。`WS-9AL` で追加） | transient_local |
 | **`RouteInfo.msg`** | `string id` / `string name` / `uint32 generation` / `float32 length_m` / `uint32 point_count` / `float32 start_yaw` / `builtin_interfaces/Time recorded_at` | 教示経路のメタ |
-| **`RouteStatus.msg`** | `Header header` / `string state` / `RouteInfo current` / `float32 recorded_m` / `float32 elapsed_sec`（記録側のみ。数えた経過時間 [s]。数えるのは記録が開いていて教示系の `REC` の間だけ。一時停止・`FINISH`・保存中・非常停止などは進めず値を保ち、`REC` に戻るとそこから足す。新しい記録は 0 から。記録を開いていないときは 0。#54） / `uint32 points` / `int32 target_index`（再生中の pure-pursuit 目標点の添字。記録中・未走行は -1。`demo-teach-replay` で追加） / `float32 start_yaw`（記録側のみ。記録開始時の向き [rad]。記録を開いていないときは 0。S-13 表示用。1b-7 S-13 で追加） / `bool saved`（記録側のみ。`finalize_route_file` 成功時だけ true。FSM の `SAVED` とは無関係。WS-9K-E2 で追加） / `bool arrived`（再生側のみ。経路の終端まで走り切ったときだけ true。`PAUSE` の原因が終端到達かフォルト/ジョグ/停止ボタンかを UI が区別するのに使う。WS-9P で追加） / `float32 cross_track_m`（再生側のみ。現在位置の経路からの横ずれ [m]。S-14 表示用） / `float32 cross_track_max_m`（再生側のみ。この再生での横ずれの最大値 [m]。停止しても残し `load_route` で 0 に戻す） / `string localize_quality`（再生側のみ。全域ローカライズの確度。`''` 未評価／`searching` 探索中／`high` 成立／`low_margin` 成立したが `m` 低／`failed` 不成立／`unknown` pgm 無しの旧経路。W-01 P2） / `float32 localize_score`（再生側のみ。最後の探索の `s`。W-01 P2） / `float32 localize_margin`（再生側のみ。最後の探索の `m`。W-01 P2） / `bool has_map`（再生側のみ。読み込んだ経路に保存地図があるか。1b-11 SG-B14） / `bool map_save_failed`（記録側のみ。保存時に地図の画像＝pgm/yaml が揃わなかったら true。S-13 の「保存しました」に警告を添える。A-21 で追加） / `bool at_end`（再生側のみ。いまの位置が経路の終わりの端にあり、そのままでは再生できないとき true。#52） / `bool reverse`（再生側のみ。逆再生を選んでいるとき true。#52） | S-12/S-13/S-14 の表示源 |
+| **`RouteStatus.msg`** | `Header header` / `string state` / `RouteInfo current` / `float32 recorded_m` / `float32 elapsed_sec`（記録側のみ。数えた経過時間 [s]。数えるのは記録が開いていて教示系の `REC` の間だけ。一時停止・`FINISH`・保存中・非常停止などは進めず値を保ち、`REC` に戻るとそこから足す。新しい記録は 0 から。記録を開いていないときは 0。#54） / `uint32 points` / `int32 target_index`（再生中の pure-pursuit 目標点の添字。記録中・未走行は -1。`demo-teach-replay` で追加） / `float32 start_yaw`（記録側のみ。記録開始時の向き [rad]。記録を開いていないときは 0。S-13 表示用。1b-7 S-13 で追加） / `bool saved`（記録側のみ。`finalize_route_file` 成功時だけ true。FSM の `SAVED` とは無関係。WS-9K-E2 で追加） / `bool arrived`（再生側のみ。経路の終端まで走り切ったときだけ true。`PAUSE` の原因が終端到達かフォルト/ジョグ/停止ボタンかを UI が区別するのに使う。WS-9P で追加） / `float32 cross_track_m`（再生側のみ。現在位置の経路からの横ずれ [m]。S-14 表示用） / `float32 cross_track_max_m`（再生側のみ。この再生での横ずれの最大値 [m]。停止しても残し `load_route` で 0 に戻す） / `string localize_quality`（再生側のみ。全域ローカライズの確度。`''` 未評価／`searching` 探索中／`high` 成立／`low_margin` 成立したが `m` 低／`failed` 不成立／`unknown` pgm 無しの旧経路。W-01 P2） / `float32 localize_score`（再生側のみ。最後の探索の `s`。W-01 P2） / `float32 localize_margin`（再生側のみ。最後の探索の `m`。W-01 P2） / `bool has_map`（再生側のみ。読み込んだ経路に保存地図があるか。1b-11 SG-B14） / `bool map_save_failed`（記録側のみ。保存時に地図の画像＝pgm/yaml が揃わなかったら true。S-13 の「保存しました」に警告を添える。A-21 で追加） / `bool at_end`（再生側のみ。読み込んでからまだ走り始めていない再生で、機体が走る向きの先の端にいる＝そのままでは再生できないとき true。記録側は常に false。#52・D130） / `bool reverse`（再生側のみ。いまの向き。true＝始点へ（逆再生）／false＝終点へ。`direction_decided` が false の間は意味を持たない。記録側は常に false。#52・D130） / `bool direction_decided`（再生側のみ。向きが決まったか。位置を探している間は false） / `string robot_end`（再生側のみ。走り始める前に端にいると判定しているとき `start`／`end`。それ以外は `""`） / `string arrived_end`（再生側のみ。`arrived` のとき、着いた端 `start`／`end`。向きを切り替えても変わらない） / `string direction_note`（再生側のみ。`""`／`ambiguous`＝始点側か終点側か確かめる／`opposite_failed`＝反対の端では位置が合わなかった）。D130 の 4 つは末尾に追加 | S-12/S-13/S-14 の表示源 |
 | **`MapSessionStatus.msg`** | `Header header` / `string slot`（`VENUE`/`ROUTE`） / `string session_id` / `string mode`（`UNLOADED`/`MAPPING`/`LOCALIZING`） / `bool dirty` / `string instance_id`（地図の生存世代を表す乱数トークン。まっさらな地図作成を始めるたび新規発行、読み直しに成功したら読み込んだ地図のものを継承。`WS-9AL` で追加） / `float32 view_rotation_deg`（会場地図の表示の向き。15° 刻み・度・[0, 360）。試験準備の「回す」で回した向きを会場地図と一緒に保存し、試験（当日）・再開した試験準備で出す（D118。slot:VENUE のときだけ有効）） | §6.4 |
 | **`CheckStatus.msg`** | `Header header` / `string item` / `string result`（`OK`/`WARN`/`NG`/`UNKNOWN`） / `string detail` / `string next_screen` / `string basis_json`（判定の根拠。JSON 配列 `{key,value,threshold,unit,cmp,ok}`。最終判定のときだけ。ラベルは WebUI の i18n） | 始業点検 4 項目 |
 | **`CalibStatus.msg`** | `Header header` / `string item` / `string step` / `string result` / `string preview_before` / `string preview_after` / `string detail` | 校正ウィザード |
+| **`PanelProgress.msg`** | `Header header` / `string[] visited_ids`（着いたことのある配電盤。順番の並び） / `string last_id`（最後に着いた配電盤） / `string next_kind`（`PANEL`/`HOME`/`""`） / `string next_id` | `pin_registrar` → WebUI（latched）。「次の配電盤」は機体が決め、画面は表示して送るだけ（D126・D127） |
 | **`PinWarning.msg`** | `bool active` / `string kind` / `float32 nearest_m` / `float32 min_m` / `float32 retreat_x` / `float32 retreat_y` / `float32 retreat_yaw` / `bool retreat_ok`（退避後の座標が壁から離れるか。退避後が `min_m` 以上か、距離が地図の 1 マス以上増える場合だけ true。false のとき画面は「壁から離して登録」を出さない。#74 で末尾に追加） | `pin_registrar` → WebUI（latched）。登録座標が壁（global costmap の 253 帯）に近すぎるときの警告。`WS-9AB`（2026-09-10）で新設 |
 | **`MeasureStatus.msg`** | `Header header` / `string interface_version` / `string mode` / `string state` / `bool working` / `bool link_ok` / `bool pose_valid` / `string map_instance_id` / `float64 x` / `float64 y` / `float64 yaw`（map フレーム） / `string pending_command_id` / `string pending_command` / `string pause_reason` / `bool blocked` / `bool reentry_required`（自己位置を見失ったあと入り直すまで true） / `float32 v_limit_mps` / `float32 w_limit_radps` | **本システム → 測定機能。**[measure](DetailedDesign-measure.md) §3.3。2026-11-04（fk 確認済み） |
 | **`MeasureResult.msg`** | `Header header` / `string command_id` / `string command` / `string result`（`ARRIVED`/`DONE`/`CANCELLED`。`FAILED` は予約） / `string reason` | **受けた指示に必ず 1 回だけ出す**（[measure](DetailedDesign-measure.md) §3.2）。2026-11-04（案） |
@@ -337,7 +338,7 @@ def derive_limits(screens, now_ms, p):
 | `/route/delete` | `DeleteRoute`: `string id` → `bool success` / `string message` | `th_route` |
 | `/route/export` | `TransferRoute`: `string id` / `string path` → `bool success` / `string message` | `th_route` |
 | `/route/import` | `TransferRoute` | `th_route` |
-| `/map_session/open` | `OpenMapSession`: `string slot` / `string session_id` / `string mode` → `bool success` / `string message` | `th_route` |
+| `/map_session/open` | `OpenMapSession`: `string slot` / `string session_id` / `string mode`（`save`／`reload`／`reset`／`resume`。`resume` は `VENUE` のみ＝試験準備の「続きから再開」） → `bool success` / `string message` | `th_route` |
 | `/map_session/save` | `std_srvs/Trigger` | `th_route` |
 | `/map_session/discard` | `std_srvs/Trigger` | `th_route` |
 | `/onsite/two_point` | `TwoPointPress`: `string purpose`（`HOME`/`PANEL`/`SUMMON`） / `uint8 index`（1 or 2） → `bool accepted` / `string reject_reason_key` / `float32 yaw` | `th_onsite` |
@@ -433,7 +434,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/safety/fault_lock` | `std_msgs/Bool` | reliable | 10 Hz |
 | `/safety/limiter_status` | `LimiterStatus` | best_effort, depth 1 | **20 Hz**（heartbeat 兼用） |
 | **`/safety/localization_health`** | **`LocalizationHealth`** | **reliable, depth 1** | **2 Hz（発行者は `localization_health`。WP-SAFE-05。比較周期 `jump_window_ms` に連動。止まったこと自体が異常の合図）** |
-| **`/speaker/cue`** | **`std_msgs/String`（JSON。`cue`（`none`/`drive`/`blocked`/`warning`）／`enabled`／`volume`（0〜100）／`test`（試し鳴らし要求）／`rpi_ok`（再生側の応答）。ラズパイには `th_system_msgs` が無いので `String` の JSON）** | **transient_local, depth 1, reliable** | **2 Hz（発行者は `speaker_announcer`。Spec-safety §11。購読者はラズパイの再生と WebUI）** |
+| **`/speaker/cue`** | **`std_msgs/String`（JSON。`cue`（`none`/`drive`/`blocked`/`warning`）／`enabled`／`volume`（0〜100）／`test`（試し鳴らし要求）／`rpi_ok`（再生側の応答）／`boot`（bool。起動完了＝`/system/state` の INIT から最初の IDLE の瞬間から 10 秒の間 true。ラズパイは立ち上がりで 1 回だけ `boot.wav` を鳴らす。#35。cue の種類は増やさない）／`slowing`（bool。障害物で減速している間 true。`LimiterStatus.slowing` に保ち〈true 0.3 秒・false 1.0 秒・途絶 1 秒で false〉を持たせた値で、`cue` が `drive`・`manual` のときだけ。ラズパイは `drive_slow.wav`・`manual_slow.wav` を鳴らし、無ければ普通の曲。cue の種類は増やさない。#50）。ラズパイには `th_system_msgs` が無いので `String` の JSON）** | **transient_local, depth 1, reliable** | **2 Hz（発行者は `speaker_announcer`。Spec-safety §11。購読者はラズパイの再生と WebUI）** |
 | **`/speaker/status`** | **`std_msgs/String`（JSON。`cue`（再生中）／`volume`／`error`）** | **transient_local, depth 1, reliable** | **1 Hz（発行者はラズパイの再生。購読者は `speaker_announcer`（応答の有無）と WebUI）** |
 | `/safety/link_quality` | `LinkQuality` | best_effort | 1 Hz |
 | **`/safety/firmware_flags`** | `std_msgs/UInt8` | **transient_local, depth 1** | 変化時＋接続時（[hardware](DetailedDesign-hardware.md) §3.1） |
@@ -482,6 +483,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/slam_control/estimator_restarting`** | **`std_msgs/Bool`** | **transient_local, depth 1, reliable（変化時＋起動時。発行者は `slam_control`。計画的な推定器の再起動中だけ `true`。O-e3）** |
 | **`/replay_runner/localizing`** | **`std_msgs/Bool`** | **transient_local, depth 1, reliable（変化時＋探索開始時。発行者は `replay_runner`。全域ローカライズの探索（初期／widen／global）の最中だけ `true`。`localization_health` が受けて A・C・B′ を保留し `reason=global_localizing` で出す。上限は `localization_restart_max_ms` を流用。W-01 P5）** |
 | `/onsite/pins` | `PinList` | transient_local, depth 1 |
+| **`/onsite/panel_progress`** | **`PanelProgress`** | **transient_local, depth 1, reliable（変化時。発行者は `pin_registrar`。記録は `venue/panel_progress.yaml`。D126・D127）** |
 | `/onsite/wait_clear` | `WaitClearStatus` | reliable, depth 1, 5 Hz |
 | `/opcheck/status` | `CheckStatus` | reliable, depth 5 |
 | **`/opcheck/auto_status`** | **`std_msgs/String`（JSON。`overall`（`OK`/`WARN`/`NG`/`CHECKING`）／`suppressed`（開発モードの `opcheck` で警告を消しているか）／`items`（`ESTOP`/`IMU`/`LIDAR` の `result`・`reason`）。判定そのものは止めない）** | **transient_local, depth 1, reliable。1 Hz（発行者は `opcheck_auto`）** |
@@ -709,6 +711,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `widen_radius_m` | m | (b)。widen 再探索の窓半径（直前の最良候補中心）。初期探索より広い窓（W-01 P5 で registry 化。出発点。P6 で詰める） |
 | `resume_max_dist_m` | m | (c)。確定姿勢からこの距離以内に経路の点が無ければ途中復帰しない上限（機体の向きは問わない。LOCALIZE に留まる。W-01 P4。W-01 P5 で registry 化。環境依存で逆算できないため placeholder。P6 で実測） |
 | `resume_tie_m` | m | (b)。最近点との距離の差がこの値以内の点が複数あるときだけ、進行方向と機体の向きの差で途中復帰の点を選ぶ（行きと帰りが重なる経路の前後関係を解く。A-24。出発点 0.3。P6 で詰める） |
+| `replay_end_near_m` | m | (b)。教示再生で「端にいる」とみなす距離。始点と終点がこの距離以内の経路は向きを切り替えない（D130。仮の値 1.0） |
+| `replay_end_margin` | ratio | (b)。始点側と終点側の一致度の差がこれ未満なら「始点側か終点側か確かめてください」（D130。仮の値 0.10。実機未計測） |
 | `factor` | — | (b)。地図間引きの縮小率（`map_downsampler`。W-03） |
 | `publish_period_ms` | ms | (b)。地図間引きの配信間隔（W-03） |
 | `occupied_threshold` | — | (b)。地図間引きの占有判定閾値（W-03） |
@@ -746,6 +750,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `blind_max_sector_deg` | deg | (b) given 30 | 死角マスク 1 区間の幅の上限（2026-10-01。Spec-checks.md §3.5）。`calib_runner` と `obstacle_limiter` が検査 |
 | `blind_max_total_deg` | deg | (b) given 90 | 死角マスクの総幅の上限（同上） |
 | `blind_max_sectors` | 個 | (b) given 8 | 死角マスクの区間数の上限（同上） |
+| `blind_max_range_m` | m | (b) given 0.7 | 死角として除く距離の上限（LiDAR の中心から。0 以下なら距離で限らない。2026-12-17 #30。Spec-safety.md §2.3.1）。`lidar_filter`・`obstacle_limiter`・`calib_runner` が読む |
 
 ### 7.6 始業点検（OPCHECK）
 
@@ -759,6 +764,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `opcheck_deadman_timeout_s` | s | (b) | OPCHECK の /opcheck/motor_hold 途絶を「離し」扱いにする時間 |
 | `opcheck_spin_w_rad_s` | rad/s | (b) | OPCHECK の超信地旋回角速度 |
 | `opcheck_blind_tolerance_deg` | deg | (b) | OPCHECK の死角帯ズレ許容（設定 ↔ 1 フレーム推定） |
+| `opcheck_blind_near_m` | m | (b) | OPCHECK の LiDAR 点検で写り込みとみなす距離（LiDAR の中心から。外接円のすぐ外まで。2026-12-17 #30。Spec-checks.md §2.4） |
 | `opcheck_scan_coverage_gap_deg` | deg | (b) | OPCHECK の無効ビーム連続帯の許容幅（未満が合格。20.0 = 2026-10-13 決定） |
 | `opcheck_estop_stale_ms` | ms | (b) | OPCHECK の `/safety/estop_hw` 途絶判定（SG-B21） |
 | `opcheck_estop_release_timeout_ms` | ms | (b) | OPCHECK の ESTOP 項目の「押したまま」判定時間（SG-B21） |
@@ -803,7 +809,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.finish_cancel` | W-4（教示の「終了」） | **やめる**＝記録の一時停止へ戻る（D112。`T-TEACH-10`） |
 | `ui.jog.hold` | 全走行方式 / S-20 / S-21 | 仮想スティック。**リースなので繰り返し送る**（§8.4） |
 | `ui.select_target` | S-10 / S-12 / S-20 / S-21 | レーダーの候補タップ。`arg_json` に `{"index": n}` |
-| `ui.route_select` | S-12 / S-13 / S-14 | 経路の選択。`{"id": "...", "reverse": bool}` |
+| `ui.route_select` | S-12 / S-13 / S-14 | 経路の選択。`{"id": "..."}`（教示は `{"new": true, "id": "..."}`）。再生の向きは指定しない（D130。付けてきても無視する） |
+| `ui.replay_direction` | S-14 | 向きの切り替え。`{"reverse": bool}`（true＝始点へ）。`REPLAY` の `READY`／`PAUSE` だけ（SM-3.1.2-162）。`READY` で走り始める前に、端にいると判定した側へ向かう向きを選んだら反対の端で位置を探し直す（-163） |
 | `ui.route_close` | S-14 | いま開いている経路の削除の確定（SM-3.1.2-160）。`REPLAY/PAUSE` のときだけ受け、再生を自動で終えて `ROUTE_SEL` へ戻す（機体は動かさない） |
 | `ui.resume_yes` ／ `ui.resume_no` ／ `ui.resume_ack` | 異常ウィンドウ W-1 | はい／いいえ／確認 |
 | `ui.abort` | S-21（退避待ち） / S-30（実行中の項目の中断） / S-40（校正） | **中止** |

@@ -13,36 +13,40 @@
 // e2e/header-geometry-stable.spec.js が本文の開始位置を見張っている。
 import { test, expect } from '@playwright/test'
 import { gotoScreen, gotoScreenWithLimiter, setTestFault, setTestLimiter, setTestState } from './helpers.js'
-import { STOP_REASON_LABELS } from '../src/i18n/states.js'
+import { BAND_STOP_REASONS } from '../src/i18n/band.js'
+
+// 止まっている理由は状態の帯（ヘッダ下段）の黄の 1 件（D123）
+const STOP_ITEM = Object.keys(BAND_STOP_REASONS)
+  .map((k) => `[data-testid="band-item"][data-key="${k}"]`).join(',')
 
 test('待機中は帯を出さない（実機「常に出ていて邪魔」）', async ({ page }) => {
   await gotoScreen(page, 'S01', {
     mode: 'IDLE', state: 'NONE', zone: 'NA', speed_limit: 'stop',
   })
-  await expect(page.getByTestId('stop-banner')).toHaveCount(0)
+  await expect(page.locator(STOP_ITEM)).toHaveCount(0)
 })
 
 test('再生の準備中（READY）も帯を出さない', async ({ page }) => {
   await gotoScreen(page, 'S14', {
     mode: 'REPLAY', state: 'READY', zone: 'NA', speed_limit: 'stop',
   })
-  await expect(page.getByTestId('stop-banner')).toHaveCount(0)
+  await expect(page.locator(STOP_ITEM)).toHaveCount(0)
 })
 
 test('走行中に在席が確認できないと理由が出る', async ({ page }) => {
   await gotoScreen(page, 'S14', {
     mode: 'REPLAY', state: 'RUN', zone: 'NA', speed_limit: 'stop',
   })
-  const banner = page.getByTestId('stop-banner')
+  const banner = page.locator(STOP_ITEM)
   await expect(banner).toBeVisible()
-  await expect(banner).toContainText('在席が確認できない')
+  await expect(banner).toContainText('画面との通信を確かめています')
 })
 
 test('走行中で問題が無ければ帯を出さない', async ({ page }) => {
   await gotoScreen(page, 'S14', {
     mode: 'REPLAY', state: 'RUN', zone: 'OUT', speed_limit: 'v_max',
   })
-  await expect(page.getByTestId('stop-banner')).toHaveCount(0)
+  await expect(page.locator(STOP_ITEM)).toHaveCount(0)
 })
 
 // 2026-09-09 実機フィードバック「移動を押しても機体が動かない。失敗理由も
@@ -54,14 +58,14 @@ test('経路が塞がれた（BLOCKED）ときは W-5 の窓が説明するの�
     mode: 'PANEL_NAV', state: 'BLOCKED', zone: 'OUT', speed_limit: 'v_slow',
   })
   await expect(page.getByTestId('s21-blocked')).toBeVisible()
-  await expect(page.getByTestId('stop-banner')).toHaveCount(0)
+  await expect(page.locator(STOP_ITEM)).toHaveCount(0)
 })
 
 test('非常停止中は W-1 の窓が説明するので帯を二重に出さない', async ({ page }) => {
   await gotoScreen(page, 'S01', {
     mode: 'ESTOP', state: 'NONE', zone: 'NA', speed_limit: 'stop',
   })
-  await expect(page.getByTestId('stop-banner')).toHaveCount(0)
+  await expect(page.locator(STOP_ITEM)).toHaveCount(0)
 })
 
 test('帯は本文を押し下げない（指の下でボタンが動かない）', async ({ page }) => {
@@ -76,7 +80,7 @@ test('帯は本文を押し下げない（指の下でボタンが動かない�
       mode: 'REPLAY', state: 'RUN', zone: 'NA', speed_limit: 'stop',
     })
   })
-  await expect(page.getByTestId('stop-banner')).toBeVisible()
+  await expect(page.locator(STOP_ITEM)).toBeVisible()
 
   const after = await page.evaluate(
     () => document.getElementById('body').getBoundingClientRect().top)
@@ -92,10 +96,10 @@ test('#79: S-14 の LOCALIZE/PAUSE で jog_active＋STOP のとき帯が出る�
   for (const st of ['LOCALIZE', 'PAUSE']) {
     await gotoScreenWithLimiter(page, 'S14',
       { mode: 'REPLAY', state: st, zone: 'OUT', speed_limit: 'v_max', jog_active: false }, LIMITER_STOP)
-    await expect(page.getByTestId('stop-banner'), `jog_active なし ${st}`).toHaveCount(0)
+    await expect(page.locator(STOP_ITEM), `jog_active なし ${st}`).toHaveCount(0)
     await gotoScreenWithLimiter(page, 'S14',
       { mode: 'REPLAY', state: st, zone: 'OUT', speed_limit: 'v_max', jog_active: true }, LIMITER_STOP)
-    const banner = page.getByTestId('stop-banner')
+    const banner = page.locator(STOP_ITEM)
     await expect(banner, `jog_active あり ${st}`).toBeVisible()
     await expect(banner).toContainText('障害物')
   }
@@ -117,7 +121,7 @@ for (const [screen, modeState] of OVERLAP_SCREENS) {
       await page.setViewportSize(size)
       await gotoScreenWithLimiter(page, screen,
         { ...modeState, zone: 'NA', speed_limit: 'stop' }, LIMITER_PASS)
-      const banner = page.getByTestId('stop-banner')
+      const banner = page.locator(STOP_ITEM)
       await expect(banner).toBeVisible()
       // 手動パネルを開ける画面では開く（S-11 はスティック自体が常時表示）。
       const manual = page.locator('[data-testid$="-manual"], [data-testid="op-manual"]').first()
@@ -126,8 +130,8 @@ for (const [screen, modeState] of OVERLAP_SCREENS) {
         await page.locator('#jogWin.show').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
       }
       await expect(banner).toBeVisible()
-      const hits = await page.evaluate(() => {
-        const bannerEl = document.querySelector('[data-testid="stop-banner"]')
+      const hits = await page.evaluate((sel) => {
+        const bannerEl = document.querySelector(sel)
         if (!bannerEl) return ['帯が無い']
         const br = bannerEl.getBoundingClientRect()
         const out = []
@@ -143,7 +147,7 @@ for (const [screen, modeState] of OVERLAP_SCREENS) {
           }
         }
         return out
-      })
+      }, STOP_ITEM)
       expect(hits, `${screen} ${orient} で帯と重なる要素`).toEqual([])
     })
   }
@@ -152,7 +156,7 @@ for (const [screen, modeState] of OVERLAP_SCREENS) {
 test('#49: 障害物から一時停止のあと、同じモードでフォルトが立つと保持帯が消える', async ({ page }) => {
   await gotoScreenWithLimiter(page, 'S14',
     { mode: 'REPLAY', state: 'LOCALIZE', zone: 'OUT', speed_limit: 'v_max', jog_active: true }, LIMITER_STOP)
-  const banner = page.getByTestId('stop-banner')
+  const banner = page.locator(STOP_ITEM)
   await expect(banner).toBeVisible()
   await setTestState(page, { mode: 'REPLAY', state: 'PAUSE', zone: 'OUT', speed_limit: 'v_max', jog_active: false })
   await setTestLimiter(page, LIMITER_ZERO_STALE)
@@ -168,7 +172,7 @@ test('#49: 障害物の帯は離したあと 5 秒残って消える', async ({ 
   await page.clock.install()
   await gotoScreenWithLimiter(page, 'S14',
     { mode: 'REPLAY', state: 'LOCALIZE', zone: 'OUT', speed_limit: 'v_max', jog_active: true }, LIMITER_STOP)
-  const banner = page.getByTestId('stop-banner')
+  const banner = page.locator(STOP_ITEM)
   await expect(banner).toBeVisible()
   await expect(banner).toContainText('障害物')
   // スティックを離した：ジョグ終了＋指令が無くなる（ZERO_STALE）。
@@ -186,7 +190,7 @@ test('#49: STOP/PASS の短い点滅で帯はちらつかない', async ({ page 
   await page.clock.install()
   await gotoScreenWithLimiter(page, 'S14',
     { mode: 'REPLAY', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', jog_active: false }, LIMITER_STOP)
-  const banner = page.getByTestId('stop-banner')
+  const banner = page.locator(STOP_ITEM)
   await expect(banner).toBeVisible()
   await setTestLimiter(page, LIMITER_PASS)
   await page.clock.fastForward(300)
@@ -203,7 +207,7 @@ test('#49: STOP/PASS の短い点滅で帯はちらつかない', async ({ page 
 test('#49: モードが変わったら障害物の帯はすぐ消える', async ({ page }) => {
   await gotoScreenWithLimiter(page, 'S14',
     { mode: 'REPLAY', state: 'LOCALIZE', zone: 'OUT', speed_limit: 'v_max', jog_active: true }, LIMITER_STOP)
-  const banner = page.getByTestId('stop-banner')
+  const banner = page.locator(STOP_ITEM)
   await expect(banner).toBeVisible()
   await page.evaluate(() => window.__thSetTestState({ mode: 'REPLAY', state: 'PAUSE', zone: 'OUT', speed_limit: 'v_max', jog_active: false }))
   await setTestLimiter(page, LIMITER_ZERO_STALE)
@@ -212,85 +216,72 @@ test('#49: モードが変わったら障害物の帯はすぐ消える', async 
   await expect(banner).toHaveCount(0)
 })
 
+const REASON_CASES = {
+  obstacle: [{}, LIMITER_STOP],
+  presence: [{ zone: 'NA', speed_limit: 'stop' }, LIMITER_PASS],
+  uncalibrated: [{}, { ...LIMITER_STOP, action: 'BLOCKED_UNCALIBRATED' }],
+  blocked: [{ state: 'BLOCKED' }, LIMITER_PASS],
+}
+
 for (const [orientation, viewport] of [
   ['横長', { width: 1280, height: 800 }],
   ['縦長', { width: 800, height: 1280 }],
 ]) {
-  test(`ヘッダ帯は安全表示・異常表示・全ボタンに重ならず全文表示する（${orientation}）`, async ({ page }) => {
+  test(`ヘッダ帯は非常停止の板・全ボタンに重ならず全文表示する（${orientation}）`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await gotoScreenWithLimiter(page, 'S11', {
-      mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', auto_brake: false,
-    }, LIMITER_STOP)
-    const banner = page.getByTestId('stop-banner')
-    await expect(banner).toBeVisible()
     // ヘッダの高さは向きごとに固定（横長 134・縦長 112）。文が変わっても動かない。
     const HDR_HEIGHT = orientation === '横長' ? 134 : 112
 
-    for (const text of Object.values(STOP_REASON_LABELS)) {
-      await page.evaluate((label) => {
-        const el = document.querySelector('[data-testid="stop-banner"]')
-        el.textContent = label
-      }, text)
-      const checks = await page.evaluate(() => {
-        const rect = (el) => {
-          const r = el.getBoundingClientRect()
-          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
-        }
-        const bannerEl = document.querySelector('[data-testid="stop-banner"]')
-        const b = rect(bannerEl)
-        const ids = ['autoBrakeOff', 'faultTx', 'recentFault', 'faultBadge']
+    for (const [key, [patch, limiter]] of Object.entries(REASON_CASES)) {
+      await gotoScreenWithLimiter(page, 'S11', {
+        mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', auto_brake: false, ...patch,
+      }, limiter)
+      const text = BAND_STOP_REASONS[key].name
+      await expect(page.locator(`[data-testid="band-item"][data-key="${key}"]`)).toContainText(text)
+      const checks = await page.evaluate((k) => {
+        const rect = (el) => el.getBoundingClientRect()
+        const hitRect = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) + .5
+          && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + .5
+        const item = document.querySelector(`[data-testid="band-item"][data-key="${k}"]`)
+        const name = item.querySelector('.bi-name')
+        const band = document.getElementById('stateBand')
+        const ab = document.getElementById('autoBrakeOff')
+        const b = rect(item)
         const overlaps = []
-        for (const id of ids) {
-          const el = document.getElementById(id)
-          if (!el || getComputedStyle(el).display === 'none') continue
-          const r = rect(el)
-          if (Math.min(b.right, r.right) > Math.max(b.left, r.left) + .5
-              && Math.min(b.bottom, r.bottom) > Math.max(b.top, r.top) + .5) overlaps.push(`#${id}`)
-        }
-        const unbr = document.querySelector('.estop-plate')
-        if (unbr) {
-          const r = rect(unbr)
-          if (Math.min(b.right, r.right) > Math.max(b.left, r.left) + .5
-              && Math.min(b.bottom, r.bottom) > Math.max(b.top, r.top) + .5) overlaps.push('.estop-plate')
-        }
+        if (hitRect(b, rect(ab))) overlaps.push('#autoBrakeOff')
+        if (hitRect(b, rect(document.querySelector('.estop-plate')))) overlaps.push('.estop-plate')
         for (const el of document.querySelectorAll('#body button, #body [role="button"]')) {
           const r = rect(el)
-          if (r.width && r.height && Math.min(b.right, r.right) > Math.max(b.left, r.left) + .5
-              && Math.min(b.bottom, r.bottom) > Math.max(b.top, r.top) + .5) overlaps.push(el.id || el.dataset.testid || el.textContent.trim())
+          if (r.width && r.height && hitRect(b, r)) overlaps.push(el.id || el.dataset.testid || el.textContent.trim())
         }
-        const cs = getComputedStyle(bannerEl)
-        const ar = rect(document.getElementById('autoBrakeOff'))
+        const ar = rect(ab)
         const hit = document.elementFromPoint((ar.left + ar.right) / 2, (ar.top + ar.bottom) / 2)
         return {
           overlaps,
-          scrollWidth: bannerEl.scrollWidth, clientWidth: bannerEl.clientWidth,
-          scrollHeight: bannerEl.scrollHeight, clientHeight: bannerEl.clientHeight,
-          whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow,
-          bannerText: bannerEl.textContent,
-          bannerFontSize: parseFloat(cs.fontSize),
-          hdrHeight: Math.round(document.getElementById('hdr').getBoundingClientRect().height),
-          autoBrakeFlexShrink: getComputedStyle(document.getElementById('autoBrakeOff')).flexShrink,
-          autoBrakeHit: hit === document.getElementById('autoBrakeOff') || document.getElementById('autoBrakeOff').contains(hit),
+          cut: name.scrollWidth > name.clientWidth + 1 || item.scrollWidth > item.clientWidth
+            || band.scrollWidth > band.clientWidth || band.scrollHeight > band.clientHeight,
+          textOverflow: getComputedStyle(name).textOverflow,
+          fontSize: parseFloat(getComputedStyle(name).fontSize),
+          hdrHeight: Math.round(rect(document.getElementById('hdr')).height),
+          autoBrakeFlexShrink: getComputedStyle(ab).flexShrink,
+          autoBrakeHit: ab.contains(hit),
         }
-      })
+      }, key)
       expect(checks.overlaps, `${orientation}: 矩形の交差 (${text})`).toEqual([])
       expect(checks.autoBrakeHit, `${orientation}: 自動ブレーキの hit-test`).toBe(true)
       expect(checks.autoBrakeFlexShrink, `${orientation}: 自動ブレーキの幅を縮めない`).toBe('0')
-      expect(checks.scrollWidth, `${orientation}: 帯の横はみ出し`).toBeLessThanOrEqual(checks.clientWidth)
-      expect(checks.scrollHeight, `${orientation}: 帯の縦はみ出し`).toBeLessThanOrEqual(checks.clientHeight)
-      expect(checks.whiteSpace).toBe('normal')
+      expect(checks.cut, `${orientation}: 帯のはみ出し (${text})`).toBe(false)
       expect(checks.textOverflow).not.toBe('ellipsis')
-      expect(checks.bannerText).toBe(text)
-      expect(checks.bannerFontSize, `${orientation}: 帯の字が小さすぎる (${text})`).toBeGreaterThanOrEqual(15)
+      expect(checks.fontSize, `${orientation}: 帯の字が小さすぎる (${text})`).toBeGreaterThanOrEqual(15)
       expect(checks.hdrHeight, `${orientation}: ヘッダの高さが変わった`).toBe(HDR_HEIGHT)
     }
   })
 }
 
-// #79/#49: ヘッダ下段で実際に並ぶ 2 場面。#faultTx・#faultBadge・#autoBrakeOff の 3 つは
+// #79/#49: ヘッダ下段で実際に並ぶ 2 場面。異常の知らせ・#faultBadge・#autoBrakeOff の 3 つは
 // 同時に出ない（窓の「確認」は異常が消えたあとにしか出ず、新しい異常が来ると窓が開き直して
 // 再表示ボタンは消える）。
-//  (a) 異常の最中: 異常の文（省略記号で縮む）と自動ブレーキなし。
+//  (a) 異常の最中: 異常の知らせと自動ブレーキなし。
 //  (b) 異常が消えて「確認」を押したあと: 再表示ボタン・自動ブレーキなし・直近の異常。
 // どちらも非常停止の板の下へ潜らず、互いに重ならない。
 const T_NOW = () => Math.floor(Date.now() / 1000)
@@ -304,7 +295,7 @@ const overlapProbe = () => {
   const els = {
     faultBadge: document.getElementById('faultBadge'),
     autoBrakeOff: document.getElementById('autoBrakeOff'),
-    faultTx: document.getElementById('faultTx'),
+    fault: document.querySelector('[data-testid="band-item"][data-key="LIMITER_DEAD"]'),
     recentFault: document.getElementById('recentFault'),
     plate: document.querySelector('.estop-plate'),
   }
@@ -330,7 +321,7 @@ const overlapProbe = () => {
     overlaps,
     visible: {
       faultBadge: shown(els.faultBadge), autoBrakeOff: shown(ab),
-      faultTx: shown(els.faultTx), recentFault: shown(els.recentFault),
+      fault: shown(els.fault), recentFault: shown(els.recentFault),
     },
     badgeHit: hitSelf(els.faultBadge),
     autoBrakeClipped: shown(ab) ? ab.scrollWidth > ab.clientWidth + 1 : null,
@@ -349,11 +340,11 @@ for (const [orientation, viewport] of [
     await setTestState(page, { state: 'PAUSE', pause_reason: 'fault' })
     await setTestFault(page, { active: true, fault_type: 'LIMITER_DEAD', severity: 'RECOVERABLE' })
     await expect(page.locator('.win.fault.show')).toBeVisible()
-    await expect(page.locator('#faultTx')).toBeVisible()
+    await expect(page.locator('[data-testid="band-item"][data-key="LIMITER_DEAD"]')).toBeVisible()
     await expect(page.locator('#autoBrakeOff')).toBeVisible()
 
     const checks = await page.evaluate(overlapProbe)
-    expect(checks.visible.faultTx, `${orientation}: 異常の文`).toBe(true)
+    expect(checks.visible.fault, `${orientation}: 異常の知らせ`).toBe(true)
     expect(checks.visible.autoBrakeOff, `${orientation}: 自動ブレーキなし`).toBe(true)
     expect(checks.overlaps, `${orientation}: 重なり`).toEqual([])
     expect(checks.autoBrakeClipped, `${orientation}: 自動ブレーキなしの字が欠けた`).toBe(false)

@@ -304,6 +304,8 @@ class SimViewNode(Node):
         self._sent_scan_serial = -1
         self._state = {}
         self._person = core.PersonMotion()
+        self._person_hidden = False
+        self._person_saved_base_z = None
         self._rtf = core.RtfTracker()
         self._prev_robot = None
         self._prev_robot_t = None
@@ -394,7 +396,8 @@ class SimViewNode(Node):
             self._models = models
             self._sim_t = float(t)
             person = models.get('inspector')
-            if person is not None and not self._person.moving:
+            if (person is not None and not self._person.moving
+                    and not self._person_hidden):
                 # モデルの姿勢は [x, y, z, yaw]、PersonMotion は [x, y, yaw]。
                 self._person.set_pose([person[0], person[1], person[3]])
         self._rtf.update(float(t), time.monotonic())
@@ -408,6 +411,7 @@ class SimViewNode(Node):
             self._last_pose_t = float(t)
             cmd = list(self._cmd)
             person_pose = list(self._person.pose)
+            person_hidden = self._person_hidden
         robot = models['th_robot']
         robot_pose = [robot[0], robot[1], robot[3]]
         if self._prev_robot is not None and self._prev_robot_t is not None:
@@ -420,7 +424,8 @@ class SimViewNode(Node):
         models = dict(models)
         models['inspector'] = [person_pose[0], person_pose[1], 0.0,
                                 person_pose[2]]
-        message = core.build_pose_message(t, models, cmd, self._vel)
+        message = core.build_pose_message(
+            t, models, cmd, self._vel, person_hidden=person_hidden)
         with self._lock:
             self._latest_pose = message
         self.broadcast(message)
@@ -515,6 +520,8 @@ class SimViewNode(Node):
 
     def _person_base_z(self):
         """既存の inspector（中心が地面から浮いたモデル）と新設モデルを両立させる。"""
+        if self._person_hidden and self._person_saved_base_z is not None:
+            return float(self._person_saved_base_z)
         with self._lock:
             person = self._models.get('inspector')
         return float(person[2]) if person else 0.0
@@ -525,10 +532,20 @@ class SimViewNode(Node):
         mtype = message.get('type')
         try:
             if mtype == 'person_goto':
+                if self._person_hidden:
+                    raise ValueError('人は消しています。「人を置く」で戻してください')
                 x, y, speed = core.validate_goto(message, self._bounds)
                 self._person.set_target(x, y, speed)
             elif mtype == 'person_stop':
                 self._person.stop()
+            elif mtype == 'person_hide':
+                if not self._person_hidden:
+                    self._person_saved_base_z = self._person_base_z()
+                self._person.stop()
+                self._person_hidden = True
+                self._set_entity(
+                    'inspector', self._person.pose[0], self._person.pose[1],
+                    core.PERSON_HIDDEN_Z, self._person.pose[2])
             elif mtype == 'person_place':
                 with self._lock:
                     robot = self._models.get('th_robot')
@@ -536,9 +553,12 @@ class SimViewNode(Node):
                 x, y = core.validate_point(
                     message, self._bounds, robot_xy,
                     primitives=self._primitives)
+                base_z = self._person_base_z()
                 self._person.stop()
+                self._person_hidden = False
+                self._person_saved_base_z = None
                 self._person.set_pose([x, y, self._person.pose[2]])
-                self._set_entity('inspector', x, y, self._person_base_z(),
+                self._set_entity('inspector', x, y, base_z,
                                  self._person.pose[2])
             elif mtype == 'box_put':
                 with self._lock:

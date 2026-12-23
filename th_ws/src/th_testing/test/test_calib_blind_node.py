@@ -140,6 +140,7 @@ class TestCalibBlind(unittest.TestCase):
         self.node = rclpy.create_node('test_calib_blind_client')
         self.send_scan = True
         self.pole = POLE
+        self.wall = None
         self.status = None
         self.state = None
         self.limiter = None
@@ -201,7 +202,8 @@ class TestCalibBlind(unittest.TestCase):
         for i in range(360):
             a = -180.0 + i
             near = self.pole is not None and _in_range(a, *self.pole)
-            out.append(0.3 if near else 3.0)
+            far_wall = self.wall is not None and _in_range(a, *self.wall)
+            out.append(0.3 if (near and not far_wall) else 3.0)
         msg.ranges = out
         return msg
 
@@ -346,15 +348,25 @@ class TestCalibBlind(unittest.TestCase):
         with open(path, encoding='utf-8') as f:
             return yaml.safe_load(f)
 
-    def _finite_in(self, lo, hi):
-        """最新の /scan_filtered で [lo,hi] 度の中にまだ有限な点の数。"""
+    def _finite_in(self, lo, hi, max_range_m=None):
+        """最新の /scan_filtered で [lo,hi] 度の中にまだ有限な点の数。
+
+        `max_range_m` を渡すとその距離以下の点だけ数える（死角の近い点）。
+        """
         f = self.filtered
         n = 0
         for i, r in enumerate(f.ranges):
             a = math.degrees(f.angle_min + i * f.angle_increment)
             if _in_range(a, lo, hi) and math.isfinite(r):
-                n += 1
+                if max_range_m is None or r <= max_range_m:
+                    n += 1
         return n
+
+    def _value_at(self, angle_deg):
+        """最新の /scan_filtered の角度 `angle_deg` に一番近い光線の値。"""
+        f = self.filtered
+        idx = int(round((math.radians(angle_deg) - f.angle_min) / f.angle_increment))
+        return f.ranges[idx % len(f.ranges)]
 
     def _limiter_cap(self):
         return None if self.limiter is None else self.limiter.applied_limit_mps
@@ -372,6 +384,10 @@ class TestCalibBlind(unittest.TestCase):
         res = self._select_to_s3([[-12.0, 12.0]])
         after = json.loads(res.preview_after)
         assert after['masked_points'] >= 20, after       # プレビュー: 消える点の数
+        # 消える点は近い点（支柱 0.3 m）だけ。選んだ角度の中の 3.0 m の点は数えない（#30）。
+        near = self._finite_in(-12.0, 12.0, max_range_m=0.7)
+        assert near >= 20 and self._finite_in(-12.0, 12.0) > near, '場面に遠い点が無い'
+        assert after['masked_points'] == near, (after, near)
         assert after['blind_angle_ranges'] == [-12.0, 12.0], after
         # プレビューの段階ではどのノードにも入っていない（適用は S4）
         assert self._all_equal([]), self._values()
@@ -379,8 +395,10 @@ class TestCalibBlind(unittest.TestCase):
         self._wait(lambda: self._state_is('CALIB', 'LIST'), timeout=30.0, what='LIST（確定）')
         # 3 ノードすべてに同じ値が入っている
         assert self._all_equal([-12.0, 12.0]), self._values()
-        # lidar_filter: 選んだ角度の点が /scan_filtered から消えている
-        self._wait(lambda: self._finite_in(-12.0, 12.0) == 0, what='/scan_filtered から支柱が消える')
+        # lidar_filter: 選んだ角度の近い点が /scan_filtered から消え、遠い点は残る
+        self._wait(lambda: self._finite_in(-12.0, 12.0, max_range_m=0.7) == 0,
+                   what='/scan_filtered から支柱の近い点が消える')
+        assert self._finite_in(-12.0, 12.0) > 0, '死角内の遠い点まで消えている'
         assert self._finite_in(15.0, 170.0) > 100, '選んでいない角度まで消えている'
         # obstacle_limiter: 前方がマスクに入ったので上限が v_reverse に絞られる（安全判定にも効く）
         self._wait(lambda: abs(self._limiter_cap() - V_REVERSE) < 1e-3, timeout=5.0,
@@ -393,6 +411,23 @@ class TestCalibBlind(unittest.TestCase):
         assert entry['operator'] == 'tester'
         names = [e.event for e in self.events]
         assert 'evt.calib_step_done' in names
+
+    def test_verify_ok_with_far_wall_inside_blind_direction(self):
+        # #30: 死角の向きの遠くに壁（3.0 m）があっても検証は通る。
+        # 近い写り込み（支柱）だけを消し、壁は消さない。
+        self.wall = (-2.0, 2.0)
+        self._enter_blind()
+        res = self._select_to_s3([[-12.0, 12.0]])
+        after = json.loads(res.preview_after)
+        assert after['masked_points'] >= 15, after
+        self._go_s4()
+        self._wait(lambda: self._state_is('CALIB', 'LIST'), timeout=30.0,
+                   what='LIST（遠い壁があっても検証 OK）')
+        self._wait(lambda: self._finite_in(-12.0, 12.0, max_range_m=0.7) == 0,
+                   what='支柱の近い点が消える')
+        self._wait(lambda: self._value_at(0.0) == 3.0, what='死角の向きの遠い壁が残る')
+        cur = self._current_yaml()
+        assert cur['items']['BLIND']['verification']['result'] == 'OK'
 
     # ════════════════════════════════════════════════════════
     # 2. 幅の上限

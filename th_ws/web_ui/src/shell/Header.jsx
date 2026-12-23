@@ -4,21 +4,13 @@
 // U-1). Never folds the screen name, mode, or the estop button — only the
 // project name / zone pill / screen-name tail may shrink (§2.5, U-10).
 import { LOGO_DATA_URI } from './logo.js'
-import { stateLabel, UNKNOWN_STATE_LABEL, stateChipTone, AUTO_BRAKE_OFF_LABEL, ZONE_LIMIT_LABEL } from '../i18n/states.js'
-import { faultShortLabel } from '../i18n/faults.js'
+import { stateLabel, UNKNOWN_STATE_LABEL, stateChipTone, OBSTACLE_WAIT_LABEL, ZONE_LIMIT_LABEL } from '../i18n/states.js'
 import { headerTone } from './limits.js'
 import {
-  CONNECTED_LABEL, DISCONNECTED_LABEL, ESTOP_ACTIVE_LABEL, ESTOP_BUTTON_LABEL,
-  PROJECT_NAME_JA, REOPEN_WINDOW_LABEL, ZONE_LABELS, DEV_MODE_LABEL, AP_SPOF_NOTE,
-  ESTOP_CAUSE_UI, ESTOP_CAUSE_HW,
+  ESTOP_ACTIVE_LABEL, ESTOP_BUTTON_LABEL,
+  PROJECT_NAME_JA, REOPEN_WINDOW_LABEL, DEV_MODE_LABEL,
 } from '../i18n/states.js'
-
-// 注意の印（モックアップの ic('warn')）。異常の文と「自動ブレーキなし」の頭に付ける
-const WARN_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3l10 18H2z" /><path d="M12 10v5" /><circle cx="12" cy="18" r=".6" fill="currentColor" />
-  </svg>
-)
+import StateBand from './StateBand.jsx'
 
 export default function Header({
   screenName,
@@ -26,28 +18,29 @@ export default function Header({
   stateName,
   stale,
   zone,
-  fault,
   devMode,
   estopEngaged,
-  estopFromUi = false,
-  estopHw = false,
   onEstopClick,
   faultBadgeVisible,
   onFaultBadgeClick,
   recentFaultText,
   onRecentFaultClick,
-  autoBrakeOff = false,
-  stopBanner = null,
-  stopBannerWarn = false,
+  bandItems = [],
   chipOverride = null,
+  obstacleWaiting = false,
 }) {
   // §1: the header reports the current state, never merely the mode.  A
   // mode with no meaningful state deliberately has no pill.
   // 非常停止（ESTOP・CARRY）の間は札「非常停止中」（Spec-webui §4 W-2。機体のボタンでも同じ。D46）
   const inEstop = mode === 'ESTOP' || mode === 'CARRY'
+  // D122（#39）: 優先は 通信断 → 非常停止・手押し → 異常 → chipOverride → 障害物待ち → 状態の札。
+  // 異常の間は AppShell の判定（limits.js の waitingChip）が obstacleWaiting を false にする。
   const stateText = stale ? UNKNOWN_STATE_LABEL : inEstop ? ESTOP_ACTIVE_LABEL : chipOverride ? chipOverride
+    : obstacleWaiting ? OBSTACLE_WAIT_LABEL
     : (stateName && stateName !== 'NONE' ? stateLabel(stateName) : '')
-  const chipTone = stale ? 'warn' : (mode === 'ESTOP' || mode === 'CARRY' ? 'estop' : stateChipTone(stateName))
+  // 「障害物待ち」の色は BLOCKED（経路待ち）と同じ中立。
+  const chipTone = stale ? 'warn' : (mode === 'ESTOP' || mode === 'CARRY' ? 'estop'
+    : obstacleWaiting ? 'neutral' : stateChipTone(stateName))
   const showZone = zone === 'IN'
 
   // C-2 (DetailedDesign-wp1.md WP-CARRY-01 §4.3): in CARRY, C-06r rejects
@@ -58,32 +51,6 @@ export default function Header({
   // publishing regardless, see AppShell.jsx's publishEstopUi); it only gets
   // a distinct "won't do anything" look via this class.
   const estopClass = mode === 'CARRY' ? 'disabled-in-carry' : (estopEngaged ? 'engaged' : '')
-
-  // Priority: link loss > estop > a recoverable fault (WP-UI-02 generalizes
-  // W-1 to fault-caused PAUSE; the header follows the same priority so it
-  // never claims normal while a fault window is actually open) > normal.
-  let faultText = ''
-  let faultDotClass = ''
-  // 文の地（モックアップ .hdr .r2 .al）: 切断・非常停止中＝赤（em）／異常＝黄（ab。注意の印を付ける）
-  let faultTone = ''
-  if (stale) {
-    faultText = DISCONNECTED_LABEL
-    faultDotClass = 'ng'
-    faultTone = 'em'
-  } else if (inEstop) {
-    // 札（非常停止中）と同じ語を並べず、どこで押されたかを言う（モックアップ abAlert）。
-    // 重大フォルトで入ったときはフォルトの短い名前
-    faultText = mode === 'CARRY' || (estopHw && !estopFromUi) ? ESTOP_CAUSE_HW
-      : estopFromUi ? ESTOP_CAUSE_UI
-      : fault?.fault_type ? faultShortLabel(fault.fault_type) : ESTOP_ACTIVE_LABEL
-    faultDotClass = 'ng'
-    faultTone = 'em'
-  } else if (fault?.active) {
-    // 短い名前（モックアップ「LiDAR 途絶」）。原因と対処は W-1 の窓が言う
-    faultText = faultShortLabel(fault.fault_type)
-    faultDotClass = fault.severity === 'CRITICAL' ? 'ng' : 'warn'
-    faultTone = 'ab'
-  }
 
   return (
     <header id="hdr" data-tone={headerTone(mode, devMode, stale)}>
@@ -106,25 +73,9 @@ export default function Header({
           data-rec={!stale && !inEstop && stateName === 'REC' ? '' : undefined}>{stateText}</div>}
       </div>
       <div className="row2">
-        <div id="faultBox" title={AP_SPOF_NOTE}>
-          {faultText && <><span id="faultDot" className={faultDotClass} />
-            <span id="faultTx" className={faultTone}>{faultTone === 'ab' && WARN_ICON}{faultText}</span></>}
-          {/* 解消した直近の異常を残す（Spec-webui.md §1）。押すと履歴の一覧。
-              継続中のフォルトは上の faultText が優先で、これは出さない。 */}
-          {recentFaultText && !stale && !fault?.active && (
-            <button type="button" id="recentFault" data-testid="recent-fault" onClick={onRecentFaultClick}>
-              {recentFaultText}
-            </button>
-          )}
-          {autoBrakeOff && !stale && mode !== 'ESTOP' && mode !== 'CARRY' && (
-            <span id="autoBrakeOff" role="alert">{WARN_ICON}{AUTO_BRAKE_OFF_LABEL}</span>
-          )}
-          {stopBanner && (
-            <div className={`stop-banner${stopBannerWarn ? ' warn' : ''}`} role="status" data-testid="stop-banner">
-              {stopBanner}
-            </div>
-          )}
-          <span className="spacer grow" />
+        <div id="faultBox">
+          {/* D123: 機体からの知らせは状態の帯に全部並べる。非常停止の板・「再表示」の手前まで。 */}
+          <StateBand items={bandItems} recentText={recentFaultText} onRecentClick={onRecentFaultClick} />
           {faultBadgeVisible && (
             <button id="faultBadge" className="show" onClick={onFaultBadgeClick}>
               {REOPEN_WINDOW_LABEL}

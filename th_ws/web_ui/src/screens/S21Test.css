@@ -43,6 +43,19 @@
 /* 記録は進むの色（モックアップの .b.adv。JIS の配色で --act＝緑） */
 #s21 .s21-summon-band .btn.adv{border-radius:999px}
 #s21 .s21-summon-band .btn.adv:not(.dis){background:var(--ok);border-color:var(--ok);color:#fff}
+/* 手動パネル（W-6）を開いている間は、帯をパネルの左に収まる幅へ縮める（Spec-webui §4.0。「記録」を隠さない）。
+   パネルは主表示の右下（右端から 14・幅 420。theme.css の #jogWin・shell/useJogWinPlacement.js）。
+   高さと左・下の位置は変えず、文は左に積んで折り返し、ボタンは右に置く（呼び寄せの手順の番号はボタンの上） */
+#app:has(#jogWin.show) #s21 .s21-summon-band{right:442px;flex-direction:column;align-items:stretch;justify-content:center;
+  gap:0;padding:0 104px 0 8px;line-height:1.2}
+#app:has(#jogWin.show) #s21 .s21-summon-band .stp{font-size:13px;white-space:normal}
+#app:has(#jogWin.show) #s21 .s21-summon-band .msg{flex:none;font-size:14px;white-space:normal;overflow:visible}
+#app:has(#jogWin.show) #s21 .s21-summon-band .note{font-size:13px;white-space:normal;padding:0 4px}
+#app:has(#jogWin.show) #s21 [data-testid="s21-wizard"] .stp{position:absolute;top:4px;right:8px;width:88px;text-align:center}
+#app:has(#jogWin.show) #s21 .s21-summon-band :is(.help-wrap,.btn:not(.adv),[data-testid="s21-wiz-done"]){position:absolute;right:8px;bottom:4px;width:88px;
+  justify-content:center;text-align:center}
+#app:has(#jogWin.show) #s21 .s21-summon-band .help-wrap .btn{flex:1}
+#app:has(#jogWin.show) #s21 .s21-summon-band .s21-wait-msg{flex-wrap:wrap;column-gap:8px;row-gap:0}
 /* 中断（右列・W-5）はモックアップの .b.interrupt と同じ太さ */
 /* 中断（右列・W-5 の窓。窓は #overlay に出るので #s21 を付けない）: モックアップの .b.interrupt（押せる間は黄の地） */
 .btn.danger.abort{font-weight:600}

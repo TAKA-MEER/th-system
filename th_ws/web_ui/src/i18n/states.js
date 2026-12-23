@@ -50,8 +50,8 @@ export const STATE_NAMES = {
   // 8-g P5a-ui: 自律測定（AUTO_MEASURE）のサブ状態（Spec-modes.md SM-3.1.2-120）。
   // PAUSE は既存の「一時停止中」をそのまま使う（仕様 §3.16 の「一時停止」）。
   WAIT: '指示待ち',
-  // T-PNAV-04/T-HNAV-04（evt.blocked）。stop-banner（STOP_REASON_LABELS.blocked）
-  // が詳しい理由を出すので、ここは短い状態語のみ。
+  // T-PNAV-04/T-HNAV-04（evt.blocked）。状態の帯（i18n/band.js）が詳しい理由を
+  // 出すので、ここは短い状態語のみ。
   BLOCKED: '経路待ち',
   // WP-UI-08: OPCHECK のサブ状態（transitions.yaml T-OPC-01〜08）。
   RUNNING_CHECK: '確認中',
@@ -96,6 +96,9 @@ export function stateChipTone(stateName) {
   return STATE_CHIP_TONE[stateName] ?? 'neutral'
 }
 
+// D122（#39）: 障害物で止まっている間の札（Spec-webui §1.0）。色は BLOCKED と同じ中立。
+export const OBSTACLE_WAIT_LABEL = '障害物待ち'
+
 export const AUTO_BRAKE_OFF_LABEL = '自動ブレーキなし'
 export const ZONE_LIMIT_LABEL = '速度制限'
 
@@ -132,12 +135,6 @@ export const ESTOP_ACTIVE_LABEL = '非常停止中'
 export const ESTOP_CAUSE_UI = '画面の非常停止'
 export const ESTOP_CAUSE_HW = '機体の非常停止ボタン'
 
-// DetailedDesign-safety.md §8.3 / WP-UI-02: Wi-Fi AP is a single point of
-// failure; S-00 shows it as a device-list row, the header carries the same
-// note as a tooltip (no extra layout width, so it can't break U-10's
-// "header never wraps past 2 rows").
-export const AP_SPOF_NOTE = 'Wi-Fi AP は単一障害点です'
-
 // Release bar (bottom-fixed; distinct wording from the header estop button
 // per §2.2 — it must not be mistaken for the same control).
 export const ESTOP_RELEASE_NOTE = '非常停止中です。解除するには下のボタンを押してください。'
@@ -168,6 +165,10 @@ export const WIN_ESTOP_SYSTEM_HINT_RESUMABLE =
 // WP-UI-01 §11 "W-1 の一般化" -> WP-UI-02). The body text itself (cause and
 // remedy) comes from i18n/faults.js, keyed by FaultStatus.fault_type.
 export const WIN_FAULT_TITLE = '異常が発生しました'
+// D123: LiDAR と走行制御MCU が両方切れたときの異常の窓（題・その下の 1 行・図の強める装置の添え書き）
+export const WIN_LINK_DOWN_TITLE = '機体の通信装置から先が切れています'
+export const WIN_LINK_DOWN_SUB = (a, b) => `${a} と${b} が、両方切れました`
+export const WIN_DIAG_CHECK_HERE = 'まずここを確かめる'
 export const WIN_FAULT_HINT = '原因を取り除いてください。解消したら「確認」を押してください。走行は再開しません。'
 export const WIN_RESOLVED_LABEL = '解消しました'
 export const WIN_RELEASED_LABEL = '解除しました'
@@ -181,6 +182,13 @@ export const WIN_PRESENCE_BODY = '操作端末が離れたため一時停止し�
 export const WIN_PREP_PAUSE_TITLE = '一時停止しました'
 export const WIN_PREP_PAUSE_BODY = '自動帰還を一時停止しています。「確認」を押すと地図作成に戻ります。'
 export const WIN_CARRY_TITLE = '非常停止'
+// D133: 非常停止の窓の題（何が起きたか）と解除の手順。押された所（画面／機体のボタン／両方）で決まる
+export const WIN_ESTOP_PRESSED_UI = '画面の「非常停止」が押されました'
+export const WIN_ESTOP_PRESSED_HW = '機体の非常停止ボタンが押されました'
+export const WIN_ESTOP_PRESSED_BOTH = '画面と機体の非常停止が押されました'
+export const WIN_ESTOP_STEP_CHECK = '機体のまわりが安全か確かめる'
+export const WIN_ESTOP_STEP_KNOB = '機体のボタンを回して戻す'
+export const WIN_ESTOP_STEP_RELEASE = '下の「非常停止を解除する」を押す'
 export const WIN_CARRY_BODY = '非常停止ボタンが押されています。機体を動かさないでください。'
 // W-4 保存確認（教示の記録。1b-7 SG-B3）。ask_save（記録途切れ）／
 // ask_save_if_unsaved（「終了」で未保存あり）で開く。はい→ ui.save（保存）、
@@ -215,7 +223,6 @@ export const WIN_FINISH_YES = '保存して終了'
 // 2026-12-15（SM-3.1.2-153）: 「保存して終了」・保存中の「終了」で書き出しを待つ間の W-4。ボタン無し。
 export const WIN_SAVING_TITLE = '保存しています'
 export const WIN_SAVING_BODY = '経路と地図を保存しています。終わったらメインメニューに戻ります'
-export const WIN_CARRY_HINT = '機体後部の赤いボタンを右へひねって戻す'
 export const WIN_CARRY_RELEASED = '解除されました'
 // SM-3.1.1-14（2026-10-14）: 再開先は押下前のモードの §6 復帰先（走行中なら
 // 一時停止）。再開しただけでは機体は動き出さないことをボタンに明示する。
@@ -232,7 +239,7 @@ export const WIN_CARRY_ESTOP_DISABLED = '駆動は既に切れています。'
 // 2026-11-10: 手押しの間に ESP32 との通信が切れると、ボタンの状態が読めず、
 // 戻しても解除できない。原因が W-2 の裏のフォルト表示にしか出ず分からなかった
 // （Spec-webui.md §4 ウィンドウ表の W-2）。フォルトが消えたら文言も消える。
-export const WIN_CARRY_ESP32_LOST = 'ESP32 との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません'
+export const WIN_CARRY_ESP32_LOST = '走行制御MCU との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません'
 
 // 停止│走行トグルのボタンの語（Spec-webui.md §3.3.2・D13・D91）。画面の案内文が
 // ボタン名を引用するときはこの定数を埋め込む（#53・#71。直書きすると食い違う）。
@@ -251,21 +258,6 @@ export const OP_LABELS = {
   save: '保存',
   manual: '手動',
   finish: '終了',
-}
-
-// WS-9R (2026-09-04): 速度上限が 0 に落ちている理由。黙って止まるのをやめる。
-export const STOP_REASON_LABELS = {
-  fault: '異常を検知して停止しています。',
-  presence: 'タブレットの在席が確認できないため停止しています。画面をこのアプリに戻すか、接続を確認してください。',
-  obstacle: '前方に障害物があるため停止しています。',
-  uncalibrated: '死角の校正が済んでいないため停止しています。',
-  // 2026-09-09: venue_navigator が経路を見つけられず自動で再試行している状態
-  // （evt.blocked。ゴールは変えず、経路が見つかり次第自動で動き出す）。
-  blocked: '目的地までの経路が見つからず、自動で再試行しています。行く手に障害物が無いか確認してください。',
-}
-
-export function stopReasonLabel(reason) {
-  return STOP_REASON_LABELS[reason] ?? null
 }
 
 // フォルト履歴（Spec-webui.md §1・§3.15・§4.1、Spec-safety.md §3.5.5。2026-10-12）。

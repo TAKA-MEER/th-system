@@ -1,10 +1,13 @@
-"""slam_scan_core — 地図作り専用スキャン（/scan_slam）の純コア。
+"""slam_scan_core — 地図作り専用スキャン（/scan_slam）と死角マスクの純コア。
 
 DetailedDesign-measure.md §6.9「跳ね返りの無い向き」（fk 申し送り 32・F-65）:
 自律測定（AUTO_MEASURE）の間だけ、生の /scan で跳ね返りが無い光線
 （inf・NaN・range_max 超え）のうち死角に入らないものを、slam_toolbox が
 「空き」として扱う値（registry の no_return_free_range_m）に置き換える。
 死角は inf のまま。range_min 未満・0 は置き換えない。
+
+死角マスク（/scan_filtered 用）もここで判定する（Spec-safety.md §2.3.1・#30）。
+死角の向きで除くのは、LiDAR の中心から blind_max_range_m より近い点だけ。
 
 ROS2 非依存の純粋 Python（scan_geometry.py と同じ流儀）で、pytest から
 直接テストできる。ノード本体（lidar_filter.py）は購読・発行だけを行い、
@@ -74,6 +77,44 @@ def blind_index_set(angle_min, angle_increment, n, blind_ranges) -> set:
             blind.update(range(i0, n))
             blind.update(range(0, i1 + 1))
     return blind
+
+
+def apply_blind_mask(ranges, *, angle_min, angle_increment, blind_ranges, max_range_m):
+    """死角マスクを掛けた ranges のコピーと、範囲外で飛ばした区間の列を返す。
+
+    Spec-safety.md §2.3.1（#30）: 死角の向きでも、除くのは LiDAR の中心から
+    max_range_m より近い点だけ（同じ値も含む）。それより遠い有限の点・
+    inf はそのまま残す（柱より遠くに見えた点は本物の検出として使う）。
+    0 以下なら今までどおり角度内を全部 inf にする（距離で限らない）。
+    NaN は「点」ではないので inf にする。範囲外の区間はマスクしない。
+    角度→添字の変換は scan_geometry.sector_indices() に委譲する。
+
+    """
+    out = list(ranges)
+    n = len(out)
+    skipped = []
+    if not blind_ranges:
+        return out, skipped
+    scan = _ScanView(angle_min, angle_increment, out)
+    limited = max_range_m > 0.0
+    for (a0_deg, a1_deg) in blind_ranges:
+        i0, i1 = sector_indices(a0_deg, a1_deg, scan)
+        if i0 is None or i1 is None:
+            skipped.append((a0_deg, a1_deg))
+            continue
+        if i0 <= i1:
+            indices = list(range(i0, i1 + 1))
+        else:  # 配列境界（angle_min/angle_max）をまたぐ区間
+            indices = list(range(i0, n)) + list(range(0, i1 + 1))
+        if not limited:
+            for i in indices:
+                out[i] = float('inf')
+            continue
+        for i in indices:
+            r = out[i]
+            if not (r > max_range_m):
+                out[i] = float('inf')
+    return out, skipped
 
 
 def clamp_over_range_max(ranges, range_max):

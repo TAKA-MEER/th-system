@@ -6,14 +6,15 @@
 //   直近 5 秒の線（太い＝実際・細い＝指令）
 //   左右の車輪の縦の帯を左右に置き（位置で左右を示す）、間に機体の絵とガイド線の縮小。
 //   帯の下に実速度（字 26）・目標・出力 %（横棒つき）・エンコーダ /秒。語は間の列に 1 つずつ。
-// 色は灰の濃淡だけ。目標と実際が離れたとき（.gap-warn）と自動ブレーキが削ったときだけ注意の黄。
+// 色は灰の濃淡だけ。目標と実際が離れたとき（.gap-warn）と自動ブレーキが削ったとき（障害物で減速している間）だけ注意の黄。
 // モーター出力とエンコーダは機体から届かないので「—」（値を作らない）。S-13・W-6 には入れない。
 import {
   S11_GAUGE_TARGET, S11_GAUGE_OUTPUT, S11_GAUGE_ENCODER, S11_GAUGE_PER_SEC,
   S11_GAUGE_SPEED_UNIT, S11_GAUGE_ROT_UNIT, S11_GAUGE_NO_VALUE,
 } from '../i18n/screens.js'
-import { latestSpeed, history5, limitOf, brakeCutOf, gapOf } from './surroundGeom.js'
+import { latestSpeed, history5, limitOf, slowCutOf, gapOf } from './surroundGeom.js'
 import SignedSpeed from './SignedSpeed.jsx'
+import { radToDeg } from './angleUnit.js'
 
 const W = 360 // 帯と線の幅（viewBox）
 const MIN_SCALE = 0.6 // 帯の右端（m/s）。モックアップは 0〜0.6
@@ -43,7 +44,7 @@ export default function SpeedGauge({
   const latestC = command[command.length - 1] ?? null
   const wz = twist?.wz ?? null
   const limit = limitOf(limiter)
-  const cut = brakeCutOf(limiter)
+  const cut = slowCutOf(limiter) // 障害物で減速している間だけ（後退でも出る。#50）
   const inLin = typeof limiter?.in_linear === 'number' ? limiter.in_linear : null
   const outLin = typeof limiter?.out_linear === 'number' ? limiter.out_linear : null
   const gap = gapOf(actual, target)
@@ -138,7 +139,8 @@ export default function SpeedGauge({
               <path d="M30 12A13 13 0 1 0 33 24" fill="none" stroke="var(--mut)" strokeWidth="3.5" />
               <path d="M24 6L32 12L24 17Z" fill="var(--mut)" />
             </svg>
-            <b><SignedSpeed value={wz} /></b>
+            {/* 回転は °/s の整数（小数は静止時にちらつく。D131） */}
+            <b><SignedSpeed value={radToDeg(wz)} digits={0} /></b>
             <small>{S11_GAUGE_ROT_UNIT}</small>
           </div>
         </div>

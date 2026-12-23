@@ -9,7 +9,6 @@ import {
   setTestState, setTestPersonTargets, setTestOnsitePins, unlockOnsiteMap, stdTriggerCalls, stdSetBoolCalls, setTestMappingActive,
   stubServices,
 } from './helpers.js'
-import { canvasToWorld, onsiteMapTransform, unrotateViewPoint } from '../src/mapGeometry.js'
 
 // Pin.msg の最小形（pose.position が地図座標、kind が HOME/PANEL）。
 function pin(id, name, kind, x, y, yawDeg = 90) {
@@ -661,12 +660,15 @@ test('レーダーの空表示と見失い表示', async ({ page }) => {
   // （人物追跡ライブラリは見失うと自動で再取得しないため、選び直す手段を必ず残す）。
   // 候補 0 件 + isLost のときだけ「見失っています」の全面表示。
   await setTestPersonTargets(page, { ...TARGETS, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
+  // D135: 見失いの文はレーダーに出さず、状態の帯の 1 か所だけ
+  await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
   await expect(page.locator('[data-testid="radar-cand-0"]')).toBeVisible()
-  await expect(page.locator('[data-testid="radar-lost"]')).toHaveCount(0)
 
   await setTestPersonTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: true, lost_reason: 'tracker_lost' })
-  await expect(page.locator('[data-testid="radar-lost"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar-empty"]')).toBeVisible()
+  await expect(page.locator('[data-testid="radar"]')).not.toContainText('見失')
+  await expect(page.locator('[data-testid="band-item"][data-key="target_lost"]')).toHaveCount(1)
 })
 
 // 2026-09-08 実機で確認: 対象を見失った後に再選択できないと復帰不能になる
@@ -676,7 +678,6 @@ test('見失った状態でも候補をタップして選び直せる', async ({
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
 
-  await expect(page.locator('[data-testid="radar-lost-reselect"]')).toBeVisible()
   await expect(page.locator('[data-testid="radar-cand-1"]')).toBeVisible()
 
   await page.locator('[data-testid="radar-cand-1"]').click()
@@ -880,7 +881,8 @@ test('H1-2: 入口を出した状態で mapping_active を揺らしてもカー�
 test('F-6: mappingActive===false なら toggle_mapping を呼んでから表示を解禁', async ({ page }) => {
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
-    { pins: PINS, targets: TARGETS, mappingActive: false },
+    // pins が無い＝「地図作成を開始」。pins があるときは「続きから再開」で resume を呼ぶ。
+    { pins: [], targets: TARGETS, mappingActive: false },
   )
   await page.locator('#s20').waitFor()
   await page.locator('[data-testid="s20-map-gate-start"]').click()
@@ -1184,7 +1186,7 @@ test('MAPTAP: 地図タップ登録はドラッグ→確定で register_pin{meth
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1232,7 +1234,7 @@ test('#76 短いドラッグでは確定できず、長くドラッグし直す�
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1315,7 +1317,7 @@ for (const vp of [{ width: 1280, height: 720 }, { width: 800, height: 1280 }]) {
     await gotoScreenWithOnsite(
       page, 'S20', PREP,
       {
-        pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+        pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
         mappingActive: true,
       },
     )
@@ -1430,7 +1432,7 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1443,25 +1445,14 @@ test('MAPTAP: 非等倍の --stage-scale でもタップ位置が正しい map �
   await page.locator('[data-testid="s20-method-tap"]').click()
   await page.locator('[data-testid="s20-reg-panel"]').click()
 
-  // OnsiteMap.jsx が実際に使う変換（zoom=1・pan=0 の初期状態）で、選んだ world 座標
-  // が SVG の viewBox 上のどこに来るかを求める（本番コードと同じ mapGeometry.js）。
+  // 選んだ world 座標が画面のどこに出ているかは、地図ラスタ（<image>）の実際の矩形から
+  // 出す（--stage-scale 込み。実装の変換は使わない）。ROUTE_MAP は x/y ∈ [-1,1]。
   const worldTap1 = { x: 0.2, y: -0.4 }
   const worldTap2 = { x: 0.7, y: -0.4 }
-  const t = onsiteMapTransform(ROUTE_MAP, 340, 250, 24, 22)
-  const [vx1, vy1] = t.toPx(worldTap1.x, worldTap1.y)
-  const [vx2, vy2] = t.toPx(worldTap2.x, worldTap2.y)
-
-  // viewBox 座標 → 実画面座標。SVG 自身のレターボックス（既定の xMidYMid meet）を
-  // 実際の boundingBox（--stage-scale 込みの最終描画矩形）から計算する
-  // （OnsiteMap.jsx の clientToViewBox の逆。実際に描画された矩形を使うことで
-  // --stage-scale の実際の適用まで検証する）。
-  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
-  const scale = Math.min(box.width / 340, box.height / 250)
-  const drawW = 340 * scale, drawH = 250 * scale
-  const offX = box.x + (box.width - drawW) / 2
-  const offY = box.y + (box.height - drawH) / 2
-  const [sx1, sy1] = [offX + vx1 * scale, offY + vy1 * scale]
-  const [sx2, sy2] = [offX + vx2 * scale, offY + vy2 * scale]
+  const raster = await page.locator('[data-testid="s20-map-raster"]').boundingBox()
+  const screen = (p) => [raster.x + ((p.x + 1) / 2) * raster.width, raster.y + ((1 - p.y) / 2) * raster.height]
+  const [sx1, sy1] = screen(worldTap1)
+  const [sx2, sy2] = screen(worldTap2)
 
   await page.mouse.move(sx1, sy1)
   await page.mouse.down()
@@ -1486,7 +1477,7 @@ test('H2-2: 地図を 90° 回してもタップ登録の位置と向きは見�
   await gotoScreenWithOnsite(
     page, 'S20', PREP,
     {
-      pins: PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
+      pins: CLICK_PINS, targets: TARGETS, pose: { x: 0, y: 0, yaw: 0 }, routeMap: ROUTE_MAP,
       mappingActive: true,
     },
   )
@@ -1500,18 +1491,21 @@ test('H2-2: 地図を 90° 回してもタップ登録の位置と向きは見�
   await page.locator('[data-testid="s20-method-tap"]').click()
   await page.locator('[data-testid="s20-reg-panel"]').click()
 
-  const t = onsiteMapTransform(ROUTE_MAP, 340, 250, 24, 22)
-  const vb1 = [150, 110], vb2 = [190, 110]
-  const exp1 = canvasToWorld(...unrotateViewPoint(vb1[0], vb1[1], 170, 125, 90), ROUTE_MAP.info, t.view)
-  const exp2 = canvasToWorld(...unrotateViewPoint(vb2[0], vb2[1], 170, 125, 90), ROUTE_MAP.info, t.view)
-  const box = await page.locator('[data-testid="s20-map"]').boundingBox()
-  const scale = Math.min(box.width / 340, box.height / 250)
-  const drawW = 340 * scale, drawH = 250 * scale
-  const offX = box.x + (box.width - drawW) / 2
-  const offY = box.y + (box.height - drawH) / 2
-  await page.mouse.move(offX + vb1[0] * scale, offY + vb1[1] * scale)
+  // 画面の 2 点の world 座標は、位置の分かっているピンの画面位置から出す。
+  // p3 (-0.5,-0.5)・p1 (-0.5,0.5)・p2 (0.5,0.5)
+  const at = async (id) => {
+    const r = await page.locator(`[data-testid="s20-map-pin-${id}"] circle`).first().boundingBox()
+    return [r.x + r.width / 2, r.y + r.height / 2]
+  }
+  const [o, up, right2] = [await at('p3'), await at('p1'), await at('p2')]
+  const screen = (x, y) => [0, 1].map((i) => o[i] + (up[i] - o[i]) * (y + 0.5) + (right2[i] - up[i]) * (x + 0.5))
+  const exp1 = [-0.3, -0.2]
+  const exp2 = [0.4, 0.1]
+  // 90° 回しているので、地図の +x は画面の下、+y は画面の右
+  expect(screen(1, 0)[1]).toBeGreaterThan(screen(0, 0)[1] + 20)
+  await page.mouse.move(...screen(...exp1))
   await page.mouse.down()
-  await page.mouse.move(offX + vb2[0] * scale, offY + vb2[1] * scale, { steps: 5 })
+  await page.mouse.move(...screen(...exp2), { steps: 5 })
   await page.mouse.up()
 
   await expect(page.locator('[data-testid="s20-maptap-confirm-card"]')).toBeVisible()
@@ -1845,3 +1839,95 @@ test('#75: 登録の結果が道具・窓・吹き出し・帯と重ならず全
   await expect(note).toBeVisible()
   await checkNoOverlap('縦・窓あり')
 })
+
+// ── 「続きから再開」は前回の会場地図を開いてから続ける（Spec-onsite §2）──
+async function resumeCalls(page) {
+  return (await onsiteServiceCalls(page)).filter((c) => c.service === '/map_session/open')
+}
+
+test('続きから再開: /map_session/open の resume を 1 回呼び、set_mapping は呼ばない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: false })
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-map-gate-hint"]')).toContainText('待機場所に置いてから')
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+  const calls = await resumeCalls(page)
+  expect(calls.map((c) => c.request)).toEqual([
+    { slot: 'VENUE', mode: 'resume', session_id: 'venue', has_initial_pose: false },
+  ])
+  expect(await stdSetBoolCalls(page), '古い set_mapping を呼んでいる').toEqual([])
+})
+
+test('続きから再開: 開けなければ地図を出さず、理由と「もう一度」を出す。新しい試験日は使える', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, {
+    pins: PINS, targets: TARGETS, mappingActive: false,
+    resumeVenueMap: { success: false, message: '前回の会場地図が保存されていないため、続きから始められません' },
+  })
+  await page.locator('#s20').waitFor()
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map-gate-err"]')).toContainText('保存されていない')
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-reset-venue"] button')).toBeEnabled()
+  await page.locator('[data-testid="s20-map-gate-retry"]').click()
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  expect((await resumeCalls(page)).map((c) => c.request.mode)).toEqual(['resume', 'resume'])
+  expect(await stdSetBoolCalls(page)).toEqual([])
+})
+
+test('続きから再開: 開いている間は「地図を読み込んでいます」を出し、終わるまで地図を出さない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: false })
+  await page.locator('#s20').waitFor()
+  await page.evaluate(() => {
+    let resolve
+    const p = new Promise((r) => { resolve = r })
+    window.__resume = resolve
+    window.__thTestResumeVenueMap = () => p
+  })
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map-gate-busy"]')).toContainText('地図を読み込んでいます')
+  await expect(page.locator('[data-testid="s20-map-gate-start"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="s20-map"]')).toHaveCount(0)
+  await page.evaluate(() => window.__resume({ success: true, message: '' }))
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+})
+
+test('地図作成を開始（前回が無い）は今までどおり set_mapping で、resume は呼ばない', async ({ page }) => {
+  await gotoScreenWithOnsite(page, 'S20', PREP, { pins: [], targets: TARGETS, mappingActive: false })
+  await page.locator('#s20').waitFor()
+  await expect(page.locator('[data-testid="s20-map-gate-hint"]')).toHaveCount(0)
+  await page.locator('[data-testid="s20-map-gate-start"]').click()
+  await expect(page.locator('[data-testid="s20-map"]').first()).toBeVisible()
+  expect(await stdSetBoolCalls(page)).toEqual([{ service: '/slam_control/set_mapping', data: true }])
+  expect(await resumeCalls(page)).toEqual([])
+})
+
+for (const [label, vp] of [['横長', { width: 1280, height: 720 }], ['縦長', { width: 960, height: 1280 }]]) {
+  test(`続きから再開の入口は${label}・特大でもカードがはみ出さず文字が欠けない`, async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('th.fontScale', 'xlarge'))
+    await page.setViewportSize(vp)
+    await gotoScreenWithOnsite(page, 'S20', PREP, {
+      pins: PINS, targets: TARGETS, mappingActive: false,
+      resumeVenueMap: { success: false, message: '前回の会場地図に合う待機場所ピンが無いため、続きから始められません' },
+    })
+    await page.locator('#s20').waitFor()
+    await page.locator('[data-testid="s20-map-gate-start"]').click()
+    await expect(page.locator('[data-testid="s20-map-gate-err"]')).toBeVisible()
+    const clipped = await page.evaluate(() => {
+      const card = document.querySelector('#s20 .s20-entry')
+      const area = card.parentElement.getBoundingClientRect()
+      const c = card.getBoundingClientRect()
+      const bad = []
+      if (c.top < area.top - 1 || c.bottom > area.bottom + 1
+        || c.left < area.left - 1 || c.right > area.right + 1) bad.push('card')
+      for (const el of card.querySelectorAll('.note, button')) {
+        const r = el.getBoundingClientRect()
+        if (el.scrollWidth > el.clientWidth + 1 || r.bottom > c.bottom + 1 || r.right > c.right + 1) {
+          bad.push(el.textContent)
+        }
+      }
+      return bad
+    })
+    expect(clipped).toEqual([])
+    await page.screenshot({ path: `../../.briefs/tmp/resume-entry-${vp.width}x${vp.height}-xlarge.png` })
+  })
+}

@@ -168,7 +168,7 @@ test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補で�
     const vb = radarViewBox(30).split(' ').map(Number)
     const bounds = { minX: vb[0], minY: vb[1], maxX: vb[0] + vb[2], maxY: vb[1] + vb[3] }
     const { selected, confidence } = radarLabelPlacements(coords, 0, {
-      selectedText: '対象', confidenceText: '確信度 92', bounds,
+      selectedText: '対象', confidenceText: '信頼度 92%', bounds,
     })
     const heading = radarTextBox(RADAR_CX, RADAR_CY - 26, 'middle', '前', 11)
     const robot = { x1: RADAR_CX - 14, y1: RADAR_CY - 24, x2: RADAR_CX + 14, y2: RADAR_CY + 12 }

@@ -544,6 +544,24 @@ def _route_at_end(mode, state, ctx) -> bool:
     return bool(ctx.route_at_end)
 
 
+def _replay_direction_valid(mode, state, ctx) -> bool:
+    """D130: 経路を積んでいて、向きの指定が真偽値。"""
+    return bool(ctx.route_loaded) and isinstance(ctx.arg.get("reverse"), bool)
+
+
+def _replay_direction_correction(mode, state, ctx) -> bool:
+    """SM-3.1.2-163: 機体がいる側の端へ向かう、いまと違う向きを選んだ。
+
+    始点へ（reverse=True）は始点側、終点へは終点側にいると判定したとき。
+    route_robot_end は走り始める前・端の近くない経路でだけ入る。
+    """
+    if not _replay_direction_valid(mode, state, ctx):
+        return False
+    reverse = ctx.arg["reverse"]
+    toward = "start" if reverse else "end"
+    return reverse != ctx.route_reverse and ctx.route_robot_end == toward
+
+
 def _route_loaded(mode, state, ctx) -> bool:
     """replay_runner が実際に追従できる経路を積んでいるか。
 
@@ -629,6 +647,8 @@ GUARDS: Dict[str, Callable] = {
     "enter_replay_no_route": _enter_replay_no_route,
     "route_loaded": _route_loaded,
     "route_at_end": _route_at_end,
+    "replay_direction_valid": _replay_direction_valid,
+    "replay_direction_correction": _replay_direction_correction,
     "home_pin_exists": _home_pin_exists,
     "map_update": _map_update,
     "map_update_off": _map_update_off,
@@ -670,7 +690,7 @@ GUARDS: Dict[str, Callable] = {
     "presence_stops_mode": _presence_stops_mode,
 }
 
-assert len(GUARDS) == 77, len(GUARDS)
+assert len(GUARDS) == 79, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

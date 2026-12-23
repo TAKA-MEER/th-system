@@ -35,9 +35,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rpi_speaker_logic import (CUE_DRIVE, CUE_WAVS, UDP_SRCS,  # noqa: E402
-                               PlaybackArbiter, make_status, parse_cue,
-                               parse_udp_request)
+from rpi_speaker_logic import (BOOT_WAV, CUE_DRIVE, CUE_WAVS, SLOW_WAVS,  # noqa: E402
+                               UDP_SRCS, PlaybackArbiter, make_status,
+                               parse_cue, parse_udp_request)
 
 import rclpy  # noqa: E402
 from rclpy.executors import ExternalShutdownException  # noqa: E402
@@ -64,10 +64,13 @@ class Player:
         self._wav_dir = wav_dir
         self._lock = threading.Lock()
         self._want = None  # 鳴らしたい cue（None＝停止）
+        self._slow = False  # 減速中の音（低く・ゆっくり）にするか（#50。_want が drive・manual のとき）
         self._playing = None
         self._volume = -1
         self._error = ''
         self._proc = None
+        # 起動完了の音の 1 回だけの要求（wav のパス。鳴らし終えるか破棄で None）。
+        self._once = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -90,12 +93,28 @@ class Player:
         self._terminate()
         self._thread.join(timeout=5.0)
 
-    def set_want(self, cue_or_none, volume: int):
+    def set_want(self, cue_or_none, volume: int, slow: bool = False):
         with self._lock:
             self._want = cue_or_none
+            self._slow = bool(slow)
             if self._volume != volume:
                 self._volume = volume
                 self._apply_volume_locked()
+
+    def request_once(self, key: str, volume: int = -1):
+        """起動完了の音を 1 回だけ鳴らす要求（#35）。呼び出し側を塞がない。
+
+        要求を置くだけで即座に返る（再生は _loop のスレッド）。音量は set_want が
+        すでに反映している（ここでは触らない。pactl で塞がないため）。
+        wav が無ければ何もしない（error も立てない）。いま別の音を鳴らす指定
+        （_want が None でない）ときは鳴らさず捨てる。
+        """
+        path = os.path.join(self._wav_dir, BOOT_WAV if key == 'boot' else CUE_WAVS[key])
+        if not os.path.isfile(path):
+            return
+        with self._lock:
+            if self._want is None:
+                self._once = path
 
     def play_once(self, cue: str, volume: int):
         """試し鳴らし。ループを邪魔せず 1 回だけ鳴らす。"""
@@ -119,6 +138,22 @@ class Player:
         elif shutil.which('amixer') is None:
             with self._lock:
                 self._error = self._error or 'amixer が無い（音量は変えられない）'
+
+    def _path_for(self, want, slow):
+        """want を鳴らす wav のパス。slow で slow 用の wav があればそれ、無ければ普通の曲。"""
+        if slow and want in SLOW_WAVS:
+            slow_path = os.path.join(self._wav_dir, SLOW_WAVS[want])
+            if os.path.isfile(slow_path):
+                return slow_path
+        return os.path.join(self._wav_dir, CUE_WAVS[want])
+
+    def _changed(self, want, path):
+        """鳴らしている (want, wav) から指定が変わったか。slow の wav が無いときは
+        slow の出入りで曲を鳴らし直さない（同じ wav のまま）。"""
+        with self._lock:
+            if self._want != want:
+                return True
+            return self._path_for(want, self._slow) != path
 
     def _play_cmd(self, path):
         if self._backend == 'pulse':
@@ -156,17 +191,48 @@ class Player:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
+    def _play_boot(self, path):
+        """起動完了の音を 1 回だけ鳴らす（_loop のスレッドで）。
+
+        `playing` は触らない（None のまま。/speaker/status の cue は none）。
+        鳴らしている間に set_want で別の音が指定されたら 0.05 秒刻みで見て、
+        0.2 秒以内に止めて抜ける（_loop が続けてそちらを鳴らす）。
+        """
+        try:
+            proc = subprocess.Popen(self._play_cmd(path), stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL)
+        except OSError:
+            return  # 鳴らせなくても error は立てない（腕・昇降機の返事を汚さない）
+        with self._lock:
+            self._proc = proc
+        while proc.poll() is None and not self._stop.is_set():
+            with self._lock:
+                want = self._want
+            if want is not None:
+                break
+            time.sleep(0.05)
+        if proc.poll() is None:
+            self._terminate()
+
     def _loop(self):
         while not self._stop.is_set():
             with self._lock:
                 want = self._want
+                slow = self._slow
             if want is None:
                 self._terminate()
                 with self._lock:
                     self._playing = None
+                    once = self._once
+                    self._once = None
+                if once is not None:
+                    self._play_boot(once)
+                    continue
                 self._stop.wait(0.1)
                 continue
-            path = os.path.join(self._wav_dir, CUE_WAVS[want])
+            with self._lock:
+                self._once = None  # 別の音が先に来た。起動完了の音は諦める
+            path = self._path_for(want, slow)
             if not os.path.isfile(path):
                 with self._lock:
                     self._error = f'{path} が無い'
@@ -189,16 +255,14 @@ class Player:
             with self._lock:
                 self._proc = proc
             while proc.poll() is None and not self._stop.is_set():
-                with self._lock:
-                    changed = self._want != want
-                if changed:
+                if self._changed(want, path):
                     break
                 time.sleep(0.05)
             if proc.poll() is None:
                 # 切り替え・停止のときだけ止める。鳴り終わりはループして繰り返す。
                 with self._lock:
-                    changed = self._want != want
-                if changed or self._want is None:
+                    stopped = self._want is None
+                if self._changed(want, path) or stopped:
                     self._terminate()
 
 
@@ -297,7 +361,13 @@ class SpeakerPlayer(Node):
         """いま鳴らす音を決めて Player へ渡す（受信した瞬間と 0.1 秒タイマから）。"""
         want = self._arbiter.resolve(time.time())
         self._volume = self._arbiter.volume
-        self._player.set_want(want, self._volume)
+        # 減速中は同じ曲の低く・ゆっくりの版を鳴らす（#50）。want は drive のまま
+        # （/speaker/status の cue を変えない）。
+        self._player.set_want(want, self._volume,
+                              slow=self._arbiter.slowing_for(want))
+        # 起動完了の音は最下位。ほかの音が無いときに 1 回だけ要求する（#35）。
+        if want is None and self._arbiter.boot_due(time.time()):
+            self._player.request_once('boot', self._volume)
         return want
 
     def _on_fast_timer(self):

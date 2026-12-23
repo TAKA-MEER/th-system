@@ -24,13 +24,13 @@
 import { test, expect } from '@playwright/test'
 import { gotoWithState, setTestState, setTestFault, setTestActiveFaults } from './helpers.js'
 
-// UIR-F1（Spec-webui §4 W-2・モックアップ abWindow の carry）: 窓は題「非常停止」と戻し方の 1 行。
+// UIR-F1（Spec-webui §4 W-2・モックアップ abWindow の carry）: 窓は題「機体の非常停止ボタンが押されました」と戻し方の手順。
 // 以前の「駆動は既に切れています」は窓から外した（画面の非常停止を押して機体が拒んだときだけ理由を出す。下の試験）。
-test('W-2 (機体のボタン) は題「非常停止」と戻し方の 1 行を出し、ヘッダは「機体の非常停止ボタン」', async ({ page }) => {
+test('W-2 (機体のボタン) は題「機体の非常停止ボタンが押されました」と戻し方の手順を出し、ヘッダは「機体の非常停止ボタン」', async ({ page }) => {
   await gotoWithState(page, { mode: 'CARRY', estop_hw: true })
-  await expect(page.getByTestId('w2-title')).toHaveText('非常停止')
-  await expect(page.locator('.win.carry.show')).toContainText('機体後部の赤いボタンを右へひねって戻す')
-  await expect(page.locator('#faultTx')).toHaveText('機体の非常停止ボタン')
+  await expect(page.getByTestId('w2-title')).toContainText('機体の非常停止ボタンが押されました')
+  await expect(page.locator('.win.carry.show')).toContainText('機体のボタンを回して戻す')
+  await expect(page.getByTestId('band-item')).toHaveText(['機体の非常停止ボタン'])
   await expect(page.locator('#modePill')).toHaveText('非常停止中')
 })
 
@@ -43,7 +43,7 @@ test('W-2 says ESP32 is disconnected, so the button state is unknown and cannot 
   await expect(note).toHaveCount(0)
 
   await setTestFault(page, { active: true, fault_type: 'ESP32_DISCONNECTED', severity: 'RECOVERABLE' })
-  await expect(note).toHaveText('ESP32 との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
+  await expect(note).toHaveText('走行制御MCU との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
 
   // フォルトが解消したら文言は消える。
   await setTestFault(page, { active: false, fault_type: 'ESP32_DISCONNECTED', severity: 'RECOVERABLE' })
@@ -59,7 +59,7 @@ test('LIDAR_LOST が後から来ても、active_faults に ESP32_DISCONNECTED �
 
   await setTestActiveFaults(page, ['ESP32_DISCONNECTED'])
   await setTestFault(page, { active: true, fault_type: 'LIDAR_LOST', severity: 'RECOVERABLE' })
-  await expect(note).toHaveText('ESP32 との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
+  await expect(note).toHaveText('走行制御MCU との通信が切れているため、非常停止ボタンの状態が分かりません。ボタンを戻しても解除できません')
 
   // ESP32 が集合から消えたら（LIDAR_LOST だけ残る）文言も消える。
   await setTestActiveFaults(page, ['LIDAR_LOST'])
@@ -93,4 +93,35 @@ test('the estop button does not visually claim success (no "engaged" look) while
   await expect(estopBtn).not.toHaveClass(/engaged/)
   await expect(estopBtn).toHaveClass(/disabled-in-carry/)
   await expect(estopBtn).toBeEnabled()
+})
+
+// #90: W-2 のアイコンも、ドームのまわりを回る楕円の矢印（上から見て時計回り＝手前は右から左へ、左寄りに左向きの矢じり）。
+// 線だけのアイコンなので奥の弧は描かない（描くと左右の耳に見える）。手前の弧と矢じりだけ。
+function parsePoints(points) {
+  return points.trim().split(/\s+/).map((p) => p.split(',').map(Number))
+}
+
+test('W-2 のアイコンはドームのまわりを回る楕円の矢印で、手前の左寄りに左向きの矢じりがある (#90)', async ({ page }) => {
+  await gotoWithState(page, { mode: 'CARRY', estop_hw: true })
+  const win = page.locator('.win.carry.show')
+  const front = win.getByTestId('estop-knob-arrow')
+  await expect(front).toHaveCount(1)
+
+  // 手前の弧の幅が高さより十分大きい（横長の輪）
+  const ring = await front.evaluate((el) => {
+    const b = el.getBBox()
+    return { width: b.width, height: b.height }
+  })
+  expect(ring.width).toBeGreaterThan(ring.height * 2)
+
+  // 手前の弧は中心より下だけなので、その bbox の上端が楕円の中心の高さ
+  const centerY = await front.evaluate((el) => el.getBBox().y)
+  // points の先頭が矢じりの先端、残り 2 点が根元（実装の約束）
+  const points = parsePoints(await win.getByTestId('estop-knob-arrowhead').getAttribute('points'))
+  const [tip, ...roots] = points
+  expect(roots).toHaveLength(2)
+  expect(tip[0]).toBeLessThan(roots[0][0])
+  expect(tip[0]).toBeLessThan(roots[1][0])
+  expect(tip[1]).toBeGreaterThan(centerY)
+  expect((roots[0][1] + roots[1][1]) / 2).toBeGreaterThan(centerY)
 })

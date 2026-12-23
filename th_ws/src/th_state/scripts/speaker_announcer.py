@@ -12,9 +12,13 @@
     QoS 不一致で届かない）
   発行 `/speaker/cue`（transient_local・reliable・depth 1。周期 0.5 秒＝生存確認。
     入力が変わって判定が変わったときはタイマを待たずにその場で送る（D119））
-    {"cue": "none"|"drive"|"blocked"|"warning", "enabled": bool,
+    {"cue": "none"|"drive"|"manual"|"blocked"|"warning", "enabled": bool,
      "volume": 0〜100, "test": bool（試し鳴らし要求。1 回だけ true）,
-     "rpi_ok": bool（再生側の応答があるか）}
+     "rpi_ok": bool（再生側の応答があるか）,
+     "boot": bool（起動完了から 10 秒の間 true。INIT→IDLE。#35。cue の種類は
+     増やさない。古い再生側は知らない欄を読まないだけ）,
+     "slowing": bool（障害物で減速している間 true。#50。cue が drive・manual の
+     ときだけ。cue の種類は増やさない＝古い再生側は普通のメロディを鳴らし続ける）}
   購読 `/speaker/status`（transient_local・reliable・depth 1。再生側の状態）
     {"cue": str, "volume": int, "error": str}
 
@@ -45,8 +49,9 @@ from std_msgs.msg import String
 from nav_msgs.msg import Odometry
 from th_system_msgs.msg import LimiterStatus, SystemState
 
-from th_state.speaker_announce_core import (CUE_NONE, decide_cue,
-                                            is_actually_moving,
+from th_state.speaker_announce_core import (CUE_DRIVE, CUE_MANUAL, CUE_NONE,
+                                            BootAnnounce, SlowingDebounce,
+                                            decide_cue, is_actually_moving,
                                             warning_audible)
 
 # 周期配信の間隔（生存確認。R2）。D119: 入力が変わって判定が変わったときは
@@ -98,6 +103,10 @@ class SpeakerAnnouncer(Node):
         # D119: 最後に送った /speaker/cue の JSON。コールバックからの即時送信は
         # 実際に変わったときだけ送る（/odom が 10 Hz 来るので無条件に送るとうるさい）。
         self._last_payload = None
+        # 起動完了の音（#35）。/system/state の INIT→IDLE を見る。
+        self._boot = BootAnnounce()
+        # 障害物で減速している間の音（#50）。LimiterStatus.slowing に保ちを持たせる。
+        self._slowing = SlowingDebounce()
 
         self.add_on_set_parameters_callback(self._on_set_params)
 
@@ -220,6 +229,7 @@ class SpeakerAnnouncer(Node):
     def _on_state(self, msg: SystemState) -> None:
         self._mode = msg.mode
         self._state = msg.state
+        self._boot.on_state(msg.mode, time.time())
         # 手動のメロディ（ジョグ介入中）の材料。run_state でない所の手動
         # （試験準備・試験のジョグなど）もこれで拾う。
         self._jog_active = bool(getattr(msg, 'jog_active', False))
@@ -237,6 +247,8 @@ class SpeakerAnnouncer(Node):
         # 警告音は機体が動いている間だけ（Spec-safety §11。止まっているときは画面だけ）
         self._approach_warning = warning_audible(
             msg.approach_warning, msg.approach_warning_moving)
+        # 古い機体で欄が無いときは false（落ちない）
+        self._slowing.update(bool(getattr(msg, 'slowing', False)), time.time())
         self._publish_now()
 
     def _on_status(self, msg: String) -> None:
@@ -269,6 +281,8 @@ class SpeakerAnnouncer(Node):
                          manual_chime_enabled=self._manual_chime())
         if not self._enabled():
             cue = CUE_NONE
+        # 減速中の音（#50）。cue は変えず、走行・手動のときだけ true
+        slowing = bool(cue in (CUE_DRIVE, CUE_MANUAL) and self._slowing.active(now))
         test = self._test_pending
         self._test_pending = False
         if test:
@@ -277,6 +291,8 @@ class SpeakerAnnouncer(Node):
             'cue': cue, 'enabled': self._enabled(), 'volume': self._volume(),
             'manual_chime': self._manual_chime(),
             'test': test, 'rpi_ok': rpi_ok,
+            'boot': bool(self._enabled() and self._boot.active(now)),
+            'slowing': slowing,
         })
         if force or payload != self._last_payload:
             self._last_payload = payload

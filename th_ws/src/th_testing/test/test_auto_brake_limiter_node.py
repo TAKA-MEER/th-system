@@ -19,6 +19,8 @@ test_auto_brake_limiter_node.py
   n・o. 指令が途絶えた（スティックを離したあと）でも警告・距離が出る
   i〜m. 止まっているとき（指令 0。Spec-safety §2.1・2026-11-12）: 横・後ろの障害物で警告と距離が出る／
      死角だけなら出ない／ON なら出ない／動いている間だけ approach_warning_moving が立つ
+  p〜r. 死角の向きでも blind_max_range_m より遠い点は本物の検出（#30。Spec-safety §2.3.1）。
+     起動時の読み取りと、走らせたままの変更の両方を見る
 
 注意（CLAUDE.md の既知の癖）: 試験は TestCase のメソッドにする。
 メソッドは名前順に走り、前の試験の状態を引き継ぐので、各メソッドは冒頭で自分の前提を作る。
@@ -31,6 +33,8 @@ import unittest
 import pytest
 import rclpy
 from geometry_msgs.msg import Twist
+from rcl_interfaces.srv import SetParameters
+from rclpy.parameter import Parameter
 from rclpy.qos import (QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy,
                         qos_profile_sensor_data)
 from sensor_msgs.msg import LaserScan
@@ -53,6 +57,7 @@ FAR_M = 30.0
 V_ALLOW_NEAR = math.sqrt(2.0 * BRAKE_ACCEL * (NEAR_M - FLOOR_M))   # 約 0.632
 PUB_HZ = 20.0
 N_BEAMS = 360
+BLIND_MAX_RANGE_M = 0.7   # 死角として除く距離の上限（#30）
 BODY_HALF_M = 0.275   # registry の body_length_m / body_width_m（0.55）の半分
 
 
@@ -91,6 +96,7 @@ def generate_test_description():
             'obstacle_min_points': 1,
             'v_max': V_MAX,
             'blind_angle_ranges': [75.0, 105.0],   # 真横（+90 度）が死角
+            'blind_max_range_m': BLIND_MAX_RANGE_M,
         }] if p is not None],
         output='screen',
     )
@@ -201,6 +207,17 @@ class TestAutoBrakeLimiterNode(unittest.TestCase):
         self._spin(0.5)  # 一瞬だけ満たした偶然を除く（続けて成り立つこと）
         assert pred(self.status), f'{what}（続かない）: out={self.status.out_linear} ' \
             f'warn={self.status.approach_warning}'
+
+    def _set_blind_max_range(self, value):
+        cli = self.node.create_client(SetParameters, '/obstacle_limiter/set_parameters')
+        assert cli.wait_for_service(timeout_sec=10.0), 'set_parameters が見つからない'
+        req = SetParameters.Request()
+        req.parameters = [Parameter('blind_max_range_m', value=value).to_parameter_msg()]
+        fut = cli.call_async(req)
+        rclpy.spin_until_future_complete(self.node, fut, timeout_sec=5.0)
+        assert fut.result() is not None, 'set_parameters の返事が無い'
+        self.node.destroy_client(cli)
+        return fut.result().results[0]
 
     # ── 試験 ──────────────────────────────────────────────
     def test_a_on_decelerates_without_warning(self):
@@ -323,6 +340,57 @@ class TestAutoBrakeLimiterNode(unittest.TestCase):
         self._settle(lambda s: s.approach_warning and s.approach_warning_moving
                      and abs(s.approach_distance_m - NEAR_M) < 1e-3,
                      '動いているのに音用の警告が立たない')
+
+    # ── 死角の向きの点は、距離の上限より近いものだけ除く（#30） ──
+    def _stopped_in_blind(self, obstacle_m):
+        type(self).auto_brake = False
+        type(self).cmd_x = 0.0
+        type(self).obstacle_deg = 90.0    # 死角（75〜105 度）の中
+        type(self).obstacle_m = obstacle_m
+
+    def test_p_blind_sector_near_point_is_ignored(self):
+        self._stopped_in_blind(0.5)
+        self._settle(lambda s: s.source_class == 'MANUAL' and not s.approach_warning
+                     and s.approach_distance_m > 20.0,
+                     '死角の近い点（0.5 m）が接近距離に出た')
+
+    def test_q_blind_sector_far_point_is_reported(self):
+        self._stopped_in_blind(0.8)
+        self._settle(lambda s: s.approach_warning
+                     and abs(s.approach_distance_m - 0.8) < 1e-3,
+                     '死角の向きの遠い点（0.8 m）が接近距離に出ない')
+
+    def test_r_blind_max_range_can_change_while_running(self):
+        self._stopped_in_blind(0.5)
+        self._settle(lambda s: s.approach_distance_m > 20.0, '変える前の前提')
+        res = self._set_blind_max_range(0.3)
+        assert res.successful, res.reason
+        try:
+            self._settle(lambda s: s.approach_warning
+                         and abs(s.approach_distance_m - 0.5) < 1e-3,
+                         '0.3 m に変えたのに、死角の 0.5 m の点が出ない')
+            # 有限でない値は受け付けず、直前の値のまま使う
+            assert not self._set_blind_max_range(float('nan')).successful
+            self._settle(lambda s: abs(s.approach_distance_m - 0.5) < 1e-3,
+                         '断った値で動きが変わった')
+        finally:
+            assert self._set_blind_max_range(BLIND_MAX_RANGE_M).successful
+
+    # ── 障害物で減速中（LimiterStatus.slowing。#50）──────────────
+    def test_s_slowing_true_while_braking_then_false_when_clear(self):
+        """自動ブレーキ ON で減速する距離（0.6 m。v_allow=0.632 < 指令 0.8・上限 1.0）に障害物を
+        置いて前進の指令を流すと slowing が立つ。障害物を遠ざけると（0.8 に戻る）落ちる。"""
+        self._settle(lambda s: abs(s.out_linear - V_ALLOW_NEAR) < 1e-2 and s.slowing,
+                     '障害物で減速しているのに slowing が立たない')
+        type(self).obstacle_m = FAR_M
+        self._settle(lambda s: abs(s.out_linear - CMD_LINEAR_X) < 1e-3 and not s.slowing,
+                     '障害物が去ったのに slowing が落ちない')
+
+    def test_t_slowing_false_when_auto_brake_off(self):
+        """自動ブレーキ OFF（手動系）は減速しない（out=0.8）ので slowing は立たない。"""
+        type(self).auto_brake = False
+        self._settle(lambda s: abs(s.out_linear - CMD_LINEAR_X) < 1e-3 and not s.slowing,
+                     'OFF なのに slowing が立った')
 
 
 if __name__ == '__main__':

@@ -24,6 +24,8 @@ test_opcheck_auto_node.py
   h. `angle_min=-π` の /scan でも死角マスクと実角度で比べる。
      実角度どおりの帯なら LIDAR OK（ノード側で `angle_min` を渡し忘れる
      変異はここで赤になる）
+  i. 死角の設定の外に近い点があるとき、0.35 m は NG・0.5 m は OK
+     （写り込みとみなす距離 `opcheck_blind_near_m`。#30）
 """
 import json
 import math
@@ -72,6 +74,7 @@ def generate_test_description():
             # h 用の死角マスク（実角度）。b〜g のフラットスキャンには帯が無い
             # ので影響しない（推定が空 → 比較不能 → OK のまま）
             'blind_angle_ranges': [10.0, 20.0],
+            'opcheck_blind_near_m': 0.45,
         }],
         output='screen',
     )
@@ -300,3 +303,33 @@ class TestOpcheckAutoNode(unittest.TestCase):
             lambda a: len(self._auto) >= 2 and a['overall'] == 'OK'
             and a['items']['LIDAR']['result'] == 'OK', timeout=8.0)
         assert auto['items']['LIDAR']['reason'] == '', auto
+
+    # ── i: 写り込みとみなす距離（#30） ──
+    def _judge_with_person(self, person_m):
+        """柱の帯（10..20°・0.3 m）に加え、死角の外 60..80° に人が立った /scan。"""
+        def _scan(node):
+            msg = _flat_scan(node)
+            msg.ranges = list(msg.ranges)
+            for i in range(190, 200):
+                msg.ranges[i] = 0.3
+            for i in range(240, 260):
+                msg.ranges[i] = person_m
+            return msg
+
+        self._feed_estop = True
+        self._feed_imu = True
+        self._feed_scan = True
+        self._scan_custom = _scan
+        self._spin(3.0)   # 前の試験のスキャンが観測の窓から抜けるまで
+        self._auto.clear()
+        return self._wait_auto(
+            lambda a: a['items']['LIDAR']['result'] in ('OK', 'NG'),
+            timeout=8.0)['items']['LIDAR']
+
+    def test_i_person_within_near_range_is_ng(self):
+        item = self._judge_with_person(0.35)
+        assert (item['result'], item['reason']) == ('NG', 'blind_mismatch'), item
+
+    def test_i2_person_outside_near_range_is_ok(self):
+        item = self._judge_with_person(0.5)
+        assert item['result'] == 'OK', item

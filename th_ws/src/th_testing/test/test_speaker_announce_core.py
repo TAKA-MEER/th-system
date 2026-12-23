@@ -13,7 +13,7 @@ import yaml
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'th_state'))
 
 from th_state import state_core  # noqa: E402
-from th_state.speaker_announce_core import (warning_audible, BLOCKED_STATE, CUE_BLOCKED,  # noqa: E402
+from th_state.speaker_announce_core import (BootAnnounce, BOOT_ACTIVE_S, warning_audible, BLOCKED_STATE, CUE_BLOCKED,  # noqa: E402
                                             CUE_DRIVE, CUE_MANUAL, CUE_NONE,
                                             CUE_WARNING, DRIVE_STATES,
                                             MANUAL_DRIVE_STATES,
@@ -176,3 +176,170 @@ def test_actually_moving_thresholds():
     assert is_actually_moving(0.0, 0.1) is True
     assert is_actually_moving(0.0, 0.0) is False
     assert is_actually_moving(0.001, 0.001) is False
+
+
+# --- 起動完了の音（#35。BootAnnounce） -------------------------------------
+
+def test_boot_init_then_idle_is_active_for_10s():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    assert not b.active(1.0)
+    b.on_state('IDLE', 5.0)
+    assert b.active(5.0)
+    assert b.active(14.9)
+    assert not b.active(15.0)
+    assert BOOT_ACTIVE_S == 10.0
+
+
+def test_boot_first_seen_idle_does_not_fire():
+    # 報知のノードだけが起動し直した（INIT を見ていない）
+    b = BootAnnounce()
+    b.on_state('IDLE', 0.0)
+    assert not b.active(0.0)
+    b.on_state('IDLE', 1.0)
+    assert not b.active(1.0)
+
+
+def test_boot_estop_carry_between_init_and_idle_still_fires():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('ESTOP', 1.0)
+    b.on_state('CARRY', 2.0)
+    assert not b.active(2.0)
+    b.on_state('IDLE', 3.0)
+    assert b.active(3.0)
+
+
+def test_boot_fires_once_per_init():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('IDLE', 1.0)
+    # 10 秒たったあと IDLE を何度見ても、もう鳴らさない
+    b.on_state('IDLE', 20.0)
+    b.on_state('MANUAL', 21.0)
+    b.on_state('IDLE', 22.0)
+    assert not b.active(22.0)
+
+
+def test_boot_restart_of_control_system_fires_again():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('IDLE', 1.0)
+    b.on_state('INIT', 100.0)
+    assert not b.active(100.0)
+    b.on_state('IDLE', 105.0)
+    assert b.active(105.0)
+
+
+def test_boot_init_during_active_window_cancels():
+    b = BootAnnounce()
+    b.on_state('INIT', 0.0)
+    b.on_state('IDLE', 1.0)
+    b.on_state('INIT', 3.0)
+    assert not b.active(3.0)
+
+
+# --- 障害物で減速している間の音（#50。SlowingDebounce） ---------------------------
+from th_state.speaker_announce_core import (SLOWING_OFF_HOLD_S,  # noqa: E402
+                                            SLOWING_ON_HOLD_S,
+                                            SLOWING_STALE_S, SlowingDebounce)
+
+
+def _feed(d, slowing, t0, t1, step=0.05):
+    """t0〜t1（含む）を step ごとに slowing で流し、各時刻の出力を返す。"""
+    outs = []
+    n = int(round((t1 - t0) / step))
+    for i in range(n + 1):
+        t = round(t0 + i * step, 6)
+        d.update(slowing, t)
+        outs.append((t, d.active(t)))
+    return outs
+
+
+def test_slowing_constants():
+    assert SLOWING_ON_HOLD_S == 0.3
+    assert SLOWING_OFF_HOLD_S == 1.0
+    assert SLOWING_STALE_S == 1.0
+
+
+def test_slowing_starts_false():
+    d = SlowingDebounce()
+    assert d.active(0.0) is False
+
+
+def test_slowing_short_true_does_not_switch():
+    d = SlowingDebounce()
+    outs = _feed(d, True, 0.0, 0.2)
+    assert not any(o for _, o in outs)
+    # 0.2 秒で false に戻れば、そのまま false
+    outs = _feed(d, False, 0.25, 1.5)
+    assert not any(o for _, o in outs)
+
+
+def test_slowing_true_after_0_3s():
+    d = SlowingDebounce()
+    outs = dict(_feed(d, True, 0.0, 0.5))
+    assert outs[0.25] is False
+    assert outs[0.3] is True
+    assert outs[0.5] is True
+
+
+def test_slowing_short_false_does_not_return():
+    d = SlowingDebounce()
+    _feed(d, True, 0.0, 0.5)
+    outs = _feed(d, False, 0.55, 1.05)   # 0.5 秒の false
+    assert all(o for _, o in outs)
+    outs = _feed(d, True, 1.1, 1.5)      # true に戻る
+    assert all(o for _, o in outs)
+
+
+def test_slowing_false_after_1_0s():
+    d = SlowingDebounce()
+    _feed(d, True, 0.0, 0.5)
+    outs = dict(_feed(d, False, 0.6, 1.8))
+    assert outs[1.55] is True    # 0.95 秒
+    assert outs[1.6] is False    # 1.0 秒
+    assert outs[1.8] is False
+
+
+def test_slowing_fast_alternation_switches_at_most_once():
+    for start in (False, True):
+        d = SlowingDebounce()
+        if start:
+            _feed(d, True, 0.0, 0.5)
+        t = 1.0
+        outs = []
+        raw = True
+        for _ in range(100):
+            d.update(raw, round(t, 6))
+            outs.append(d.active(round(t, 6)))
+            raw = not raw
+            t += 0.1
+        changes = sum(1 for a, b in zip(outs, outs[1:]) if a != b)
+        assert changes <= 1, (start, changes)
+
+
+def test_slowing_stale_after_1s_gives_false_and_recounts_from_0_3():
+    d = SlowingDebounce()
+    _feed(d, True, 0.0, 0.5)
+    assert d.active(0.5) is True
+    assert d.active(1.4) is True      # 0.9 秒なら保つ
+    assert d.active(1.5) is False     # 1.0 秒で false
+    # 戻ったら 0.3 秒から数え直す（途絶前の true の続きにしない）
+    outs = dict(_feed(d, True, 3.0, 3.4))
+    assert outs[3.0] is False
+    assert outs[3.25] is False
+    assert outs[3.3] is True
+
+
+def test_slowing_stale_discards_pending_arming():
+    d = SlowingDebounce()
+    _feed(d, True, 0.0, 0.25)          # 構え中（まだ true でない）
+    d.update(True, 2.0)                # 途絶のあと 1 件だけ
+    assert d.active(2.0) is False      # 0.25 秒の続きではなく 0 から
+    assert d.active(2.25) is False
+
+
+def test_slowing_never_received_is_false():
+    d = SlowingDebounce()
+    assert d.active(100.0) is False

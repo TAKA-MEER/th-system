@@ -112,3 +112,97 @@ def decide_cue(mode, state, approach_warning: bool, *,
             and ((mode, state) in MANUAL_DRIVE_STATES or jog_active)):
         return CUE_MANUAL
     return CUE_NONE
+
+
+# 起動完了の音（Spec-safety §11。最下位の音）。完了から鳴らし続けてよい秒数。
+# ラズパイ側は /speaker/cue の boot が立ち上がったときに 1 回だけ鳴らすので、
+# この秒数は「途中で取りこぼしても追いつける猶予」を表す（再生の長さではない）。
+BOOT_ACTIVE_S = 10.0
+MODE_INIT = "INIT"
+MODE_IDLE = "IDLE"
+
+
+class BootAnnounce:
+    """起動完了（INIT から最初に IDLE になった瞬間）を捉える。時刻は引数。
+
+    - INIT を見たら構える。構えているときに最初に IDLE になったら起動完了
+      （途中に ESTOP・CARRY などを挟んでもよい）。完了したら構えを解く。
+    - 一度も INIT を見ていなければ鳴らさない（報知のノードだけが起動し直した）。
+    - active(now) は起動完了から BOOT_ACTIVE_S 秒の間だけ True。
+    - 制御系が起動し直して INIT に戻ったら、完了を取り消し、また IDLE で 1 回。
+    """
+
+    def __init__(self):
+        self._armed = False
+        self._done_at = None
+
+    def on_state(self, mode, now: float) -> None:
+        if mode == MODE_INIT:
+            self._armed = True
+            self._done_at = None
+        elif mode == MODE_IDLE and self._armed:
+            self._armed = False
+            self._done_at = now
+
+    def active(self, now: float) -> bool:
+        if self._done_at is None:
+            return False
+        return 0.0 <= now - self._done_at < BOOT_ACTIVE_S
+
+
+# 障害物で減速している間の音（Spec-safety §11。#50）。LimiterStatus.slowing を
+# そのまま使わず、細かい入れ替わりで音が切り替わらないよう保ちを持たせる。
+SLOWING_ON_HOLD_S = 0.3    # true がこの秒数続いたら true にする
+SLOWING_OFF_HOLD_S = 1.0   # false がこの秒数続いたら false に戻す
+SLOWING_STALE_S = 1.0      # LimiterStatus がこの秒数以上来なければ false（構えも捨てる）
+_EPS = 1e-9                # 時刻の引き算の丸め誤差（3.3 - 3.0 が 0.2999… になる）
+
+
+class SlowingDebounce:
+    """LimiterStatus.slowing に保ちを持たせた出力。時刻は引数。
+
+    - 出力が false のとき、入力が SLOWING_ON_HOLD_S 続けて true なら true にする。
+    - 出力が true のとき、入力が SLOWING_OFF_HOLD_S 続けて false なら false にする。
+    - 受信が SLOWING_STALE_S 以上途絶えたら出力 false・入力も false に戻す
+      （構えを捨てる。戻ったら入力が続いた時間を最初から数える）。
+    """
+
+    def __init__(self):
+        self._out = False
+        self._raw = False
+        self._raw_since = None
+        self._last_rx = None
+
+    def _stale(self, now: float) -> bool:
+        return self._last_rx is None or now - self._last_rx >= SLOWING_STALE_S - _EPS
+
+    def _reset(self) -> None:
+        self._out = False
+        self._raw = False
+        self._raw_since = None
+
+    def _settle(self, now: float) -> None:
+        if self._raw_since is None:
+            return
+        held = now - self._raw_since
+        if not self._out and self._raw and held >= SLOWING_ON_HOLD_S - _EPS:
+            self._out = True
+        elif self._out and not self._raw and held >= SLOWING_OFF_HOLD_S - _EPS:
+            self._out = False
+
+    def update(self, slowing: bool, now: float) -> None:
+        if self._stale(now):
+            self._reset()
+        slowing = bool(slowing)
+        if self._raw_since is None or slowing != self._raw:
+            self._raw = slowing
+            self._raw_since = now
+        self._last_rx = now
+        self._settle(now)
+
+    def active(self, now: float) -> bool:
+        if self._stale(now):
+            self._reset()
+            return False
+        self._settle(now)
+        return self._out

@@ -35,7 +35,7 @@ test('(a) 0.1 秒で解消しても、再開確認に「解消した異常」が
   await expect(win.getByRole('button', { name: 'はい' })).toHaveCount(0)
   await expect(win.getByRole('button', { name: 'いいえ' })).toHaveCount(0)
   await expect(win.getByRole('button', { name: '非表示' })).toHaveCount(0)
-  await expect(win.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 途絶（0.1 秒・12:34:56）')
+  await expect(win.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 切断（0.1 秒・12:34:56）')
   // 残る: 時間が経っても、他の履歴の更新があっても、再開を押すまで消えない。
   await page.waitForTimeout(700)
   await expect(win.getByTestId('w1-resolved-fault')).toBeVisible()
@@ -64,7 +64,7 @@ test('(g) 逆順: 履歴が解消より先に届く／解消より後に届く�
   await setHistory(page, history(R()))                    // 解消の記録が先に届く
   await expect(page.getByTestId('w1-resolved-fault')).toHaveCount(0)  // fault はまだ active
   await setTestFault(page, lidar(false))
-  await expect(page.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 途絶（0.1 秒・12:34:56）')
+  await expect(page.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 切断（0.1 秒・12:34:56）')
 
   // 後から届く: 再開確認が先に出て、履歴が届いた時点で行が現れる。
   const p2 = await page.context().newPage()
@@ -104,7 +104,7 @@ test('(h) presence_lost の W-1 には、開く前の記録を添えない（202
   await setTestFault(page, lidar(true))
   await setTestFault(page, lidar(false))
   await setHistory(page, history(R({ started_at: T0 + 20, duration_s: 0.1 }), old))
-  await expect(win.getByTestId('w1-resolved-fault')).toContainText('LiDAR 途絶')
+  await expect(win.getByTestId('w1-resolved-fault')).toContainText('LiDAR 切断')
 })
 
 test('(i) フォルト起因でも、その一時停止より前の同種別の記録は出さない', async ({ page }) => {
@@ -117,7 +117,7 @@ test('(i) フォルト起因でも、その一時停止より前の同種別の�
     R({ started_at: T0, duration_s: 0.1 }),
     R({ started_at: T0 - 1200, duration_s: 0.1 })))
   const win = page.locator('.win.fault.show')
-  await expect(win.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 途絶（0.1 秒・12:34:56）')
+  await expect(win.getByTestId('w1-resolved-fault')).toHaveText('解消した異常：LiDAR 切断（0.1 秒・12:34:56）')
   await expect(win.getByTestId('w1-resolved-more')).toHaveCount(0)
 })
 
@@ -145,11 +145,12 @@ test('(c)(d) ヘッダに「直近の異常」が出て、押すと一覧の窓�
   await expect(rows.nth(0).getByTestId('fh-outcome')).toHaveText('非常停止')
   // 解消済み: 時刻・種別・継続時間・モードと状態・回復・一時停止。
   await expect(rows.nth(1).getByTestId('fh-time')).toHaveText('12:34:56')
-  await expect(rows.nth(1).getByTestId('fh-type')).toHaveText('LiDAR 途絶')
+  await expect(rows.nth(1).getByTestId('fh-type')).toHaveText('LiDAR 切断')
   await expect(rows.nth(1).getByTestId('fh-dur')).toHaveText('0.1 秒')
   await expect(rows.nth(1)).toHaveAttribute('data-ongoing', 'false')
   await expect(rows.nth(1).getByTestId('fh-sev')).toHaveText('回復')
   await expect(rows.nth(1).getByTestId('fh-outcome')).toHaveText('一時停止')
+  await expect(rows.nth(2).getByTestId('fh-type')).toHaveText('走行制御MCU（ESP32）切断')
   await expect(rows.nth(2).getByTestId('fh-dur')).toHaveText('3 分 5 秒')
   await expect(rows.nth(2).getByTestId('fh-outcome')).toHaveText('停止なし')
   // ヘッダは窓より上: 非常停止が押せる。
@@ -164,7 +165,7 @@ test('(c2) 継続中のフォルトがある間は、ヘッダは現在のフォ
   await expect(page.getByTestId('recent-fault')).toBeVisible()
   await setTestFault(page, { active: true, fault_type: 'UI_DISCONNECTED', severity: 'RECOVERABLE' })
   await expect(page.getByTestId('recent-fault')).toHaveCount(0)
-  await expect(page.locator('#faultTx')).toContainText('タブレット')
+  await expect(page.locator('[data-testid="band-item"][data-key="UI_DISCONNECTED"]')).toContainText('タブレット')
 })
 
 test('(e) S-50 の「フォルト履歴」タブに同じ一覧が出る', async ({ page }) => {
@@ -175,9 +176,10 @@ test('(e) S-50 の「フォルト履歴」タブに同じ一覧が出る', async
   await page.getByTestId('s50-sec-log').click()
   const rows = page.getByTestId('s50-faults').getByTestId('fh-row')
   await expect(rows).toHaveCount(2)
+  await expect(rows.nth(1).getByTestId('fh-type')).toHaveText('走行制御MCU（ESP32）切断')
   await expect(rows.nth(1).getByTestId('fh-dur')).toHaveText('12 秒')
   // 後から開いたタブにも、最新の 1 通が届いている（TRANSIENT_LOCAL の再現）。
-  await expect(rows.nth(0).getByTestId('fh-type')).toHaveText('LiDAR 途絶')
+  await expect(rows.nth(0).getByTestId('fh-type')).toHaveText('LiDAR 切断')
 })
 
 test('(f) 空のときは「フォルトの記録はありません」', async ({ page }) => {

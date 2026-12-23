@@ -11,6 +11,8 @@ import ast
 import os
 import sys
 
+import pytest
+
 # slam_control.py のソースを ast で静的検証するためのパス
 _CONF_SCRIPTS = os.path.abspath(os.path.join(
     os.path.dirname(__file__), '..', '..', 'th_config_manager', 'scripts'))
@@ -41,7 +43,7 @@ sys.path.insert(0, os.path.join(
 
 from slam_control_logic import (   # noqa: E402
     deserialize_match_type, effective_reload_pose, estimator_restarting,
-    localization_retry_call, map_instance_ids_match,
+    graph_reloaded, localization_retry_call, map_instance_ids_match, resume_plan,
     map_previous_path, rotate_map_previous,
     map_session_base_dir, map_session_filename, map_session_name,
     open_session_error, slam_restart_complete,
@@ -1121,3 +1123,43 @@ def test_localization_retry_does_not_retry_a_response():
         call_once, total_timeout_sec=20.0, attempt_timeout_sec=3.0, now=clock.now)
     assert (result, err) == ('FAILED_RESULT', None)
     assert timeouts == [3.0]
+
+
+# ── 「続きから再開」（Spec-onsite §2）──
+def test_open_session_resume_is_venue_only():
+    assert open_session_error('VENUE', 'resume', 'venue') is None
+    assert open_session_error('ROUTE', 'resume', 'r1') is not None
+
+
+@pytest.mark.parametrize('saved,current,replaced,dirty,pins_cur,files,match,home,plan', [
+    ('a', 'a', False, False, True, True, True, True, 'continue'),
+    ('a', 'a', False, False, False, False, False, False, 'continue'),  # 持っていれば何も要らない
+    ('a', 'a', True, True, True, True, True, True, 'reopen'),     # 経路の地図等で載せ替えた
+    ('a', 'b', False, False, False, True, True, True, 'reopen'),
+    ('', '', False, False, False, True, True, True, 'reopen'),    # 空同士は同じ地図とみなさない
+    ('a', 'b', False, False, False, False, True, True, 'no_map'),
+    ('a', 'b', False, False, False, True, False, True, 'no_home'),
+    ('a', 'b', False, False, False, True, True, False, 'no_home'),
+    # 持っている未保存の地図（一度も保存していない・保存済みの A より優先）
+    ('', 'b', False, True, True, False, False, False, 'continue'),
+    ('a', 'b', False, True, True, True, False, True, 'continue'),
+    ('a', 'b', False, True, True, True, True, True, 'continue'),
+    # 当たってはいけないもの
+    ('', 'b', True, True, True, False, False, False, 'no_map'),   # 載せ替えた
+    ('a', 'b', True, True, True, True, True, True, 'reopen'),
+    ('', 'b', False, False, True, False, False, False, 'no_map'),  # 中身が無い（空の地図）
+    ('a', 'b', False, False, True, True, True, True, 'reopen'),
+    ('', 'b', False, True, False, False, False, False, 'no_map'),  # ピンは別の地図のもの
+    ('a', 'b', False, True, False, True, True, True, 'reopen'),
+])
+def test_resume_plan(saved, current, replaced, dirty, pins_cur, files, match, home, plan):
+    assert resume_plan(saved, current, replaced, dirty, pins_cur,
+                       files, match, home) == plan
+
+
+def test_graph_reloaded():
+    assert graph_reloaded(1000, 1000)
+    assert graph_reloaded(1000, 1200)
+    assert graph_reloaded(1000, 900)
+    assert not graph_reloaded(1000, 899)
+    assert not graph_reloaded(1000, 10)

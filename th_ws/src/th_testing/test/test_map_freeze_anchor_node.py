@@ -84,7 +84,8 @@ def _patch(slam, monkeypatch, tmp_path):
     monkeypatch.setattr(slam, '_save_occupancy_grid', lambda b: None)
     monkeypatch.setattr(slam, '_serialize', lambda b: None)
     monkeypatch.setattr(slam, '_apply_mapping',
-                        lambda active: (slam._set_active(active), None)[1])
+                        lambda active, timeout_s=None: (
+                            slam._set_active(active), None)[1])
     monkeypatch.setattr(slam_control, 'call_and_wait',
                         lambda *a: (SimpleNamespace(), None))
     monkeypatch.setattr(slam_control, '_find_slam_toolbox_pids', lambda: [424242])
@@ -122,7 +123,15 @@ def test_b_venue_reload_is_opening_then_opened(slam, rec, monkeypatch, tmp_path)
 
 def test_c_failed_deserialize_is_opening_then_unloaded(slam, rec, monkeypatch, tmp_path):
     _patch(slam, monkeypatch, tmp_path)
-    monkeypatch.setattr(slam_control, 'call_and_wait', lambda *a: (None, 'timeout'))
+
+    def fake_call_and_wait(node, client, request, timeout_sec):
+        # #92: 返事の通り道の確かめ（空のファイル名）は通し、本物の deserialize を
+        # 失敗させる（確かめが失敗したときの契機は b 系の試験の担当）。
+        if client is slam._cli_deserialize and request.filename == '':
+            return SimpleNamespace(), None
+        return None, 'timeout'
+
+    monkeypatch.setattr(slam_control, 'call_and_wait', fake_call_and_wait)
     assert _open(slam).success is False
     assert rec.events() == ['opening', 'unloaded']
 

@@ -131,7 +131,7 @@ export function repeatCount(records, rec) {
     && rec.started_at - r.started_at <= FAULT_REPEAT_WINDOW_S).length
 }
 
-// 「解消した異常：LiDAR 途絶（0.1 秒・12:34:56）」＋「ほか N 回」。
+// 「解消した異常：LiDAR 切断（0.1 秒・12:34:56）」＋「ほか N 回」。
 export function resolvedSummary(records, rec = latestResolved(records)) {
   if (!rec) return null
   const others = repeatCount(records, rec)
@@ -144,7 +144,7 @@ export function resolvedSummary(records, rec = latestResolved(records)) {
   }
 }
 
-// ヘッダ：「直近の異常　LiDAR 途絶　12:34:56」（モックアップ abAlert の .al.past）。
+// ヘッダ：「直近の異常　LiDAR 切断　12:34:56」（モックアップ abAlert の .al.past）。
 export function recentFaultText(rec) {
   if (!rec) return null
   return `直近の異常　${faultShortLabel(rec.fault_type)}　${formatClock(rec.started_at)}`

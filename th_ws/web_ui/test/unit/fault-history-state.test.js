@@ -84,13 +84,13 @@ test('「ほか N 回」: 直前 60 秒以内の同種別だけ数える', () =>
   assert.equal(repeatCount(recs, recs[0]), 2)
   const s = resolvedSummary(recs, recs[0])
   assert.equal(s.others, 2)
-  assert.equal(s.label, 'LiDAR 途絶')
+  assert.equal(s.label, 'LiDAR 切断')
   assert.equal(s.duration, '0.1 秒')
 })
 
 test('ヘッダの文言', () => {
   const d = new Date(2026, 9, 12, 12, 34, 56)
-  assert.equal(recentFaultText(rec({ started_at: d.getTime() / 1000 })), '直近の異常　LiDAR 途絶　12:34:56')
+  assert.equal(recentFaultText(rec({ started_at: d.getTime() / 1000 })), '直近の異常　LiDAR 切断　12:34:56')
   assert.equal(recentFaultText(null), null)
 })
 

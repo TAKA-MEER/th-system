@@ -1881,6 +1881,24 @@
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-transit-localize-options.md §3"
   note: "A-24: 最近点との距離の差がこの値以内の点が複数あるときだけ、進行方向と機体の向きの差で途中復帰の点を選ぶ（行きと帰りが重なる経路の前後関係を解く）。0.3 は出発点で P6 の実スキャンで詰める（search_radius_m と同じ扱い）"
 
+- name: replay_end_near_m
+  unit: m
+  class: b
+  status: given
+  value: 1.0
+  consumers: [replay_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-transit.md §4.3"
+  note: "D130: 決まった自己位置が経路の端の点からこの距離以内なら「端にいる」とみなして向きを選ぶ。始点と終点がこの距離以内の経路は端の近い経路（一周・行って戻る）として向きを切り替えない。探し直しで「別の場所」とみなす距離にも使う。1.0 は人が印に置く誤差と推定の誤差を見込んだ仮の値（実機未計測）"
+
+- name: replay_end_margin
+  unit: ratio
+  class: b
+  status: given
+  value: 0.10
+  consumers: [replay_runner]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-transit.md §4.3"
+  note: "D130: 始点側と終点側の探索の一致度 s の差がこれ未満（別の場所）なら「始点側か終点側か確かめてください」を出す。仮の値・実機未計測。合成の地図（雑音 0.02 m・遮蔽 0〜15%）で、形の違う両端は差 0.156 以上、そっくりな両端は 0.000〜0.068、奥行きが 0.4 m 違うだけの両端は 0.077〜0.165 だった"
+
 - name: factor
   unit: null
   class: b
@@ -1970,6 +1988,15 @@
   consumers: [calib_runner, obstacle_limiter]
   spec_ref: "Spec-checks.md §3.5（2026-10-01 ユーザー決定）"
   note: "死角マスクの区間数の上限"
+
+- name: blind_max_range_m
+  unit: m
+  class: b
+  status: given
+  value: 0.7
+  consumers: [lidar_filter, obstacle_limiter, calib_runner]
+  spec_ref: "Spec-safety.md §2.3.1（2026-12-17 ユーザー決定・#30）"
+  note: "死角として除く距離の上限（LiDAR の中心から）。機体の外接円 0.389 m＋余裕 約 0.3 m。柱の縁の偽の点が 0.67 m まで出た 2026-09-09 の実測が根拠（実機で確かめる暫定値）。0 以下なら距離で限らない（今までどおり角度内を全部除く）"
 
 # =========================================================================
 # W-13: 試験場内・人物追跡の挙動値（names §7.2・§7.3）
@@ -2194,6 +2221,15 @@
   spec_ref: "DetailedDesign-names.md §7.6"
   note: "OPCHECK の LiDAR 死角マスクのズレ許容。1 フレーム推定が blind_angle_ranges とどれだけずれていいか。measure_blind_sectors.py の MARGIN と同じ 5.0"
 
+- name: opcheck_blind_near_m
+  unit: m
+  class: b
+  status: given
+  value: 0.45
+  consumers: [opcheck_runner, opcheck_auto, params_audit]
+  spec_ref: "Spec-checks.md §2.4（2026-12-17 ユーザー決定・#30）/ DetailedDesign-names.md §7.6"
+  note: "OPCHECK の LiDAR 点検で写り込みとみなす距離（LiDAR の中心から）。機体の外接円のすぐ外まで。校正（calib_runner）は BLIND_NEAR_M=0.6 のまま"
+
 - name: opcheck_scan_coverage_gap_deg
   unit: deg
   class: b
@@ -2209,9 +2245,11 @@
 # 実測値ではない（measured と偽らない）。値の変更は別作業。
 # 時間は _ms の整数（registry の慣行。rclpy は INTEGER↔DOUBLE を変換しない）、
 # 回数は整数。decision-1・2026-10-06。
-# check_core.py の BLIND_NEAR_M / BLIND_MIN_RUN_DEG は registry 化しない
-# （docstring の「registry に持つまでもない校正時の内部定数」の方針を尊重。
-# measure_blind_sectors.py の NEAR_M・MARGIN と合わせ三重管理になっている）。
+# check_core.py の BLIND_MIN_RUN_DEG は registry 化しない（docstring の
+# 「registry に持つまでもない校正時の内部定数」の方針を尊重。
+# opcheck_blind_near_m は #30 で registry 行にした（0.45。校正の
+# calib_runner は BLIND_NEAR_M=0.6 のまま。measure_blind_sectors.py の
+# NEAR_M=0.6・MARGIN=5.0 と合わせて使い分ける）。
 # =========================================================================
 
 - name: opcheck_estop_stale_ms
