@@ -30,10 +30,10 @@ def reorder_panels(pins: list, order_ids: list) -> tuple:
     seen = set()
     for pid in order_ids:
         if pid in seen:
-            return None, f"順番に重複があります: {pid}"
+            return None, "順番に重複があります"
         seen.add(pid)
         if pid not in panels:
-            return None, f"配電盤ピンが見つかりません: {pid}"
+            return None, "地点のピンが見つかりません"
     ordered = [panels[pid] for pid in order_ids]
     ordered += [p for p in pins
                 if p.get("kind") == "PANEL" and p.get("id", "") not in seen]
@@ -54,10 +54,10 @@ def move_panel(pins: list, pin_id: str, move: int) -> tuple:
         return None, f"move は -1（前へ）か 1（後ろへ）です: {move}"
     ids = panel_ids(pins)
     if pin_id not in ids:
-        return None, f"配電盤ピンが見つかりません: {pin_id}"
+        return None, "地点のピンが見つかりません"
     i = ids.index(pin_id)
     j = i + move
     if j < 0 or j >= len(ids):
-        return None, "端の配電盤はそれ以上動かせません"
+        return None, "端の地点はそれ以上動かせません"
     ids[i], ids[j] = ids[j], ids[i]
     return reorder_panels(pins, ids)
