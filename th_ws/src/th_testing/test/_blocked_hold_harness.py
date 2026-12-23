@@ -204,6 +204,8 @@ class BlockedHoldBase(unittest.TestCase):
         self.follow_goals: list[list[tuple[float, float]]] = []  # 経路xy列
         self.follow_cancel_count = 0
         self.follow_open = 0  # 実行中のゴール数（accept 済・未 return）
+        self.open_ends: list[tuple[float, float]] = []  # 実行中のゴールの終点
+        self.follow_requests = 0  # 届いた依頼の数（accept の遅延の前に数える）
         # 代役の振る舞い切替
         self.compute_mode = 'success'  # 'success' | 'fail'(空経路)
         self.follow_mode = 'run'       # 'run'(cancelまで保持) | 'abort'
@@ -422,6 +424,8 @@ class BlockedHoldBase(unittest.TestCase):
         return ComputePathToPose.Result(path=path)
 
     def _on_follow_goal(self, _goal_req):
+        with self._lock:
+            self.follow_requests += 1
         time.sleep(self.follow_accept_delay_s)
         return GoalResponse.ACCEPT
 
@@ -437,11 +441,14 @@ class BlockedHoldBase(unittest.TestCase):
                  for p in goal_handle.request.path.poses])
             self.follow_open += 1
             self.follow_times.append(time.monotonic())
+            end = self.follow_goals[-1][-1]
+            self.open_ends.append(end)
         try:
             return self._exec_follow_body(goal_handle)
         finally:
             with self._lock:
                 self.follow_open -= 1
+                self.open_ends.remove(end)
 
     def _exec_follow_body(self, goal_handle):
         def _wait_cancel(deadline: float) -> bool:

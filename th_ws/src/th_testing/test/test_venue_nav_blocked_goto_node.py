@@ -267,6 +267,57 @@ class TestVenueNavBlockedGoto(BlockedHoldBase):
         self._sleep(1.0)
         self.assertEqual(self._mode_state(), ('PANEL_NAV', 'NAV'))
 
+    # ── 受け付け待ちの残り再送（プローブ）を残さない ───────
+    def _probe_in_flight(self):
+        """p1 へ向かって塞がれ、空いて残り再送を出したが受け付けがまだ返らない状態。"""
+        n = self._blocked_toward_p1()
+        with self._lock:
+            self.follow_accept_delay_s = 3.0
+            r0 = self.follow_requests
+        self.set_obstacle(None)
+        self.assertTrue(
+            self._wait_count(lambda: self.follow_requests, r0 + 1, timeout=10.0),
+            '残り再送が出ない')
+        with self._lock:
+            self.follow_accept_delay_s = 0.0   # 次の依頼はすぐ受け付ける
+        self.assertEqual(self._mode_state(), ('PANEL_NAV', 'BLOCKED'))
+        return n
+
+    def _assert_only_open(self, end):
+        self._sleep(4.0)   # 遅れた受け付けと、その取り消しを待つ
+        with self._lock:
+            ends = list(self.open_ends)
+        self.assertEqual(len(ends), 1, f'走っているゴール {ends}')
+        self.assertAlmostEqual(ends[0][0], end[0], delta=0.05)
+        self.assertAlmostEqual(ends[0][1], end[1], delta=0.05)
+        self.assertEqual(self._mode_state(), ('PANEL_NAV', 'NAV'))
+
+    def test_late_accept_of_old_goal_is_cancelled(self):
+        self._probe_in_flight()
+        self.assertTrue(self._raw_select_pin(_PIN2_ID).success)
+        self._goto('PANEL')
+        self._assert_only_open(_P2)
+
+    def test_reroute_drops_probe_waiting_for_accept(self):
+        self._probe_in_flight()
+        self._reroute()
+        self._assert_only_open(_P1)
+
+    def test_late_blocked_event_before_reroute_is_dropped(self):
+        n = self._blocked_toward_p1()
+        self._sleep(5.5)   # 前の入れ替えの通番の期限を越える
+        self.compute_path = [(0.0, 0.0), (0.0, 1.5), (3.0, 1.5), (3.0, 0.0)]
+        self._reroute()
+        self._assert_runs('PANEL_NAV', n, _P1, hold=0.5)
+        # 引き直しの前に venue が出した evt.blocked が、いま届いた形。
+        ev = StateEvent()
+        ev.event = 'evt.blocked'
+        ev.source_node = 'venue_navigator'
+        ev.arg_json = '{"reason": "compute_failed"}'
+        self.pub_event.publish(ev)
+        self._sleep(1.0)
+        self.assertEqual(self._mode_state(), ('PANEL_NAV', 'NAV'))
+
     # ── 同じ行き先・別の道を探す ─────────────────────────
     def _same_panel(self):
         self.assertTrue(self._raw_select_pin(_PIN_ID).success)
