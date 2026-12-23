@@ -534,10 +534,13 @@ class PinRegistrar(Node):
         self._map_instance_id = msg.instance_id   # 次にピンを保存するときの世代
         pw = self._pending_warn
         if pw is not None and pw['map_instance_id'] != msg.instance_id:
-            if pw['via'] == 'two_point':
-                self._abort_two_point('地図の世代が変わった')
-            else:
-                self._drop_superseded_warning('地図の世代が変わった')
+            self._drop_superseded_warning('地図の世代が変わった')
+        # 2 点指示は、判断待ちでも①を押しただけでも、座標が前の地図のものになる。
+        # SUMMON は登録ではないので対象にしない。
+        first_point = (self._accepting and self._p1 is not None
+                       and self._kind != 'SUMMON')
+        if first_point or (pw is not None and pw['via'] == 'two_point'):
+            self._abort_two_point('地図の世代が変わった')
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
     def _min_clearance_for(self, kind):
@@ -637,7 +640,7 @@ class PinRegistrar(Node):
         return self._mode is None or (self._mode, self._state) == ('PREP', 'REGISTER')
 
     def _abort_two_point(self, why):
-        """2 点指示の判断待ちを登録ごと打ち切り、FSM も REGISTER から出す。"""
+        """2 点指示の登録を打ち切り、FSM も REGISTER から出す。"""
         self.get_logger().warn(f'2 点指示の登録を打ち切った（{why}）')
         self._accepting = False
         self._p1 = None
@@ -650,7 +653,7 @@ class PinRegistrar(Node):
         """非常停止・手押しの間は FSM が受けないので、REGISTER に戻るまで持っておく。"""
         if self._in_register():
             self._emit_event('evt.register_rejected',
-                             json.dumps({'reason': 'venue_not_loaded'}))
+                             json.dumps({'reason': 'map_changed'}))
 
     def _drop_superseded_warning(self, why):
         """別の登録・登録し直しや割り込みで、判断待ちを捨てる。

@@ -13,7 +13,7 @@ PREP/REGISTER で ui.cancel を送ると、ピンを立てずに PREP/MAPPING �
 変異: transitions.yaml の T-PREP-21 を消す → a が赤（ui.cancel が拒否される）／
 T-PREP-21 の reject_register を外す → a が赤（2 点目が受け付けられる）。
 
-d〜j: 壁の警告の判断待ち（2 点指示）が古いまま残らないこと。壁は x >= 3.0 の地図を流し、
+d〜j: 壁の警告の判断待ち（2 点指示）が古いまま残らないこと。k〜m は①だけ押した段階の地図の世代。壁は x >= 3.0 の地図を流し、
 ①を (2.8, 0) に記録して警告を出す（他の試験の (1, 0) は壁から遠い）。
 """
 import json
@@ -365,7 +365,7 @@ class TestPrepRegisterCancel(unittest.TestCase):
         self._spin(0.5)
         rejected = [g.get('detail') for g in self._guides
                     if g.get('key') == 'register_rejected']
-        assert rejected == ['venue_not_loaded'], self._guides
+        assert rejected == ['map_changed'], self._guides
 
     def test_g_map_generation_change_rejects_register(self):
         self._session('two-g1')
@@ -394,6 +394,59 @@ class TestPrepRegisterCancel(unittest.TestCase):
         assert self._wait('PREP', 'REGISTER'), self._ms()
         self._spin(2.0)
         assert self._ms() == ('PREP', 'REGISTER'), self._ms()
+
+    # ── ①だけ押した段階の地図の世代 ──
+    def _first_point_only(self, instance_id):
+        self._session(instance_id)
+        self._publish_wall_map()
+        self._start_register()
+        self._spin(0.5)
+
+    def _assert_still_registering(self):
+        assert self._ms() == ('PREP', 'REGISTER'), f'打ち切った ({self._ms()})'
+        assert not self._guides or all(g.get('key') != 'register_rejected'
+                                       for g in self._guides), self._guides
+
+    def test_k_map_change_after_first_point_rejects_register(self):
+        before = self._home_xs()
+        self._first_point_only('two-k1')
+        self._session('two-k1')   # 同じ世代の知らせでは打ち切らない
+        self._assert_still_registering()
+        self._session('two-k2')
+        self._assert_venue_rejection()
+        self._person(2.0, 0.0)
+        res = self._press(2)
+        assert res.reject_reason_key == 'no_pending', res.reject_reason_key
+        self._spin(1.0)
+        assert self._home_xs() == before
+
+    def test_l_map_change_after_first_point_during_estop(self):
+        self._first_point_only('two-l1')
+        res = self._trigger('ui.estop.press')
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('ESTOP', 'NONE'), self._ms()
+        self._spin(0.5)
+        self._session('two-l2')
+        assert self._ms() == ('ESTOP', 'NONE')
+        res = self._trigger('ui.resume_yes')
+        assert res.accepted, res.reject_reason_key
+        self._assert_venue_rejection()
+
+    def test_m_map_change_before_first_point_keeps_register(self):
+        self._session('two-m1')
+        self._publish_wall_map()
+        self._person(1.0, 0.0)
+        res = self._trigger('ui.register', {'kind': 'HOME'})
+        assert res.accepted, res.reject_reason_key
+        assert self._wait('PREP', 'REGISTER'), self._ms()
+        self._spin(0.5)
+        self._session('two-m2')
+        self._assert_still_registering()
+        assert self._press(1).accepted
+        self._person(2.0, 0.0)
+        res = self._press(2)
+        assert res.accepted and res.reject_reason_key == '', res.reject_reason_key
+        assert self._wait('PREP', 'MAPPING'), self._ms()
 
     def test_i_rejected_second_press_drops_pending(self):
         self._hold_warning()

@@ -209,8 +209,9 @@ def two_point_pose(p1: tuple[float, float], p2: tuple[float, float]) -> Pose2D:
 新しい登録（いまの姿勢・地図タップ）の判断待ちも、同じ条件で取り下げる（前の地図の座標で登録しないため）。
 2 点指示の判断待ちは FSM が `REGISTER` で待っているので、条件が違う。
 `PREP/REGISTER` を出たら取り下げる（非常停止・手押しの間は「はい」で戻るので残し、この間の 3 択は失敗を返す）。
-会場地図の世代が変わったら取り下げ、`evt.register_rejected`（`venue_not_loaded`）で FSM も `REGISTER` から出す
+会場地図の世代が変わったら取り下げ、`evt.register_rejected`（`map_changed`）で FSM も `REGISTER` から出す
 （非常停止・手押しの間は、`REGISTER` に戻ってから出す）。
+判断待ちが無くても、登録で①を記録した後に世代が変わったら、①を捨てて同じように打ち切る（①を押す前は打ち切らない）。
 2 点指示の判断待ちがある間の登録し直しは拒否する（FSM が `REGISTER` で待っているため、上書きしない）。
 
 `pin_store.py` は `PinList` ⇄ `pins.yaml` の相互変換だけを持つ純粋モジュール。

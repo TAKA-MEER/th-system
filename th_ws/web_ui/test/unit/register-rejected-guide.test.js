@@ -26,7 +26,7 @@ function registrarReasonKeys() {
 test('pin_registrar が出す理由キーを読めている（読み取り自体の壊れを検出）', () => {
   const keys = registrarReasonKeys()
   for (const k of ['target_lost', 'low_confidence', 'no_target', 'no_map_tf',
-    'two_point_too_close', 'pin_close_to_wall_cancelled']) {
+    'two_point_too_close', 'pin_close_to_wall_cancelled', 'map_changed']) {
     assert.ok(keys.has(k), `${k} を pin_registrar.py から拾えていない`)
   }
 })
@@ -48,6 +48,11 @@ test('理由つきの帯は「登録できませんでした（理由）」', ()
   assert.equal(guideText('register_rejected', 'target_lost'),
     `${GUIDES.register_rejected}（${REJECT_REASONS.target_lost}）`)
   assert.match(guideText('register_rejected', 'two_point_too_close'), /人がほとんど動いていません/)
+})
+
+test('地図が変わったときは、登録し直すように伝える', () => {
+  assert.equal(guideText('register_rejected', 'map_changed'),
+    `${GUIDES.register_rejected}（地図が変わりました。もう一度登録してください）`)
 })
 
 test('two_point_too_close は動くのが人だと分かる', () => {
