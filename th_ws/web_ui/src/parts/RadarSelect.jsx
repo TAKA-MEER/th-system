@@ -37,6 +37,7 @@ import {
   radarRangeForPinch, radarRingDistances, radarToSvg, radarViewBox,
   readRadarRange, roundRadarRange, writeRadarRange,
 } from './radarGeometry.js'
+import HelpTip from './HelpTip.jsx'
 import { TargetGhostContext } from '../shell/targetGhost.js'
 import { MAP_GO, MAP_PIN, MAP_PIN_EDGE } from './mapColors.js'
 
@@ -133,6 +134,7 @@ export default function RadarSelect({
 
   return (
     <div className="card radar-card">
+      <HelpTip helpKey="s10-radar" flat>
       <svg
         className="radar"
         viewBox={viewBox}
@@ -287,7 +289,9 @@ export default function RadarSelect({
           </text>
         </g>
       </svg>
+      </HelpTip>
       {/* 表示範囲のスライダ。レーダーの区画の下端に置く（右列も骨組みも動かさない）。 */}
+      <HelpTip helpKey="s10-range" flat>
       <div
         className="rv-range"
         data-testid="radar-range"
@@ -308,6 +312,7 @@ export default function RadarSelect({
         />
         <span className="rv-range-value" data-testid="radar-range-value">{rangeLabel}</span>
       </div>
+      </HelpTip>
     </div>
   )
 }

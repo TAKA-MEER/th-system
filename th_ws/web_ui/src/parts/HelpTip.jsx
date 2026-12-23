@@ -101,7 +101,8 @@ export default function HelpTip({ helpKey, flat = false, children }) {
           open('touch')
         }, HELP_DELAY_MS)
       }}
-      onPointerMove={(e) => {
+      // 中の部品が伝わりを止めても（レーダーの表示範囲のスライダ）指の動きを見落とさない
+      onPointerMoveCapture={(e) => {
         const p = pressRef.current
         if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HELP_MOVE_PX) clearTimer()
       }}

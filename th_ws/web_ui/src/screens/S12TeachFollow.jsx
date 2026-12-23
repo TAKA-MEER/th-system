@@ -184,7 +184,6 @@ export default function S12TeachFollow({ onFinish }) {
                     ? S10_RADAR_CAP(selectedIndex + 1, typeof personTargets?.confidence === 'number' ? Math.round(personTargets.confidence * 100) : null)
                     : <b className="warn">{S10_NO_TARGET}</b>}
                 </span>
-                <HelpTip helpKey="s10-radar" flat>
                 <RadarSelect
                   candidates={candidates}
                   selectedIndex={selectedIndex}
@@ -195,7 +194,6 @@ export default function S12TeachFollow({ onFinish }) {
                   scanPoints={scanPoints}
                   pathPoints={followPath}
                 />
-                </HelpTip>
               </div>
             </div>
             {/* モックアップでは入口では小地図を出さない。地図は経路選択で作り直すため。 */}

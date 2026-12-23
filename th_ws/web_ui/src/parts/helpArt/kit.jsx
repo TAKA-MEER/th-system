@@ -44,7 +44,7 @@ export function Robot({ x = 0, y = 0, r = 0, k = 1 }) {
     <At x={x} y={y} r={r} k={k}>
       <rect x="-24" y="-24" width="48" height="48" rx="5.5" fill={MAP_PIN_EDGE} stroke={MAP_PIN} strokeWidth="2" />
       <rect x="-19.5" y="-19.5" width="39" height="39" rx="3" fill={ROBOT_FILL} />
-      <path d="M14 0L-9.5 -12.5V12.5Z" fill={MAP_PIN_EDGE} />
+      <path d="M15.4 0L-12 11L-5.3 0L-12 -11Z" fill={MAP_PIN_EDGE} />
     </At>
   )
 }

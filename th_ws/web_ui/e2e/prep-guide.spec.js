@@ -55,6 +55,8 @@ async function problems(page) {
     const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
     parts.forEach((e, i) => {
       const r = R(e)
+      const ok = e.querySelector?.('.pg-ok') // ✓ は番号の字に重ねない
+      if (ok && R(ok).left < r.left + r.width * 0.6) out.push('✓ が番号の字に重なる')
       if (r.left < pg.left - 1 || r.right > pg.right + 1 || r.top < pg.top - 1 || r.bottom > pg.bottom + 1) out.push(`${e.className || e.tagName} が枠の外`)
       if (!e.matches('.pg-art, .pg-n') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push(`${e.className || e.tagName} の字が切れる`)
       parts.slice(i + 1).forEach((o) => { if (hit(r, R(o))) out.push(`${e.className} と ${o.className} が重なる`) })
@@ -230,6 +232,7 @@ test('入口から閉じるまで。押しただけ・失敗の応答では進�
     await expect(page.getByTestId('s20-order-band')).toHaveCount(0)
   }
   await order(false)
+  await page.waitForTimeout(200)
   await expectStep(page, 3)
   await order(true)
   await expectStep(page, 4)
@@ -243,10 +246,14 @@ test('入口から閉じるまで。押しただけ・失敗の応答では進�
   await expectStep(page, 4)
   expect(await doneSteps(page)).toEqual([1, 2, 3])
   // 失敗のあとの、保存と関係ない知らせでは済みにならない
+  await setState(page, { unsaved: [] })
   await set(page, '__thSetTestMapSession', VENUE({ dirty: false }))
+  await page.waitForTimeout(200)
   expect(await doneSteps(page)).toEqual([1, 2, 3])
+  await setState(page, {})
 
   await save.click()
+  await page.waitForTimeout(200)
   expect(await doneSteps(page)).toEqual([1, 2, 3])
   await set(page, '__thSetTestMapSession', VENUE({ dirty: false }))
   await setState(page, { state: 'SAVED', unsaved: [] })
@@ -283,6 +290,17 @@ test('番号で先へも前へも移れ、読み込み直しても続きから�
   await expectStep(page, 3)
   expect(await doneSteps(page)).toEqual([1, 2])
   expect(await page.evaluate(() => (window.__thOnsiteServiceCalls ?? []).length)).toBe(0)
+})
+
+test('ピンが届く前の空では戻さず、受け取った一覧が空になったら 1 に戻す', async ({ page }) => {
+  await open(page, { step: 3, seed: { __thTestOnsitePins: undefined } })
+  await page.waitForTimeout(200)
+  await expectStep(page, 3)
+  await setPins(page, PINS)
+  expect(await doneSteps(page)).toEqual([1, 2])
+  await setPins(page, [])
+  await expectStep(page, 1)
+  await expect(page.getByTestId('prep-guide-2')).not.toHaveClass(/done/)
 })
 
 test('「×」でやめる。続きから再開の入口では、そのボタンを示す', async ({ page }) => {

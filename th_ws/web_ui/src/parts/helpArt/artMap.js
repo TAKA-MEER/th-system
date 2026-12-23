@@ -22,7 +22,7 @@ export const HELP_ART = {
   's20-return-home': 'ret', 's20-pin-rename': 'rename', 's20-pin-reregister': 'reregister', 's20-pin-delete': 'pinDelete',
   's20-pin-prev': 'orderPrev', 's20-pin-next': 'orderNext', 's20-pin-close': 'closeCard',
 
-  's10-distance': 'distance', 's10-radar': 'radar', 's12-map': 'swap', 's12-new-start': 'teachFollow', 's12-reselect': 'overwrite',
+  's10-distance': 'distance', 's10-radar': 'radar', 's10-range': 'range', 's12-map': 'swap', 's12-new-start': 'teachFollow', 's12-reselect': 'overwrite',
   's11-gauge': 'gauge', 's11-surround': 'surround', 's13-new-start': 'teachManual', 's13-reselect': 'overwrite',
 
   's30-back': 'checkEnd', 's30-confirm': 'check', 's30-abort': 'checkStop', 's30-goto': 'toFix', 's30-motor': 'motor',

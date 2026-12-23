@@ -46,6 +46,22 @@ test.describe('指', () => {
     await expect(pops(page)).toHaveCount(0)
   })
 
+  test('レーダーの表示範囲のスライダを動かしている間は、説明を出さない', async ({ page }) => {
+    await open(page, 'S10', 'FOLLOW', 'SELECT')
+    const f = await finger(page)
+    const slider = page.getByTestId('radar-range-slider')
+    const c = await center(slider)
+    await f.down(slider)
+    await f.move({ x: c.x + 40, y: c.y })
+    await page.clock.runFor(2500)
+    await expect(pops(page)).toHaveCount(0)
+    await f.up()
+    await f.down(slider)
+    await page.clock.runFor(2100)
+    await expect(page.getByTestId('help-s10-range')).toBeVisible()
+    await f.up()
+  })
+
   test('2.1 秒で説明が出て、指を離してもボタンは押されない。次のタップは効く', async ({ page }) => {
     await openS13(page)
     const f = await finger(page)

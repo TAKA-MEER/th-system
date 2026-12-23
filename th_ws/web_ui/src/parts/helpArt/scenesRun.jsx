@@ -173,6 +173,16 @@ export const RUN = {
       <A c="s2"><circle cx="285" cy="82" r="18" fill={PAPER} stroke={INK} strokeWidth="5" /><circle cx="285" cy="82" r="29" fill="none" stroke={INK} strokeWidth="4" /></A><Robot x={201} y={162} r={-90} k={1.1} />
     </>
   ),
+  range: () => {
+    const view = (r, k) => (
+      <>
+        <g fill="none" stroke={SOFT} strokeWidth="3"><circle cx="201" cy="82" r={r} /><circle cx="201" cy="82" r={2 * r} /></g>
+        <circle cx={201 + 1.2 * r} cy={82 - 0.5 * r} r={15 * k} fill={INK} /><Robot x={201} y={82} r={-90} k={k} />
+      </>
+    )
+    const bar = (x) => <><path d="M90 178H312" stroke={SOFT} strokeWidth="8" strokeLinecap="round" /><circle cx={x} cy="178" r="13" fill={INK} /></>
+    return <><A c="h2">{view(56, 0.95)}{bar(130)}</A><A c="s2">{view(30, 0.5)}{bar(272)}</A></>
+  },
   swap: () => {
     const map = (x, y, k) => <At x={x} y={y} k={k}><rect width="100" height="72" fill={MAP_FREE} stroke={MAP_OCCUPIED} strokeWidth="5" /><path d="M16 56L44 22L82 48" stroke={MAP_GO} strokeWidth="4.5" fill="none" /></At>
     const radar = (x, y, k) => (
