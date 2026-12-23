@@ -156,6 +156,24 @@ test('ほかの赤が消えて機体の非常停止ボタンだけが残った�
     ['red', 'red', null, null, null])
 })
 
+test('故障の赤が鳴っている最中に機体の非常停止ボタンが加わっても、音を重ねない', () => {
+  const fault = [red('LIDAR_LOST')]
+  const both = [...fault, ...hwItems]
+  const r = stepBandSound(initialBandSound(), { nowMs: 0, items: fault, ready: true })
+  assert.equal(r.play, 'red')
+  assert.ok(100 < toneMs(TONE_SPECS.red))
+  const r2 = stepBandSound(r.state, { nowMs: 100, items: both, ready: true })
+  assert.equal(r2.play, null)
+})
+
+test('赤の音の途中で加わった機体の非常停止ボタンは、故障が消えても鳴らし直さない', () => {
+  const fault = [red('LIDAR_LOST')]
+  const both = [...fault, ...hwItems]
+  const afterTone = toneMs(TONE_SPECS.red) + 100
+  assert.deepEqual(run([[0, fault], [100, both], [afterTone, hwItems], [afterTone + 10000, hwItems]]),
+    ['red', null, null, null])
+})
+
 test('機体の非常停止ボタンを離して押し直すと、また 1 回鳴らす', () => {
   assert.deepEqual(run([[0, hwItems], [10000, hwItems], [11000, []], [12000, hwItems], [22000, hwItems]]),
     ['red', null, null, 'red', null])
