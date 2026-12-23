@@ -53,12 +53,12 @@ test('走行中で問題が無ければ帯を出さない', async ({ page }) => 
 // 出ない」。venue_navigator が Nav2 の経路計画に失敗すると state だけ BLOCKED
 // になる（mode はそのまま。attributes[mode].run_state と一致しないので走行状態
 // ゲートで弾かれ、帯どころか状態欄にも英語の生トークンしか出ていなかった）。
-test('経路が塞がれた（BLOCKED）ときは W-5 の窓が説明するので帯を二重に出さない', async ({ page }) => {
+test('経路が塞がれた（BLOCKED）ときは帯の塞がれの知らせだけで、停止理由を重ねない', async ({ page }) => {
   await gotoScreen(page, 'S21', {
     mode: 'PANEL_NAV', state: 'BLOCKED', zone: 'OUT', speed_limit: 'v_slow',
   })
-  await expect(page.getByTestId('s21-blocked')).toBeVisible()
-  await expect(page.locator(STOP_ITEM)).toHaveCount(0)
+  await expect(page.locator('[data-testid="band-item"][data-key="path_blocked"]')).toBeVisible()
+  await expect(page.getByTestId('band-item')).toHaveCount(1)
 })
 
 test('非常停止中は W-1 の窓が説明するので帯を二重に出さない', async ({ page }) => {

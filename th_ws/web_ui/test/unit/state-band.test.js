@@ -103,10 +103,40 @@ test('黄: 止まっている理由は名前＋次にすること。fault は赤
   assert.equal(stateBandItems({ stopReasonKey: 'obstacle' })[0].name, '前に障害物があります')
   assert.equal(stateBandItems({ stopReasonKey: 'obstacle' })[0].next, 'どけるか、向きを変える')
   assert.deepEqual(stateBandItems({ stopReasonKey: 'fault' }), [])
-  // W-1・S-21 の W-5 が出ている間は出さない
+  // W-1 が出ている間は出さない
   assert.deepEqual(stateBandItems({ stopReasonKey: 'obstacle', w1Active: true }), [])
-  assert.deepEqual(stateBandItems({ stopReasonKey: 'blocked', screenId: 'S-21', stateName: 'BLOCKED' }), [])
-  assert.equal(stateBandItems({ stopReasonKey: 'blocked', screenId: 'S-20', stateName: 'BLOCKED' }).length, 1)
+})
+
+// D136: 経路が塞がれた知らせ
+const BLOCKED = { button: true, enabled: true, searching: false, noPath: false, error: null }
+
+test('塞がれ: 黄の 1 件。時間は items に入れない', () => {
+  const [it, ...rest] = stateBandItems({ blocked: BLOCKED })
+  assert.deepEqual(rest, [])
+  assert.equal(it.key, 'path_blocked')
+  assert.equal(it.tone, 'yellow')
+  assert.equal(it.name, '経路が塞がれています')
+  assert.equal(it.next, '物をどける　空けば自動で続きを走ります')
+  assert.deepEqual(it.blocked, { button: true, enabled: true, searching: false })
+  assert.doesNotMatch(JSON.stringify(it), /秒/)
+})
+
+test('塞がれ: 同じことを言う停止理由は重ねない。ほかの理由は残す', () => {
+  for (const stopReasonKey of ['obstacle', 'blocked']) {
+    assert.deepEqual(keys(stateBandItems({ blocked: BLOCKED, stopReasonKey })), ['path_blocked'])
+  }
+  assert.deepEqual(keys(stateBandItems({ blocked: BLOCKED, stopReasonKey: 'presence' })), ['path_blocked', 'presence'])
+})
+
+test('塞がれ: 2 行目は 探している／別の道なし／拒否の理由 で替わる', () => {
+  const next = (b) => stateBandItems({ blocked: { ...BLOCKED, ...b } })[0].next
+  assert.equal(next({ searching: true }), '別の道を探しています')
+  assert.equal(next({ noPath: true }), '別の道は見つかりませんでした　空けば自動で続きを走ります')
+  assert.equal(next({ error: '理由X', noPath: true }), '理由X')
+})
+
+test('塞がれ: 通信が切れている間は通信断だけ', () => {
+  assert.deepEqual(keys(stateBandItems({ stale: true, blocked: BLOCKED })), ['stale'])
 })
 
 test('黄の案内は帯に出る。帯に移さないものは出さない', () => {
@@ -252,4 +282,23 @@ test('見失いの 2 種は、次にすることの短い形を持つ', () => {
   }
   assert.equal(stateBandItems({ targetLost: true })[0].nextShort, '立ってほしい位置に立つ')
   assert.equal(stateBandItems({ activeFaultTypes: ['LIDAR_LOST'] })[0].nextShort, '')
+})
+
+test('「？」の一言は 5 秒だけ、機体からの知らせの後ろに出す（§3.3.6）', () => {
+  const hint = { shownAtMs: 1000, enabled: true }
+  const keys = (input) => stateBandItems(input).map((i) => i.key)
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint }), ['help_hint'])
+  assert.deepEqual(keys({ nowMs: 5999, helpHint: hint }), ['help_hint'])
+  assert.deepEqual(keys({ nowMs: 6000, helpHint: hint }), [])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, stopReasonKey: 'obstacle' }), ['obstacle', 'help_hint'])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, activeFaultTypes: ['LIDAR_LOST'] }), ['LIDAR_LOST', 'help_hint'])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, stale: true }), ['stale', 'help_hint'])
+  assert.deepEqual(keys({ nowMs: 1000, helpHint: hint, autoBrakeOff: true }), ['auto_brake_off', 'help_hint'])
+  assert.notEqual(stateBandItems({ nowMs: 1000, helpHint: { shownAtMs: 1000, enabled: false } })[0].name,
+    stateBandItems({ nowMs: 1000, helpHint: hint })[0].name)
+  // 直近の異常の表示を消さない・鳴らさない（白で ✓ なし）・時計で消える
+  const [only] = stateBandItems({ nowMs: 1000, helpHint: hint })
+  assert.equal(hasNotices([only]), false)
+  assert.deepEqual([only.tone, only.icon], ['white', ''])
+  assert.equal(nextBandExpiryMs({ nowMs: 1000, helpHint: hint }), 6000)
 })

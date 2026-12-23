@@ -212,10 +212,12 @@ const TWO = {
 }
 
 // UIR-F2（D106）: モックアップの .radar.big.full と同じく、主表示の内側 12 px の白い区画いっぱい（枠 1 を含めて 26 px 小さい）
+// 2026-12-18: 区画の下端に表示範囲スライダの帯が入るため、区画いっぱいを測るのは
+// SVG ではなく区画そのもの（SVG＋スライダ帯で区画を満たす）。
 test('S-10: レーダーは主表示（右列を除く本文）の内側 12 px の区画いっぱい', async ({ page }) => {
   await openS10(page, { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true })
   const main = await page.locator('[data-pos="main"]').boundingBox()
-  const radar = await page.getByTestId('radar').boundingBox()
+  const radar = await page.locator('.radar-full').boundingBox()
   expect(radar.width, 'レーダーの幅が主表示の区画いっぱいでない').toBeGreaterThanOrEqual(main.width - 28)
   expect(radar.height, 'レーダーの高さが主表示の区画いっぱいでない').toBeGreaterThanOrEqual(main.height - 28)
   const vh = page.viewportSize().height
@@ -241,10 +243,10 @@ test('S-10: レーダーの色。候補は灰の丸＋番号、選んだ人は�
   expect(sel, '選んだ人が反転（濃い地）でない').toBe('rgb(26, 26, 26)')
   await expect(page.locator('[data-testid="radar-cand-0"] .rv-num')).toHaveText('1')
   await expect(page.locator('[data-testid="radar-cand-1"] .rv-num')).toHaveText('2')
-  const heading = await page.locator('[data-testid="radar-heading"] polygon').evaluate((e) => getComputedStyle(e).fill)
-  expect(heading, '機体の三角が進むの色（緑）でない').toMatch(/^rgb\(\d+, \d+, \d+\)$/)
+  const heading = await page.locator('[data-testid="radar-heading"] rect').last().evaluate((e) => getComputedStyle(e).fill)
+  expect(heading, '機体の塗りが緑でない').toMatch(/^rgb\(\d+, \d+, \d+\)$/)
   const [r, g, b] = heading.match(/\d+/g).map(Number)
-  expect(g, '機体の三角が緑でない').toBeGreaterThan(r)
+  expect(g, '機体の塗りが緑でない').toBeGreaterThan(r)
   expect(g).toBeGreaterThan(b)
   const html = await page.getByTestId('radar').evaluate((e) => e.outerHTML.toLowerCase())
   expect(html, '青（旧: #90caf9・#245089）が残っている').not.toMatch(/90caf9|245089/)

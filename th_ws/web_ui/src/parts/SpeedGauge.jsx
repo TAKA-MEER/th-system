@@ -14,6 +14,7 @@ import {
 } from '../i18n/screens.js'
 import { latestSpeed, history5, limitOf, slowCutOf, gapOf } from './surroundGeom.js'
 import SignedSpeed from './SignedSpeed.jsx'
+import RobotMark from './RobotMark.jsx'
 import { radToDeg } from './angleUnit.js'
 
 const W = 360 // 帯と線の幅（viewBox）
@@ -119,10 +120,9 @@ export default function SpeedGauge({
           <path d={`M14 ${H / 2 + sg * (16 + 0.5 * MM)}H46`} strokeWidth="2" />
         </g>
       )}
-      <rect x="14" y={H / 2 - 16} width="32" height="32" rx="3" fill="#e8f5e9" stroke="#2e7d32" strokeWidth="2" />
+      <g transform={`translate(30 ${H / 2}) rotate(-90)`} data-testid="gauge-robot"><RobotMark half={16} /></g>
       <rect x="6" y={H / 2 - 12} width="7" height="24" rx="2" fill="var(--tx)" />
       <rect x="47" y={H / 2 - 12} width="7" height="24" rx="2" fill="var(--tx)" />
-      <path d={`M24 ${H / 2 + 6}L30 ${H / 2 - 8}L36 ${H / 2 + 6}Z`} fill="#2e7d32" />
     </svg>
   )
 

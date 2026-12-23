@@ -43,7 +43,8 @@ from sensor_msgs.msg import LaserScan
 import tf2_ros
 
 from geometry_msgs.msg import Twist
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
+from geometry_msgs.msg import PoseStamped
 from th_system_msgs.msg import (PersonTargets, RouteStatus, StateEffect,
                                 StateEvent, SystemState)
 
@@ -83,7 +84,6 @@ class FollowRunner(Node):
         # 型は生成物の型に合わせる（INTEGER↔DOUBLE の落とし穴。CLAUDE.md）。
         self.declare_parameter('follow_cruise_mps', 0.45)
         self.declare_parameter('follow_lookahead_m', 0.6)
-        self.declare_parameter('follow_decel_mps2', 0.3)
         self.declare_parameter('follow_linear_accel_mps2', 0.5)
         self.declare_parameter('follow_yaw_rate_rps', 0.9)
         self.declare_parameter('follow_angular_accel_rps2', 1.5)
@@ -95,6 +95,14 @@ class FollowRunner(Node):
         self.declare_parameter('follow_record_stale_ms', 1500)
         self.declare_parameter('follow_control_period_ms', 50)
         self.declare_parameter('follow_stop_distance_m', 0.675)
+        self.declare_parameter('follow_stop_from_front_m', 1.0)
+        self.declare_parameter('follow_slow_from_front_m', 1.5)
+        self.declare_parameter('follow_band_margin_m', 0.1)
+        self.declare_parameter('follow_avoid_clearance_m', 0.05)
+        self.declare_parameter('follow_band_step_m', 0.02)
+        self.declare_parameter('body_half_length_m', 0.275)
+        self.declare_parameter('body_length_m', 0.55)
+        self.declare_parameter('body_width_m', 0.55)
         self.declare_parameter('v_max', 0.568)
         self.declare_parameter('w_max', 1.2)
         self.declare_parameter('scan_stale_ms', 300)
@@ -128,6 +136,8 @@ class FollowRunner(Node):
         self._state = ""
         self._state_rx_ms: int | None = None
         self._prev_trio = False           # 直前ティックに CONFIRM/RUN/PAUSE だったか
+        self._path_ticks = 0
+        self._path_published_nonempty = False
         self._prev_mode_state = ("", "")
         self._entry_ms: int | None = None
         self._lost_emitted = False        # この入室エピソードで evt.target_lost を出したか
@@ -191,6 +201,10 @@ class FollowRunner(Node):
                              history=QoSHistoryPolicy.KEEP_LAST)
         self._pub_cmd = self.create_publisher(Twist, '/cmd_vel_behavior', cmd_qos)
         self._pub_event = self.create_publisher(StateEvent, '/system/event', cmd_qos)
+        path_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+                              history=QoSHistoryPolicy.KEEP_LAST)
+        self._pub_trail = self.create_publisher(Path, '/follow/trail', path_qos)
+        self._pub_path = self.create_publisher(Path, '/follow/path', path_qos)
 
         self.create_timer(self._period_s, self._tick)
 
@@ -216,13 +230,20 @@ class FollowRunner(Node):
         return FollowParams(
             cruise_mps=cruise,
             lookahead_m=f('follow_lookahead_m'),
-            decel_mps2=f('follow_decel_mps2'),
+            stop_from_front_m=f('follow_stop_from_front_m'),
+            slow_from_front_m=f('follow_slow_from_front_m'),
             linear_accel_mps2=f('follow_linear_accel_mps2'),
             yaw_rate_rps=yaw_rate,
             angular_accel_rps2=f('follow_angular_accel_rps2'),
             yaw_gain=f('follow_yaw_gain'),
             face_tolerance_rad=f('follow_face_tolerance_rad'),
-            stop_distance_m=f('follow_stop_distance_m'),
+            follow_stop_distance_m=f('follow_stop_distance_m'),
+            body_half_length_m=f('body_half_length_m'),
+            body_length_m=f('body_length_m'),
+            body_width_m=f('body_width_m'),
+            band_margin_m=f('follow_band_margin_m'),
+            avoid_clearance_m=f('follow_avoid_clearance_m'),
+            band_step_m=f('follow_band_step_m'),
             resume_band_m=f('follow_resume_band_m'),
             trail_sample_interval_m=f('follow_trail_sample_interval_m'),
             obstacle_stop_distance_m=self._obstacle_stop_distance(),
@@ -297,6 +318,7 @@ class FollowRunner(Node):
         # 有効な対象: 絶対座標は header.stamp の時刻の odom 姿勢で補間する。
         rel = (float(cand.x), float(cand.y))
         stamp_s = _stamp_s(msg.header.stamp)
+        self._warn_if_stamp_outside_odom(stamp_s)
         abs_pos = self._abs_at(rel, stamp_s)
         if abs_pos is None:
             return
@@ -365,6 +387,16 @@ class FollowRunner(Node):
                         normalize_angle(p0[2] + a * dyaw))
         return hist[-1][1]
 
+    def _warn_if_stamp_outside_odom(self, stamp_s: float):
+        if not self._hist:
+            return
+        oldest, latest = self._hist[0][0], self._hist[-1][0]
+        if stamp_s > latest or stamp_s < oldest:
+            self.get_logger().warn(
+                f'/person/targets stamp ({stamp_s:.3f}) が odom 履歴外 '
+                f'({oldest:.3f}..{latest:.3f})。端の姿勢で配置します',
+                throttle_duration_sec=2.0)
+
     def _abs_at(self, rel, stamp_s):
         """base_link 相対位置を、stamp 時刻の odom 姿勢で絶対座標に直す。"""
         if rel is None or stamp_s is None:
@@ -423,6 +455,61 @@ class FollowRunner(Node):
         offset = (float(t.x), float(t.y), _yaw_from_quat(tf.transform.rotation))
         self._laser_offset = (frame_id, offset)
         return offset
+
+    def _publish_paths(self, robot_pose, force_empty: bool = False):
+        """5Hz で trail (odom) と offset 経路 (base_link) を発行する。"""
+        if not force_empty:
+            self._path_ticks += 1
+            period_ticks = max(1, round(0.2 / self._period_s))
+            if self._path_ticks % period_ticks:
+                return
+        if not self._prev_trio:
+            if force_empty or self._path_published_nonempty:
+                empty_trail = Path()
+                empty_trail.header.stamp = self.get_clock().now().to_msg()
+                empty_trail.header.frame_id = 'odom'
+                empty_path = Path()
+                empty_path.header.stamp = empty_trail.header.stamp
+                empty_path.header.frame_id = self._base_frame
+                self._pub_trail.publish(empty_trail)
+                self._pub_path.publish(empty_path)
+                self._path_published_nonempty = False
+            return
+        if robot_pose is None:
+            return
+
+        now = self.get_clock().now().to_msg()
+        trail_msg = Path()
+        trail_msg.header.stamp = now
+        trail_msg.header.frame_id = 'odom'
+        trail_pts = self._core.trail[max(0, min(self._core.index, len(self._core.trail))):]
+        for x, y, yaw in trail_pts:
+            ps = PoseStamped()
+            ps.header = trail_msg.header
+            ps.pose.position.x = float(x)
+            ps.pose.position.y = float(y)
+            ps.pose.orientation.z = math.sin(float(yaw) / 2.0)
+            ps.pose.orientation.w = math.cos(float(yaw) / 2.0)
+            trail_msg.poses.append(ps)
+
+        path_msg = Path()
+        path_msg.header.stamp = now
+        path_msg.header.frame_id = self._base_frame
+        rx, ry, ryaw = robot_pose
+        c, s = math.cos(-ryaw), math.sin(-ryaw)
+        for x, y, yaw in self._core.follow_path:
+            dx, dy = float(x) - rx, float(y) - ry
+            ps = PoseStamped()
+            ps.header = path_msg.header
+            ps.pose.position.x = dx * c - dy * s
+            ps.pose.position.y = dx * s + dy * c
+            rel_yaw = normalize_angle(float(yaw) - ryaw)
+            ps.pose.orientation.z = math.sin(rel_yaw / 2.0)
+            ps.pose.orientation.w = math.cos(rel_yaw / 2.0)
+            path_msg.poses.append(ps)
+        self._pub_trail.publish(trail_msg)
+        self._pub_path.publish(path_msg)
+        self._path_published_nonempty = bool(trail_msg.poses or path_msg.poses)
 
     # ── イベント ────────────────────────────────────────
     def _emit_lost(self):
@@ -513,10 +600,13 @@ class FollowRunner(Node):
                 else:
                     self._need_begin_run = True
         self._prev_mode_state = (mode, state) if state_fresh else self._prev_mode_state
+        was_trio = self._prev_trio
         self._prev_trio = trio
 
         if role not in (ROLE_CONFIRM, ROLE_RUN, ROLE_PAUSE):
             self._ramp_down(dt_s)
+            if was_trio:
+                self._publish_paths(None, force_empty=True)
             return
 
         # ── 対象の鮮度（この trio の間ずっと見る。PAUSE でも evt を出す）──
@@ -559,7 +649,10 @@ class FollowRunner(Node):
         if role == ROLE_PAUSE:
             if pose is not None and self._snap_abs is not None and valid_fresh:
                 self._core.add_point(self._snap_abs)
+                self._core.follow_path = self._core._path_ahead(
+                    pose, self._core.lateral_offset_m)
             self._ramp_down(dt_s)
+            self._publish_paths(pose)
             return
 
         # CONFIRM_PAUSE は旋回だけだが、軌跡へは点を足し続ける（§3.8）。
@@ -590,6 +683,7 @@ class FollowRunner(Node):
                                 scan_angles, scan_ranges, dt_s, now_ms)
         self._publish(out.v, out.w)
         self._note_reason(out.reason)
+        self._publish_paths(pose)
 
 
 def main(args=None):

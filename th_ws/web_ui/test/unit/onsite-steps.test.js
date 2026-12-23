@@ -365,14 +365,27 @@ test('SM-3.1.2-118: 移動系モードの PAUSE は 4 つ全部 goto_paused（�
   }
 })
 
-test('SM-3.1.2-118: 移動系モードの PAUSE 以外（NAV / BLOCKED / ALIGN / POINT / WAIT_CLEAR）は goto_moving', () => {
-  for (const [mode, st] of [['PANEL_NAV', 'NAV'], ['PANEL_NAV', 'BLOCKED'], ['PANEL_NAV', 'ALIGN'],
+test('SM-3.1.2-118: 移動系モードの PAUSE・BLOCKED 以外（NAV / ALIGN / POINT / WAIT_CLEAR）は goto_moving', () => {
+  for (const [mode, st] of [['PANEL_NAV', 'NAV'], ['PANEL_NAV', 'ALIGN'],
     ['HOME_NAV', 'NAV'], ['SUMMON', 'POINT'], ['SUMMON', 'WAIT_CLEAR']]) {
     const r = onsiteReasons({ mode, stateName: st, attributes: attributesLike, pins: PINS_BOTH })
     assert.equal(r.destMove, 'goto_moving', `${mode}/${st}`)
     assert.equal(r.destHome, 'goto_moving', `${mode}/${st}`)
     assert.equal(r.destNextPanel, 'goto_moving', `${mode}/${st}`)
     assert.equal(r.destSummonHere, 'goto_moving', `${mode}/${st}`)
+  }
+})
+
+test('D136: 経路が塞がれている間は、選べる状態と同じ理由だけ', () => {
+  for (const mode of GOTO_BLOCKED_MODES) {
+    const args = { mode, stateName: 'BLOCKED', attributes: attributesLike }
+    const ok = onsiteReasons({ ...args, pins: PINS_BOTH })
+    assert.deepEqual([ok.destHome, ok.destNextPanel, ok.destSummonHere, ok.destMove], [undefined, undefined, undefined, undefined], mode)
+    const noPins = onsiteReasons({ ...args, pins: [] })
+    assert.equal(noPins.destNextPanel, 'no_panel_pin', mode)
+    assert.equal(noPins.destHome, 'no_home_pin', mode)
+    const noVenue = onsiteReasons({ ...args, pins: PINS_BOTH, venueUnloaded: true })
+    assert.equal(noVenue.destMove, 'venue_not_loaded', mode)
   }
 })
 

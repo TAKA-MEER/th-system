@@ -64,6 +64,10 @@ SPEC_FANOUT = {
     "SM-3.1.2-156": 2, "SM-3.1.2-157": 2, "SM-3.1.2-158": 4, "SM-3.1.2-159": 3,
     # #52: SM-3.1.2-161（終わりの端での再生拒否）は READY と PAUSE の拒否 2 行。
     "SM-3.1.2-161": 2,
+    # D136（2026-12-23）: -164 は塞がれている間の行き先の受理 2 行と盤の登録なしの拒否。
+    # -060 は T-PNAV-07 と別の道が無い案内の T-NAV-reroute-no-path。会場地図なし
+    # （-119）と回復フォルト（SM-3.1.1-19）は BLOCKED の拒否行が 1 つずつ増えた。
+    "SM-3.1.2-164": 3, "SM-3.1.2-060": 2,
     # 1b-9 SG-A9: SM-3.1.2-066（作業中は行き先を拒否）は、IDLE_P からの遷移行 T-ATP-05 と、
     # WORKING の拒否行 T-ATP-05-working（拒否理由 working_in_progress を返す）の 2 行。
     "SM-3.1.2-066": 2,
@@ -73,7 +77,7 @@ SPEC_FANOUT = {
     "SM-3.1.1-15": 2,
     # SM-3.1.1-19（2026-11-10）: 運用入口の拒否。モード選択（IDLE/MANUAL）・
     # IDLE の行き先選択・AT_HOME の行き先選択の 3 行。
-    "SM-3.1.1-19": 3,
+    "SM-3.1.1-19": 4,
     # A-11（2026-11-12）: SM-3.1.2-052（PREP の「保存」）は、保存の依頼 T-PREP-12・
     # 成功の通知 T-PREP-19（→SAVED）・失敗の通知 T-PREP-20（案内）の 3 行。
     "SM-3.1.2-052": 3,
@@ -85,7 +89,7 @@ SPEC_FANOUT = {
     "SM-3.1.2-028": 2, "SM-3.1.2-099": 2, "SM-3.1.2-100": 2,
     "SM-3.1.2-101": 2, "SM-3.1.2-102": 2,
     # SM-3.1.2-119: 会場地図を持たない間の拒否。行き先（T-VUL-goto）と再開（T-VUL-run）の 2 行。
-    "SM-3.1.2-119": 3,
+    "SM-3.1.2-119": 4,
     # SM-3.1.2-143（2026-11-12 A-12②）: SUMMON/POINT はジョグで PAUSE に落とさない。
     # ジョグ開始（T-SUM-18）とリース満了（T-SUM-19）の 2 行。
     "SM-3.1.2-143": 2,
@@ -208,6 +212,10 @@ _STATIC_GUARD_OVERRIDES = {
     "can_finish": {},
     "goto_allowed": {"flags": {"working": False}, "arg": {"kind": "HOME"}},
     "goto_summon": {"flags": {"working": False}, "arg": {"kind": "SUMMON"}},
+    # SM-3.1.2-164／-060: 塞がれている間の行き先の選択と、引き直しの失敗。
+    "goto_blocked_nav": {"flags": {"working": False}, "arg": {"kind": "HOME"}},
+    "goto_blocked_dest": {"arg": {"kind": "PANEL"}},
+    "reroute_failed": {"arg": {"reroute_failed": True}},
     "working": {},
     "candidate_exists": {"candidate_count": 1},
     "target_selected": {"target_selected": True},

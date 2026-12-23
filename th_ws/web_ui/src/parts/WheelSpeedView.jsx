@@ -9,6 +9,7 @@
 // command: [{t,left,right}] })。
 import { useMemo } from 'react'
 import SignedSpeed from './SignedSpeed.jsx'
+import { RobotPict } from './RobotMark.jsx'
 
 const Ws = 250
 const Hs = 150
@@ -88,10 +89,7 @@ export default function WheelSpeedView({ measured = [], command = [], nowSec = n
     <div className="mgs" data-testid="wheel-speed-view" data-has-data={hasData ? 'true' : 'false'}>
       {graph('L')}
       <span className="mgc" aria-hidden="true">
-        <svg viewBox="0 0 60 60" width="44" height="44">
-          <rect x="6" y="6" width="48" height="48" rx="4" style={{ fill: 'var(--robot-fp,rgba(63,138,224,.25))', stroke: 'var(--robot,#7fb4ee)' }} strokeWidth="2" />
-          <path d="M20 40L30 16L40 40Z" style={{ fill: 'var(--robot,#7fb4ee)' }} />
-        </svg>
+        <RobotPict size={44} />
         <small>m/s</small>
       </span>
       {graph('R')}

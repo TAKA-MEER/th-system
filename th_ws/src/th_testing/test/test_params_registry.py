@@ -33,7 +33,10 @@ def _extract_param_names_from_names_md_section7(text: str) -> set[str]:
             cells = line.split("|")
             if len(cells) < 2:
                 continue
-            tokens = re.findall(r"`([^`]+)`", cells[1])
+            # Retired names may remain in §7 for history, but strikethrough rows
+            # are not part of the active registry-name set.
+            active_cell = re.sub(r"~~.*?~~", "", cells[1])
+            tokens = re.findall(r"`([^`]+)`", active_cell)
         elif line.startswith("`"):
             tokens = re.findall(r"`([^`]+)`", line)
         else:

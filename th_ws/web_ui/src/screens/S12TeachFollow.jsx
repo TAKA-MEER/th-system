@@ -16,6 +16,9 @@ import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { useTrackerBooting } from '../ros/useTrackerBooting.js'
+import { useScan } from '../ros/useScan.js'
+import { useFollowPath } from '../ros/useFollowPath.js'
+import { scanToPoints } from '../parts/scanToPoints.js'
 import { useRouteStatus } from '../ros/useRouteStatus.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
 import { useRoutePreview } from '../ros/useRoutePreview.js'
@@ -32,6 +35,7 @@ import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
+import { recordStart } from './recordStart.js'
 import { S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING } from '../i18n/screens.js'
 import {
   S12_MAP_CAPTION, S12_MAP_SWAP, S12_RUN_DENY_ROUTE, S12_REC_M, S12_REC_TIME, S12_REC_LABEL,
@@ -52,6 +56,10 @@ export default function S12TeachFollow({ onFinish }) {
   const personTargets = usePersonTargets(ros)
   // 「起動中…」は人検出を入にしてから最初の検出が届くまでだけ（Spec-webui §3.5）。
   const booting = useTrackerBooting(state?.tracker_enabled, personTargets)
+  // 追従系レーダーの LiDAR 点（/scan_filtered）と、たどる経路（/follow/path）
+  const scan = useScan(ros)
+  const followPath = useFollowPath(ros)
+  const scanPoints = scan ? scanToPoints(scan) : []
   const routeStatus = useRouteStatus(ros)
   const routes = useRouteCatalog(ros)
   const routePreview = useRoutePreview(ros)
@@ -131,12 +139,15 @@ export default function S12TeachFollow({ onFinish }) {
           pins={[]}
           robotPose={odomPose}
           plannedPath={routePreview ?? []}
+          routeEnds={recordStart(routePreview, routeStatus)}
+          destRing={false}
           extentPoints={routePreview}
           mapKey={routeStatus?.current?.id ?? ''}
           testId="s12-map"
           toolsStyle={mapLarge ? undefined : { display: 'none' }}
         />
       </div>
+      <HelpTip helpKey="s12-map" flat>
       <button
         type="button"
         className="btn sm s12-map-swap"
@@ -146,6 +157,7 @@ export default function S12TeachFollow({ onFinish }) {
       >
         <span>{S12_MAP_CAPTION}</span>
       </button>
+      </HelpTip>
     </div>
   )
 
@@ -168,7 +180,7 @@ export default function S12TeachFollow({ onFinish }) {
         main={(
           <div className="s12-main">
             <div className={`s12-radar ${mapLarge ? 'small' : 'large'}`}>
-              {/* モックアップの .radar.big.full（S-10 と同じ）。レーダーはカーソルのヘルプを出さない（§3.3.6） */}
+              {/* モックアップの .radar.big.full（S-10 と同じ） */}
               <div className="radar-full">
                 <span className="cap">
                   {hasTarget
@@ -181,6 +193,9 @@ export default function S12TeachFollow({ onFinish }) {
                   booting={booting}
                   onSelect={handleSelectTarget}
                   pad={30}
+                  storageKey="s12"
+                  scanPoints={scanPoints}
+                  pathPoints={followPath}
                 />
               </div>
             </div>
@@ -248,7 +263,7 @@ export default function S12TeachFollow({ onFinish }) {
                 <span>向く</span>
               </ReasonButton>
             </HelpTip>
-            <HelpTip helpKey="save">
+            <HelpTip helpKey="teach-save">
               <ReasonButton
                 className="btn save wide"
                 data-testid="s12-save"

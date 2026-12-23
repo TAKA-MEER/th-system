@@ -134,6 +134,21 @@ for (const [screen, conf] of Object.entries(SCREENS)) {
         const clipped = await legend.evaluate((el) => [el, ...el.querySelectorAll('li, li > span')]
           .filter((n) => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0).length)
         expect(clipped, '凡例の語が切れている').toBe(0)
+
+        // 語が閉じるボタンの押せる範囲に入らず、× の絵からも離れている
+        const clear = await legend.evaluate((el) => {
+          const words = [...el.querySelectorAll('li > span:last-child')].flatMap((w) => {
+            const r = document.createRange()
+            r.selectNodeContents(w)
+            return [...r.getClientRects()]
+          })
+          return ['button', 'button > svg'].map((q) => {
+            const x = el.querySelector(q).getBoundingClientRect()
+            return Math.min(...words.map((t) => Math.max(x.left - t.right, t.left - x.right, t.top - x.bottom, x.top - t.bottom)))
+          })
+        })
+        expect(clear[0], '凡例の語と閉じるボタンの間').toBeGreaterThan(0)
+        expect(clear[1], '凡例の語と × の絵の間').toBeGreaterThan(4)
       })
     }
   }

@@ -287,7 +287,7 @@ builtin_interfaces/Time checked_at
 | 角が描く円の確認 | `measure_clearance` が `/scan_filtered` と局所コストマップの占有セルから、`base_link` 中心の半径 `corner_clear_radius_m`（0.689 m。§6.8。2026-11-25 に 0.389 m から改めた。コストマップは致死のセルだけ）の円の中に障害物があるかを **5 Hz** で `/measure/corner_status`（`std_msgs/String` の JSON `{"clear": bool, "reason": "..."}`）に出す。スキャンが `arm_clearance_scan_max_age_ms` より古い・TF が取れないときは `clear=false`。`state_manager` は最後の値をラッチし、**1 秒届かなければ `clear=false`**。ガードは同期で判定する（サービスを呼ばない） |
 | 走行 | `venue_navigator` は `AUTO_MEASURE` の `NAV` を走行の対象に入れ、目的地は effect `measure_goal` から取る（ピンは使わない）。**会場地図の有無の検査（`SM-3.1.2-119`）は `AUTO_MEASURE` では見ない**（`start_measure_map` で会場地図は外れている）。着いたら `evt.arrived` → `ALIGN` → `evt.align_done` → `WAIT` は試験場内と同じ |
 | 手前 1.5 m の検査（-125） | 試験場内と同じ検査（機体の形 0.55 m 角・0.5 秒周期・走り出す前と走行中）に、**`AUTO_MEASURE` だけ「地図ができている」**を足す: 1.5 m の範囲の `/map` のセルが不明（-1）なら通れない扱いで `BLOCKED`。その先の不明な所は Nav2 の `allow_unknown` のまま推測の経路で通す。`BLOCKED` は時間切れにならず、空けば `NAV` へ戻る（-126） |
-| 経路の再計算（-122） | `NAV`・`BLOCKED` の `meas.reroute` を受け、試験場内の「再検索」と同じ引き直しをする。すぐ `DONE`、目的地はもとの `command_id` のまま |
+| 経路の再計算（-122） | `NAV`・`BLOCKED` の `meas.reroute` を受け、試験場内の「別の道を探す」と同じ引き直しをする。すぐ `DONE`、目的地はもとの `command_id` のまま |
 | 停止（-129） | `NAV`・`ALIGN`・`BLOCKED` の `meas.stop` → `PAUSE`。目的地は持ったまま（結果を出さない）。止める前の状態を `state_manager` が覚える（人のジョグ・回復フォルト・通信途絶で `PAUSE` に落ちたときも同じ） |
 | 発進（-130） | `PAUSE` の `meas.start`: 止める前が `NAV`・`BLOCKED` なら `NAV`（走り出す前に手前の検査をし、通れなければ `BLOCKED`）、`ALIGN` なら `ALIGN`、それ以外は `WAIT`。`NAV`・`ALIGN` へ戻るときは角が描く円を確かめ、障害物があれば `corner_obstacle`（`PAUSE` のまま）。`reentry_required` 中は `localization_lost` |
 | 中止（-131） | `NAV`・`ALIGN`・`BLOCKED`・`PAUSE` の `meas.abort` → `WAIT`。走行を止め、目的地は `CANCELLED`（`aborted`） |
@@ -434,7 +434,7 @@ builtin_interfaces/Time checked_at
 | --- | --- |
 | 入口（-148） | `AT_HOME` の `IDLE_H`・`PAUSE` の `ui.working` → `WORKING`（T-ATH-01-working）。`PAUSE`（ジョグ中）から押したら effect `set_jog` off でジョグをやめてから入る |
 | 出口（-149） | `WORKING` の `meas.done`（T-ATH-02-done）と人の「停止を解く」`ui.working` off（T-ATH-02-working）→ `IDLE_H`。測定機能との通信が途絶えても `WORKING` のまま |
-| 移動の一時停止中から（-150） | `PANEL_NAV`・`SUMMON`・`HOME_NAV` の `PAUSE` の `ui.working` → `AT_HOME`/`WORKING`（T-NAV-01-working）。「中断」（-110〜-112 の `ui.abort`）と同じ片付け（effect `cancel_follow_path`・W-5 を閉じる）をしてから入り、ジョグ中だった場合は `set_jog` off。解けたら `IDLE_H`（移動の続きには戻らない）。走っている間・自分で動き出す状態（`NAV`・`ALIGN`・`BLOCKED`）と `SUMMON` の `POINT`・`WAIT_CLEAR` は拒否行（T-NAV-01-working-reject。理由キー `measure_needs_stop`。状態は変えない） |
+| 移動の一時停止中から（-150） | `PANEL_NAV`・`SUMMON`・`HOME_NAV` の `PAUSE` の `ui.working` → `AT_HOME`/`WORKING`（T-NAV-01-working）。「中断」（-110〜-112 の `ui.abort`）と同じ片付け（effect `cancel_follow_path`）をしてから入り、ジョグ中だった場合は `set_jog` off。解けたら `IDLE_H`（移動の続きには戻らない）。走っている間・自分で動き出す状態（`NAV`・`ALIGN`・`BLOCKED`）と `SUMMON` の `POINT`・`WAIT_CLEAR` は拒否行（T-NAV-01-working-reject。理由キー `measure_needs_stop`。状態は変えない） |
 | 非常停止・手押し（-140） | 復帰行 `C-09c-at-home-working`・`C-11-at-home-working`（押下前が `AT_HOME`/`WORKING`・`ADJUST` なら `WORKING` へ。ふつうの `AT_HOME` は従来どおり `IDLE_H`）。ガード `estop_prev_is_at_home_working`・`carry_prev_is_at_home_working` を新設 |
 | 速度 | `AT_HOME` の `ADJUST` の上限は `attributes.yaml` の `adjust_speed_limit: v_jog_panel`（AT_PANEL と同じ）。`AT_HOME` のジョグは従来どおり `v_slow`。`zones.mode_speed_limit` が ADJUST で `adjust_speed_limit` を読む（無ければ `jog_speed_limit`） |
 | 安全側の表 | `safety_monitor_core.cpp` の `kModeStates` の `AT_HOME` に `WORKING`・`ADJUST` を足す（無いと入った瞬間 `STATE_INCONSISTENT`(CRITICAL) → ESTOP）。`state_core.MODE_STATES` も同じ |

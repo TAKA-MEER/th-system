@@ -83,7 +83,7 @@ export const STATE_CHIP_TONE = {
   LIST: 'neutral', IDLE_P: 'neutral', IDLE_H: 'neutral', SAVED: 'neutral', FINISH: 'neutral', SAVING: 'neutral', SAVING_EXIT: 'neutral', WORKING: 'neutral',
   MAPPING: 'neutral', // 地図作成中は中立の札。緑は機体が自分で動く（進む）ときだけ（§3.3.1）。
   // UIR-F1: 経路待ち・退避待ちは中立の札（モックアップ S-21 blocked・waitclear。注意の黄は地図の
-  // 塞いでいる所と W-5 の窓が受け持つ。Spec-webui §3.3.1）
+  // 塞いでいる所と状態の帯が受け持つ。Spec-webui §3.3.1）
   BLOCKED: 'neutral', WAIT_CLEAR: 'neutral', LOCALIZE: 'neutral',
   REGISTER: 'neutral', EDIT: 'neutral',
   SELECT: 'neutral', ROUTE_SEL: 'neutral', DEV_CHECK: 'neutral', POINT: 'neutral',

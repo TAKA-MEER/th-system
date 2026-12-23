@@ -23,7 +23,7 @@
 #s20 .s20-radar{position:absolute;top:12px;right:12px;width:250px;height:250px;z-index:3;box-sizing:border-box;
   background:rgba(255,255,255,.97);border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}
 #s20 .s20-radar > .card{position:absolute;inset:0;display:flex;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
-#s20 .s20-radar svg.radar{width:100%;height:100%;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
+#s20 .s20-radar svg.radar{width:100%;height:auto;flex:1 1 0;max-height:none;min-height:0;border:0;border-radius:0;background:transparent}
 #s20 .s20-radar .tracker-control{flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;font-size:15px;color:var(--mut)}
 
 /* 登録の結果・拒否の理由（#75。S-12・S-13 の .drv-notes の置き場は共通部品のまま、
@@ -56,13 +56,13 @@
 #s20 .s20-band.ab{border:3px solid var(--jis-y)}
 #s20 .s20-band .sr,#s20 .s20-band .sr *{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* ふだん: 方式（つながった 3 段）＋登録先 2 つ */
-#s20 .s20-band > .mseg{flex:1.4 1 2px;min-width:0;display:flex;margin:0;border:1px solid var(--bd-hi);border-radius:4px;overflow:hidden;
+#s20 .s20-band .mseg{flex:1.4 1 2px;min-width:0;display:flex;margin:0;border:1px solid var(--bd-hi);border-radius:4px;overflow:hidden;
   background:var(--panel);box-shadow:0 1px 3px #0000001f}
-#s20 .s20-band > .mseg .seg{flex:1;min-width:0;min-height:56px;margin:0;padding:0 4px;border:0;border-right:1px solid var(--bd-hi);border-radius:0;
+#s20 .s20-band .mseg .seg{flex:1;min-width:0;min-height:56px;margin:0;padding:0 4px;border:0;border-right:1px solid var(--bd-hi);border-radius:0;
   background:transparent;font:inherit;font-size:16px;font-weight:700;line-height:1.2;color:var(--mut)}
-#s20 .s20-band > .mseg .seg:last-child{border-right:0}
-#s20 .s20-band > .mseg .seg.on{background:var(--sel-bg);color:var(--sel-tx)}
-#s20 .s20-band > .mseg .seg:disabled{opacity:.35}
+#s20 .s20-band .mseg .seg:last-child{border-right:0}
+#s20 .s20-band .mseg .seg.on{background:var(--sel-bg);color:var(--sel-tx)}
+#s20 .s20-band .mseg .seg:disabled{opacity:.35}
 /* 方式 1.4：登録先 1：1（モックアップは content-box の flex:1.4／1 なので、基準の幅を枠と余白の分だけ持たせる） */
 #s20 .s20-band > .help-wrap{flex:1 1 18px;min-width:0;display:flex}
 #s20 .s20-band > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}

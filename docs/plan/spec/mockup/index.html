@@ -218,6 +218,12 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .radar{position:absolute;top:12px;right:12px;width:300px;height:300px;background:rgba(18,20,27,.95);border:1px solid var(--bd-hi);border-radius:12px}
 .radar.big{position:absolute;inset:12px 12px 96px 12px;width:auto;height:auto}
 .radar .cap{position:absolute;left:10px;top:8px;font-size:12px;color:var(--mut)}
+.radar .rv-range{position:absolute;left:0;right:0;bottom:0;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;color:var(--mut);box-sizing:border-box}
+.radar .rv-range label{font-weight:700;flex:none}
+.radar .rv-range input{flex:1;min-width:60px}
+.radar .rv-range .rv-range-value{font-weight:700;flex:none;min-width:3em}
+/* S-12 記録中: 左下の小さい地図の下にスライダが隠れないよう、帯を地図の右から始める（実機と同じ） */
+.mainv:has(.minimap) .radar .rv-range{padding-left:324px}
 .toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#263248;border:1px solid var(--brand);color:#fff;padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:5}
 .toast.show{opacity:1}
 /* 押せない理由（§6.6）: 押したボタンのすぐ上（入らなければ下）に、そのボタンを指して出す */
@@ -434,6 +440,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .hdr .r2 .al .nx{display:block;font-size:14px;font-weight:700}            /* 次にすること（名前の下） */
 .hdr .r2 .al.em{background:var(--fault,#b3261e);color:#fff}              /* 非常停止・手押し＝赤の平塗り（× なし。D133） */
 .hdr .r2 .al.past{color:var(--mut);font-weight:600;font-size:16px}       /* 直近の異常（3 分ほどで消える。D23・D45） */
+.hdr .r2 .al.blk{background:var(--jis-y,#ffd100);color:#161b22}                 /* 経路が塞がれた（D136） */
+.hdr .r2 .blk-act{display:flex;align-items:center;padding:0 12px;background:var(--jis-y,#ffd100)}
+.hdr .r2 .blk-act .b{background:#fff;color:#161b22;border:2px solid #161b22;white-space:nowrap}
+.portrait .hdr .r2 .blk-act{order:-1}
 /* 2026-11-21 ユーザー決定: 異常の窓は画面の中央に置き、ヘッダ以外を暗くする（異常の間は操作させず、ハードの異常の解消を待たせる） */
 .scrim{position:absolute;inset:0;z-index:6;background:rgba(10,14,22,.55)}
 .win{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 48px));z-index:7;background:var(--panel);border:2px solid var(--bd-hi);padding:16px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 6px 18px #0003}
@@ -930,6 +940,9 @@ function wallBoxes(partial){
        + `<path d="${sl[0]}" fill="${col.sideL}"/><path d="${sr[0]}" fill="${col.sideR}"/><path d="${tp[0]}" fill="${col.top}"/>` }
   return wallCache[key]=`<g pointer-events="none">${out}</g>`
 }
+// 機体の印（D146。上が前。h は四角の半辺＝実寸。比は parts/robotMark.js と同じ。地図の中は mapSVG が描く）
+const robotMk = (cx,cy,h) => { const sq=(k,rx,f)=>`<rect x="${cx-k}" y="${cy-k}" width="${2*k}" height="${2*k}" rx="${h*rx}" fill="${f}"/>`
+  return sq(h,.2,'#1a1a1a')+sq(h*.92,.15,'#fff')+sq(h*.78,.1,'#1f7a35')+`<path d="M${cx} ${cy-.64*h}L${cx-.46*h} ${cy+.5*h}L${cx} ${cy+.22*h}L${cx+.46*h} ${cy+.5*h}Z" fill="#fff"/>` }
 function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, scan=true, bubBody=null, order=false, orderList=null, costmap=true, block=null, kit=true, visited=[]}){
   const OL = orderList || S.order
   const {P, sc, d3, mtx, hpx} = mapProj()
@@ -973,13 +986,14 @@ function mapSVG({robot, path, sel, selLabel, dest, partial=false, pins=PINS, sca
   if (robot){ const [rx,ry,ra]=robot, a=ra*Math.PI/180, ca=Math.cos(a), sa=Math.sin(a)
     const L=(x,y)=>[rx+x*ca-y*sa, ry+x*sa+y*ca]
     const fp=[[-17.6,-17.6],[17.6,-17.6],[17.6,17.6],[-17.6,17.6]].map(q=>L(...q)), g=fp.map(q=>P(...q)), hz=hpx(0.35)
-    const tri=[[-9,-10],[13,0],[-9,10]].map(q=>L(...q)).map(q=>P(...q)).map(([x,y])=>[x,y-hz])
-    let body = poly(g, 'style="fill:var(--robot-fp,rgba(63,138,224,.3));stroke:var(--robot,#7fb4ee)" stroke-width="1.5" stroke-linejoin="round"')
-    // （機体・経路・行き先の輪は「機体が進むこと」の青。2026-11-17 案 §6.3 でもこの色のまま）
+    // 濃い緑の四角・白い縁・細い黒の線（外側までが実寸）・後ろに切れ込みのある白い三角（D146。比は parts/robotMark.js と同じ）
+    const sq=h=>[[-h,-h],[h,-h],[h,h],[-h,h]].map(q=>P(...L(...q)))
+    const tri=[[11.3,0],[-8.8,8.1],[-3.9,0],[-8.8,-8.1]].map(q=>L(...q)).map(q=>P(...q)).map(([x,y])=>[x,y-hz])
+    let body = poly(g,'fill="#1a1a1a"')+poly(sq(16.2),'fill="#fff"')+poly(sq(13.7),'fill="#1f7a35"')
     if (d3){ const t=g.map(([x,y])=>[x,y-hz]); let faces=[]
       for (let i=0;i<4;i++){ const j=(i+1)%4; faces.push([(g[i][1]+g[j][1])/2, poly([g[i],g[j],t[j],t[i]], 'fill="#2c5a93" stroke="#7fb4ee" stroke-width="1"')]) }
       body = faces.sort((a,b)=>a[0]-b[0]).map(f=>f[1]).join('') + poly(t, 'fill="#3f8ae0" stroke="#7fb4ee" stroke-width="1.5" stroke-linejoin="round"') }
-    items.push([depth(fp)+1, body + poly(tri, 'style="fill:var(--robot,#7fb4ee)" stroke="#fff" stroke-width="2" stroke-linejoin="round"')]) }
+    items.push([d3 ? depth(fp)+1 : 1e9, `<g pointer-events="none">${body}${poly(tri, 'fill="#fff"')}</g>`]) }
   const lift = d3 ? 30 : 0, mk={}; let labels=''
   // ピンの大きさ（viewBox の単位）。2026-11-17 案 §6.2: 地図は枠に合わせて 0.6〜0.9 倍で描かれ、タブレットでさらに 0.8 倍になる。
   // 当たり判定の直径 112（いちばん近い盤 B-1・B-2 でも重ならない。レーダーで地図が縮む地図作成中でも約 63 論理 px）・印 36・名前 24 にする
@@ -1028,7 +1042,7 @@ function mapKit(costmap=true){
     [box('#ffffff')+[12,20,28].map(x=>`<circle cx="${x}" cy="12" r="2.8" style="fill:var(--warn)"/>`).join(''), '近い物'],
     [`<circle cx="20" cy="12" r="9" style="fill:var(--jis-y,#ffd100)" fill-opacity=".45" stroke="#a88a00" stroke-width="2" stroke-dasharray="4 3"/>`, '経路を塞いでいる所'],
     [`<path d="M3 12H37" style="stroke:var(--route)" stroke-width="4" stroke-dasharray="8 5"/>`, '経路'],
-    [`<rect x="11" y="3" width="18" height="18" style="fill:var(--robot-fp);stroke:var(--robot)" stroke-width="1.5"/><path d="M15 7L26 12L15 17Z" style="fill:var(--robot)"/>`, '機体'],
+    [`<rect x="10" y="2" width="20" height="20" rx="2" fill="#1a1a1a"/><rect x="10.8" y="2.8" width="18.4" height="18.4" rx="1.5" fill="#fff"/><rect x="12.2" y="4.2" width="15.6" height="15.6" rx="1" fill="#1f7a35"/><path d="M26.4 12L15 16.6L17.8 12L15 7.4Z" fill="#fff"/>`, '機体'],
     [pinShape('home',16,12,0,{r:7,fill:'var(--pin-home,#4caf50)'}), '待機場所'],
     [pinShape('panel',16,12,0,{r:7,fill:'var(--pin-panel,#3f8ae0)'}), '配電盤'],
   ] : [[box('#ffffff'), 'この配色の凡例は「案」の地図だけ']]
@@ -1039,13 +1053,25 @@ function mapKit(costmap=true){
 }
 function radarSVG(big, off=false){
   if (off) return `<div class="radar ${big?'big':''}" style="display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:15px;padding:16px">人検出が止まっています<br>左上の「人検出」で動かします</div>`
-  const cands=[[60,-90,true],[-110,-40,false],[130,60,false],[-70,110,false]]
+  // 表示範囲は外の輪（120px）＝3 m。輪の数字と下端のスライダは実機と同じ並び（2026-12-18）。
+  const cands=[[60,-90,true],[-110,-40,false],[130,60,false],[-45,95,false]]
   let c=''
-  cands.forEach(([x,y],i)=>{ const s = S.target===i
-    c+=`<g data-act="cand" data-id="${i}" style="cursor:pointer"><circle cx="${150+x}" cy="${150+y}" r="30" fill="transparent"/><circle cx="${150+x}" cy="${150+y}" r="${s?15:11}" style="fill:${s?'var(--sel-bg,#e6e8ec)':'#8b93a1'}"/>${s?`<circle cx="${150+x}" cy="${150+y}" r="24" fill="none" style="stroke:var(--sel-bg,#e6e8ec)" stroke-width="3"/>`:''}<text x="${150+x}" y="${150+y+5}" text-anchor="middle" font-size="13" font-weight="800" style="fill:${s?'var(--sel-tx,#0f1117)':'#0f1117'}">${i+1}</text></g>` })
+  cands.forEach(([x,y],i)=>{ const s = S.target===i, d = Math.hypot(x,y)
+    const fill = s ? 'var(--sel-bg,#e6e8ec)' : '#8b93a1', tx = s ? 'var(--sel-tx,#0f1117)' : '#0f1117'
+    if (d > 120) { // 範囲の外: 縁に向きの三角を出し、押せる（実機の rv-edge と同じ）
+      const ex = 150 + x/d*120, ey = 150 + y/d*120, deg = Math.atan2(y, x)*180/Math.PI
+      c+=`<g data-act="cand" data-id="${i}" style="cursor:pointer"><g transform="translate(${ex} ${ey}) rotate(${deg})"><circle r="24" fill="transparent"/><polygon points="14,0 -9,-11 -9,11" style="fill:${fill};stroke:#fff" stroke-width="2"/></g><text x="${150 + x/d*98}" y="${150 + y/d*98 + 5}" text-anchor="middle" font-size="13" font-weight="800" style="fill:${tx}">${i+1}</text></g>`
+    } else {
+      c+=`<g data-act="cand" data-id="${i}" style="cursor:pointer"><circle cx="${150+x}" cy="${150+y}" r="30" fill="transparent"/><circle cx="${150+x}" cy="${150+y}" r="${s?15:11}" style="fill:${fill}"/>${s?`<circle cx="${150+x}" cy="${150+y}" r="24" fill="none" style="stroke:var(--sel-bg,#e6e8ec)" stroke-width="3"/>`:''}<text x="${150+x}" y="${150+y+5}" text-anchor="middle" font-size="13" font-weight="800" style="fill:${tx}">${i+1}</text></g>`
+    } })
+  // 追従系（big）だけ LiDAR の点と機体がたどる経路の線を候補より下に描く（実機と同じ色・大きさ）。
+  const scanPts = big ? [[-95,-25],[-75,-50],[-45,-78],[5,-98],[55,-88],[90,-55],[98,5],[82,55],[-20,100]].map(([x,y])=>`<circle cx="${150+x}" cy="${150+y}" r="2.5" style="fill:#5a6270"/>`).join('') : ''
+  const pathLine = big ? `<polyline points="150,150 162,112 188,84 214,72" fill="none" style="stroke:var(--ok,#4caf50)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` : ''
+  const rings = [40,80,120].map((r,i)=>`<circle cx="150" cy="150" r="${r}" fill="none" stroke="#2a2d35"/><text x="${150 + r*0.7071 + 4}" y="${150 - r*0.7071 - 3}" font-size="11" style="fill:var(--mut)">${i+1} m</text>`).join('')
   return `<div class="radar ${big?'big':''}"><span class="cap">${S.target==null ? '<b style="color:var(--warn-tx)">対象を選んでいません</b>' : `対象: ${S.target+1} 番（信頼度 87%）`}</span>
-    <svg viewBox="0 0 300 300" style="width:100%;height:100%"><circle cx="150" cy="150" r="60" fill="none" stroke="#2a2d35"/><circle cx="150" cy="150" r="120" fill="none" stroke="#2a2d35"/>
-    <path d="M150 20V280M20 150H280" stroke="#2a2d35"/><path d="M140 160L150 135L160 160Z" style="fill:var(--robot,#7fb4ee)"/>${c}</svg></div>`
+    <svg viewBox="0 0 300 300" style="width:100%;height:calc(100% - 32px)">${rings}
+    <path d="M150 20V280M20 150H280" stroke="#2a2d35"/>${scanPts}${pathLine}${c}${robotMk(150,150,11)}<text x="150" y="126" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ok,#4caf50);paint-order:stroke;stroke:var(--panel,#ffffff);stroke-width:3px;stroke-linejoin:round">前</text></svg>
+    <div class="rv-range"><label>表示範囲</label><input type="range" min="1" max="10" step="0.1" value="3" aria-label="レーダーの表示範囲"><span class="rv-range-value">3 m</span></div></div>`
 }
 
 /* ---------------- メインメニュー（M2） ---------------- */
@@ -1137,7 +1163,7 @@ function dayView(){
     if (!S.tracker) whyDest='人検出を動かすと呼び寄せできます（左上）' }
   else if (s==='moving'){ E.stop='en'; E.run='cur'; E.abort=true; whyDest=`移動中は選べません（「${AB}」で止めて選び直し）` }
   else if (s==='paused'){ E.run='en'; E.abort=true; whyDest=`一時停止中は選べません（「再開」か「${AB}」）` }
-  else if (s==='blocked'){ E.abort=true; runNote='窓で選びます'; whyDest=runNote }   // 中断は経路が塞がれた間も効く（Spec-webui §3.11）
+  else if (s==='blocked'){ E.stop='en'; E.abort=true; E.home=true; E.next=true; E.summon=S.tracker; runNote='行き先を押すと出発します' }   // D136: 塞がれて待つ間は行き先を選べる
   else if (s==='working'||s==='waitclear'){ runNote= s==='working' ? '測定機能が終えると解けます' : '退くのを待っています'; whyDest=runNote }
   else if (s==='summon'){ E.abort=true; whyDest=`呼び寄せの位置を指定しています（やめるときは「${AB}」）`; runNote='位置を指定すると出発します' }
 
@@ -1183,8 +1209,6 @@ function dayWindow(s){
   const d=S.day, sc='<div class="scrim"></div>'
   if (d.modal==='stow') return sc+`<div class="win"><div class="wt">腕を格納しましたか</div>
     <div class="wl">停止を解くと機体が動けるようになります</div><div class="wb">${btn('stowOk','格納した',{cls:'fwd'})}${btn('stowNo','やめる')}</div></div>`
-  if (s==='blocked') return sc+`<div class="win"><div class="wt">経路が塞がれています</div>
-    <div class="wl mut">${pinById(d.dest)?.name??''} へ　空けば自動で続きを走ります</div><div class="wb">${btn('reroute','再検索')}${btn('abort','中断',{cls:'interrupt'})}</div></div>`
   // 測定中の「停止を解く」は「測定機能へ」の場所（Spec-webui §3.11）。窓は出さない（D108 で spec に合わせた）
   return ''
 }
@@ -1202,6 +1226,8 @@ function abAlert(){
   if (a.k==='fault') return `<div class="al ab">×<span>LiDAR 切断<span class="nx">電源とケーブルを確かめる</span></span></div>`
   if (a.k==='estop') return `<div class="al em">画面の非常停止</div>`   // 札（非常停止中）と同じ語を並べず、どこで押されたかを言う
   if (a.k==='carry') return `<div class="al em">機体の非常停止ボタン</div>`
+  // D136: 経路が塞がれた（試験）は窓を出さず、帯に待ち時間と「別の道を探す」
+  if (S.scr==='day' && S.day.sub==='blocked') return `<div class="al blk">${ic('warn')}<span>経路が塞がれています　1 分 20 秒<span class="nx">物をどける　空けば自動で続きを走ります</span></span></div><div class="blk-act">${btn('reroute','別の道を探す')}</div>`
   const past = a.k==='resolved' ? (a.cause||'fault') : a.recent
   return past ? `<div class="al past">直近の異常　${CAUSE[past][0]}　12:34:56</div>` : ''
 }
@@ -1489,7 +1515,7 @@ const NOTES = {
       '近いピンの押し分けは作らない（地図を拡大できるため。2026-11-15）',
     ],
     opts:[
-      {q:'ヘルプ表示（設定で切り替える想定）', k:['help','on'], v:[[false,'しない'],[true,'する']], why:'<b>2026-11-15 に決定</b>（D19）。マウスはボタンに 0.7 秒重ねると出て、外すと消える。タップは長押しで出て、「×」か枠の外を押すと閉じる。停止│走行・ジョグ・非常停止は長押しの対象外。<b>ヘッダと赤い「停止する」は、ヘルプが出ていても 1 回で効く</b>。ヘッダには絶対に重ねず、停止│走行はなるべく避けて出す。この案の画面では試験（当日）だけ'},
+      {q:'ヘルプ表示（設定で切り替える想定）', k:['help','on'], v:[[false,'しない'],[true,'する']], why:'<b>2026-11-15 に決定</b>（D19。<b>2026-12-23 改定</b> D141）。マウスはボタンに 2 秒重ねると出て、外すと消える。タップは 2 秒の長押しで出て、「×」か枠の外を押すと閉じる。停止│走行・ジョグ・非常停止は長押しの対象外。<b>ヘルプが出ていても、ほかのボタンは 1 回で効く</b>。ヘッダには絶対に重ねず、停止│走行はなるべく避けて出す。この案の画面では試験（当日）だけ'},
       {q:'「中断」の語（別の語の案を残す）', k:['day','abortLabel'], v:[['中断','中断'],['行き先を取り消す','行き先を取り消す'],['選び直す','選び直す']], why:'<b>「中断」のままに決定</b>（D15。語が長いと認識しにくい）。ほかの人には違って見えるかもしれないので、別の語は案として残す'},
     ],
     look:['<b>異常時の画面</b>: 上の「異常（全画面）」を切り替えて、どの画面でも文を読まずに次に何をすればよいか分かるか',
@@ -1638,8 +1664,10 @@ function fit(){
   dev.style.transform=`scale(${sc})`; box.style.width=W*sc+'px'; box.style.height=H*sc+'px'
 }
 /* ---------------- ヘルプ表示（2026-11-15 ユーザー案・未決） ----------------
-   マウス: 重ねて 0.7 秒で出る。外すと消える。
-   タップ: 長押し 0.6 秒で出る（その指を離してもボタンは押されない）。「×」か枠の外を押すと閉じる。
+   2026-12-23 改定（D140〜D142。Spec-webui §3.3.6）: 出すまでを 2 秒にそろえた。説明が出ていてもほかのボタンは 1 回で効く。
+   絵・枠と線・「？」・手順の案内は、このモックアップには描いていない（動く見本は ../img/help-sample.html）。
+   マウス: 重ねて 2 秒で出る。外すと消える。
+   タップ: 長押し 2 秒で出る（その指を離してもボタンは押されない）。「×」か枠の外を押すと閉じる。
    停止│走行（data-nolong）は長押しの対象にしない。非常停止にはヘルプを付けない。 */
 const HELP = {
   motorgraph:['指令と実測','左のグラフが左のクローラ、右が右のクローラ。細い線＝指令・太い線＝実測（エンコーダから求めた速さ）。直近 15 秒で、真ん中の点線が 0（上が前進）。大きな数がいまの実測。'],
@@ -1810,8 +1838,7 @@ function surroundSVG({near=false, blind='fig', moving=false, motion=null}={}){
   const lab = near ? `<rect ${moving?'class="nearblink" ':''}x="${cx-fp/2-4}" y="${cy-fp/2-22*0.75}" width="${fp+8}" height="22" style="fill:var(--warn)" stroke="#1a1a1a" stroke-width="3"/>
     <rect x="${cx-68}" y="40" width="136" height="52" rx="8" style="fill:var(--warn)" stroke="#1a1a1a" stroke-width="3"/><text x="${cx}" y="66" text-anchor="middle" dominant-baseline="central" font-size="38" font-weight="800" fill="#1a1a1a">12 cm</text>` : ''
   return `<svg class="map" viewBox="0 0 600 620" preserveAspectRatio="xMidYMid meet">${wedge}${ring}${pts}
-    <rect x="${cx-fp/2}" y="${cy-fp/2}" width="${fp}" height="${fp}" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/>
-    <path d="M${cx-14} ${cy+12}L${cx} ${cy-22}L${cx+14} ${cy+12}Z" style="fill:var(--robot,#7fb4ee)" stroke="#fff" stroke-width="2"/>${motion?guideSVG(motion,cx,cy,M):''}${lab}</svg>`
+    ${robotMk(cx,cy,fp/2)}${motion?guideSVG(motion,cx,cy,M):''}${lab}</svg>`
 }
 
 /* ---------- S-00 接続確認（型: 見る・変える） ---------- */
@@ -1925,8 +1952,8 @@ function telemHTML(s){
       <path d="M2 ${Y(tg)}H68" style="stroke:var(--tx)" stroke-width="4"/></svg>` }
   const pwb = pw => `<svg viewBox="0 0 100 10" width="100%" height="10" preserveAspectRatio="none"><rect width="100" height="10" rx="2" style="fill:var(--inset);stroke:var(--bd-hi)"/><rect width="${pw}" height="10" rx="2" style="fill:var(--tx)" fill-opacity=".65"/></svg>`
   const moving = ['drive','back','spin','near'].includes(s), MM=58
-  const body = `<svg viewBox="0 0 60 ${H}" width="60" height="${H}" style="overflow:visible">${moving?guideSVG({v:t.act, w:t.w, blocked:s==='near'}, 30, H/2, MM, {L:.9, sw:.5}):''}<rect x="14" y="${H/2-16}" width="32" height="32" rx="3" style="fill:var(--robot-fp);stroke:var(--robot)" stroke-width="2"/>
-    <rect x="6" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/><rect x="47" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/><path d="M24 ${H/2+6}L30 ${H/2-8}L36 ${H/2+6}Z" style="fill:var(--robot)"/></svg>`
+  const body = `<svg viewBox="0 0 60 ${H}" width="60" height="${H}" style="overflow:visible">${moving?guideSVG({v:t.act, w:t.w, blocked:s==='near'}, 30, H/2, MM, {L:.9, sw:.5}):''}${robotMk(30,H/2,16)}
+    <rect x="6" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/><rect x="47" y="${H/2-12}" width="7" height="24" rx="2" style="fill:var(--tx)"/></svg>`
   const whs = `<div class="whs">
     <div class="g">${gauge(L)}</div><div class="c">${body}</div><div class="g">${gauge(R)}</div>
     <b class="v">${f2(L[1])}</b><span class="c u">m/s</span><b class="v">${f2(R[1])}</b>
@@ -2076,7 +2103,7 @@ function estopPict(pushed){
     : '<path d="M192 100A92 18 0 0 1 29.5 111.6" stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round"/><polygon points="10,107 31.8,101.2 27.3,121.6" fill="currentColor"/>'
   return `<svg viewBox="0 0 200 170">${back}<rect x="30" y="${pushed?96:80}" width="140" height="${pushed?40:56}" rx="10" fill="#b71c1c"/><rect x="20" y="130" width="160" height="30" rx="6" fill="#ffd100" stroke="#161b22" stroke-width="2"/>${front}</svg>`
 }
-const robotMini = () => `<svg viewBox="0 0 60 60" width="60" height="60"><rect x="6" y="6" width="48" height="48" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/><path d="M20 40L30 16L40 40Z" style="fill:var(--robot,#7fb4ee)"/></svg>`
+const robotMini = () => `<svg viewBox="0 0 60 60" width="60" height="60">${robotMk(30,30,24)}</svg>`
 
 /* ---------- S-40 校正（型: 手順を進める） ---------- */
 const CALIBS = [['straight','直進校正（進む距離）','11/10　誤差 0.4 %'],['rot','旋回校正（回る角度）','11/10　誤差 1.2°'],['imu','IMU','11/11'],['blind','LiDAR 死角','11/11']]
@@ -2395,7 +2422,7 @@ function showHelp(el, sticky){
 document.addEventListener('pointerover', e=>{
   if (!S.help.on || e.pointerType!=='mouse') return
   const el=e.target.closest('#dev [data-help]'); if (!el || document.querySelector('#dev .help.sticky')) return
-  clearTimeout(helpT); helpT=setTimeout(()=>showHelp(el,false),700)
+  clearTimeout(helpT); helpT=setTimeout(()=>showHelp(el,false),2000)
 })
 document.addEventListener('pointerout', e=>{
   if (e.pointerType!=='mouse') return
@@ -2405,7 +2432,7 @@ document.addEventListener('pointerout', e=>{
 document.addEventListener('pointerdown', e=>{
   if (!S.help.on || e.pointerType==='mouse') return
   const el=e.target.closest('#dev [data-help]'); if (!el || el.hasAttribute('data-nolong')) return
-  clearTimeout(helpT); helpT=setTimeout(()=>{ helpSwallow=true; showHelp(el,true) },600)
+  clearTimeout(helpT); helpT=setTimeout(()=>{ helpSwallow=true; showHelp(el,true) },2000)
 })
 for (const ev of ['pointerup','pointercancel','pointermove']) document.addEventListener(ev, e=>{
   if (e.pointerType==='mouse') return
@@ -2438,11 +2465,12 @@ document.addEventListener('click', e=>{
   clearTimeout(helpT)
   // 長押しでヘルプを出した指を離しても、ボタンは押されない
   if (helpSwallow){ helpSwallow=false; return }
-  // 出したままのヘルプは「×」か枠の外を押すと閉じる（その 1 回はボタンを押したことにしない）。
-  // ただしヘッダ（非常停止を含む）と赤い「停止する」は対象外で、ヘルプが出ていても 1 回で効く（2026-11-15 決定）
+  // 出したままのヘルプは「×」か枠の外を押すと閉じる。押したのがボタンなら、そのボタンも 1 回で効く（2026-12-23 改定。D141）
   const hb=document.querySelector('#dev .help')
-  if (hb){ const st=hb.classList.contains('sticky')
-    if (e.target.closest('[data-helpclose]') || !e.target.closest('.help')){ closeHelp(); if (st && !e.target.closest('.hdr,.estop-top,.nstop,.go-stop')) return } else return }
+  if (hb){
+    if (e.target.closest('[data-helpclose]')){ closeHelp(); return }
+    if (e.target.closest('.help')) return
+    closeHelp() }
   // 薄いボタンを押したら、そのボタンの理由を出す（D16。区切りは空白。「—」は「一」と紛れる）
   const dz=e.target.closest('#dev [data-why]')
   if (dz && dz.dataset.why && dz.matches('.dis,.off')){

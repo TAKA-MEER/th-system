@@ -8,6 +8,8 @@ import {
 import {
   BAND_LINK_DOWN_NAME, BAND_LINK_DOWN_NEXT, BAND_STALE_NAME, BAND_STALE_NEXT,
   BAND_STOP_REASONS, BAND_TARGET_LOST, BAND_GUIDES, BAND_SAVING, BAND_SAVED, BAND_SAVED_LENGTH,
+  BAND_BLOCKED_NAME, BAND_BLOCKED_NEXT, BAND_BLOCKED_NEXT_SHORT, BAND_BLOCKED_SEARCHING,
+  BAND_BLOCKED_NO_PATH, BAND_BLOCKED_NO_PATH_SHORT, BAND_HELP_HINT, BAND_HELP_OFF,
 } from '../i18n/band.js'
 
 // 「終わった」（白）が出ている時間
@@ -90,15 +92,34 @@ function saveItem(save, nowMs) {
   return null
 }
 
+// 経路が塞がれている（D136）。時間は items に入れない（毎秒の読み直し・測り直しを起こさない）。
+// blocked = useBlockedBand の band（{ button, enabled, searching, noPath, error }）または null
+function blockedItem(blocked) {
+  let next = BAND_BLOCKED_NEXT
+  let nextShort = BAND_BLOCKED_NEXT_SHORT
+  if (blocked.error) [next, nextShort] = [blocked.error, '']
+  else if (blocked.searching) [next, nextShort] = [BAND_BLOCKED_SEARCHING, '']
+  else if (blocked.noPath) [next, nextShort] = [BAND_BLOCKED_NO_PATH, BAND_BLOCKED_NO_PATH_SHORT]
+  const { button, enabled, searching } = blocked
+  return item('path_blocked', 'yellow', BAND_BLOCKED_NAME, {
+    next, nextShort, icon: 'warn', blocked: { button, enabled, searching },
+  })
+}
+
 // stateBandItems(input) -> [{ key, tone, name, next, nextShort, lead, group, icon }]（並び順つき）
 export function stateBandItems({
-  nowMs = 0, stale = false, activeFaultTypes = [], fault = null, mode = null, stateName = null,
-  screenId = null, estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
+  nowMs = 0, stale = false, activeFaultTypes = [], fault = null, mode = null,
+  estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
   stopReasonKey = null, guides = [], targetLost = false, registerLostShown = false,
-  autoBrakeOff = false, save = null, arrivedEnd = '',
+  autoBrakeOff = false, save = null, arrivedEnd = '', blocked = null, helpHint = null,
 } = {}) {
+  // 「？」を押したときの一言（§3.3.6）。いちばん低い優先度で、並びの最後。
+  // 機体からの知らせを縮めずに入るかは StateBand.jsx が測り、入らなければ「？」のそばに出す
+  const hint = helpHint && nowMs - helpHint.shownAtMs < BAND_DONE_MS
+    ? [item('help_hint', 'white', helpHint.enabled ? BAND_HELP_HINT : BAND_HELP_OFF)] : []
+
   // 通信が切れている間は、機体の知らせは古いので何も出さない
-  if (stale) return [item('stale', 'red', BAND_STALE_NAME, { next: BAND_STALE_NEXT, icon: 'ng' })]
+  if (stale) return [item('stale', 'red', BAND_STALE_NAME, { next: BAND_STALE_NEXT, icon: 'ng' }), ...hint]
 
   const red = [
     ...faultItems(unionFaultTypes(activeFaultTypes, fault)),
@@ -113,9 +134,11 @@ export function stateBandItems({
   }
 
   const yellow = []
-  // W-1 の窓と、S-21 の経路が塞がれた窓（W-5）が説明している間は重ねて出さない
+  if (blocked) yellow.push(blockedItem(blocked))
+  // W-1 の窓が説明している間は重ねて出さない。塞がれの知らせと同じことを言う理由も重ねない
+  const sameAsBlocked = !!blocked && (stopReasonKey === 'obstacle' || stopReasonKey === 'blocked')
   const stop = BAND_STOP_REASONS[stopReasonKey]
-  if (stop && !w1Active && !(screenId === 'S-21' && stateName === 'BLOCKED')) {
+  if (stop && !w1Active && !sameAsBlocked) {
     yellow.push(item(stopReasonKey, 'yellow', stop.name, {
       next: stop.next, nextShort: stop.nextShort ?? '', icon: 'warn',
     }))
@@ -147,18 +170,19 @@ export function stateBandItems({
   const saved = saveItem(save, nowMs)
   if (saved) white.push(saved)
 
-  return [...red, ...yellow, ...white]
+  return [...red, ...yellow, ...white, ...hint]
 }
 
-// ほかの知らせ（直近の異常を出すかの判定）。「自動ブレーキなし」は数えない。
+// ほかの知らせ（直近の異常を出すかの判定）。「自動ブレーキなし」と「？」の一言は数えない。
 export function hasNotices(items) {
-  return items.some((i) => i.key !== 'auto_brake_off')
+  return items.some((i) => i.key !== 'auto_brake_off' && i.key !== 'help_hint')
 }
 
 // 次に「終わった」が消える時刻（ms）。無ければ null。時計で描き直すのに使う。
-export function nextBandExpiryMs({ nowMs = 0, guides = [], save = null } = {}) {
+export function nextBandExpiryMs({ nowMs = 0, guides = [], save = null, helpHint = null } = {}) {
   const ends = guides.filter((g) => BAND_WHITE_GUIDES.includes(g.key)).map((g) => g.shownAtMs + BAND_DONE_MS)
   if (save?.phase === 'saved') ends.push(save.savedAtMs + BAND_DONE_MS)
+  if (helpHint) ends.push(helpHint.shownAtMs + BAND_DONE_MS)
   const future = ends.filter((t) => t > nowMs)
   return future.length ? Math.min(...future) : null
 }

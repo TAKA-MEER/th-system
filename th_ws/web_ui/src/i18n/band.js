@@ -23,6 +23,16 @@ export const BAND_STOP_REASONS = {
   },
 }
 
+// 経路が塞がれている（D136）。時間とボタンは StateBand.jsx が並べる。
+export const BAND_BLOCKED_NAME = '経路が塞がれています'
+export const BAND_BLOCKED_NEXT = '物をどける　空けば自動で続きを走ります'
+export const BAND_BLOCKED_NEXT_SHORT = '空けば自動で続きを走ります'
+export const BAND_BLOCKED_SEARCHING = '別の道を探しています'
+export const BAND_BLOCKED_NO_PATH = '別の道は見つかりませんでした　空けば自動で続きを走ります'
+export const BAND_BLOCKED_NO_PATH_SHORT = '別の道は見つかりませんでした'
+export const BAND_REROUTE = '別の道を探す'
+export const BAND_REROUTE_BUSY = '探しています'
+
 export const BAND_TARGET_LOST = {
   name: '対象を見失いました', next: '立ってほしい位置に立つ・候補を押して選び直す', nextShort: '立ってほしい位置に立つ',
 }
@@ -47,3 +57,7 @@ export const BAND_GUIDES = {
 export const BAND_SAVING = (name) => (name ? `「${name}」を保存しています` : '保存しています')
 export const BAND_SAVED = (name) => (name ? `「${name}」を保存しました` : '保存しました')
 export const BAND_SAVED_LENGTH = (m) => `${m.toFixed(1)} m`
+
+// 「？」を押したときの一言（§3.3.6）
+export const BAND_HELP_HINT = '調べたいボタンを 2 秒長押しすると説明が出ます'
+export const BAND_HELP_OFF = 'ボタンの説明は「設定」で切っています'

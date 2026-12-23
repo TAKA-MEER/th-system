@@ -24,10 +24,14 @@ EMPTY_SCAN = ([0.0], [math.inf])
 
 def _params(**kw):
     base = dict(
-        cruise_mps=0.45, lookahead_m=0.6, decel_mps2=0.3,
+        cruise_mps=0.45, lookahead_m=0.6,
         linear_accel_mps2=0.5, yaw_rate_rps=0.9, angular_accel_rps2=1.5,
         yaw_gain=2.0, face_tolerance_rad=0.1,
-        stop_distance_m=1.0, resume_band_m=0.3,
+        stop_from_front_m=0.725, slow_from_front_m=1.225,
+        follow_stop_distance_m=0.675, body_half_length_m=0.275,
+        body_length_m=0.55, body_width_m=0.55,
+        band_margin_m=0.1, avoid_clearance_m=0.05, band_step_m=0.02,
+        resume_band_m=0.3,
         trail_sample_interval_m=0.05,
         obstacle_stop_distance_m=0.72, obstacle_cone_half_width_rad=0.5,
         obstacle_min_points=3, unblocked_hold_ms=500)
@@ -247,6 +251,89 @@ class TestObstacle:
         assert n == 0
 
 
+class TestFrontDistanceDeceleration:
+    def test_slow_and_stop_boundaries_use_front_distances(self):
+        p = _params(stop_from_front_m=1.0, slow_from_front_m=1.5)
+        assert math.isclose(p.stop_distance_m, 1.275)
+        assert math.isclose(p.slow_distance_m, 1.775)
+        assert math.isclose(p.decel_mps2, 0.45 ** 2 / (2 * 0.5))
+        core = FollowCore(p)
+        robot = (0.0, 0.0, 0.0)
+        core.begin_run(robot, (4.0, 0.0))
+        # center distance d_slow boundary: full cruise; just inside d_slow: deceleration.
+        for i in range(80):
+            full = _run(core, robot, (p.slow_distance_m, 0.0), now_ms=i * 50, scan=EMPTY_SCAN)
+        assert math.isclose(full.v, p.cruise_mps, abs_tol=1e-6)
+        core = FollowCore(p)
+        core.begin_run(robot, (4.0, 0.0))
+        for i in range(80):
+            below = _run(core, robot, (p.slow_distance_m - 0.01, 0.0),
+                         now_ms=i * 50, scan=EMPTY_SCAN)
+        assert 0.0 < below.v < p.cruise_mps
+        core = FollowCore(p)
+        core.begin_run(robot, (4.0, 0.0))
+        above_stop = _run(core, robot, (p.stop_distance_m + 0.01, 0.0), scan=EMPTY_SCAN)
+        assert above_stop.v > 0.0
+        core = FollowCore(p)
+        core.begin_run(robot, (4.0, 0.0))
+        at_stop = _run(core, robot, (p.stop_distance_m, 0.0), scan=EMPTY_SCAN)
+        assert at_stop.v == 0.0 and at_stop.reason == 'person_close'
+
+
+class TestBandAvoidance:
+    def _cluster(self, y, x=0.6):
+        pts = [(x, y + dy) for dy in (-0.01, 0.0, 0.01)]
+        return ([math.atan2(py, px) for px, py in pts],
+                [math.hypot(px, py) for px, py in pts])
+
+    def _run_scan(self, y, offset=0.0, stop=1.0):
+        core = FollowCore(_params(obstacle_stop_distance_m=stop,
+                                  stop_from_front_m=0.725,
+                                  band_step_m=0.02))
+        core.begin_run((0.0, 0.0, 0.0), (3.0, 0.0))
+        core.lateral_offset_m = offset
+        angles, ranges = self._cluster(y)
+        out = _run(core, (0.0, 0.0, 0.0), (3.0, 0.0), scan=(angles, ranges))
+        return core, out
+
+    def test_cluster_at_030_is_avoided_inside_band_and_offsets_goal(self):
+        core, out = self._run_scan(0.30)
+        assert out.reason == 'tracking' and out.v > 0.0
+        assert core.lateral_offset_m != 0.0
+        assert abs(core.lateral_offset_m) <= 0.1
+        assert core.follow_path and core.follow_path[0][1] == core.lateral_offset_m
+        assert out.w * core.lateral_offset_m > 0.0
+
+    def test_cluster_at_015_cannot_be_avoided_and_stops(self):
+        core, out = self._run_scan(0.15)
+        assert out.reason == 'obstacle' and out.v == 0.0
+        assert all(abs(d) <= 0.1 for d in core._candidate_offsets())
+
+    def test_cluster_at_045_keeps_centerline(self):
+        core, out = self._run_scan(0.45)
+        assert out.reason == 'tracking' and out.v > 0.0
+        assert core.lateral_offset_m == 0.0
+
+    def test_returns_to_zero_when_centerline_clears(self):
+        core, out = self._run_scan(0.30)
+        assert core.lateral_offset_m != 0.0
+        # Same core and trajectory, but empty scan: d=0 is preferred again.
+        out = _run(core, (0.0, 0.0, 0.0), (3.0, 0.0), now_ms=100,
+                   scan=EMPTY_SCAN)
+        assert out.reason == 'tracking' and core.lateral_offset_m == 0.0
+
+    def test_target_leg_is_excluded_but_obstacle_before_target_is_not(self):
+        core = FollowCore(_params(obstacle_stop_distance_m=2.5))
+        core.begin_run((0.0, 0.0, 0.0), (2.0, 0.0))
+        angles = [0.0, 0.01, -0.01]
+        legs = ([0.0, 0.01, -0.01], [1.9, 1.95, 2.05])
+        out = _run(core, (0.0, 0.0, 0.0), (2.0, 0.0), scan=legs)
+        assert out.reason == 'tracking' and out.v > 0.0
+        front = ([0.0, 0.01, -0.01], [0.5, 0.51, 0.52])
+        out = _run(core, (0.0, 0.0, 0.0), (2.0, 0.0), now_ms=100, scan=front)
+        assert out.reason == 'obstacle' and out.v == 0.0
+
+
 class TestConfirmAndBehind:
     def test_confirm_never_moves_forward(self):
         core = FollowCore(_params())
@@ -284,6 +371,7 @@ class TestTrailManagement:
         core.add_point((2.5, 0.0))
         core.reset()
         assert core.trail == [] and core.index == 0
+        assert core.follow_path == [] and core.lateral_offset_m == 0.0
 
     def test_resume_from_pause_nearest_at_or_after_index_tie_earlier(self):
         core = FollowCore(_params())
