@@ -327,7 +327,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .blink-fast{animation:afp .4s steps(1,end) infinite}   /* 予約（D43）。いまは使わない */
 .sz-new .autoframe{top:134px}
 @keyframes afp{0%{opacity:1}50%{opacity:.15}}
-@media (prefers-reduced-motion:reduce){.autoframe.pulse,.blink-fast,.tg .nrun.blink,.tg2 .go-run.blink,.tg2 .press.blink,.b.look.blink{animation:none}}
+.nearblink{animation:nearblink .34s steps(1,end) infinite}   /* D137: 機体の縁の点滅（3 段目） */
+@keyframes nearblink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.autoframe.pulse,.blink-fast,.nearblink,.tg .nrun.blink,.tg2 .go-run.blink,.tg2 .press.blink,.b.look.blink{animation:none}}
 .broken{position:absolute;left:0;right:0;top:140px;padding:24px;font-size:20px;color:var(--warn-tx)}
 
 /* §6.8 画面の地: 明るい（案）。1 色 1 意味（D37）はそのまま、地と文字の明暗だけを入れ替える */
@@ -1803,7 +1805,9 @@ function surroundSVG({near=false, blind='fig', moving=false, motion=null}={}){
     const P=(r,a)=>`${(cx+r*Math.sin(a)).toFixed(1)} ${(cy-r*Math.cos(a)).toFixed(1)}`
     return `<path d="M${P(r0,a1)} L${P(R,a1)} A${R} ${R} 0 0 1 ${P(R,a2)} L${P(r0,a2)} Z" fill="var(--dim)" opacity=".2"/>` }
   const wedge = blind==='fig' ? [45,135,225,315].map(pil).join('') : ''
-  const lab = near ? `<text x="${cx+(motion?48:0)+ox*M+20}" y="${cy-oy*M-22}" font-size="26" font-weight="800" style="fill:var(--warn-tx)">前方 12 cm</text>` : ''
+  // D137: 近い側の縁を黄で太く塗り、決まった位置に外形からの距離を出す。走っている間だけ 3 段目の速さ（340 ms）で点滅
+  const lab = near ? `<rect ${moving?'class="nearblink" ':''}x="${cx-fp/2-4}" y="${cy-fp/2-22*0.75}" width="${fp+8}" height="22" style="fill:var(--warn)" stroke="#1a1a1a" stroke-width="3"/>
+    <rect x="${cx-68}" y="40" width="136" height="52" rx="8" style="fill:var(--warn)" stroke="#1a1a1a" stroke-width="3"/><text x="${cx}" y="66" text-anchor="middle" dominant-baseline="central" font-size="38" font-weight="800" fill="#1a1a1a">12 cm</text>` : ''
   return `<svg class="map" viewBox="0 0 600 620" preserveAspectRatio="xMidYMid meet">${wedge}${ring}${pts}
     <rect x="${cx-fp/2}" y="${cy-fp/2}" width="${fp}" height="${fp}" rx="4" style="fill:var(--robot-fp,rgba(63,138,224,.25));stroke:var(--robot,#7fb4ee)" stroke-width="2"/>
     <path d="M${cx-14} ${cy+12}L${cx} ${cy-22}L${cx+14} ${cy+12}Z" style="fill:var(--robot,#7fb4ee)" stroke="#fff" stroke-width="2"/>${motion?guideSVG(motion,cx,cy,M):''}${lab}</svg>`
