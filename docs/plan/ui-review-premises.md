@@ -69,3 +69,15 @@
 | ドラッグ以外の手段・色だけに頼らない | 23・37 | [WCAG 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)・[1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) |
 
 ISA の警報の規格などは本文を読めず、要約や二次資料で読んだものがある。案の根拠を強く言い切る前に確かめる。
+## 5. ヘルプ表示の調べもの（2026-12-23。H1・案 10）
+
+| 分かったこと | 出典 |
+| --- | --- |
+| 絵つきのヘルプは、文だけより多くの人が全部の課題を終え（66% と 38%）、間違いも少ない。止まった絵と動く絵の差ははっきりしない（176 人） | [Harrison 1995](https://www.chi1995.chistatic.hosting.acm.org/proceedings/papers/smh_bdy.htm) |
+| その場で見る短い動画は、別に開く説明書よりよくできた（70% と 10%。10 人）。説明書を絵つきの手順に直すと、差ははっきりしなくなった | [ToolClips](https://research.autodesk.com/app/uploads/2023/03/toolclips-an-investigation-of.pdf_recbnW20cbxDanglq.pdf) |
+| 実際のボタンだけを目立たせる案内は、紙の手順より 26% 速く、間違いも少ない（要約だけ確認） | [Stencils](https://profiles.wustl.edu/en/publications/stencils-based-tutorials-design-and-evaluation/) |
+| 起動時に自動で出る説明は成績を上げず、読んだ人のほうが難しく感じた（70 人） | [NN/g](https://www.nngroup.com/articles/mobile-tutorials/) |
+| 説明は一度に全部出さず、使う場面で 1 つずつ出す（観察にもとづく助言） | [NN/g](https://www.nngroup.com/articles/mobile-instructional-overlay/) |
+
+どれもパソコンやスマートフォンのアプリでの結果で、ロボットの操作画面で調べたものは見つからなかった。
+説明の一覧を 1 枚で出す案は、どのボタンのことか分からないのでやめた。
