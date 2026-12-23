@@ -34,9 +34,55 @@ class VenueNavParams:
 GOTO_BLOCKED_MODES = frozenset({'PANEL_NAV', 'SUMMON', 'HOME_NAV'})
 
 
-def select_pin_allowed(mode: str) -> bool:
-    """/onsite/select_pin（行き先の保留）を受け付けてよいモードか。"""
-    return mode not in GOTO_BLOCKED_MODES
+def select_pin_allowed(mode: str, state: str = '') -> bool:
+    """/onsite/select_pin を受け付けてよいか。移動中でも塞がれて待っている間は
+    受ける（SM-3.1.2-164。ただし保留ゴールは書き換えず仮に置く）。"""
+    return mode not in GOTO_BLOCKED_MODES or state == 'BLOCKED'
+
+
+def select_pin_is_tentative(mode: str) -> bool:
+    """移動中のモードで受けた select_pin は、ui.goto が通るまで仮の行き先。"""
+    return mode in GOTO_BLOCKED_MODES
+
+
+# 仮の行き先の寿命 [s]。画面は select_pin の応答の直後に ui.goto を送る。
+# ui.goto が拒否された・来なかった仮の行き先が、後の別の操作に使われないようにする。
+PROPOSED_GOAL_TTL_S = 5.0
+
+# ui.goto の kind → 移動モード（th_state の GOTO_KIND_MAP の試験場内の分）。
+GOAL_KIND_MODE = {'PANEL': 'PANEL_NAV', 'HOME': 'HOME_NAV', 'SUMMON': 'SUMMON'}
+
+
+def proposed_goal_for(proposed, proposed_at, now: float, panel_id):
+    """change_goal で使う仮の行き先。無い・古い・指定の盤と違うなら None。"""
+    if proposed is None or now - proposed_at > PROPOSED_GOAL_TTL_S:
+        return None
+    if panel_id and proposed.get('pin_id') != panel_id:
+        return None
+    return proposed
+
+
+def is_same_destination(from_mode: str, kind: str, current_pin, new_pin) -> bool:
+    """選んだ行き先が今と同じか（同じなら「別の道を探す」と同じ扱い。SM-3.1.2-164）。
+    呼び寄せは選ぶたびに 2 点指示からなので、同じ行き先にはならない。"""
+    target = GOAL_KIND_MODE.get(kind)
+    if target != from_mode:
+        return False
+    if target == 'HOME_NAV':
+        return True
+    if target != 'PANEL_NAV' or current_pin is None:
+        return False
+    return new_pin is None or new_pin.get('pin_id') == current_pin.get('pin_id')
+
+
+# 引き直した経路で走り始めたとみなすまで [s]（FollowPath が受け付けられてから）。
+# これより前に塞がれたら「別の道は見つからなかった」。
+REROUTE_STARTED_S = 2.0
+
+
+def reroute_failed(follow_accepted_at, now: float) -> bool:
+    """引き直しのあと走り出せないまま塞がれたか。"""
+    return follow_accepted_at is None or now - follow_accepted_at < REROUTE_STARTED_S
 
 
 def select_pin_reject_message(mode: str, state: str) -> str:

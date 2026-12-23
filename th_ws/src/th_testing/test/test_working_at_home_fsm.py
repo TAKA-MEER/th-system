@@ -78,7 +78,7 @@ def test_149_unstop_to_idle_h(state_core_bundle):
 @pytest.mark.rule("T-NAV-01-working")
 def test_150_pause_to_at_home_working_with_abort_cleanup(state_core_bundle):
     """-150: PAUSE の ui.working → AT_HOME/WORKING。中断（-110〜-112）と
-    同じ片付け（cancel_follow_path・W-5 を閉じる）をしてから入る。"""
+    同じ片付け（cancel_follow_path）をしてから入る。"""
     core, _, _, _ = state_core_bundle
     for mode in ("PANEL_NAV", "SUMMON", "HOME_NAV"):
         d = core.step(mode, "PAUSE", "ui.working", _mk_ctx())
@@ -87,7 +87,8 @@ def test_150_pause_to_at_home_working_with_abort_cleanup(state_core_bundle):
         assert d.rule_id == "T-NAV-01-working", mode
         names = [(e.name, e.args) for e in d.effects]
         assert ("cancel_follow_path", {}) in names, (mode, names)
-        assert any(n == "close_window" and a.get("id") == "W-5" for n, a in names), (mode, names)
+        # D136: W-5 は廃止。窓の出し入れはしない。
+        assert not any(n == "close_window" for n, _a in names), (mode, names)
 
 
 @pytest.mark.rule("T-NAV-01-working-reject")

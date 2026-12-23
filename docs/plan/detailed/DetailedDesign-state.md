@@ -193,7 +193,9 @@ class StateCore:
 | `place_pin` | — | `pin_registrar` | srv |
 | `reject_register` | — | `pin_registrar` | |
 | `disable_jog_ui` / `enable_jog_ui` | — | WebUI ＋ **`jog_gate`** | §5.3 |
-| `cancel_follow_path` / `resume_follow_path` / `replan` | — | `venue_navigator` | アクション操作 |
+| `cancel_follow_path` / `resume_follow_path` | — | `venue_navigator` | アクション操作 |
+| `replan` | `{goal_seq, from_mode}`（試験場内の移動モードのとき `state_manager` が添える） | `venue_navigator` | 経路の引き直し |
+| `change_goal` | `{kind, panel_id, goal_seq, from_mode}` | `venue_navigator` | 塞がれている間の行き先の入れ替え（`SM-3.1.2-164`） |
 | `start_monitor` | `{item}` | `opcheck_runner` | srv `/opcheck/run_item` |
 | `offer_calib` / `offer_opcheck` | `{item}` | WebUI | 導線を出す |
 | `record_result` | `{item, result}` | `opcheck_runner` | |
@@ -650,12 +652,26 @@ class StateCore:
 | `T-PNAV-01` | `NAV` | `evt.arrived` | — | `=` | `ALIGN` | — |
 | `T-PNAV-02` | `NAV` | `ui.stop` | — | `=` | `PAUSE` | `cancel_follow_path` |
 | `T-PNAV-03` | `PAUSE` | `ui.run` | — | `=` | `NAV` | `resume_follow_path`（**再検索しない**） |
-| `T-PNAV-04` | `NAV` | `evt.blocked` | — | `=` | `BLOCKED` | `open_window(W-5)` |
-| `T-PNAV-05` | `BLOCKED` | `evt.unblocked` | — | `=` | `NAV` | `close_window(W-5)` |
+| `T-PNAV-04` | `NAV` | `evt.blocked` | — | `=` | `BLOCKED` | —（窓は出さない。D136） |
+| `T-PNAV-05` | `BLOCKED` | `evt.unblocked` | — | `=` | `NAV` | — |
 | `T-PNAV-06` | `BLOCKED` | `ui.stop` | — | `=` | `PAUSE` | — |
 | `T-PNAV-07` | `BLOCKED` | `ui.reroute` | — | `=` | `NAV` | `replan` |
 | `T-PNAV-08` | `ALIGN` | `evt.align_done` | — | `AT_PANEL` | `IDLE_P` | — |
 | **`T-PNAV-09`** | `PAUSE` | `ui.save` | `map_update` | `=` | `=` | `commit_map_patch` |
+
+**塞がれている間の行き先の選択と引き直し（`PANEL_NAV`・`SUMMON`・`HOME_NAV` 共通。2026-12-23 D136）**
+
+| id | state | event | guard | to_mode | to_state | effects |
+| --- | --- | --- | --- | --- | --- | --- |
+| `T-NAV-reroute-no-path` | `NAV` | `evt.blocked` | `reroute_failed` | `=` | `BLOCKED` | `guide("reroute_no_path")` |
+| `T-VUL-goto-blocked` | `BLOCKED` | `ui.goto` | `venue_unloaded` | — | — | 拒否 `venue_not_loaded`（`override_common`） |
+| `T-NAV-blocked-recoverable-fault-active` | `BLOCKED` | `ui.goto` | `recoverable_fault_active` | — | — | 拒否 `recoverable_fault_active` |
+| `T-NAV-blocked-goto-summon` | `BLOCKED` | `ui.goto` | `goto_summon` | `SUMMON` | 初期状態 | `change_goal`, `begin_two_point{kind:SUMMON}` |
+| `T-NAV-blocked-goto` | `BLOCKED` | `ui.goto` | `goto_blocked_nav` | 行き先のモード | 初期状態 | `change_goal` |
+| `T-NAV-blocked-goto-unavailable` | `BLOCKED` | `ui.goto` | `goto_blocked_dest` | — | — | 拒否 `not_allowed`（盤の登録が無い） |
+
+`ui.abort` は挟まない。`change_goal`・`replan` の通番（`goal_seq`）より古い
+`venue_navigator` の `evt.blocked`／`evt.unblocked` は、入れ替えから 5 秒の間 `state_manager` が捨てる。
 
 #### `AT_PANEL`
 
@@ -697,8 +713,8 @@ UI がエラー表示すべきか判断できなくなる。
 | `T-SUM-05` | `WAIT_CLEAR` | `ui.abort` | — | `=` | `POINT` | `enable_jog_ui`, `begin_two_point{kind:SUMMON}` |
 | `T-SUM-06` | `NAV` | `ui.stop` | — | `=` | `PAUSE` | `cancel_follow_path` |
 | `T-SUM-07` | `PAUSE` | `ui.run` | — | `=` | `NAV` | `resume_follow_path`（**退避待ちはやり直さない**） |
-| `T-SUM-08` | `NAV` | `evt.blocked` | — | `=` | `BLOCKED` | `open_window(W-5)` |
-| `T-SUM-09` | `BLOCKED` | `evt.unblocked` | — | `=` | `NAV` | `close_window(W-5)` |
+| `T-SUM-08` | `NAV` | `evt.blocked` | — | `=` | `BLOCKED` | —（窓は出さない。D136） |
+| `T-SUM-09` | `BLOCKED` | `evt.unblocked` | — | `=` | `NAV` | — |
 | `T-SUM-10` | `BLOCKED` | `ui.stop` | — | `=` | `PAUSE` | — |
 | **`T-SUM-13`** | `BLOCKED` | `ui.reroute` | — | `=` | `NAV` | `replan` |
 | `T-SUM-11` | `NAV` | `evt.arrived` | — | `=` | `ALIGN` | — |
@@ -722,8 +738,8 @@ UI がエラー表示すべきか判断できなくなる。
 | `T-HNAV-01` | `NAV` | `evt.arrived` | — | `IDLE` | `NONE` | `guide("home_arrived")` |
 | `T-HNAV-02` | `NAV` | `ui.stop` | — | `=` | `PAUSE` | `cancel_follow_path` |
 | `T-HNAV-03` | `PAUSE` | `ui.run` | — | `=` | `NAV` | `resume_follow_path` |
-| `T-HNAV-04` | `NAV` | `evt.blocked` | — | `=` | `BLOCKED` | `open_window(W-5)` |
-| `T-HNAV-05` | `BLOCKED` | `evt.unblocked` | — | `=` | `NAV` | `close_window(W-5)` |
+| `T-HNAV-04` | `NAV` | `evt.blocked` | — | `=` | `BLOCKED` | —（窓は出さない。D136） |
+| `T-HNAV-05` | `BLOCKED` | `evt.unblocked` | — | `=` | `NAV` | — |
 | `T-HNAV-06` | `BLOCKED` | `ui.stop` | — | `=` | `PAUSE` | — |
 | `T-HNAV-07` | `BLOCKED` | `ui.reroute` | — | `=` | `NAV` | `replan` |
 | **`T-HNAV-08`** | `PAUSE` | `ui.save` | `map_update` | `=` | `=` | `commit_map_patch` |

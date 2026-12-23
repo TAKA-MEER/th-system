@@ -627,3 +627,47 @@ def test_resume_venue_map_keeps_the_record():
     s.core.on_venue('MAPPING', 'm1')
     s.core.on_venue('LOCALIZING', 'm1')
     assert s.visited() == ['p2']
+
+
+# ── D136: 盤への経路が塞がれて待つ間は、向かっていた盤の次 ─────────
+def _blocked_toward(pid, **kw):
+    s = Sim(**kw)
+    s.pose(AWAY)
+    s.core.on_panel_goal(pid)
+    s.core.on_mode('PANEL_NAV', 'NAV')
+    s.move(AWAY)
+    s.core.on_mode('PANEL_NAV', 'BLOCKED')
+    return s
+
+
+def test_blocked_offers_the_panel_after_the_heading():
+    s = _blocked_toward('p2')
+    assert s.next() == ('PANEL', 'p3')
+    s.pose(AWAY)
+    assert s.next() == ('PANEL', 'p3')
+    assert s.visited() == []   # 塞がれた盤は着いたと数えない
+
+
+@pytest.mark.parametrize('after', [('PANEL_NAV', 'PAUSE'), ('PANEL_NAV', 'NAV')])
+def test_pause_or_resume_returns_to_the_heading(after):
+    s = _blocked_toward('p2')
+    s.core.on_mode(*after)
+    assert s.next() == ('PANEL', 'p2')
+
+
+def test_blocked_at_the_last_panel_offers_home():
+    assert _blocked_toward('p5').next() == ('HOME', 'home')
+
+
+def test_blocked_near_home_still_skips_to_the_next_panel():
+    s = _blocked_toward('p2')
+    s.move((0.0, 0.0))   # 出発してすぐ（待機場所の上）で塞がれた
+    s.core._home_from_open = False
+    assert s.next() == ('PANEL', 'p3')
+
+
+def test_other_blocked_modes_do_not_skip():
+    s = _blocked_toward('p2')
+    s.core.on_mode('SUMMON', 'BLOCKED')
+    s.core.heading = 'p2'
+    assert s.next() == ('PANEL', 'p2')

@@ -13,6 +13,8 @@
 #   ときだけ計算する。最初の計画が失敗した（キャッシュ無し）ときの経路探しの
 #   再試行は残す（WS-9AK の再発防止）。
 # - cancel/resume_follow_path: 経路キャッシュを再送。replan だけ取り直し。
+# - change_goal（SM-3.1.2-164）: BLOCKED の間に選んだ行き先へ入れ替える。
+#   BLOCKED の select_pin は仮に置くだけで、この effect で確定する。
 # - PAUSE に入ったら FollowPath を取り消して止まる（SG-A1。C-01/C-03 の共通行や
 #   BLOCKED からの ui.stop には cancel_follow_path が無いが、共通行に足すと
 #   PREP の地図作成中のジョグ（状態を保つだけ・復帰の遷移が無い）まで取り消して
@@ -59,6 +61,8 @@ from th_onsite.venue_nav_core import (
     select_pin_reject_message, published_panel_goal, success_is_plausible,
     should_unblock_for_arrival, trail_cells_for_footprint,
     venue_blocks_autonomy,
+    GOAL_KIND_MODE, GOTO_BLOCKED_MODES, is_same_destination, proposed_goal_for,
+    reroute_failed, select_pin_is_tentative,
 )
 
 
@@ -217,6 +221,18 @@ class VenueNavigator(Node):
         self._prev_key = None      # (mode, state) 遷移検出用
         self._pins = []            # /onsite/pins の保持
         self._pending_goal = None  # select_pin で保留した PIN goal (dict)
+        # SM-3.1.2-164: 塞がれて待つ間に選んだ仮の行き先。ui.goto が通る
+        # （effect change_goal）まで _pending_goal は変えない。
+        self._proposed_goal = None
+        self._proposed_at = 0.0
+        # 行き先の世代。入れ替えで増やし、前の行き先の遅れた返事を捨てる。
+        self._epoch = 0
+        # state_manager の通番（change_goal／replan の args）。evt.blocked／
+        # unblocked に付けて返し、前の行き先の事象を state_manager が捨てる。
+        self._goal_seq = 0
+        # 「別の道を探す」のあと走り出せたかの判定（SM-3.1.2-060）。
+        self._reroute_pending = False
+        self._follow_accepted_at = None
         # F-67: /onsite/panel_goal に最後に出した行き先（純関数の戻り値）。
         # 起動直後は未送信を表す番兵にし、起動時に「行き先なし」を1回出す。
         self._published_panel_goal = object()
@@ -485,7 +501,11 @@ class VenueNavigator(Node):
         ev.header.stamp = self.get_clock().now().to_msg()
         ev.event = event
         ev.source_node = 'venue_navigator'
-        ev.arg_json = arg_json
+        if self._goal_seq and event in ('evt.blocked', 'evt.unblocked'):
+            ev.arg_json = json.dumps(
+                {**json.loads(arg_json), 'goal_seq': self._goal_seq})
+        else:
+            ev.arg_json = arg_json
         self._pub_event.publish(ev)
         self.get_logger().info(f'/system/event 発行: {event}')
 
@@ -518,6 +538,12 @@ class VenueNavigator(Node):
         if not _reason:
             _reason = 'follow_status' if isinstance(_arg, dict) and 'status' in _arg else 'unknown_reason'
         self._maybe_log_blocked(str(_reason), arg_json)
+        # SM-3.1.2-060: 引き直したのに走り出せなければ、案内を 1 回だけ出させる。
+        if self._reroute_pending:
+            self._reroute_pending = False
+            if reroute_failed(self._follow_accepted_at, self._now()):
+                arg_json = json.dumps(
+                    {**json.loads(arg_json or '{}'), 'reroute_failed': True})
         self._emit_event('evt.blocked', arg_json)
 
     # ── 8-g P9（§6.9「塞がりの記録」） ─────────────────────
@@ -760,6 +786,8 @@ class VenueNavigator(Node):
         # 行ったら下の PREP 節で _reset_for_exit し経路を捨てる）。
         if self._state == 'PAUSE' and (self._mode in self._NAV_MODES
                                        or self._mode == 'PREP'):
+            self._reroute_pending = False
+            self._proposed_goal = None
             self._cancel_follow_path()
             return
 
@@ -824,6 +852,8 @@ class VenueNavigator(Node):
         self._clear_done_at = 0.0
         self._costmap_warned = False
         self._arrival_pending = False
+        self._reroute_pending = False
+        self._proposed_goal = None
         # 検知のラッチも episode ごとに下ろす（次の episode は改めて判定）。
         self._stall_reset()
 
@@ -835,7 +865,11 @@ class VenueNavigator(Node):
         elif name == 'resume_follow_path':
             self._resume_follow_path()
         elif name == 'replan':
+            self._note_goal_seq(msg.args_json)
+            self._proposed_goal = None
             self._replan()
+        elif name == 'change_goal':
+            self._change_goal(msg.args_json)
         elif name == 'measure_goal':
             # 8-g P5b（SM-3.1.2-121）: 目的地を保持する。走り出すのは
             # /system/state(NAV) が届いたとき（_on_state の NAV 入口）。
@@ -928,14 +962,108 @@ class VenueNavigator(Node):
         self._go_blocked(json.dumps({'reason': reason}))
 
     def _replan(self):
+        onsite = self._mode in GOTO_BLOCKED_MODES
+        # 塞がれている間の引き直しでは、走っている残りの走り直し（プローブ）や
+        # 計算中の返事を捨てる（新しい経路と競合して塞がれたへ戻さないように）。
+        if onsite and (self._blocked or self._state == 'BLOCKED'):
+            self._drop_in_flight()
         self._blocked = False
         self._recheck_in_flight = False
         self._arrival_pending = False
+        if onsite:
+            self._reroute_pending = True
+            self._follow_accepted_at = None
         goal = self._current_goal()
         if goal is None:
             self.get_logger().warn('replan: ゴールが未設定')
+            if onsite:
+                self._go_blocked(json.dumps({'reason': 'no_goal'}))
             return
         self._compute_and_follow(goal)
+
+    # ── SM-3.1.2-164 行き先の入れ替え ──────────────────────
+    def _note_goal_seq(self, args_json: str) -> dict:
+        try:
+            args = json.loads(args_json or '{}')
+        except ValueError:
+            args = {}
+        self._goal_seq = int(args.get('goal_seq') or self._goal_seq)
+        return args
+
+    def _drop_in_flight(self):
+        """走行中・計算中のものを捨て、遅れて届く返事は世代で見分けて無視する。"""
+        self._epoch += 1
+        if self._follow_goal_handle is not None:
+            if self._handle_seq is not None:
+                self._cancel_seqs.add(self._handle_seq)
+            try:
+                self._follow_goal_handle.cancel_goal_async()
+            except Exception:
+                pass
+            self._follow_goal_handle = None
+            self._handle_seq = None
+        self._follow_send_in_flight = False
+        self._cancel_before_accept = False
+        self._nav_chain_active = False
+        self._recheck_in_flight = False
+        self._clear_deadline = 0.0
+        self._unblocking = False
+        if self._spurious_timer is not None:
+            self._spurious_timer.cancel()
+            self.destroy_timer(self._spurious_timer)
+            self._spurious_timer = None
+
+    def _change_goal(self, args_json: str):
+        """塞がれて待っている間の ui.goto が通った（effect change_goal）。
+        この effect と /system/state の到着順は不定なので、どちらが先でもよい
+        ようにする（state が後なら NAV の入口が新しい経路を計画する）。"""
+        args = self._note_goal_seq(args_json)
+        kind = args.get('kind')
+        from_mode = args.get('from_mode', '')
+        target = GOAL_KIND_MODE.get(kind)
+        if target is None:
+            return
+        panel_id = args.get('panel_id')
+        new_pin = None
+        if kind == 'PANEL':
+            new_pin = proposed_goal_for(
+                self._proposed_goal, self._proposed_at, self._now(), panel_id)
+            if new_pin is None and panel_id:
+                new_pin = self._panel_goal_of(panel_id)
+        self._proposed_goal = None
+        if is_same_destination(from_mode, kind, self._pending_goal, new_pin):
+            self.get_logger().info('同じ行き先が選ばれた → 別の道を探す')
+            self._replan()
+            return
+        self.get_logger().info(f'行き先を入れ替える: {from_mode} → {target}')
+        self._drop_in_flight()
+        self._path = None
+        self._blocked = False
+        self._cleared_this_episode = False
+        self._clear_done_at = 0.0
+        self._costmap_warned = False
+        self._arrived_latched = False
+        self._align_latched = False
+        self._final_aligning = False
+        self._arrival_pending = False
+        self._reroute_pending = False
+        self._proactive_blocked_count = 0
+        self._stall_reset()
+        self._summon_goal = None
+        if new_pin is not None:
+            self._pending_goal = new_pin
+        self._publish_panel_goal_if_changed()
+        # state が先に届いていた場合はここで走り出す。
+        if self._mode == target and self._is_nav_state():
+            self._start_nav()
+
+    def _panel_goal_of(self, panel_id: str):
+        for pin in self._pins:
+            if getattr(pin, 'id', '') == panel_id:
+                p = pin.pose.position
+                return {'pin_id': panel_id, 'x': float(p.x), 'y': float(p.y),
+                        'yaw': _yaw_from_quat(pin.pose.orientation)}
+        return None
 
     # ── /map_session/status 受信 ──────────────────────────
     def _on_map_session(self, msg: MapSessionStatus):
@@ -1182,7 +1310,8 @@ class VenueNavigator(Node):
         # SM-3.1.2-118: 移動中・一時停止中（PANEL_NAV / SUMMON / HOME_NAV）は行き先を
         # 選べない。拒否して _pending_goal に触れない（ui.goto は FSM が拒否するので、
         # ここで書き換えると保留だけ変わり、再開の経路作り直しで別の行き先へ走り出す）。
-        if not select_pin_allowed(self._mode):
+        # 塞がれて待っている間（-164）は受けるが、仮に置くだけ。
+        if not select_pin_allowed(self._mode, self._state):
             response.success = False
             response.message = select_pin_reject_message(self._mode, self._state)
             self.get_logger().warn(
@@ -1197,26 +1326,27 @@ class VenueNavigator(Node):
                 f'select_pin: {request.panel_id} を拒否（会場地図が無い。'
                 f'SM-3.1.2-119）。保留ゴールは変えない')
             return response
-        for pin in self._pins:
-            if getattr(pin, 'id', '') == request.panel_id:
-                p = pin.pose.position
-                self._pending_goal = {
-                    'pin_id': request.panel_id,
-                    'x': float(p.x),
-                    'y': float(p.y),
-                    'yaw': _yaw_from_quat(pin.pose.orientation),
-                }
-                response.success = True
-                response.message = f'ゴール設定: {request.panel_id}'
-                self.get_logger().info(
-                    f'select_pin: {request.panel_id} -> 保留ゴール '
-                    f'({self._pending_goal["x"]:.3f}, {self._pending_goal["y"]:.3f})')
-                # F-67: 保留ゴールが変わったら、外へ出す行き先も変わりうる
-                # （PANEL_NAV の間だけ値が出る。判定は純関数に寄せる）。
-                self._publish_panel_goal_if_changed()
-                return response
-        response.success = False
-        response.message = f'ピンが見つかりません: {request.panel_id}'
+        goal = self._panel_goal_of(request.panel_id)
+        if goal is None:
+            response.success = False
+            response.message = f'ピンが見つかりません: {request.panel_id}'
+            return response
+        response.success = True
+        response.message = f'ゴール設定: {request.panel_id}'
+        if select_pin_is_tentative(self._mode):
+            self._proposed_goal = goal
+            self._proposed_at = self._now()
+            self.get_logger().info(
+                f'select_pin: {request.panel_id} を仮の行き先にする（ui.goto 待ち）')
+            return response
+        self._proposed_goal = None
+        self._pending_goal = goal
+        self.get_logger().info(
+            f'select_pin: {request.panel_id} -> 保留ゴール '
+            f'({goal["x"]:.3f}, {goal["y"]:.3f})')
+        # F-67: 保留ゴールが変わったら、外へ出す行き先も変わりうる
+        # （PANEL_NAV の間だけ値が出る。判定は純関数に寄せる）。
+        self._publish_panel_goal_if_changed()
         return response
 
     # ── NAV 起動 ──────────────────────────────────────────
@@ -1254,19 +1384,26 @@ class VenueNavigator(Node):
         self._compute_goal = goal
         self._nav_chain_active = True
         self._nav_chain_started_at = self._now()
+        epoch = self._epoch
         send_future = self._compute_client.send_goal_async(req)
-        send_future.add_done_callback(self._compute_goal_done)
+        send_future.add_done_callback(
+            lambda fut: self._compute_goal_done(fut, epoch))
 
-    def _compute_goal_done(self, future):
+    def _compute_goal_done(self, future, epoch):
+        if epoch != self._epoch:
+            return  # 前の行き先の返事
         goal_handle = future.result()
         if goal_handle is None or not goal_handle.accepted:
             self.get_logger().warn('compute_path 受理されず evt.blocked')
             self._go_blocked(json.dumps({'reason': 'not_accepted'}))
             return
         result_future = goal_handle.get_result_async()
-        result_future.add_done_callback(self._compute_result_done)
+        result_future.add_done_callback(
+            lambda fut: self._compute_result_done(fut, epoch))
 
-    def _compute_result_done(self, future):
+    def _compute_result_done(self, future, epoch):
+        if epoch != self._epoch:
+            return  # 前の行き先の経路。走らせず、塞がれたにもしない
         self._recheck_in_flight = False
         try:
             path = future.result().result.path
@@ -1307,8 +1444,8 @@ class VenueNavigator(Node):
             self._recheck_in_flight = False
             return
         # Spec-onsite §6.1.1(2026-10-22): 引いた経路を機体の形で検査し、通れない区画に
-        # 当たるなら走らず BLOCKED（W-5 で再検索・中断を選べる）。経路を引き直した
-        # すべて（開始・再検索 ui.reroute・塞がれた後の再探索）がここを通る。
+        # 当たるなら走らず BLOCKED（別の道を探す・中断・別の行き先を選べる）。経路を引き直した
+        # すべて（開始・別の道を探す ui.reroute・塞がれた後の再探索）がここを通る。
         hit = self._footprint_hit(path)
         if hit is not None:
             cx, cy, val = hit['cell']
@@ -1375,12 +1512,12 @@ class VenueNavigator(Node):
         req.controller_id = 'FollowPath'
         # _cancel_seqs はここで消さない。古い取り消しの結果は自分の通番で
         # 消費する（bool 時代はここで消して偽 blocked を出していた）。
-        # SM-3.1.2-056「同じ経路の続きから。再検索はしない」:
+        # SM-3.1.2-056「同じ経路の続きから。引き直しはしない」:
         # resume_follow_path の effect は /system/state(NAV) より先に届く
         # （state_manager が effect→state の順に publish する）ため、follow の
         # accept 往復が終わる前に _on_state(NAV) が走る。その時点で handle は
         # まだ None なので、印が無いと _start_nav() が二重に走って compute が
-        # 2 回目になる（再開なのに再検索）。送出時点で _nav_chain_active を
+        # 2 回目になる（再開なのに引き直し）。送出時点で _nav_chain_active を
         # 立てて「送出中」を表し、二重起動を抑える。accept 完了後は handle が
         # 抑えるので印は下ろす（_follow_goal_done）。
         self._nav_chain_active = True
@@ -1392,14 +1529,20 @@ class VenueNavigator(Node):
         self._follow_send_in_flight = True
         self._follow_seq += 1
         seq = self._follow_seq
+        epoch = self._epoch
         send_future = self._follow_client.send_goal_async(
             req, feedback_callback=None)
         send_future.add_done_callback(
-            lambda fut: self._follow_goal_done(fut, seq))
+            lambda fut: self._follow_goal_done(fut, seq, epoch))
 
-    def _follow_goal_done(self, future, seq):
-        self._follow_send_in_flight = False
+    def _follow_goal_done(self, future, seq, epoch):
         goal_handle = future.result()
+        if epoch != self._epoch:
+            # 前の行き先の受け付け。取り消すだけで、今の送出の印に触れない。
+            if goal_handle is not None and goal_handle.accepted:
+                goal_handle.cancel_goal_async()
+            return
+        self._follow_send_in_flight = False
         if goal_handle is None or not goal_handle.accepted:
             self._cancel_before_accept = False
             self.get_logger().warn('follow_path 受理されず evt.blocked')
@@ -1407,6 +1550,7 @@ class VenueNavigator(Node):
             return
         self._follow_goal_handle = goal_handle
         self._handle_seq = seq
+        self._follow_accepted_at = self._now()
         # _send_follow_path で立てた「送出中」の印を下ろす。以降の NAV 入口は
         # handle が抑える。立てたままにすると長時間の follow 中に 10 秒の
         # stale-escape（_blocked_recheck 冒頭）が誤って発火する。
@@ -1519,6 +1663,7 @@ class VenueNavigator(Node):
                     self._emit_event('evt.unblocked')
             return
         self._arrived_latched = True
+        self._reroute_pending = False
         self._blocked = False
         self._arrival_pending = False
         self._nav_chain_active = False
@@ -1680,7 +1825,7 @@ class VenueNavigator(Node):
                 self._clear_costmaps_then(self._recheck_compute)
             return
         # SG-A15(2026-10-05): 経路決定後の自動再試行は、保持した経路の残りの
-        # 再送だけ。別ルートは探さない（再検索 ui.reroute → _replan のときだけ
+        # 再送だけ。別ルートは探さない（別の道を探す ui.reroute → _replan のときだけ
         # _compute_and_follow が走る）。コストマップの一掃は初回だけ
         # （Spec-onsite §6.1。毎周期消すと本物の障害物マークまで消す）。
         # Spec-onsite §6.3(2026-10-12): 経路の先が空くまで送らない。消去は episode に
@@ -2048,8 +2193,11 @@ class VenueNavigator(Node):
         毎回の再探索前に一掃する。done が来ない場合は _blocked_recheck が
         _clear_deadline で 2s 後に打ち切る。"""
         self._clear_deadline = self._now() + 2.0
+        epoch = self._epoch
 
         def _after_local(_fut=None):
+            if epoch != self._epoch:
+                return  # 前の行き先の消去。今の締め切りに触れない
             if self._clear_deadline == 0.0:
                 return  # 既に打ち切り済み（二重実行防止）
             self._clear_deadline = 0.0

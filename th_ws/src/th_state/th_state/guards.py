@@ -405,6 +405,26 @@ def _goto_summon(mode, state, ctx) -> bool:
     return ctx.arg.get("kind") == "SUMMON" and _goto_allowed(mode, state, ctx)
 
 
+_BLOCKED_DEST_KINDS = ("PANEL", "HOME", "SUMMON")
+
+
+def _goto_blocked_nav(mode, state, ctx) -> bool:
+    """SM-3.1.2-164: 塞がれて待っている間の行き先は盤・待機場所・呼び寄せだけ
+    （呼び寄せは goto_summon の行が先に拾う）。条件は AT_HOME と同じ goto_allowed。"""
+    return ctx.arg.get("kind") in ("PANEL", "HOME") and _goto_allowed(mode, state, ctx)
+
+
+def _goto_blocked_dest(mode, state, ctx) -> bool:
+    """SM-3.1.2-164 の行き先の種類。上の受理行に当たらなければ AT_HOME と同じく
+    not_allowed にする（移動中の拒否理由 goto_while_nav にしない）。"""
+    return ctx.arg.get("kind") in _BLOCKED_DEST_KINDS
+
+
+def _reroute_failed(mode, state, ctx) -> bool:
+    """SM-3.1.2-060: 引き直した経路で走り出せなかった（venue_navigator が添える）。"""
+    return ctx.arg.get("reroute_failed") is True
+
+
 def _goto_auto_measure(mode, state, ctx) -> bool:
     """8-g P5a（SM-3.1.2-120）: ui.goto{kind:AUTO_MEASURE} だけを狙う入口行
     （C-15-summon と同じ流儀。kind がそれ以外なら false になり C-15 へ落ちる）。"""
@@ -607,7 +627,7 @@ def _ng_and_not_calibrable(mode, state, ctx) -> bool:
 
 # 44 件 + presence_stops_mode（1b-1 SG-A12）。§4.1.1 のとおり
 # （1b-2 SG-A3/SG-A5/SG-B22 で 14 件、1b-1 SG-A12 で 1 件、
-# 1b-11 SG-B13 で 2 件、SM-3.1.1-14 の C-11 fan-out で 12 件追加）。
+# 1b-11 SG-B13 で 2 件、SM-3.1.1-14 の C-11 fan-out で 12 件、SM-3.1.2-164 で 3 件追加）。
 GUARDS: Dict[str, Callable] = {
     "jog_allowed": _jog_allowed,
     "fault_stops_mode": _fault_stops_mode,
@@ -625,6 +645,9 @@ GUARDS: Dict[str, Callable] = {
     "working": _working,
     "goto_summon": _goto_summon,
     "goto_auto_measure": _goto_auto_measure,
+    "goto_blocked_nav": _goto_blocked_nav,
+    "goto_blocked_dest": _goto_blocked_dest,
+    "reroute_failed": _reroute_failed,
     "measure_link_lost": _measure_link_lost,
     "measure_version_mismatch": _measure_version_mismatch,
     "measure_reentry_required": _measure_reentry_required,
@@ -690,7 +713,7 @@ GUARDS: Dict[str, Callable] = {
     "presence_stops_mode": _presence_stops_mode,
 }
 
-assert len(GUARDS) == 79, len(GUARDS)
+assert len(GUARDS) == 82, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

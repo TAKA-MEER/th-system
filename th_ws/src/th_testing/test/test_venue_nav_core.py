@@ -762,3 +762,42 @@ class TestPublishedPanelGoal:
     def test_other_modes_without_pending_goal(self):
         for mode in ('IDLE', 'SUMMON', 'HOME_NAV', 'AUTO_MEASURE', 'AT_PANEL'):
             assert published_panel_goal(mode, None) is None, mode
+
+
+# ── SM-3.1.2-164／-060: 行き先の入れ替え（純関数）───────────────
+from th_onsite import venue_nav_core as _vnc  # noqa: E402
+
+
+class TestChangeGoal:
+
+    def test_select_pin_allowed_only_while_blocked(self):
+        for m in ('PANEL_NAV', 'SUMMON', 'HOME_NAV'):
+            assert _vnc.select_pin_allowed(m, 'BLOCKED')
+            assert _vnc.select_pin_is_tentative(m)
+            for s in ('NAV', 'ALIGN', 'PAUSE', 'POINT', 'WAIT_CLEAR'):
+                assert not _vnc.select_pin_allowed(m, s), (m, s)
+        assert not _vnc.select_pin_is_tentative('AT_HOME')
+
+    def test_proposed_goal_expires_and_must_match_panel(self):
+        p = {'pin_id': 'p2'}
+        assert _vnc.proposed_goal_for(p, 10.0, 11.0, None) is p
+        assert _vnc.proposed_goal_for(p, 10.0, 11.0, 'p2') is p
+        assert _vnc.proposed_goal_for(p, 10.0, 11.0, 'p1') is None
+        assert _vnc.proposed_goal_for(p, 10.0, 10.0 + _vnc.PROPOSED_GOAL_TTL_S + 0.1, None) is None
+        assert _vnc.proposed_goal_for(None, 0.0, 0.0, None) is None
+
+    def test_same_destination(self):
+        cur = {'pin_id': 'p1'}
+        same = _vnc.is_same_destination
+        assert same('PANEL_NAV', 'PANEL', cur, {'pin_id': 'p1'})
+        assert same('PANEL_NAV', 'PANEL', cur, None)
+        assert not same('PANEL_NAV', 'PANEL', cur, {'pin_id': 'p2'})
+        assert same('HOME_NAV', 'HOME', cur, None)
+        assert not same('SUMMON', 'SUMMON', cur, None)
+        assert not same('HOME_NAV', 'PANEL', cur, {'pin_id': 'p1'})
+        assert not same('PANEL_NAV', 'HOME', cur, None)
+
+    def test_reroute_failed(self):
+        assert _vnc.reroute_failed(None, 100.0)
+        assert _vnc.reroute_failed(99.0, 100.0)
+        assert not _vnc.reroute_failed(100.0 - _vnc.REROUTE_STARTED_S, 100.0)

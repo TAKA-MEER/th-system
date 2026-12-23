@@ -279,7 +279,7 @@ def derive_limits(screens, now_ms, p):
 | `W-2` | 手押しウィンドウ |
 | `W-3` | 案内ウィンドウ |
 | `W-4` | 確認ウィンドウ |
-| `W-5` | 経路ブロックウィンドウ |
+| ~~`W-5`~~ | ~~経路ブロックウィンドウ~~（2026-12-23 D136 で廃止。番号は使い回さない） |
 | `W-6` | 手動操作パネル |
 
 案内キー（`guide{key}` の引数）: `estop_held_at_boot` / `route_end` / `home_arrived` /
@@ -823,7 +823,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `ui.check_item` | S-30 | 点検項目の選択。`{"item": "..."}`。実行中に押すと今の項目を中断して切り替える（T-OPC-10） |
 | `ui.calib_item` | S-40 | 校正項目の「開始」。`{"item": "..."}` |
 | `ui.calib_next` | S-40 | ウィザードの次へ |
-| `ui.reroute` | W-5 | 「再検索する」 |
+| `ui.reroute` | S-21 の状態の帯 | 「別の道を探す」 |
 | `ui.localize_global` | S-14 | 「完全グローバルで探す」 |
 | `ui.screen` | 全画面 | 画面遷移の宣言（ゾーン導出用。遷移は起こさない） |
 | **`ui.carry_resume`** | W-2 | **「再開」**（押下前のモードの §6 復帰先へ戻る。走行中なら一時停止） |

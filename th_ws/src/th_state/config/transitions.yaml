@@ -2229,6 +2229,26 @@
       id: W-1
   spec_ref: SM-3.1.1-05
   override_common: true
+# SM-3.1.2-060／-075／-084（2026-12-23 D136）: 「別の道を探す」（または同じ行き先の
+# 選び直し）のあと走り出せずに塞がれた状態へ戻るときは、別の道が無かったと案内する。
+# venue_navigator が evt.blocked の arg に reroute_failed を付ける。各モードの
+# evt.blocked の行（T-PNAV-04 ほか）より前に置く。
+- id: T-NAV-reroute-no-path
+  layer: 10
+  mode:
+  - PANEL_NAV
+  - SUMMON
+  - HOME_NAV
+  state: NAV
+  event: evt.blocked
+  guard: reroute_failed
+  to_mode: '='
+  to_state: BLOCKED
+  effects:
+  - name: guide
+    args:
+      key: reroute_no_path
+  spec_ref: SM-3.1.2-060
 - id: T-PNAV-01
   layer: 10
   mode: PANEL_NAV
@@ -2271,10 +2291,7 @@
   guard: null
   to_mode: '='
   to_state: BLOCKED
-  effects:
-  - name: open_window
-    args:
-      id: W-5
+  effects: []
   spec_ref: SM-3.1.2-057
 - id: T-PNAV-05
   layer: 10
@@ -2284,10 +2301,7 @@
   guard: null
   to_mode: '='
   to_state: NAV
-  effects:
-  - name: close_window
-    args:
-      id: W-5
+  effects: []
   spec_ref: SM-3.1.2-058
 - id: T-PNAV-06
   layer: 10
@@ -2349,7 +2363,7 @@
   spec_ref: SM-3.1.2-099
 # 経路が確保できず盤に着けないとき、非常停止せず方式をやめて待機場所へ戻る
 # （WS-9Z の保留を 2026-09-10 に解消）。cancel_follow_path で Nav2 のゴールを
-# 取り下げ、W-5（経路が塞がれたウィンドウ）を閉じる。
+# 取り下げる。
 - id: T-PNAV-10
   layer: 10
   mode: PANEL_NAV
@@ -2361,12 +2375,99 @@
   effects:
   - name: cancel_follow_path
     args: {}
-  - name: close_window
-    args:
-      id: W-5
   spec_ref: SM-3.1.2-110
+# SM-3.1.2-164（2026-12-23 D136）: 塞がれて待っている間は別の行き先を選べる。
+# 「中断」してから行き先を選ぶ（-109）のと同じことを 1 回で行う。拒否の条件と順は
+# AT_HOME からの選択（T-VUL-goto・T-AHOME-recoverable-fault-active・T-ATH-03-summon・
+# T-ATH-03）と同じで、拒否したら状態を変えない（BLOCKED のまま待つ）。
+# 前の行き先と経路の片付けは venue_navigator が change_goal で行う（goal_seq と
+# from_mode は state_manager が添える）。
+- id: T-VUL-goto-blocked
+  layer: 10
+  mode:
+  - PANEL_NAV
+  - SUMMON
+  - HOME_NAV
+  state: BLOCKED
+  event: ui.goto
+  guard: venue_unloaded
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-119
+  reject: true
+  reject_reason_key: venue_not_loaded
+  override_common: true
+- id: T-NAV-blocked-recoverable-fault-active
+  layer: 10
+  mode:
+  - PANEL_NAV
+  - SUMMON
+  - HOME_NAV
+  state: BLOCKED
+  event: ui.goto
+  guard: recoverable_fault_active
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.1-19
+  reject: true
+  reject_reason_key: recoverable_fault_active
+- id: T-NAV-blocked-goto-summon
+  layer: 10
+  mode:
+  - PANEL_NAV
+  - SUMMON
+  - HOME_NAV
+  state: BLOCKED
+  event: ui.goto
+  guard: goto_summon
+  to_mode: SUMMON
+  to_state: $initial
+  effects:
+  - name: change_goal
+    args:
+      kind: $arg.kind
+      panel_id: $arg.panel_id
+  - name: begin_two_point
+    args:
+      kind: SUMMON
+  spec_ref: SM-3.1.2-164
+- id: T-NAV-blocked-goto
+  layer: 10
+  mode:
+  - PANEL_NAV
+  - SUMMON
+  - HOME_NAV
+  state: BLOCKED
+  event: ui.goto
+  guard: goto_blocked_nav
+  to_mode: $arg.kind
+  to_state: $initial
+  effects:
+  - name: change_goal
+    args:
+      kind: $arg.kind
+      panel_id: $arg.panel_id
+  spec_ref: SM-3.1.2-164
+# 盤の登録が無いのに盤を指定した場合は、AT_HOME と同じ理由（not_allowed）で拒否する。
+- id: T-NAV-blocked-goto-unavailable
+  layer: 10
+  mode:
+  - PANEL_NAV
+  - SUMMON
+  - HOME_NAV
+  state: BLOCKED
+  event: ui.goto
+  guard: goto_blocked_dest
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-164
+  reject: true
+  reject_reason_key: not_allowed
 # SM-3.1.2-118（2026-10-22 実機 T-10）: 盤前移動・呼び寄せ・待機場所へ戻る途中は、
-# PAUSE を含むどの状態でも行き先を選べない。拒否するだけで状態を変えず、
+# PAUSE を含むどの状態でも行き先を選べない（BLOCKED は上の -164）。拒否するだけで状態を変えず、
 # 行き先の保留も書き換えない（venue_navigator._on_select_pin 側も同じ集合で拒否）。
 # 一時停止中は「走行」で続きを走るか、「中断」(T-PNAV-10 等) してから選び直す。
 - id: T-NAV-goto-reject
@@ -2779,10 +2880,7 @@
   guard: null
   to_mode: '='
   to_state: BLOCKED
-  effects:
-  - name: open_window
-    args:
-      id: W-5
+  effects: []
   spec_ref: SM-3.1.2-072
 - id: T-SUM-09
   layer: 10
@@ -2792,10 +2890,7 @@
   guard: null
   to_mode: '='
   to_state: NAV
-  effects:
-  - name: close_window
-    args:
-      id: W-5
+  effects: []
   spec_ref: SM-3.1.2-073
 - id: T-SUM-10
   layer: 10
@@ -2909,9 +3004,6 @@
   effects:
   - name: cancel_follow_path
     args: {}
-  - name: close_window
-    args:
-      id: W-5
   spec_ref: SM-3.1.2-111
 - id: T-HNAV-01
   layer: 10
@@ -2958,10 +3050,7 @@
   guard: null
   to_mode: '='
   to_state: BLOCKED
-  effects:
-  - name: open_window
-    args:
-      id: W-5
+  effects: []
   spec_ref: SM-3.1.2-081
 - id: T-HNAV-05
   layer: 10
@@ -2971,10 +3060,7 @@
   guard: null
   to_mode: '='
   to_state: NAV
-  effects:
-  - name: close_window
-    args:
-      id: W-5
+  effects: []
   spec_ref: SM-3.1.2-082
 - id: T-HNAV-06
   layer: 10
@@ -3036,9 +3122,6 @@
   effects:
   - name: cancel_follow_path
     args: {}
-  - name: close_window
-    args:
-      id: W-5
   spec_ref: SM-3.1.2-112
 - id: T-ATH-01
   layer: 10
@@ -3127,9 +3210,6 @@
   effects:
   - name: cancel_follow_path
     args: {}
-  - name: close_window
-    args:
-      id: W-5
   - name: set_jog
     args:
       'on': false
