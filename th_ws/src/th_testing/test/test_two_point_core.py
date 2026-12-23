@@ -53,7 +53,7 @@ class TestSpacingOk:
     def test_short_drag_message(self):
         # #76: 拒否の文は「2点」を使わず、いまの長さと下限（パラメータ値）を出す
         msg = short_drag_message(0.19, 0.30)
-        assert msg == '向きを決めるには、もっと長くドラッグしてください（いま 0.19 m、0.30 m 以上）'
+        assert msg == '位置と向きの点が近すぎます（いま 0.19 m、0.30 m 以上）'
         assert '2点' not in msg
         assert short_drag_message(0.1, 0.5).endswith('0.50 m 以上）')
 

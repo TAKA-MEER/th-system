@@ -8,7 +8,8 @@
 # evt.register_rejected を /system/event へ publish する。
 # place_pin で venue/pins.yaml へ永続化し /onsite/pins (PinList, transient_local) を
 # 再 publish。起動時に pins.yaml を読み込み直す（再起動後もピンが残る）。
-# /onsite/edit_pin で改名・削除、/onsite/register_pin (TWO_POINT) で直接登録。
+# /onsite/edit_pin で改名・削除・登録し直し（壁の判定は新規の登録と同じ。D152）、
+# /onsite/register_pin (TWO_POINT) で直接登録。
 #
 # 純コア (two_point_core) に方位・距離・対象妥当性・base_link→map 合成を寄せる。
 # 登録の対象妥当性は走行時の 500ms 猶予を効かせない（Spec-onsite §3.5）。
@@ -105,6 +106,9 @@ def _load_progress(path, logger):
         return None
 
 
+ON_WALL_MESSAGE = '壁の上には登録できません。壁の無い所へ動かしてください'
+
+
 def _dump_progress(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp'
@@ -169,8 +173,11 @@ class PinRegistrar(Node):
         self._yaw = None
         self._static_map = None          # 直近の /map（壁近接チェック用。WS-9AC）
         # WS-9AB: 壁近接警告を出して操作者の判断待ちのピン。
-        # {'kind', 'x', 'y', 'yaw', 'via': 'two_point'|'robot_pose'}
+        # {'kind', 'x', 'y', 'yaw', 'via': 'two_point'|'robot_pose'|'map_tap'|'reregister'}
+        # reregister（D152）はさらに 'pin_id'・'new_name' と、割り込みを見るための
+        # 'mode'・'map_instance_id'（警告を出した時点の値）を持つ。
         self._pending_warn = None
+        self._mode = None                # 直近の /system/state の mode
         # /onsite/two_point の押下は service コールバック上で受ける（再入）。
         # 直近の対象 (/person/status) を保持して押下時点で変換する。
         self._person = None              # 直近 PersonStatus
@@ -420,6 +427,11 @@ class PinRegistrar(Node):
         self._pub_progress.publish(msg)
 
     def _on_state(self, msg: SystemState):
+        self._mode = msg.mode
+        pw = self._pending_warn
+        if (pw is not None and pw['via'] == 'reregister'
+                and pw['mode'] not in (None, msg.mode)):
+            self._drop_superseded_warning(f'モードが {msg.mode} に変わった')
         with self._progress_lock:
             self._progress.on_mode(msg.mode, msg.state)
             self._sync_progress()
@@ -498,6 +510,10 @@ class PinRegistrar(Node):
         if msg.instance_id == self._map_instance_id:
             return
         self._map_instance_id = msg.instance_id   # 次にピンを保存するときの世代
+        pw = self._pending_warn
+        if (pw is not None and pw['via'] == 'reregister'
+                and pw['map_instance_id'] != msg.instance_id):
+            self._drop_superseded_warning('地図の世代が変わった')
 
     # ── WS-9AB/9AC: 壁近接チェック ────────────────────────
     def _min_clearance_for(self, kind):
@@ -505,6 +521,16 @@ class PinRegistrar(Node):
         if kind == 'PANEL':
             return self._pin_min_clearance_panel_m
         return self._pin_min_clearance_m
+
+    def _on_wall(self, x, y):
+        """(x, y)[map] が壁そのもの（占有セル）の上か。/map 未受信は False。"""
+        m = self._static_map
+        if m is None or not m.data:
+            return False
+        return cell_occupied(list(m.data), m.info.width, m.info.height,
+                             m.info.resolution, m.info.origin.position.x,
+                             m.info.origin.position.y, x, y,
+                             self._pin_lethal_threshold)
 
     def _check_clearance(self, x, y, kind=None):
         """(x, y)[map] の壁からの距離[m] と判定を返す。
@@ -566,10 +592,10 @@ class PinRegistrar(Node):
                 pending['x'], pending['y'], pending['yaw'], w.nearest_m, kind)
         self._pub_pin_warning.publish(w)
 
-    def _hold_pin_warning(self, kind, x, y, yaw, nearest_m, via):
+    def _hold_pin_warning(self, kind, x, y, yaw, nearest_m, via, **extra):
         self._pending_warn = {
             'kind': kind, 'x': x, 'y': y, 'yaw': yaw,
-            'nearest_m': nearest_m, 'via': via,
+            'nearest_m': nearest_m, 'via': via, **extra,
         }
         self._publish_pin_warning(self._pending_warn)
         self.get_logger().warn(
@@ -580,6 +606,22 @@ class PinRegistrar(Node):
         self._pending_warn = None
         self._publish_pin_warning(None)
 
+    def _drop_superseded_warning(self, why):
+        """別の登録・登録し直しや割り込みで、判断待ちを捨てる。
+
+        two_point の判断待ちは FSM が REGISTER で待っているので残す。
+        """
+        pw = self._pending_warn
+        if pw is None or pw['via'] == 'two_point':
+            return
+        self.get_logger().info(f'pin_warning を取り下げた（{why}）')
+        self._clear_pin_warning()
+
+    @staticmethod
+    def _wall_warning_text(nearest_m):
+        return (f'壁から {nearest_m:.2f}m しかありません。'
+                'このまま登録 / 離して登録 / やめる を選んでください')
+
     # ── /onsite/resolve_pin (ResolvePin) ──────────────────
     def _on_resolve_pin(self, request, response):
         pw = self._pending_warn
@@ -588,13 +630,15 @@ class PinRegistrar(Node):
             response.message = '処理待ちのピン警告がありません'
             return response
         action = request.action
+        rereg = pw['via'] == 'reregister'
         if action == 'cancel':
             if pw['via'] == 'two_point':
                 self._emit_event('evt.register_rejected',
                                  json.dumps({'reason': 'pin_close_to_wall_cancelled'}))
-            self._accepting = False
-            self._p1 = None
-            self._yaw = None
+            if not rereg:   # 登録し直しは受付中の状態を使っていない
+                self._accepting = False
+                self._p1 = None
+                self._yaw = None
             self._clear_pin_warning()
             response.success = True
             response.message = '登録をやめました'
@@ -617,7 +661,10 @@ class PinRegistrar(Node):
                                     '向きか位置を変えて登録し直してください')
                 return response
             if verdict == 'warn':
-                self._hold_pin_warning(pw['kind'], x, y, pw['yaw'], d, pw['via'])
+                extra = {k: v for k, v in pw.items() if k not in
+                         ('kind', 'x', 'y', 'yaw', 'nearest_m', 'via')}
+                self._hold_pin_warning(pw['kind'], x, y, pw['yaw'], d, pw['via'],
+                                       **extra)
                 response.success = False
                 min_m = self._min_clearance_for(pw.get('kind', ''))
                 response.message = (
@@ -632,16 +679,26 @@ class PinRegistrar(Node):
             response.message = f'未知の action: {action}'
             return response
 
-        self._p1 = (x, y)
-        self._yaw = pw['yaw']
-        self._kind = pw['kind']
-        self._clear_pin_warning()
+        if rereg:
+            pin = next((p for p in self._pins
+                        if p.get('id') == pw['pin_id']), None)
+            self._clear_pin_warning()
+            if pin is None:
+                response.success = False
+                response.message = 'ピンが見つかりません'
+                return response
+            self._apply_pose(pin, x, y, pw['yaw'], pw['new_name'])
+        else:
+            self._p1 = (x, y)
+            self._yaw = pw['yaw']
+            self._kind = pw['kind']
+            self._clear_pin_warning()
         if pw['via'] == 'two_point':
             # FSM は REGISTER のまま → evt.register_ok で place_pin effect を呼ばせる
             self._emit_event('evt.register_ok',
                              json.dumps({'kind': self._kind,
                                          'yaw': round(float(self._yaw), 3)}))
-        else:
+        elif not rereg:
             # ROBOT_POSE / MAP_TAP は FSM を経由しない → その場で置く
             self._place_pin_effect()
         response.success = True
@@ -740,6 +797,7 @@ class PinRegistrar(Node):
 
     # ── /onsite/register_pin (RegisterPin) ────────────────
     def _on_register_pin(self, request, response):
+        self._drop_superseded_warning('別の登録が始まった')
         if request.method == 'PLANE':
             # WAIVER(demo): W-08 — 方式 B (LiDAR 平面登録) は未実装
             response.success = False
@@ -787,9 +845,7 @@ class PinRegistrar(Node):
             self._hold_pin_warning(request.kind, mp[0], mp[1], mp[2],
                                    nearest_m, 'robot_pose')
             response.success = False
-            response.message = (
-                f'壁から {nearest_m:.2f}m しかありません。'
-                'このまま登録 / 離して登録 / やめる を選んでください')
+            response.message = self._wall_warning_text(nearest_m)
             return response
         self._p1 = (mp[0], mp[1])
         self._yaw = mp[2]
@@ -816,15 +872,10 @@ class PinRegistrar(Node):
 
         # 壁そのものを指した場合は警告ではなく即時拒否（3択の「そのまま登録」を
         # 選べる余地を与えない。実世界の物理制約が無いタップ特有の問題）。
-        if self._static_map is not None and self._static_map.data:
-            m = self._static_map
-            if cell_occupied(list(m.data), m.info.width, m.info.height,
-                             m.info.resolution, m.info.origin.position.x,
-                             m.info.origin.position.y, request.tap1_x, request.tap1_y,
-                             self._pin_lethal_threshold):
-                response.success = False
-                response.message = '壁の上をタップしています。壁の無い場所をタップし直してください'
-                return response
+        if self._on_wall(request.tap1_x, request.tap1_y):
+            response.success = False
+            response.message = ON_WALL_MESSAGE
+            return response
 
         yaw = two_point_yaw(request.tap1_x, request.tap1_y,
                             request.tap2_x, request.tap2_y)
@@ -834,9 +885,7 @@ class PinRegistrar(Node):
             self._hold_pin_warning(request.kind, request.tap1_x, request.tap1_y,
                                    yaw, nearest_m, 'map_tap')
             response.success = False
-            response.message = (
-                f'壁から {nearest_m:.2f}m しかありません。'
-                'このまま登録 / 離して登録 / やめる を選んでください')
+            response.message = self._wall_warning_text(nearest_m)
             return response
 
         self._p1 = (request.tap1_x, request.tap1_y)
@@ -883,6 +932,9 @@ class PinRegistrar(Node):
             if p.get('id') == request.id:
                 if request.is_delete:
                     self._pins.remove(p)
+                    pw = self._pending_warn
+                    if pw is not None and pw.get('pin_id') == request.id:
+                        self._drop_superseded_warning('そのピンが消された')
                     self._save_pins()
                     self._publish_pins()
                     response.success = True
@@ -891,18 +943,11 @@ class PinRegistrar(Node):
                 # SG-B16: 同じ id のまま位置と向きを登録し直す（名前は維持。
                 # new_name が非空なら改名も同時に行う）。id は振り直さない。
                 if request.update_pose:
-                    pose = p.setdefault('pose', {})
-                    pose['x'] = float(request.x)
-                    pose['y'] = float(request.y)
-                    pose['yaw'] = float(request.yaw)
-                    if request.new_name:
-                        p['name'] = request.new_name
-                    self._save_pins(p.get('kind'))
-                    self._publish_pins()
-                    response.success = True
-                    response.message = 'ピンの位置を登録し直しました'
-                    return response
-                # 改名
+                    return self._reregister(p, request, response)
+                # 改名。判断待ちの登録し直しが古い名前で上書きしないようにする
+                pw = self._pending_warn
+                if pw is not None and pw.get('pin_id') == request.id:
+                    pw['new_name'] = ''
                 p['name'] = request.new_name
                 self._save_pins()
                 self._publish_pins()
@@ -912,6 +957,44 @@ class PinRegistrar(Node):
         response.success = False
         response.message = 'ピンが見つかりません'
         return response
+
+    def _reregister(self, pin, request, response):
+        """登録し直し（D152）。壁の扱いは新規の地図タップ登録と同じ。"""
+        pw = self._pending_warn
+        if pw is not None and pw['via'] == 'two_point':
+            # 上書きすると FSM が REGISTER のまま抜けられなくなる
+            response.success = False
+            response.message = '先に、壁の警告が出ている登録をどうするか選んでください'
+            return response
+        self._drop_superseded_warning('別の登録し直しが始まった')
+        x, y, yaw = float(request.x), float(request.y), float(request.yaw)
+        if self._on_wall(x, y):
+            response.success = False
+            response.message = ON_WALL_MESSAGE
+            return response
+        kind = pin.get('kind')
+        nearest_m, verdict = self._check_clearance(x, y, kind)
+        if verdict == 'warn':
+            self._hold_pin_warning(
+                kind, x, y, yaw, nearest_m, 'reregister',
+                pin_id=pin.get('id'), new_name=request.new_name,
+                mode=self._mode, map_instance_id=self._map_instance_id)
+            response.success = False
+            response.message = self._wall_warning_text(nearest_m)
+            return response
+        self._apply_pose(pin, x, y, yaw, request.new_name)
+        response.success = True
+        response.message = 'ピンの位置を登録し直しました'
+        return response
+
+    def _apply_pose(self, pin, x, y, yaw, new_name):
+        """同じ id のピンの位置と向きを書き換える（new_name が非空なら改名も）。"""
+        pose = pin.setdefault('pose', {})
+        pose['x'], pose['y'], pose['yaw'] = float(x), float(y), float(yaw)
+        if new_name:
+            pin['name'] = new_name
+        self._save_pins(pin.get('kind'))
+        self._publish_pins()
 
     # ── /onsite/reset_pins (Trigger) ──────────────────────
     def _on_reset_pins(self, request, response):

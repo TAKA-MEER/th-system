@@ -198,7 +198,15 @@ def two_point_pose(p1: tuple[float, float], p2: tuple[float, float]) -> Pose2D:
 | --- | --- |
 | `/onsite/two_point` | ①②の押下を受ける。②で `evt.two_point_done` |
 | `/onsite/register_pin` | 2 点指示の結果からピンを作り、`pins.yaml` へ書いて `/onsite/pins` を publish |
-| `/onsite/edit_pin` | 名前変更・削除・再登録（2 点指示をやり直す） |
+| `/onsite/edit_pin` | 名前変更・削除・再登録（位置と向きの上書き。下記）・順番の変更 |
+
+**登録し直し（`update_pose`）の壁の判定（D152。`Spec-onsite.md` §3.5・§3.7）。**新規の地図タップ登録と同じ関数を使う
+（壁の上 `cell_occupied` は拒否、種別のしきい値より近ければ `PinWarning` を出して 3 択）。判断待ちの間はピンを変えず、
+`resolve_pin` の `place`／`retreat` で**その id のピン**を書き換える（`new_name` もそのとき反映）。改名・削除・順番の変更は判定しない。
+
+判断待ちを取り下げる場面（別のピンを変えたり作ったりしないため）: そのピンの削除・全削除、別の登録や登録し直しの開始、
+`/system/state` のモードの変化、`/map_session/status` の会場地図の世代の変化。判断待ちの間に改名したら、後の名前が残る。
+2 点指示の判断待ちがある間の登録し直しは拒否する（FSM が `REGISTER` で待っているため、上書きしない）。
 
 `pin_store.py` は `PinList` ⇄ `pins.yaml` の相互変換だけを持つ純粋モジュール。
 書き込みは `yaml_writer.py`（コメント保持。既存流用）を使う。
