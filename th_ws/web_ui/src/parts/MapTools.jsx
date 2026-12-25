@@ -11,8 +11,10 @@
 // 地図の面には説明を出さないが、端のボタンには出す（§3.3.6）。
 import { useState } from 'react'
 import HelpTip from './HelpTip.jsx'
+import ReasonButton from './ReasonButton.jsx'
 import RobotMark from './RobotMark.jsx'
 import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN } from './mapColors.js'
+import { HEIGHT_MAX } from './map3dShape.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
 export const MAP_TOOLS_CAMCOLOR_LABEL = 'カメラの色を表示'
@@ -20,12 +22,24 @@ export const MAP_TOOLS_LEGEND_LABEL = '凡例'
 export const MAP_TOOLS_ROTATE_LEFT_LABEL = '左へ回す'
 export const MAP_TOOLS_ROTATE_RIGHT_LABEL = '右へ回す'
 export const MAP_TOOLS_LEGEND_CLOSE_LABEL = '凡例を閉じる'
+export const MAP_TOOLS_3D_LABEL = '3D で見る'
+export const MAP_TOOLS_3D_HEIGHT_LABEL = '見せる高さ'
+export const MAP_TOOLS_3D_HEIGHT_MAX_LABEL = '上限なし'
 
 function IconNoEntry() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2.4" />
       <line x1="5" y1="5" x2="19" y2="19" stroke="currentColor" strokeWidth="2.4" />
+    </svg>
+  )
+}
+// 立方体（3D で見る）
+function Icon3D() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4Z" />
+      <path d="M4 7.4 12 12l8-4.6M12 12v9.2" />
     </svg>
   )
 }
@@ -128,6 +142,13 @@ export default function MapTools({
   className = '',
   style = undefined,
   showVisited = false, // 凡例に「着いた地点」を足す（試験（当日）だけ）
+  show3d = false,
+  can3d = false,
+  onToggle3d = null,
+  threeDDisabled = false,
+  threeDReason = null,
+  cut = HEIGHT_MAX,
+  onCutChange = null,
 }) {
   const [legendOpen, setLegendOpen] = useState(false)
   const showRotate = onRotateLeft && onRotateRight
@@ -155,7 +176,7 @@ export default function MapTools({
           </ul>
         </div>
       ) : null}
-      {showRotate ? (
+      {!show3d && showRotate ? (
         <>
           <HelpTip helpKey="map-rotate-left" flat>
           <button
@@ -183,32 +204,74 @@ export default function MapTools({
           </HelpTip>
         </>
       ) : null}
-      <HelpTip helpKey="map-costmap" flat>
-      <button
-        type="button"
-        className={`mapToolBtn${costmapOn ? ' on' : ''}`}
-        data-testid={`${testId}-map-costmap-toggle`}
-        aria-label={MAP_TOOLS_COSTMAP_LABEL}
-        title={MAP_TOOLS_COSTMAP_LABEL}
-        aria-pressed={costmapOn}
-        onClick={onCostmapToggle}
-      >
-        <IconNoEntry />
-      </button>
-      </HelpTip>
-      {camColor ? (
-        <HelpTip helpKey="map-camcolor" flat>
-        <button
-          type="button"
-          className={`mapToolBtn${camColor.on ? ' on' : ''}`}
-          data-testid={`${testId}-map-camcolor-toggle`}
-          aria-label={MAP_TOOLS_CAMCOLOR_LABEL}
-          title={MAP_TOOLS_CAMCOLOR_LABEL}
-          aria-pressed={camColor.on}
-          onClick={camColor.toggle}
+      {!show3d ? (
+        <>
+          <HelpTip helpKey="map-costmap" flat>
+          <button
+            type="button"
+            className={`mapToolBtn${costmapOn ? ' on' : ''}`}
+            data-testid={`${testId}-map-costmap-toggle`}
+            aria-label={MAP_TOOLS_COSTMAP_LABEL}
+            title={MAP_TOOLS_COSTMAP_LABEL}
+            aria-pressed={costmapOn}
+            onClick={onCostmapToggle}
+          >
+            <IconNoEntry />
+          </button>
+          </HelpTip>
+          {camColor ? (
+            <HelpTip helpKey="map-camcolor" flat>
+            <button
+              type="button"
+              className={`mapToolBtn${camColor.on ? ' on' : ''}`}
+              data-testid={`${testId}-map-camcolor-toggle`}
+              aria-label={MAP_TOOLS_CAMCOLOR_LABEL}
+              title={MAP_TOOLS_CAMCOLOR_LABEL}
+              aria-pressed={camColor.on}
+              onClick={camColor.toggle}
+            >
+              <IconPalette />
+            </button>
+            </HelpTip>
+          ) : null}
+        </>
+      ) : null}
+      {show3d && onCutChange ? (
+        <HelpTip helpKey="map-3d-height" flat>
+        <div className="mapHeight">
+          <input
+            type="range"
+            className="mapHeightRange"
+            min="0.2"
+            max={HEIGHT_MAX}
+            step="0.1"
+            value={cut}
+            aria-label={MAP_TOOLS_3D_HEIGHT_LABEL}
+            title={MAP_TOOLS_3D_HEIGHT_LABEL}
+            data-testid={`${testId}-map-3d-height`}
+            onChange={(e) => onCutChange(Number(e.target.value))}
+          />
+          <span className="mapHeightValue" data-testid={`${testId}-map-3d-height-value`}>
+            {cut >= HEIGHT_MAX - 1e-9 ? MAP_TOOLS_3D_HEIGHT_MAX_LABEL : `${cut.toFixed(1)} m`}
+          </span>
+        </div>
+        </HelpTip>
+      ) : null}
+      {can3d && onToggle3d ? (
+        <HelpTip helpKey="map-3d" flat>
+        <ReasonButton
+          className={`mapToolBtn${show3d ? ' on' : ''}`}
+          data-testid={`${testId}-map-3d-toggle`}
+          aria-label={MAP_TOOLS_3D_LABEL}
+          title={MAP_TOOLS_3D_LABEL}
+          aria-pressed={show3d}
+          disabled={threeDDisabled}
+          reason={threeDReason}
+          reasonTestId={`${testId}-map-3d-reason`}
+          onClick={onToggle3d}
         >
-          <IconPalette />
-        </button>
+          <Icon3D />
+        </ReasonButton>
         </HelpTip>
       ) : null}
       <HelpTip helpKey="map-legend" flat>
