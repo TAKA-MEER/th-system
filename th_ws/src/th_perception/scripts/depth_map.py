@@ -724,7 +724,9 @@ class DepthMapNode(Node):
                 self._warned_picture = True
                 self.get_logger().warn(f'地図の絵の配信に失敗: {exc}')
         try:
-            self._publish_voxels(voxel_vm, voxel_points, voxel_rgb)
+            # 点を取り出せなかった周期に、開いている地図を空と伝えない
+            if voxel_vm is not None or self._dm_session.map is None:
+                self._publish_voxels(voxel_vm, voxel_points, voxel_rgb)
         except Exception as exc:
             if not self._warned_voxels:
                 self._warned_voxels = True

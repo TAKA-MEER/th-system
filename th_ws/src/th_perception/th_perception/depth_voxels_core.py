@@ -22,7 +22,7 @@ def count_voxels(points, voxel) -> int:
 
 
 def pack_voxels(points, rgb, voxel) -> bytes:
-    """マスの中心 (N,3) と色 (N,3) を zlib で縮めた並びへ詰める。"""
+    """マスの中の点 (N,3) と色 (N,3) を zlib で縮めた並びへ詰める。"""
     idx, keep = _cell_index(points, voxel)
     if len(idx) == 0:
         return b''

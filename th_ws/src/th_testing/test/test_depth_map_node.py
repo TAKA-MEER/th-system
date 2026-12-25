@@ -353,7 +353,7 @@ class TestDepthMap(unittest.TestCase):
         p = (np.frombuffer(raw[:6 * m.count], '<i2').reshape(3, -1).T + .5) * m.resolution
         self.assertGreater((p[:, 2] > 2.2).sum(), 10)            # 梁（機体の高さ 2.0 m より上）
         low = self._cloud()[0]
-        self.assertLess(np.abs(np.sort(p[p[:, 2] < 2.], axis=0) - np.sort(low, axis=0)).max(), 1e-3)
+        self.assertLess(np.abs(np.sort(p[p[:, 2] < 2.], axis=0) - np.sort(low, axis=0)).max(), .0251)   # 点はマスの中のどこか
         c = np.frombuffer(raw[6 * m.count:], np.uint8).reshape(3, -1).T
         self.assertIn([200, 100, 50], c.tolist())
         n = len(got)
