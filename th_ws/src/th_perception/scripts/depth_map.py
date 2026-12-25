@@ -8,6 +8,7 @@
 - /map_session/status              (th_system_msgs/MapSessionStatus, transient_local)
 - /map_session/venue_map           (th_system_msgs/VenueMapInfo, transient_local)
 - /slam_toolbox/graph_visualization (visualization_msgs/MarkerArray)
+- /person/targets                  (th_system_msgs/PersonTargets, reliable depth 1)
 
 配信:
 - /depth_map/obstacles (sensor_msgs/PointCloud2, map, x/y/z/rgb float32, transient_local)
@@ -38,7 +39,7 @@ from rclpy.qos import (
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
 from std_msgs.msg import String
 from tf2_ros import Buffer, ExtrapolationException, TransformException, TransformListener
-from th_system_msgs.msg import MapSessionStatus, VenueMapInfo
+from th_system_msgs.msg import MapSessionStatus, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
 from th_perception.depth_map_core import DepthMapSession, GraphTracker, VoxelMap
@@ -46,6 +47,9 @@ from th_perception.depth_obstacle_core import DepthObstacleExtractor, DepthObsta
 
 _MAP_FRAME = 'map'
 _BASE_FRAME = 'base_footprint'
+_PERSON_DEFAULT_FRAME = 'base_link'
+_PERSON_MAX_AGE_S = 1.0
+_PERSON_TF_STALE_NS = 500_000_000
 _DEPTH_MAP_FILE = 'map.depth.npz'
 _GRAPH_THRESHOLD_M = 0.05
 _COLOR_MAX_DIFF_NS = 100_000_000
@@ -159,6 +163,8 @@ class DepthMapNode(Node):
         self.declare_parameter('depth_map_clear_margin_m', 0.10)
         self.declare_parameter('depth_map_confirm_frames', 3)
         self.declare_parameter('depth_map_clear_frames', 3)
+        self.declare_parameter('depth_map_person_radius_m', 0.5)
+        self.declare_parameter('depth_planning_enabled', False)
 
         gp = self.get_parameter
         venue_dir = str(gp('venue_map_dir').value)
@@ -170,6 +176,11 @@ class DepthMapNode(Node):
         clear_margin_m = float(gp('depth_map_clear_margin_m').value)
         confirm_frames = int(gp('depth_map_confirm_frames').value)
         clear_frames = int(gp('depth_map_clear_frames').value)
+        person_radius_m = float(gp('depth_map_person_radius_m').value)
+        if not math.isfinite(person_radius_m) or person_radius_m < 0.0:
+            person_radius_m = 0.0
+        self._person_radius_m = person_radius_m
+        self._planning_enabled = bool(gp('depth_planning_enabled').value)
 
         self._obs_params = DepthObstacleParams(
             min_height=float(gp('depth_min_height_m').value),
@@ -226,6 +237,7 @@ class DepthMapNode(Node):
         self._latest_color = None
         self._pending_depth = None
         self._pending_deadline = 0.0
+        self._recent_persons = []  # [(monotonic_time, x_map, y_map), ...]
 
         # 配信済み点群のハッシュ（内容が変わったときだけ出す）
         self._last_cloud_sig = None
@@ -249,6 +261,14 @@ class DepthMapNode(Node):
             VenueMapInfo, '/map_session/venue_map', self._cb_venue, latched_qos)
         self._sub_graph = self.create_subscription(
             MarkerArray, '/slam_toolbox/graph_visualization', self._cb_graph, 10)
+        person_qos = QoSProfile(
+            reliability=QoSReliabilityPolicy.RELIABLE,
+            durability=QoSDurabilityPolicy.VOLATILE,
+            history=QoSHistoryPolicy.KEEP_LAST,
+            depth=1,
+        )
+        self._sub_persons = self.create_subscription(
+            PersonTargets, '/person/targets', self._cb_persons, person_qos)
 
         # 周期タイマー（sim の時計は粗いため STEADY_TIME を使う）
         self._steady_clock = Clock(clock_type=ClockType.STEADY_TIME)
@@ -308,6 +328,7 @@ class DepthMapNode(Node):
                 self._current_node_id = 0
                 self._latest_depth = None
                 self._pending_depth = None
+                self._recent_persons.clear()
             today = datetime.date.today()
             self._dm_session.on_status(msg.instance_id, msg.mode, today)
         except Exception as exc:
@@ -349,6 +370,63 @@ class DepthMapNode(Node):
             self._dm_session.map.set_nodes(nodes)
         except Exception as exc:
             self.get_logger().warn(f'/slam_toolbox/graph_visualization の処理に失敗: {exc}')
+
+    def _lookup_person_tf(self, frame_id: str, stamp):
+        """人物通知の座標系から map への 2D 変換 (tx, ty, cos, sin) を返す。"""
+        stamp_ns = _stamp_ns(stamp)
+        now_ns = self.get_clock().now().nanoseconds
+        use_latest = (stamp_ns == 0) or (now_ns - stamp_ns >= _PERSON_TF_STALE_NS)
+        if not use_latest:
+            try:
+                tr = self._tf_buffer.lookup_transform(
+                    _MAP_FRAME, frame_id, rclpy.time.Time.from_msg(stamp))
+            except TransformException:
+                use_latest = True
+        if use_latest:
+            try:
+                tr = self._tf_buffer.lookup_transform(
+                    _MAP_FRAME, frame_id, rclpy.time.Time())
+            except TransformException:
+                return None
+        t_msg = tr.transform.translation
+        q_msg = tr.transform.rotation
+        full = _quat_to_rotation_matrix(q_msg.x, q_msg.y, q_msg.z, q_msg.w)
+        yaw = math.atan2(full[1, 0], full[0, 0])
+        return float(t_msg.x), float(t_msg.y), math.cos(yaw), math.sin(yaw)
+
+    def _cb_persons(self, msg: PersonTargets) -> None:
+        try:
+            if not msg.candidates:
+                return
+            frame_id = msg.header.frame_id.strip() or _PERSON_DEFAULT_FRAME
+            tf2d = self._lookup_person_tf(frame_id, msg.header.stamp)
+            if tf2d is None:
+                return
+            tx, ty, c, s = tf2d
+            now_mono = time.monotonic()
+            cutoff = now_mono - _PERSON_MAX_AGE_S
+            self._recent_persons = [p for p in self._recent_persons if p[0] >= cutoff]
+            for cand in msg.candidates:
+                px = float(cand.x)
+                py = float(cand.y)
+                if not (math.isfinite(px) and math.isfinite(py)):
+                    continue
+                mx = tx + c * px - s * py
+                my = ty + s * px + c * py
+                if math.isfinite(mx) and math.isfinite(my):
+                    self._recent_persons.append((now_mono, mx, my))
+        except Exception as exc:
+            if not self._warned_error:
+                self._warned_error = True
+                self.get_logger().warn(f'/person/targets の処理に失敗: {exc}')
+
+    def _active_exclude_xy(self):
+        """直近 1.0 秒以内の人物位置 (P, 2) を返し、古い物を捨てる。"""
+        cutoff = time.monotonic() - _PERSON_MAX_AGE_S
+        self._recent_persons = [p for p in self._recent_persons if p[0] >= cutoff]
+        if not self._recent_persons:
+            return None
+        return np.array([(p[1], p[2]) for p in self._recent_persons], dtype=np.float64)
 
     def _ensure_static_tf(self, frame_id: str) -> bool:
         """固定取り付けの TF を最新時刻で一度だけ引き、取れたら使い回す。"""
@@ -463,6 +541,8 @@ class DepthMapNode(Node):
             trans_mo,
             node_id=self._current_node_id,
             rgb_image=rgb_img,
+            exclude_xy=self._active_exclude_xy(),
+            exclude_radius=self._person_radius_m,
         )
         return 'done'
 
@@ -471,6 +551,7 @@ class DepthMapNode(Node):
             if self._dm_session.map is None:
                 self._latest_depth = None
                 self._pending_depth = None
+                self._recent_persons.clear()
                 return
             if self._pending_depth is not None:
                 return
@@ -534,6 +615,7 @@ class DepthMapNode(Node):
                 'stored': stored_count,
                 'cleared': cleared_count,
                 'file': self._dm_session.file_state,
+                'planning': self._planning_enabled,
             })
             self._pub_status.publish(status)
         except Exception as exc:
