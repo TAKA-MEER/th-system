@@ -325,17 +325,21 @@ function reset() {
   // 3D は回しても切れない大きさ（対角線）ではなく、いまの向きで収まる大きさにする
   const [W, H] = [m.w * m.res, m.h * m.res]
   const [c, s] = S.view === '2d' ? [1, 0] : [Math.abs(Math.cos(S.az)), Math.abs(Math.sin(S.az))]
-  const tall = S.view === '2d' ? H : (W * s + H * c) * Math.sin(S.el) + 2 * 1.2 * Math.cos(S.el)
+  const tall = S.view === '2d' ? H : (W * s + H * c) * Math.sin(S.el) + 2 * S.cut * Math.cos(S.el)
   S.ppm = Math.min($('wrap').clientWidth / (W * c + H * s) / 1.08, $('wrap').clientHeight / tall / 1.06)
 }
 function sync() {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === S.view)
   for (const k of ['color', 'walls', 'front', 'notes', 'coarse']) $(k).setAttribute('aria-pressed', !!S[k])
   for (const e of document.querySelectorAll('.only3d')) e.style.visibility = S.view === '3d' ? '' : 'hidden'
-  $('cutv').textContent = `${S.cut.toFixed(1)} m`
+  $('cut').value = S.cut
+  $('cutv').textContent = S.cut >= TOP ? '上限なし' : `${S.cut.toFixed(1)} m`
   draw()
 }
 S.notes = true
+const TOP = Math.ceil((P.reduce((a, v, i) => (i % 3 === 2 && v > a ? v : a), 0) + 1) * VOXEL * 10) / 10 // 地図のいちばん高い所
+$('cut').max = TOP
+if (D.cut === 'all') S.cut = TOP
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { S.view = b.dataset.view; reset(); sync() }
 for (const k of ['color', 'walls', 'front', 'notes', 'coarse']) $(k).onclick = () => { S[k] = !S[k]; sync() }
 $('cut').oninput = (e) => { S.cut = Number(e.target.value); sync() }
