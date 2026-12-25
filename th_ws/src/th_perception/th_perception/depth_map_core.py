@@ -12,6 +12,8 @@ from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 
+from th_perception.depth_color_core import FloorColors
+
 # ボクセルの 1 次元パックに使える 1 軸あたりの範囲（±2^20）
 _VOXEL_KEY_BITS = 21
 _VOXEL_KEY_MASK = (1 << _VOXEL_KEY_BITS) - 1
@@ -173,6 +175,7 @@ class VoxelMap:
             raise ValueError(f"max_range は正の有限値で指定してください: {max_range!r}")
 
         self.voxel = float(voxel)
+        self.floor = FloorColors(self.voxel)
         self.confirm = int(confirm)
         self.clear = int(clear)
         self.clear_margin = float(clear_margin)
@@ -599,6 +602,7 @@ class VoxelMap:
     def save(self, path: str, instance_id: str) -> None:
         """覚えたマスだけを同じディレクトリの一時ファイル経由で原子的に保存する。"""
         obs = self.obstacles()
+        floor_xy, floor_rgb = self.floor.cells()
         target = os.path.abspath(path)
         directory = os.path.dirname(target)
         tmp_path = None
@@ -617,6 +621,8 @@ class VoxelMap:
                     voxel=np.array(self.voxel, dtype=np.float64),
                     points=obs.points,
                     rgb=obs.rgb,
+                    floor_xy=floor_xy.astype(np.float32),
+                    floor_rgb=floor_rgb.astype(np.uint8),
                 )
                 tmp_file.flush()
                 os.fsync(tmp_file.fileno())
@@ -697,6 +703,25 @@ class VoxelMap:
                     vm._node_id = np.full(n_cnt, _NO_NODE_ID, dtype=np.int64)
                     vm._unsettled = np.zeros(n_cnt, dtype=bool)
 
+                try:
+                    if 'floor_xy' in data.files and 'floor_rgb' in data.files:
+                        fxy = data['floor_xy']
+                        frgb = data['floor_rgb']
+                        if (
+                            fxy.ndim == 2
+                            and fxy.shape[1] == 2
+                            and fxy.dtype == np.float32
+                            and np.all(np.isfinite(fxy))
+                            and frgb.ndim == 2
+                            and frgb.shape == (fxy.shape[0], 3)
+                            and frgb.dtype == np.uint8
+                        ):
+                            floor = FloorColors(vm.voxel)
+                            floor._restore(fxy, frgb)
+                            vm.floor = floor
+                except Exception:
+                    pass
+
                 return vm, 'loaded'
         except FileNotFoundError:
             return None, 'none'
@@ -705,6 +730,7 @@ class VoxelMap:
 
     def set_nodes(self, nodes: Dict[int, Tuple[float, float]]) -> None:
         """それまでに見たマスを「確か」にし、未結びのマスを一番近いノードへ結ぶ。"""
+        self.floor.set_nodes(nodes)
         if len(self._keys) == 0:
             return
         self._unsettled[:] = False
@@ -726,6 +752,7 @@ class VoxelMap:
 
     def apply_correction(self, corrections: Dict[int, Tuple[float, np.ndarray]]) -> None:
         """確かでないマスを捨て、残りを各ノードの動きで動かし重複マスをまとめる。"""
+        self.floor.apply_correction(corrections)
         if len(self._keys) == 0:
             return
         keep = ~self._unsettled

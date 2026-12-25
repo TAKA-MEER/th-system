@@ -39,9 +39,10 @@ from rclpy.qos import (
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
 from std_msgs.msg import String
 from tf2_ros import Buffer, ExtrapolationException, TransformException, TransformListener
-from th_system_msgs.msg import MapSessionStatus, PersonTargets, VenueMapInfo
+from th_system_msgs.msg import MapPicture, MapSessionStatus, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
+from th_perception.depth_color_core import draw_picture, encode_png_rgba, floor_samples
 from th_perception.depth_map_core import DepthMapSession, GraphTracker, VoxelMap
 from th_perception.depth_obstacle_core import DepthObstacleExtractor, DepthObstacleParams
 
@@ -56,6 +57,9 @@ _COLOR_MAX_DIFF_NS = 100_000_000
 _TF_RETRY_PERIOD_S = 0.02
 _TF_WAIT_MAX_S = 0.30
 _STATUS_PERIOD_S = 1.0
+_PICTURE_MAX_PX = 1000
+_PICTURE_CHANGE_PERIOD_S = 3.0
+_PICTURE_RESEND_PERIOD_S = 10.0
 
 _POINT_FIELDS = [
     PointField(name='x', offset=0, datatype=PointField.FLOAT32, count=1),
@@ -180,6 +184,7 @@ class DepthMapNode(Node):
         if not math.isfinite(person_radius_m) or person_radius_m < 0.0:
             person_radius_m = 0.0
         self._person_radius_m = person_radius_m
+        self._max_range_m = max_range_m
         self._planning_enabled = bool(gp('depth_planning_enabled').value)
 
         self._obs_params = DepthObstacleParams(
@@ -224,6 +229,8 @@ class DepthMapNode(Node):
             PointCloud2, '/depth_map/obstacles', latched_qos)
         self._pub_status = self.create_publisher(
             String, '/depth_map/status', latched_qos)
+        self._pub_picture = self.create_publisher(
+            MapPicture, '/depth_map/picture', latched_qos)
 
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self)
@@ -247,6 +254,14 @@ class DepthMapNode(Node):
         self._warned_encoding = False
         self._warned_shape = False
         self._warned_error = False
+        self._warned_floor_color = False
+        self._warned_picture = False
+
+        # 絵の送信状態
+        self._pic_key = None
+        self._pic_last_send = None
+        self._pic_last_empty = None
+        self._pic_last_sig = None
 
         # 購読
         self._sub_info = self.create_subscription(
@@ -544,6 +559,17 @@ class DepthMapNode(Node):
             exclude_xy=self._active_exclude_xy(),
             exclude_radius=self._person_radius_m,
         )
+        try:
+            if rgb_img is not None:
+                floor_xy, floor_rgb = floor_samples(
+                    depth_mm, rgb_img, intrinsics, rot_mo, trans_mo, self._max_range_m)
+                if len(floor_xy):
+                    self._dm_session.map.floor.paint(
+                        floor_xy, floor_rgb, node_id=self._current_node_id)
+        except Exception as exc:
+            if not self._warned_floor_color:
+                self._warned_floor_color = True
+                self.get_logger().warn(f'床の色の処理に失敗: {exc}')
         return 'done'
 
     def _cb_process_tick(self) -> None:
@@ -607,6 +633,7 @@ class DepthMapNode(Node):
                     self._last_cloud_sig = sig
                     self._pub_obstacles.publish(_make_cloud(raw, points_count, now_msg))
 
+            colored_count = len(vm.floor) if vm is not None else 0
             status = String()
             status.data = json.dumps({
                 'instance_id': self._dm_session.instance_id,
@@ -614,6 +641,7 @@ class DepthMapNode(Node):
                 'points': points_count,
                 'stored': stored_count,
                 'cleared': cleared_count,
+                'colored': colored_count,
                 'file': self._dm_session.file_state,
                 'planning': self._planning_enabled,
             })
@@ -622,6 +650,105 @@ class DepthMapNode(Node):
             if not self._warned_error:
                 self._warned_error = True
                 self.get_logger().warn(f'3D 地図の配信で例外が発生しました: {exc}')
+        try:
+            vm = self._dm_session.map
+            obs = vm.obstacles() if vm is not None else None
+            self._publish_picture(vm, obs, now_msg)
+        except Exception as exc:
+            if not self._warned_picture:
+                self._warned_picture = True
+                self.get_logger().warn(f'地図の絵の配信に失敗: {exc}')
+
+    @staticmethod
+    def _picture_signature(floor_xy, floor_rgb, points, points_rgb):
+        """絵を作る前に比べる内容の要約。"""
+        h = hashlib.blake2b(digest_size=16)
+        fxy = np.ascontiguousarray(floor_xy, dtype=np.float32)
+        frgb = np.ascontiguousarray(floor_rgb, dtype=np.uint8)
+        h.update(np.int64(len(fxy)).tobytes())
+        h.update(fxy.tobytes())
+        h.update(frgb.tobytes())
+        pts = np.ascontiguousarray(points, dtype=np.float32).reshape(-1, 3)
+        rgb = np.ascontiguousarray(points_rgb, dtype=np.uint8).reshape(-1, 3)
+        if len(pts):
+            vis = ~(np.all(rgb == 128, axis=1) | np.all(rgb == 0, axis=1))
+            pts = np.ascontiguousarray(pts[vis], dtype=np.float32)
+            rgb = np.ascontiguousarray(rgb[vis], dtype=np.uint8)
+        h.update(np.int64(len(pts)).tobytes())
+        h.update(pts.tobytes())
+        h.update(rgb.tobytes())
+        return h.digest()
+
+    def _publish_picture(self, vm, obs, now_msg) -> None:
+        now = time.monotonic()
+        key = (self._dm_session.instance_id, self._dm_session.mode)
+        first_after_change = self._pic_key != key
+        if first_after_change:
+            self._pic_key = key
+
+        if vm is None:
+            has_drawable = False
+            floor_xy = floor_rgb = None
+            points = points_rgb = None
+        else:
+            floor_xy, floor_rgb = vm.floor.cells()
+            if obs is None:
+                obs = vm.obstacles()
+            points, points_rgb = obs.points, obs.rgb
+            has_obs = False
+            if len(points):
+                vis = ~(np.all(points_rgb == 128, axis=1)
+                        | np.all(points_rgb == 0, axis=1))
+                has_obs = bool(np.any(vis))
+            has_drawable = len(floor_xy) > 0 or has_obs
+
+        if not has_drawable:
+            if first_after_change or self._pic_last_empty is not True:
+                msg = MapPicture()
+                msg.png = array('B')
+                msg.width = 0
+                msg.height = 0
+                msg.resolution = 0.0
+                msg.origin_x = 0.0
+                msg.origin_y = 0.0
+                self._pub_picture.publish(msg)
+                self._pic_last_send = now
+                self._pic_last_empty = True
+                self._pic_last_sig = None
+            return
+
+        if not first_after_change and self._pub_picture.get_subscription_count() <= 0:
+            return
+        sig = self._picture_signature(floor_xy, floor_rgb, points, points_rgb)
+        if not first_after_change:
+            elapsed = (
+                now - self._pic_last_send
+                if self._pic_last_send is not None else float('inf')
+            )
+            changed = sig != self._pic_last_sig
+            if not (
+                (changed and elapsed >= _PICTURE_CHANGE_PERIOD_S)
+                or elapsed >= _PICTURE_RESEND_PERIOD_S
+            ):
+                return
+
+        pic = draw_picture(
+            (floor_xy, floor_rgb), points, points_rgb, vm.voxel, max_px=_PICTURE_MAX_PX)
+        if pic is None:
+            return
+        rgba, resolution, origin_x, origin_y = pic
+        png = encode_png_rgba(rgba)
+        msg = MapPicture()
+        msg.png = array('B', png)
+        msg.width = int(rgba.shape[1])
+        msg.height = int(rgba.shape[0])
+        msg.resolution = float(resolution)
+        msg.origin_x = float(origin_x)
+        msg.origin_y = float(origin_y)
+        self._pub_picture.publish(msg)
+        self._pic_last_send = now
+        self._pic_last_empty = False
+        self._pic_last_sig = sig
 
 
 def main(args=None):
