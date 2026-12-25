@@ -92,3 +92,12 @@ def test_clock_going_back_does_not_report_lost():
     assert feed(d, 600, 2000) == []
     assert d.state == 'ok' and d.age_ms(2000) == 0
     assert idle(d, 2100, 4000) == [4000]
+
+
+def test_clock_going_back_before_the_camera_is_ready():
+    d = link()
+    feed(d, 100000, 101000)
+    feed(d, 500, 3400)
+    assert d.state == 'none'
+    feed(d, 3500, 3500)
+    assert d.state == 'ok'

@@ -42,7 +42,8 @@ test('手動走行では帯だけで、戻ったら消える', async ({ page }) 
 
 test('S-00: つながったときだけ図に足し、途絶は × にしない', async ({ page }) => {
   await seed(page, null)
-  await gotoWithState(page, { mode: 'INIT', state: 'CHECK' })
+  await page.addInitScript(() => { window.__thTestState = { mode: 'INIT' }; window.__thTestScreen = 'S00' })
+  await page.goto('/')
   const node = page.getByTestId('s00-node-depth')
   await expect(page.getByTestId('s00-node-cam')).toBeVisible()
   await expect(node).toHaveCount(0)
@@ -50,9 +51,9 @@ test('S-00: つながったときだけ図に足し、途絶は × にしない'
   await expect(node).toHaveAttribute('data-m', 'ok')
   // 隣の機器の箱と重ならない
   const box = async (k) => page.getByTestId(`s00-node-${k}`).locator('rect').first().boundingBox()
-  const [esp, depth, cam] = [await box('esp'), await box('depth'), await box('cam')]
-  expect(esp.y + esp.height).toBeLessThan(depth.y)
-  expect(depth.y + depth.height).toBeLessThan(cam.y)
+  const [ap, depth, cam] = [await box('ap'), await box('depth'), await box('cam')]
+  expect(ap.y + ap.height).toBeLessThan(depth.y)
+  expect(depth.x + depth.width).toBeLessThan(cam.x)
   await page.screenshot({ path: 'test-results/depth-lost/s00-ok.png' })
   await page.evaluate((l) => window.__thSetTestLinkStatus(l), LINK({ state: 'lost', age_ms: 4000 }))
   await expect(node).toHaveAttribute('data-m', 'none')

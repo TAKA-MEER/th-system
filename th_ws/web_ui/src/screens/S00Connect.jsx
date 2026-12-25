@@ -64,12 +64,8 @@ const N = {
   esp: { x: 760, y: 250, name: S00_DIAG_ESP32, req: true },
   cam: { x: 760, y: 400, name: S00_DIAG_CAM, req: false },
 }
-// デプスカメラ（任意）はつながったときだけ足す。カメラを少し下げて間に入れる
-const N_DEPTH = {
-  ...N,
-  depth: { x: 760, y: 337, name: S00_DIAG_DEPTH, req: false, w: 230 },
-  cam: { ...N.cam, y: 421 },
-}
+// デプスカメラ（任意）はつながったときだけ、空いている下側に足す
+const N_DEPTH = { ...N, depth: { x: 450, y: 400, name: S00_DIAG_DEPTH, req: false, w: 230 } }
 const EDGES = [['pc', 'ap'], ['ap', 'tab'], ['ap', 'lidar'], ['ap', 'esp'], ['ap', 'cam']]
 
 // onOpenSettings（2026-09-23）: 機器が揃わず INIT を抜けられないときに、開発モードの
