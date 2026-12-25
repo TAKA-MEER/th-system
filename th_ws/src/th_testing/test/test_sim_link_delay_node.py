@@ -11,6 +11,7 @@ os.environ.setdefault('ROS_DOMAIN_ID', '77')
 
 import launch
 import launch_ros.actions
+import pytest
 import launch_testing.actions
 import rclpy
 from geometry_msgs.msg import Twist
@@ -20,6 +21,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image, LaserScan
 
 
+@pytest.mark.launch_test
 def generate_test_description():
     return launch.LaunchDescription([
         launch_ros.actions.Node(
@@ -131,6 +133,19 @@ class TestSimLinkDelay(unittest.TestCase):
                          ('16UC1', 212, 120, 424, 0))
         z = array('H', bytes(m.data))
         self.assertEqual((len(z), z[0], z[1], z[-1]), (212 * 120, 0, 1500, 1500))
+
+    def test_3b_camera_info_centre_is_corrected(self):
+        def make(i):
+            m = self._stamped(CameraInfo, i)
+            m.width, m.height = 212, 120
+            m.k = [111.7, 0., 106.5, 0., 111.7, 60.5, 0., 0., 1.]
+            m.p = [111.7, 0., 106.5, 0., 0., 111.7, 60.5, 0., 0., 0., 1., 0.]
+            return m
+        _, _, got = self._lags(
+            self.p_info, make, '/depth_camera/camera_info', self._i)
+        m = got[-1][1]
+        self.assertEqual((m.k[0], m.k[2], m.k[5], m.p[2], m.p[6]),
+                         (111.7, 105.5, 59.5, 105.5, 59.5))
 
     def test_4_outage_stops_only_depth_and_recovers(self):
         self._set_drop(1.0)

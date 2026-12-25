@@ -191,8 +191,14 @@ class SimLinkDelay(Node):
         self._depth_line.push(('/depth_camera/color', msg), time.monotonic())
 
     def _cb_depth_info(self, msg):
-        self._depth_line.push(
-            ('/depth_camera/camera_info', msg), time.monotonic())
+        t0 = time.monotonic()
+        # Gazebo は画像の中心を (幅+1)/2 と書くが、画素は 0 から数えるので (幅-1)/2 が正しい。
+        # 1 画素のずれは見上げの角度の 0.5° に当たり、5 m 先の床が 4 cm 浮き沈みする。
+        if msg.width and msg.height:
+            cx, cy = (msg.width - 1) / 2.0, (msg.height - 1) / 2.0
+            msg.k[2] = msg.p[2] = cx
+            msg.k[5] = msg.p[6] = cy
+        self._depth_line.push(('/depth_camera/camera_info', msg), t0)
 
     # ── 2 ms 周期タイマー：出し時刻になったものを全部出す───
 
