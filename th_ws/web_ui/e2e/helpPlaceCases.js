@@ -62,6 +62,8 @@ const set = (fn, value) => ({ fn, value }) // 開いたあとに届く 1 通
 const start = tid('s20-map-gate-start')
 const MAPKEYS = ['map-reset-view', 'map-follow', 'map-costmap', 'map-legend']
 
+const KEYS3D = ['map-reset-view', 'map-3d-height', 'map-3d', 'map-legend']
+
 const COLOR = { __thTestMapColor: { status: '{"colored":1}', picture: null } } // カメラの色を敷ける（DC-7）
 
 export const CASES = [
@@ -86,7 +88,8 @@ export const CASES = [
   ['S-20 地図', 'S20', PREP, ONSITE, [start],
     ['s20-method', 's20-reg-home', 's20-reg-panel', 's20-order-start', 's20-return-home', 'save', 'jog-speed',
       'map-rotate-left', 'map-rotate-right', ...MAPKEYS]],
-  ['S-20 地図（カメラの色）', 'S20', PREP, { ...ONSITE, ...COLOR }, [start], ['map-camcolor', ...MAPKEYS]],
+  ['S-20 地図（カメラの色）', 'S20', PREP, { ...ONSITE, ...COLOR }, [start], ['map-camcolor', 'map-3d', ...MAPKEYS]],
+  ['S-20 地図（3D）', 'S20', PREP, { ...ONSITE, ...COLOR }, [start, tid('s20-map-3d-toggle')], [...KEYS3D, 's20-order-start']],
   ['S-20 ピン', 'S20', PREP, ONSITE, [start, tid('s20-map-pin-p2')],
     ['s20-pin-rename', 's20-pin-delete', 's20-pin-close', 's20-pin-prev', 's20-pin-next', 's20-pin-reregister']],
   ['S-20 順番', 'S20', PREP, ONSITE, [start, tid('s20-order-start')], ['s20-order-commit', 's20-order-redo', 's20-order-cancel']],
@@ -96,7 +99,8 @@ export const CASES = [
   ['S-20 地図をタップ', 'S20', PREP, ONSITE, [start, tid('s20-method-tap'), tid('s20-reg-panel'), 'tapMap'], ['s20-maptap-confirm', 's20-reg-cancel']],
   ['S-21 会場地図なし', 'S21', { mode: 'AT_HOME', ...T }, { ...ONSITE, __thTestMapSession: { slot: 'VENUE', mode: 'UNLOADED', dirty: false, instance_id: 'x' } }, [], ['venueOpen']],
   ['S-21 待機', 'S21', { mode: 'AT_HOME', ...T }, VENUE, [], ['finish', 'tracker', 'nextPanel', 'destHome', 'summon', 'manual', 'measure', 'camera', ...MAPKEYS]],
-  ['S-21 地図（カメラの色）', 'S21', { mode: 'AT_HOME', ...T }, { ...VENUE, ...COLOR }, [], ['map-camcolor', ...MAPKEYS]],
+  ['S-21 地図（カメラの色）', 'S21', { mode: 'AT_HOME', ...T }, { ...VENUE, ...COLOR }, [], ['map-camcolor', 'map-3d', ...MAPKEYS]],
+  ['S-21 地図（3D）', 'S21', { mode: 'AT_HOME', ...T }, { ...VENUE, ...COLOR }, [tid('s21-map-3d-toggle')], KEYS3D],
   ['S-21 ピン', 'S21', { mode: 'AT_HOME', ...T }, VENUE, [tid('s21-map-pin-p2')], ['pinGo']],
   ['S-21 手動の窓', 'S21', { mode: 'AT_HOME', ...T }, VENUE, [tid('s21-manual')], ['jog-speed']],
   ['S-21 呼び寄せ', 'S21', { mode: 'SUMMON', state: 'POINT', ...T }, VENUE, [], ['record']],

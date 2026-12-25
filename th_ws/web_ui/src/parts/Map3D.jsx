@@ -8,15 +8,14 @@ import { muteColors } from './mapCamColor.js'
 import { MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED } from './mapColors.js'
 import { panelOrderOf } from '../mapGeometry.js'
 import { pinName } from './pinName.js'
-import { canShow3d, unpackVoxels } from './map3dData.js'
+import { unpackVoxels } from './map3dData.js'
 import {
-  HEIGHT_MAX, projectPoint, panView, turnView, zoomView, startView, voxelFaces, wallFaces,
+  HEIGHT_MAX, projectPoint, panView, turnView, zoomView, startView, prepareVoxels, facesBelow, wallFaces,
 } from './map3dShape.js'
 import { createMap3DScene } from './map3dScene.js'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
-const VOXELS_TOPIC = '/depth_map/voxels'
-const VOXELS_TYPE = 'th_system_msgs/MapVoxels'
+const PIN_TOP_M = 0.55 // ピンの名前を出す高さ
 
 export default function Map3D({
   testId,
@@ -38,7 +37,6 @@ export default function Map3D({
   const [moving, setMoving] = useState(false)
   const [ready, setReady] = useState(false)
   const [voxels, setVoxels] = useState(null)
-  const [voxelCount, setVoxelCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [sceneEpoch, setSceneEpoch] = useState(0)
 
@@ -53,14 +51,12 @@ export default function Map3D({
   sizeRef.current = size
   const pointersRef = useRef(new Map())
   const settleRef = useRef(0)
-  const lastVoxelKeyRef = useRef(null) // 実際にほどいて描いた点のキー（同じ中身は作り直さない）
-  const pendingKeyRef = useRef(null) // 次にほどくべきキー（動かしている間は保留）
-  const unpackDeferRef = useRef(0) // 動かしている間のほどく遅延タイマ
+  const doneKeyRef = useRef(null) // いま描いている点の中身
   const seenResetRef = useRef(resetSeq)
 
   const { ros } = useSystemState()
   const testColor = useTestMapColor()
-  const liveVoxels = useLatest(ros, VOXELS_TOPIC, VOXELS_TYPE, true)
+  const liveVoxels = useLatest(ros, TOPICS.DEPTH_MAP_VOXELS, MSG_TYPES.MAP_VOXELS, true)
   const livePicture = useLatest(ros, TOPICS.DEPTH_MAP_PICTURE, MSG_TYPES.MAP_PICTURE, true)
   const voxelMsg = TEST_MODE ? testColor?.voxels : liveVoxels
   const pictureMsg = TEST_MODE ? testColor?.picture : livePicture
@@ -72,38 +68,25 @@ export default function Map3D({
     return `${voxelMsg.count}|${voxelMsg.resolution}|${typeof data === 'string' ? data : `n:${data?.length ?? ''}`}`
   }, [voxelMsg])
 
+  // 同じ中身が 10 秒ごとに届くので、変わったときだけ、指が止まってから作り直す
   useEffect(() => {
-    if (!voxelMsg) { setLoading(true); return undefined }
-    pendingKeyRef.current = voxelKey
-    if (lastVoxelKeyRef.current === voxelKey) return undefined
+    if (!voxelMsg || moving || doneKeyRef.current === voxelKey) return undefined
     let live = true
-    const run = () => {
+    const done = (next) => {
       if (!live) return
-      if (pendingKeyRef.current !== voxelKey) return // 新しい点が届いていたら、古い方は処理しない
-      lastVoxelKeyRef.current = voxelKey
-      setLoading(true)
-      unpackVoxels(voxelMsg).then((next) => {
-        if (!live) return
-        setVoxels(next)
-        setVoxelCount(next.count)
-        setLoading(false)
-      }).catch(() => {
-        if (!live) return
-        setVoxels(null)
-        setVoxelCount(0)
-        setLoading(false)
-      })
+      doneKeyRef.current = voxelKey
+      setVoxels(next)
+      setLoading(false)
     }
-    // 指で動かしている間は作り直さず、止まって 0.2 秒たったら行う
-    if (moving) { unpackDeferRef.current = setTimeout(run, 200) }
-    else run()
-    return () => { live = false; clearTimeout(unpackDeferRef.current) }
+    unpackVoxels(voxelMsg).then(done, () => done(null)) // 壊れていたら、点なしで続ける
+    return () => { live = false }
   }, [voxelMsg, voxelKey, moving])
 
   const wallShape = useMemo(() => wallFaces(mapData), [mapData])
-  const voxelShape = useMemo(() => (
-    voxels ? voxelFaces(voxels, mapData, cut >= HEIGHT_MAX - 1e-9 ? Infinity : cut) : null
-  ), [voxels, mapData, cut])
+  const prepared = useMemo(() => prepareVoxels(voxels, mapData), [voxels, mapData])
+  const voxelShape = useMemo(
+    () => facesBelow(prepared, cut >= HEIGHT_MAX - 1e-9 ? Infinity : cut), [prepared, cut])
+  const pinKey = JSON.stringify(pins.map((p) => [p.pose?.position?.x ?? 0, p.pose?.position?.y ?? 0]))
 
   useEffect(() => {
     const root = rootRef.current
@@ -122,20 +105,24 @@ export default function Map3D({
   }, [])
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas || !canShow3d()) { failRef.current?.(); return undefined }
+    // canvas は毎回作る（一度返した WebGL は、同じ canvas では使えない）
+    const canvas = document.createElement('canvas')
+    canvas.className = 'map3dCanvas'
+    rootRef.current.prepend(canvas)
+    canvasRef.current = canvas
     let scene
     try {
       scene = createMap3DScene(canvas, { onLost: () => failRef.current?.() })
     } catch {
       failRef.current?.()
-      return undefined
+      return () => canvas.remove()
     }
     sceneRef.current = scene
     setSceneEpoch((n) => n + 1)
     return () => {
       if (sceneRef.current === scene) sceneRef.current = null
       scene.dispose()
+      canvas.remove()
     }
   }, [])
 
@@ -165,13 +152,18 @@ export default function Map3D({
   }, [sceneEpoch, plannedPath, blockedPoint])
 
   useEffect(() => {
+    if (!sceneEpoch || !sceneRef.current) return
+    sceneRef.current.setPins(JSON.parse(pinKey), PIN_TOP_M)
+  }, [sceneEpoch, pinKey])
+
+  useEffect(() => {
     if (!sceneEpoch || !sceneRef.current || !size) return
     const ok = sceneRef.current.render(view, size.w, size.h, moving)
     if (!ok) { failRef.current?.(); return }
     if (!loading) setReady(true)
   }, [
     sceneEpoch, view, size, moving, loading, voxelShape, mapData, wallShape, pic,
-    robotPose, plannedPath, blockedPoint,
+    robotPose, plannedPath, blockedPoint, pinKey,
   ])
 
   useEffect(() => {
@@ -202,7 +194,11 @@ export default function Map3D({
   const bumpMove = useCallback(() => {
     setMoving(true)
     clearTimeout(settleRef.current)
-    settleRef.current = setTimeout(() => setMoving(false), 200)
+    const settle = () => {
+      if (pointersRef.current.size > 0) settleRef.current = setTimeout(settle, 200) // 指を離すまでは動かしている間
+      else setMoving(false)
+    }
+    settleRef.current = setTimeout(settle, 200)
   }, [])
 
   useEffect(() => () => clearTimeout(settleRef.current), [])
@@ -257,7 +253,7 @@ export default function Map3D({
   const pinEls = size ? pins.map((pin) => {
     const x = pin.pose?.position?.x ?? 0
     const y = pin.pose?.position?.y ?? 0
-    const [px, py] = projectPoint(view, size.w, size.h, x, y, 0.55)
+    const [px, py] = projectPoint(view, size.w, size.h, x, y, PIN_TOP_M)
     const home = pin.kind === 'HOME'
     const order = home ? null : panelOrderOf(pins, pin.id)
     const visited = !home && visitedPinIds.includes(pin.id)
@@ -286,14 +282,13 @@ export default function Map3D({
       className="map3dRoot"
       data-testid={`${testId}-map-3d`}
       data-ready={ready ? 'true' : 'false'}
-      data-voxels={voxelCount}
+      data-voxels={voxels?.count ?? 0}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
     >
-      <canvas ref={canvasRef} className="map3dCanvas" />
       {loading ? <div className="map3dLoading">カメラが見た物を読み込んでいます</div> : null}
       {pinEls}
     </div>

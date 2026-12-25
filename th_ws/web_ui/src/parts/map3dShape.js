@@ -90,15 +90,17 @@ const FACES = [
   [1, 0, 0, [1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1]],
 ]
 
-export function voxelFaces(voxels, mapData, cut = Infinity) {
+// マスの番号（int16 × 3）を 1 つの数にする
+const cellKey = (x, y, z) => (x + 32768) * 4294967296 + (y + 32768) * 65536 + z + 32768
+
+// 見せる高さによらない下ごしらえ（隣の引き当て・外側の向き・色）
+export function prepareVoxels(voxels, mapData) {
   const count = Number(voxels?.count) || 0
   const res = Number(voxels?.resolution) || 0.05
-  if (count <= 0 || !voxels?.xyz || !voxels?.rgb) return emptyShape()
+  if (count <= 0 || !voxels?.xyz || !voxels?.rgb) return null
   const P = voxels.xyz
   const C = voxels.rgb
   const map = infoOf(mapData)
-  const limit = Number.isFinite(cut) ? Math.round(cut / res) : Infinity
-
   const freeAt = (x, y) => {
     if (!map) return false
     const i = Math.floor((x - map.x) / map.resolution)
@@ -125,7 +127,7 @@ export function voxelFaces(voxels, mapData, cut = Infinity) {
     const x = P[i * 3]
     const y = P[i * 3 + 1]
     const z = P[i * 3 + 2]
-    at.set(`${x},${y},${z}`, i)
+    at.set(cellKey(x, y, z), i)
     if (z >= 3) {
       const [ox, oy] = outwardAt((x + 0.5) * res, (y + 0.5) * res)
       outs[i * 2] = ox
@@ -140,7 +142,14 @@ export function voxelFaces(voxels, mapData, cut = Infinity) {
     cols[i * 3 + 1] = f(g)
     cols[i * 3 + 2] = f(b)
   }
+  return { count, res, P, at, outs, cols }
+}
 
+// 外から見える面だけの形。cut [m] より上は作らない
+export function facesBelow(prepared, cut = Infinity) {
+  if (!prepared) return emptyShape()
+  const { count, res, P, at, outs, cols } = prepared
+  const limit = Number.isFinite(cut) ? Math.round(cut / res) : Infinity
   const pos = []
   const nor = []
   const col = []
@@ -152,7 +161,7 @@ export function voxelFaces(voxels, mapData, cut = Infinity) {
     const z = P[i * 3 + 2]
     if (z >= limit) continue
     for (const [dx, dy, dz, q] of FACES) {
-      const n = at.get(`${x + dx},${y + dy},${z + dz}`)
+      const n = at.get(cellKey(x + dx, y + dy, z + dz))
       if (n !== undefined && z + dz < limit
         && outs[n * 2] === outs[i * 2] && outs[n * 2 + 1] === outs[i * 2 + 1]) continue
       const v = pos.length / 3
@@ -173,6 +182,8 @@ export function voxelFaces(voxels, mapData, cut = Infinity) {
     index: new Uint32Array(idx),
   }
 }
+
+export const voxelFaces = (voxels, mapData, cut) => facesBelow(prepareVoxels(voxels, mapData), cut)
 
 export function startView({ x, y, ppm, rotDeg = 0 }) {
   return {

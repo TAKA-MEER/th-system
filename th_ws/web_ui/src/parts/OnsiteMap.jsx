@@ -33,7 +33,7 @@
 // 地図の端の道具（parts/MapTools.jsx）: 「入れない所」（コストマップの入切）・
 // 「凡例」・「左へ回す」「右へ回す」（試験準備だけ）。置き場所は
 // toolsClassName / toolsStyle で親から渡せる（既定は右下）。
-import { Component, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   onsiteMapTransform, yawToSvgDeg, quatToYaw,
   MAP_ROTATE_STEP_DEG, unrotateDelta, panelOrderOf,
@@ -179,6 +179,7 @@ export default function OnsiteMap({
   // 「入れない所」のセル上の最初の経路点）で出せる範囲で描く。コストマップが
   // 無いときは経路の終点に出す（いずれも blocked が立つ間だけ）。
   blocked = false,
+  // 地図の上で位置を指す操作の間 true（登録・順番決め・呼び寄せ）。3D 表示を平面に戻す（F-75）
   pointing = false,
   // 教示再生（S-14）の経路の始点・終点の印。{ start, end, startLabel, endLabel }。
   // 始点＝進むの色の塗り丸、終点＝進むの色の輪（§6.1）。経路（plannedPath）の
@@ -299,15 +300,17 @@ export default function OnsiteMap({
   const jogOpen = !!useContext(JogPanelContext)?.isOpen
   const [jogView, setJogView] = useState(null)
   const [show3d, setShow3d] = useState(false)
-  const [can3d] = useState(() => canShow3d())
   const [cut3d, setCut3d] = useState(HEIGHT_MAX)
   const [open3dView, setOpen3dView] = useState(null)
   const [fit3dView, setFit3dView] = useState(null)
   const [reset3dSeq, setReset3dSeq] = useState(0)
   const hasCamColor = !!camColor
+  // 描ける端末かは、3D 地図があると分かってから一度だけ調べる
+  const can3d = useMemo(() => hasCamColor && canShow3d(), [hasCamColor])
+  const flatOnly = pointing || jogOpen
   useEffect(() => {
-    if (show3d && (!can3d || !hasCamColor || !mapData?.info || pointing || jogOpen)) setShow3d(false)
-  }, [show3d, can3d, hasCamColor, mapData, pointing, jogOpen])
+    if (show3d && (!can3d || !mapData?.info || flatOnly)) setShow3d(false)
+  }, [show3d, can3d, mapData, flatOnly])
   const [clearRect, setClearRect] = useState(null) // 枠に対する割合
   const svgRef = useRef(null)
   // ピンと名前の大きさは画面上の大きさで固定する（§6.1: 当たり判定 60 論理 px・
@@ -726,7 +729,7 @@ export default function OnsiteMap({
       setShow3d(false)
       return
     }
-    if (!can3d || !hasCamColor || pointing || jogOpen || !cam) return
+    if (!can3d || flatOnly || !cam) return
     setOpen3dView(startView({ x: cam.x, y: cam.y, ppm: cam.ppm * displayK, rotDeg }))
     const f = fit()
     setFit3dView(f ? startView({ x: f.x, y: f.y, ppm: f.ppm * displayK, rotDeg }) : null)
@@ -912,7 +915,7 @@ export default function OnsiteMap({
         />
       ) : null}
 
-      {Array.isArray(scanPoints) && scanPoints.length > 0 ? (
+      {!show3d && Array.isArray(scanPoints) && scanPoints.length > 0 ? (
         // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を
         // baseToWorld() で map 座標に変換した点群。壁より濃い灰で描き、
         // 外形から止める距離の 2 倍より近い点は注意の黄（§6.1・D137）。
@@ -1229,9 +1232,9 @@ export default function OnsiteMap({
         </Suspense>
       </Map3DErrorBoundary>
     ) : null}
-    {!show3d && ((rotateTopLeft && rotateEnabled) || topLeft) ? (
+    {(rotateTopLeft && rotateEnabled && !show3d) || topLeft ? (
       <div className="mapctl" data-testid={`${testId}-map-tl`}>
-        {rotateTopLeft && rotateEnabled ? (
+        {rotateTopLeft && rotateEnabled && !show3d ? (
           <>
             <HelpTip helpKey="map-rotate-left" flat>
             <button type="button" className="mapToolBtn ico" data-testid={`${testId}-map-rotate-left`}
@@ -1263,8 +1266,8 @@ export default function OnsiteMap({
       show3d={show3d}
       can3d={can3d}
       onToggle3d={handle3dToggle}
-      threeDDisabled={pointing || jogOpen}
-      threeDReason={pointing || jogOpen ? '位置を決める間と手動操作の間は平面だけです' : null}
+      threeDDisabled={flatOnly}
+      threeDReason={flatOnly ? '位置を決める間と手動操作の間は平面だけです' : null}
       cut={cut3d}
       onCutChange={setCut3d}
     />

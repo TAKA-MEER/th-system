@@ -1,6 +1,6 @@
 // parts/map3dScene.js — three.js で 3D 地図を描く（画面にも ROS にも触れない。DetailedDesign-depthcamera.md §11）。
 import * as THREE from 'three'
-import { MAP_GO, MAP_UNKNOWN, MAP_WARN, ROBOT_FILL } from './mapColors.js'
+import { MAP_GO, MAP_PIN, MAP_UNKNOWN, MAP_WARN, ROBOT_FILL } from './mapColors.js'
 
 function srgbToLinear(v) {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
@@ -76,7 +76,7 @@ export function createMap3DScene(canvas, { onLost } = {}) {
     mesh.material?.dispose()
   }
 
-  const eye = new THREE.Vector2(0, 0)
+  const eye = { value: new THREE.Vector2() } // 視点の側（床の上の向き）
   const boxMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
   boxMaterial.onBeforeCompile = (sh) => {
     sh.uniforms.eye = eye
@@ -128,6 +128,12 @@ export function createMap3DScene(canvas, { onLost } = {}) {
     robot.add(body, bodyGhost, tri, triGhost)
   }
   scene.add(robot)
+
+  const poles = new THREE.LineSegments(
+    new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: MAP_PIN, depthTest: false }))
+  poles.renderOrder = 8
+  poles.frustumCulled = false
+  scene.add(poles)
 
   const pathGroup = new THREE.Group()
   scene.add(pathGroup)
@@ -206,11 +212,14 @@ export function createMap3DScene(canvas, { onLost } = {}) {
 
   function setPicture(pic) {
     const seq = ++pictureSeq
-    disposeMesh(pictureMesh)
-    pictureMesh = null
-    if (!pic?.url || !(pic.width > 0 && pic.height > 0 && pic.resolution > 0)) return
+    if (!pic?.url || !(pic.width > 0 && pic.height > 0 && pic.resolution > 0)) {
+      disposeMesh(pictureMesh)
+      pictureMesh = null
+      return
+    }
     new THREE.TextureLoader().load(pic.url, (tex) => {
       if (disposed || lost || seq !== pictureSeq) { tex.dispose(); return }
+      disposeMesh(pictureMesh) // 次の絵が開けてから入れ替える（床の色をちらつかせない）
       tex.colorSpace = THREE.SRGBColorSpace
       tex.magFilter = THREE.NearestFilter
       const w = pic.width * pic.resolution
@@ -267,6 +276,13 @@ export function createMap3DScene(canvas, { onLost } = {}) {
     }
   }
 
+  // ピンの柱（床から名前の下まで）
+  function setPins(points, top) {
+    poles.geometry.dispose()
+    poles.geometry = new THREE.BufferGeometry().setFromPoints(
+      points.flatMap(([x, y]) => [new THREE.Vector3(x, y, 0), new THREE.Vector3(x, y, top)]))
+  }
+
   function render(view, w, h, moving = false) {
     if (disposed || lost) return false
     lastRender = { view, w, h, moving }
@@ -289,7 +305,7 @@ export function createMap3DScene(canvas, { onLost } = {}) {
       cy - 20 * Math.cos(el) * Math.cos(az),
       20 * Math.sin(el),
     )
-    eye.set(Math.sin(az), -Math.cos(az))
+    eye.value.set(Math.sin(az), -Math.cos(az))
     cam.lookAt(cx, cy, 0)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
@@ -324,7 +340,8 @@ export function createMap3DScene(canvas, { onLost } = {}) {
     for (const g of geometries) g.dispose()
     for (const m of materials) m.dispose()
     renderer.dispose()
+    renderer.forceContextLoss() // 開け閉めを繰り返しても、WebGL の数の上限に当たらないように返す
   }
 
-  return { setMap, setVoxels, setPicture, setRobot, setPath, render, dispose }
+  return { setMap, setVoxels, setPicture, setRobot, setPath, setPins, render, dispose }
 }

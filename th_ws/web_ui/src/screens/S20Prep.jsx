@@ -1126,7 +1126,7 @@ export default function S20Prep() {
               onRotationChange={setRotationSend}
               rotateEnabled
               rotateTopLeft
-              pointing={regBusy || ordering != null || picking}
+              pointing={regBusy || ordering != null}
               topLeft={(
                 <HelpTip helpKey="s20-order-start">
                   <ReasonButton

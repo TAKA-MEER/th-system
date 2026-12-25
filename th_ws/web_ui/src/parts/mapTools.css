@@ -41,13 +41,13 @@
 @media (prefers-reduced-motion:reduce){.mapName{animation:none}}
 
 /* 3D 表示（Spec-webui.md §6.1 F-75）。地図の平面の上に重ね、道具は平面より手前に置く。 */
-.map3dRoot{position:absolute;inset:0;z-index:4;overflow:hidden;touch-action:none;user-select:none;
+.map3dRoot{position:absolute;inset:0;z-index:1;overflow:hidden;touch-action:none;user-select:none;
   background:var(--map-unk);cursor:grab}
 .map3dRoot:active{cursor:grabbing}
 .map3dCanvas{display:block;width:100%;height:100%;touch-action:none}
 .map3dLoading{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
   color:var(--tx);font-size:calc(var(--fs) * .85)}
-.map3dPin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;
+.map3dPin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;
   align-items:center;gap:2px;pointer-events:none;white-space:nowrap}
 .map3dPinMark{display:grid;place-items:center;width:22px;height:22px;border-radius:4px;
   border:2px solid #fff;font-size:12px;font-weight:700;line-height:1}

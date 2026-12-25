@@ -14,7 +14,7 @@ import HelpTip from './HelpTip.jsx'
 import ReasonButton from './ReasonButton.jsx'
 import RobotMark from './RobotMark.jsx'
 import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN } from './mapColors.js'
-import { HEIGHT_MAX } from './map3dShape.js'
+import { HEIGHT_MAX, HEIGHT_MIN } from './map3dShape.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
 export const MAP_TOOLS_CAMCOLOR_LABEL = 'カメラの色を表示'
@@ -91,6 +91,12 @@ const LEGEND_ITEMS = [
   { label: '待機場所', house: true },
   { label: '地点', panel: true },
 ]
+// 3D 表示の凡例（F-75）。出していない物を載せない
+const LEGEND_3D = [
+  { label: 'カメラが見た物', style: { background: 'linear-gradient(90deg,#b98a6a,#8fa3b5)' } },
+  ...LEGEND_ITEMS.filter((i) => !['入れない所', 'いま見えている物', '近い物'].includes(i.label))
+    .map((i) => (i.label === '壁' ? { label: '壁（高さは仮）', style: { background: '#8d939c80' } } : i)),
+]
 const VISITED_ITEM = { label: '着いた地点', panel: true, fill: MAP_PIN_VISITED }
 
 function LegendSwatch({ item }) {
@@ -142,6 +148,7 @@ export default function MapTools({
   className = '',
   style = undefined,
   showVisited = false, // 凡例に「着いた地点」を足す（試験（当日）だけ）
+  // 3D 表示（F-75）。can3d の間だけボタンを置き、show3d の間は高さのつまみを出す
   show3d = false,
   can3d = false,
   onToggle3d = null,
@@ -167,7 +174,7 @@ export default function MapTools({
             <IconClose />
           </button>
           <ul>
-            {(showVisited ? [...LEGEND_ITEMS, VISITED_ITEM] : LEGEND_ITEMS).map((item) => (
+            {[...(show3d ? LEGEND_3D : LEGEND_ITEMS), ...(showVisited ? [VISITED_ITEM] : [])].map((item) => (
               <li key={item.label}>
                 <LegendSwatch item={item} />
                 <span>{item.label}</span>
@@ -242,7 +249,7 @@ export default function MapTools({
           <input
             type="range"
             className="mapHeightRange"
-            min="0.2"
+            min={HEIGHT_MIN}
             max={HEIGHT_MAX}
             step="0.1"
             value={cut}

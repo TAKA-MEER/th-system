@@ -116,7 +116,8 @@ for (const [width, height, name] of [[1280, 720, 'landscape'], [960, 1280, 'port
     await expect(value).toHaveText('上限なし')
     await cut.fill('1')
     await expect(value).toHaveText('1.0 m')
-    await expect.poll(async () => red(await colour(page, 4.25, 3, 1.5))).toBe(false)
+    // 切った面（高さ 1 m の上面）の陰にならない高さで見る
+    await expect.poll(async () => red(await colour(page, 4.25, 3, 1.9))).toBe(false)
     expect(red(await colour(page, 4.25, 3, 0.7))).toBe(true)
     await cut.fill('4')
     await expect(value).toHaveText('上限なし')
@@ -149,11 +150,12 @@ for (const [width, height, name] of [[1280, 720, 'landscape'], [960, 1280, 'port
 }
 
 test('盤の陰でも機体と経路が見え、機体が動くとついてくる', async ({ page }) => {
-  await open(page, DEPTH, { mode: 'PANEL_NAV', state: 'NAV' })
+  await open(page)
+  await setTestState(page, { mode: 'PANEL_NAV', state: 'NAV' })
   await page.evaluate(() => window.__thSetTestPlannedPath([{ x: 1.6, y: 1.6 }, { x: 2.4, y: 1.6 }, { x: 5, y: 1.6 }]))
   await open3d(page)
   // 機体の側面と経路は、手前の盤に隠れる所にある
-  expect(blue(await colour(page, 1.6, 1.3, 1.7))).toBe(true)
+  expect(blue(await colour(page, 2.4, 1.3, 1.6))).toBe(true)
   const shade = async (x, y, z) => { const [r, g, b] = await colour(page, x, y, z); return g - (r + b) / 2 }
   const hidden = await shade(2.3, 1.6, 0.03)
   await page.evaluate(() => window.__thSetTestPlannedPath([]))
@@ -209,7 +211,7 @@ test('手動操作パネルを開くと平面に戻り、閉じても 3D には�
   await expect(page.locator('#jogWin')).toBeVisible()
   await expect(view(page)).toHaveCount(0)
   await expect(id(page, '')).toBeVisible()
-  await btn(page).click({ force: true }) // 開いている間は押せない
+  await btn(page).dispatchEvent('click') // 開いている間は押せない（パネルの下に隠れることがある）
   await expect(view(page)).toHaveCount(0)
   await expect(page.getByTestId('s21-map-3d-reason')).toContainText('押せません')
   await page.locator('#jogWin .jw-hd .btn').click()
@@ -258,6 +260,40 @@ test('途中で描けなくなったら平面に戻す。壊れた点でも平�
   await view(page).locator('canvas').evaluate((c) => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext())
   await expect(view(page)).toHaveCount(0)
   await expect(id(page, '')).toBeVisible()
+})
+
+test('動かしている間に届いた点は、止まってから出す。入れ替わりで「読み込み中」を出さない', async ({ page }) => {
+  await open(page)
+  await open3d(page)
+  const n = Number(await view(page).getAttribute('data-voxels'))
+  await page.evaluate(() => {
+    window.__note = 0
+    new MutationObserver(() => {
+      if (document.body.innerText.includes('カメラが見た物を読み込んで')) window.__note += 1
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  const small = { count: 1, resolution: 0.05, data: zlib.deflateSync(Buffer.from([80, 0, 60, 0, 20, 0, 9, 9, 9])).toString('base64') }
+  const b = await view(page).boundingBox()
+  const at0 = [b.x + b.width / 2, b.y + 60]
+  await page.mouse.move(...at0)
+  await page.mouse.down()
+  for (let i = 1; i < 8; i += 1) {
+    await page.mouse.move(at0[0] + i * 5, at0[1])
+    if (i === 3) await page.evaluate((d) => window.__thSetTestMapColor(d), { ...DEPTH, voxels: small })
+    await page.waitForTimeout(80)
+    expect(Number(await view(page).getAttribute('data-voxels'))).toBe(n)
+  }
+  await page.mouse.up()
+  await expect(view(page)).toHaveAttribute('data-voxels', '1')
+  // ほどいている途中で触っても、点を取りこぼさない
+  await page.evaluate((d) => window.__thSetTestMapColor(d), DEPTH)
+  await page.mouse.wheel(0, -100)
+  await expect(view(page)).toHaveAttribute('data-voxels', String(n))
+  expect(await page.evaluate(() => window.__note)).toBe(0)
+
+  await id(page, '-legend-toggle').click()
+  await expect(id(page, '-legend')).toContainText('カメラが見た物')
+  await expect(id(page, '-legend')).not.toContainText('入れない所')
 })
 
 test('本番の経路: 3D を開いている間だけ、点と色の絵を購読する', async ({ page }) => {
