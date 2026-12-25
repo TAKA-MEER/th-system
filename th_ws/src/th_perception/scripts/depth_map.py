@@ -13,6 +13,7 @@
 配信:
 - /depth_map/obstacles (sensor_msgs/PointCloud2, map, x/y/z/rgb float32, transient_local)
 - /depth_map/status    (std_msgs/String, JSON, transient_local)
+- /robot/height        (std_msgs/Float32, transient_local)
 
 仕様: Spec-onsite.md §4.0.4・DetailedDesign-depthcamera.md §5
 """
@@ -36,14 +37,16 @@ from rclpy.qos import (
     QoSReliabilityPolicy,
     qos_profile_sensor_data,
 )
+from rcl_interfaces.msg import SetParametersResult
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
-from std_msgs.msg import String
+from std_msgs.msg import Float32, String
 from tf2_ros import Buffer, ExtrapolationException, TransformException, TransformListener
 from th_system_msgs.msg import MapPicture, MapSessionStatus, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
 from th_perception.depth_color_core import draw_picture, encode_png_rgba, floor_samples
-from th_perception.depth_map_core import DepthMapSession, GraphTracker, VoxelMap
+from th_perception.depth_map_core import (
+    DepthMapSession, GraphTracker, VoxelMap, height_problem, within_height)
 from th_perception.depth_obstacle_core import DepthObstacleExtractor, DepthObstacleParams
 
 _MAP_FRAME = 'map'
@@ -160,6 +163,7 @@ class DepthMapNode(Node):
         self.declare_parameter('venue_map_dir', '/root/th_data/venue')
         self.declare_parameter('depth_min_height_m', 0.10)
         self.declare_parameter('depth_max_height_m', 2.0)
+        self.declare_parameter('depth_map_max_height_m', 4.0)
         self.declare_parameter('depth_max_range_m', 3.0)
         self.declare_parameter('depth_voxel_m', 0.05)
         self.declare_parameter('depth_tilt_fallback_deg', 4.5)
@@ -231,6 +235,9 @@ class DepthMapNode(Node):
             String, '/depth_map/status', latched_qos)
         self._pub_picture = self.create_publisher(
             MapPicture, '/depth_map/picture', latched_qos)
+        self._pub_height = self.create_publisher(
+            Float32, '/robot/height', latched_qos)
+        self._last_published_height = None
 
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self)
@@ -293,6 +300,30 @@ class DepthMapNode(Node):
             _TF_RETRY_PERIOD_S, self._cb_retry_tf, clock=self._steady_clock)
         self._pub_timer = self.create_timer(
             _STATUS_PERIOD_S, self._cb_publish_tick, clock=self._steady_clock)
+        self.add_on_set_parameters_callback(self._cb_set_parameters)
+        self._publish_robot_height()
+
+    def _publish_robot_height(self) -> None:
+        if self._last_published_height == self._robot_height:
+            return
+        self._last_published_height = self._robot_height
+        msg = Float32()
+        msg.data = float(self._robot_height)
+        self._pub_height.publish(msg)
+
+    def _cb_set_parameters(self, params):
+        new_height = None
+        for p in params:
+            if p.name != 'depth_max_height_m':
+                continue
+            reason = height_problem(p.value, self._min_height_m, self._map_max_height_m)
+            if reason:
+                return SetParametersResult(successful=False, reason=reason)
+            new_height = float(p.value)
+        if new_height is not None:
+            self._robot_height = new_height
+            self._publish_robot_height()
+        return SetParametersResult(successful=True)
 
     def _cb_info(self, msg: CameraInfo) -> None:
         try:
@@ -613,26 +644,34 @@ class DepthMapNode(Node):
                 self.get_logger().warn(f'TF 待ち再試行で例外が発生しました: {exc}')
 
     def _cb_publish_tick(self) -> None:
+        now_msg = self.get_clock().now().to_msg()
+        picture_points = picture_rgb = None
         try:
             vm = self._dm_session.map
-            now_msg = self.get_clock().now().to_msg()
             if vm is None:
                 points_count = 0
                 stored_count = 0
                 cleared_count = 0
+                recorded_count = 0
                 if self._last_cloud_sig != 'closed':
                     self._last_cloud_sig = 'closed'
                     self._pub_obstacles.publish(_make_cloud(b'', 0, now_msg))
             else:
                 obs = vm.obstacles()
-                points_count = int(len(obs.points))
-                stored_count = int(np.count_nonzero(obs.stored))
+                recorded_count = int(len(obs.points))
+                keep = within_height(obs.points, self._robot_height, vm.voxel)
+                points = obs.points[keep]
+                rgb = obs.rgb[keep]
+                stored = obs.stored[keep]
+                points_count = int(len(points))
+                stored_count = int(np.count_nonzero(stored))
                 cleared_count = int(vm.cleared)
-                raw = _pack_cloud_bytes(obs.points, obs.rgb)
+                raw = _pack_cloud_bytes(points, rgb)
                 sig = ('open', points_count, hashlib.blake2b(raw, digest_size=16).digest())
                 if sig != self._last_cloud_sig:
                     self._last_cloud_sig = sig
                     self._pub_obstacles.publish(_make_cloud(raw, points_count, now_msg))
+                picture_points, picture_rgb = points, rgb
 
             colored_count = len(vm.floor) if vm is not None else 0
             status = String()
@@ -641,6 +680,8 @@ class DepthMapNode(Node):
                 'mode': self._dm_session.mode,
                 'points': points_count,
                 'stored': stored_count,
+                'recorded': recorded_count,
+                'robot_height': float(self._robot_height),
                 'cleared': cleared_count,
                 'colored': colored_count,
                 'file': self._dm_session.file_state,
@@ -653,8 +694,8 @@ class DepthMapNode(Node):
                 self.get_logger().warn(f'3D 地図の配信で例外が発生しました: {exc}')
         try:
             vm = self._dm_session.map
-            obs = vm.obstacles() if vm is not None else None
-            self._publish_picture(vm, obs, now_msg)
+            if vm is None or picture_points is not None:
+                self._publish_picture(vm, picture_points, picture_rgb, now_msg)
         except Exception as exc:
             if not self._warned_picture:
                 self._warned_picture = True
@@ -680,7 +721,7 @@ class DepthMapNode(Node):
         h.update(rgb.tobytes())
         return h.digest()
 
-    def _publish_picture(self, vm, obs, now_msg) -> None:
+    def _publish_picture(self, vm, points, points_rgb, now_msg) -> None:
         now = time.monotonic()
         key = (self._dm_session.instance_id, self._dm_session.mode)
         first_after_change = self._pic_key != key
@@ -693,9 +734,9 @@ class DepthMapNode(Node):
             points = points_rgb = None
         else:
             floor_xy, floor_rgb = vm.floor.cells()
-            if obs is None:
-                obs = vm.obstacles()
-            points, points_rgb = obs.points, obs.rgb
+            if points is None:
+                points = np.empty((0, 3), dtype=np.float32)
+                points_rgb = np.empty((0, 3), dtype=np.uint8)
             has_obs = False
             if len(points):
                 vis = ~(np.all(points_rgb == 128, axis=1)

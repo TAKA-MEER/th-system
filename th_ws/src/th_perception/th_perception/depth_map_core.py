@@ -152,6 +152,38 @@ class Obstacles:
     stored: np.ndarray  # (N,) bool
 
 
+def within_height(points, height, voxel) -> np.ndarray:
+    """点の入っているマスの下の面が height より低いかを返す。"""
+    arr = np.asarray(points, dtype=np.float64)
+    if arr.size == 0:
+        return np.zeros(0, dtype=bool)
+    if arr.ndim != 2 or arr.shape[1] < 3:
+        arr = arr.reshape(-1, 3)
+    z = arr[:, 2]
+    voxel = float(voxel)
+    margin = voxel * 1e-3
+    cell = np.floor(z / voxel + margin / voxel)
+    bottom = cell * voxel
+    return bottom < float(height) - margin
+
+
+def height_problem(height, min_height, max_height) -> str:
+    """機体の高さとして使えない理由を返す（使えるなら空文字）。"""
+    if isinstance(height, bool):
+        return '数値ではありません'
+    try:
+        h = float(height)
+    except (TypeError, ValueError):
+        return '数値ではありません'
+    if not math.isfinite(h):
+        return '有限の値ではありません'
+    if h <= float(min_height):
+        return '下限以下です'
+    if h > float(max_height) + 1e-4:
+        return '上限を超えています'
+    return ''
+
+
 class VoxelMap:
     """障害物のあるマスだけを疎に保持する 3D ボクセル地図。"""
 
