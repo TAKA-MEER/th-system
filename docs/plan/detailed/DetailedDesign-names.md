@@ -86,6 +86,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `opcheck_auto` | `th_maintenance` | `scripts/opcheck_auto.py` | **起動時の自動点検（Spec-ops.md §2.6。INIT 中から常時起動し、総合ステータスを `/opcheck/auto_status` に出す。`/cmd_vel_behavior` には出さない）** |
 | `calib_runner` | `th_maintenance` | `scripts/calib_runner.py` | 校正 |
 | `lidar_filter` | `th_perception` | `scripts/lidar_filter.py` | 死角マスク（既存） |
+| `depth_obstacles` | `th_perception` | `scripts/depth_obstacles.py` | 深度から障害物の点を取り出す（任意の機器。[depthcamera](DetailedDesign-depthcamera.md) §4） |
 | `person_tracker_bridge` | `th_perception` | `scripts/person_tracker_bridge.py` | 人物追跡の橋渡し（既存） |
 | `esp32_bridge` | `th_esp32_bridge` | `scripts/esp32_bridge.py` | ESP32 リンク（既存） |
 | **`measure_link`** | **`th_measure`** | **`scripts/measure_link.py`** | **測定機能の生存確認と `/measure/status`**（[measure](DetailedDesign-measure.md) §6.1。2026-11-23） |
@@ -598,6 +599,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`blind_angle_ranges`** | deg の平坦配列 | **(c)**。死角セクタ。**as-built は平坦配列 `[a0,a1, a2,a3, ...]`**（`lidar_filter._build_blind_ranges()` / `th_safety::flat_to_range_pairs()` が 2 個ずつ組にする。wp2 §5 の `list[[a0,a1]]` は設計時案）。2026-09-09 に上部構造（四隅の支柱）搭載後に実測し 4 セクタで `measured`（`registry.yaml` / `scripts/measure_blind_sectors.py`）。同日中に、支柱をかすめるグレージング角のビームが 90% persist 判定の境界で切り詰められ地図に点群が漏れる不具合を実機で発見し、各セクタを再実測して拡張（`MARGIN` 1.0→5.0deg・`NEAR_M` 既定 0.5→0.6m） |
 | **`blind_calibrated`** | — | (b)。死角マスクが校正済みかどうかの明示フラグ。空配列と未校正を区別するために置く（`DetailedDesign-safety.md` §4.4） |
 | **`normal_accel_mps2`** ／ **`normal_jerk_mps3`** ／ **`normal_angular_accel_rps2`** | m/s² / m/s³ / rad/s² | (b)。**`obstacle_limiter` が `/cmd_vel_muxed` の生値に掛ける通常時ランプ**（`DetailedDesign-safety.md` §7.1）。`normal_accel_mps2=0.4`、`normal_jerk_mps3=0.5` で前後速度は加速度・加加速度を制限した S 字にする。加加速度 0 以下なら直線ランプ。障害物ブレーキ・estop・fault_lock・stale 由来の停止はランプを経由せず即時。ESP32 ファーム側のランプとは別層。ジョグ解放後はWebUIが減速の尾の間リースとゼロ指令を継続する。角速度側は超信地旋回が遅くなるため `normal_angular_accel_rps2=0.0`（無制限）に撤去済み |
+| `depth_min_height_m` ／ `depth_max_height_m` ／ `depth_max_range_m` ／ `depth_voxel_m` | m | (b) given（仮）。デプスカメラで障害物とみなす高さ・使う距離・マス（[depthcamera](DetailedDesign-depthcamera.md) §4） |
+| `depth_tilt_fallback_deg` | deg | (b) given（仮）。床が見えないときに見込む傾き（同上） |
 
 ### 7.5 マージン 3 種の使い分け
 

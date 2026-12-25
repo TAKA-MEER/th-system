@@ -1,0 +1,7 @@
+depth_obstacles:
+  ros__parameters:
+    depth_max_height_m: 2.0
+    depth_max_range_m: 3.0
+    depth_min_height_m: 0.1
+    depth_tilt_fallback_deg: 4.5
+    depth_voxel_m: 0.05

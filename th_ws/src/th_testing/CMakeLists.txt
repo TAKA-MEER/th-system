@@ -35,6 +35,13 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_sim_link_delay_node
     test/test_sim_link_delay_node.py
     TIMEOUT 120)
+  # DC-2: 深度から障害物の点を取り出す（core は numpy、node は ROS2 が要る）
+  ament_add_pytest_test(test_depth_obstacle_core
+    test/test_depth_obstacle_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_obstacles_node
+    test/test_depth_obstacles_node.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_depth_sim_launch
     test/test_depth_sim_launch.py
     TIMEOUT 60)

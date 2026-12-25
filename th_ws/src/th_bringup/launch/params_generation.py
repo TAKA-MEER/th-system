@@ -69,6 +69,7 @@ REGISTRY_NODES: tuple[str, ...] = (
     "params_audit",
     "esp32_bridge",
     "lidar_filter",
+    "depth_obstacles",
     "safety_monitor",
     "twist_mux",
     "state_manager",

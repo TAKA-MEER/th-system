@@ -518,6 +518,16 @@ def _scenario_setup(context, *args, **kwargs):
             output='screen',
         ))
 
+    # 深度から障害物の点を取り出す（DC-2。いまは sim だけ。実機の bringup へは DC-8）
+    if depth_on:
+        actions.append(Node(
+            package='th_perception',
+            executable='depth_obstacles.py',
+            name='depth_obstacles',
+            parameters=[os.path.join(GENERATED_DIR, 'depth_obstacles.yaml')],
+            output='screen',
+        ))
+
     return actions
 
 def generate_launch_description():
