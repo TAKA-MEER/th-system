@@ -14,6 +14,7 @@
 - /depth_map/obstacles (sensor_msgs/PointCloud2, map, x/y/z/rgb float32, transient_local)
 - /depth_map/status    (std_msgs/String, JSON, transient_local)
 - /robot/height        (std_msgs/Float32, transient_local)
+- /depth_map/voxels    (th_system_msgs/MapVoxels, zlib 圧縮した全部のマスの番号と色, transient_local)
 
 仕様: Spec-onsite.md §4.0.4・DetailedDesign-depthcamera.md §5
 """
@@ -41,13 +42,14 @@ from rcl_interfaces.msg import SetParametersResult
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
 from std_msgs.msg import Float32, String
 from tf2_ros import Buffer, ExtrapolationException, TransformException, TransformListener
-from th_system_msgs.msg import MapPicture, MapSessionStatus, PersonTargets, VenueMapInfo
+from th_system_msgs.msg import MapPicture, MapSessionStatus, MapVoxels, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
 from th_perception.depth_color_core import draw_picture, encode_png_rgba, floor_samples
 from th_perception.depth_map_core import (
     DepthMapSession, GraphTracker, VoxelMap, height_problem, within_height)
 from th_perception.depth_obstacle_core import DepthObstacleExtractor, DepthObstacleParams
+from th_perception.depth_voxels_core import SendRule, count_voxels, pack_voxels
 
 _MAP_FRAME = 'map'
 _BASE_FRAME = 'base_footprint'
@@ -246,6 +248,8 @@ class DepthMapNode(Node):
             String, '/depth_map/status', latched_qos)
         self._pub_picture = self.create_publisher(
             MapPicture, '/depth_map/picture', latched_qos)
+        self._pub_voxels = self.create_publisher(
+            MapVoxels, '/depth_map/voxels', latched_qos)
         self._pub_height = self.create_publisher(
             Float32, '/robot/height', latched_qos)
         self._last_published_height = None
@@ -274,12 +278,18 @@ class DepthMapNode(Node):
         self._warned_error = False
         self._warned_floor_color = False
         self._warned_picture = False
+        self._warned_voxels = False
 
         # 絵の送信状態
         self._pic_key = None
         self._pic_last_send = None
         self._pic_last_empty = None
         self._pic_last_sig = None
+
+        # 3D 表示用の点群の送信状態
+        self._voxel_rule = SendRule(_PICTURE_CHANGE_PERIOD_S, _PICTURE_RESEND_PERIOD_S)
+        self._voxel_key = None
+        self._voxel_last_sig = None
 
         # 購読
         self._sub_info = self.create_subscription(
@@ -657,6 +667,7 @@ class DepthMapNode(Node):
     def _cb_publish_tick(self) -> None:
         now_msg = self.get_clock().now().to_msg()
         picture_points = picture_rgb = None
+        voxel_vm = voxel_points = voxel_rgb = None
         try:
             vm = self._dm_session.map
             if vm is None:
@@ -669,6 +680,7 @@ class DepthMapNode(Node):
                     self._pub_obstacles.publish(_make_cloud(b'', 0, now_msg))
             else:
                 obs = vm.obstacles()
+                voxel_vm, voxel_points, voxel_rgb = vm, obs.points, obs.rgb
                 recorded_count = int(len(obs.points))
                 keep = within_height(obs.points, self._robot_height, vm.voxel)
                 points = obs.points[keep]
@@ -711,6 +723,54 @@ class DepthMapNode(Node):
             if not self._warned_picture:
                 self._warned_picture = True
                 self.get_logger().warn(f'地図の絵の配信に失敗: {exc}')
+        try:
+            self._publish_voxels(voxel_vm, voxel_points, voxel_rgb)
+        except Exception as exc:
+            if not self._warned_voxels:
+                self._warned_voxels = True
+                self.get_logger().warn(f'3D 点群の配信に失敗: {exc}')
+
+    @staticmethod
+    def _voxel_signature(points, points_rgb):
+        """3D 点群の内容の要約。"""
+        h = hashlib.blake2b(digest_size=16)
+        pts = np.ascontiguousarray(points, dtype=np.float32).reshape(-1, 3)
+        cols = np.ascontiguousarray(points_rgb, dtype=np.uint8).reshape(-1, 3)
+        h.update(np.int64(len(pts)).tobytes())
+        h.update(pts.tobytes())
+        h.update(cols.tobytes())
+        return h.digest()
+
+    def _publish_voxels(self, vm, points, points_rgb) -> None:
+        now = time.monotonic()
+        key = (self._dm_session.instance_id, self._dm_session.mode)
+        if vm is None:
+            if self._voxel_key != key or self._voxel_last_sig is not None:
+                msg = MapVoxels()
+                msg.count = 0
+                msg.resolution = 0.0
+                msg.data = array('B')
+                self._pub_voxels.publish(msg)
+                self._voxel_rule.sent(now, key, None)
+                self._voxel_key = key
+                self._voxel_last_sig = None
+            return
+        first_after_change = self._voxel_key != key
+        receivers = self._pub_voxels.get_subscription_count()
+        if not first_after_change and receivers <= 0:
+            return
+        sig = self._voxel_signature(points, points_rgb)
+        if not self._voxel_rule.due(now, key, sig, receivers):
+            return
+        raw = pack_voxels(points, points_rgb, vm.voxel)
+        msg = MapVoxels()
+        msg.count = int(count_voxels(points, vm.voxel))
+        msg.resolution = float(vm.voxel)
+        msg.data = array('B', raw)
+        self._pub_voxels.publish(msg)
+        self._voxel_rule.sent(now, key, sig)
+        self._voxel_key = key
+        self._voxel_last_sig = sig
 
     @staticmethod
     def _picture_signature(floor_xy, floor_rgb, points, points_rgb):
