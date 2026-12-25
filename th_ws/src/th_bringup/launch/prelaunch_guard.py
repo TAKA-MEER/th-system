@@ -73,12 +73,27 @@ def _list_pids(proc_root: str) -> list[int]:
     return [int(e) for e in entries if e.isdigit()]
 
 
+def _find_ancestors(pid: int, proc_root: str) -> set[int]:
+    """pid の親・その親…を集める。"""
+    found: set[int] = set()
+    ppid = _read_ppid(pid, proc_root)
+    while ppid and ppid not in found:
+        found.add(ppid)
+        ppid = _read_ppid(ppid, proc_root)
+    return found
+
+
 def find_other_launch_roots(*, own_pid: int, proc_root: str = "/proc",
                              launch_files: Sequence[str] = LAUNCH_FILES) -> list[int]:
-    """自分以外に生きている `ros2 launch th_bringup <launch_files>` を探す。"""
+    """自分以外に生きている `ros2 launch th_bringup <launch_files>` を探す。
+
+    自分の祖先は除く。`xvfb-run … ros2 launch …` の包み側は引数が launch と同じに
+    見えるが前回の残りではなく、止めると仮想画面ごと消える。
+    """
+    ancestors = _find_ancestors(own_pid, proc_root)
     roots = []
     for pid in _list_pids(proc_root):
-        if pid == own_pid:
+        if pid == own_pid or pid in ancestors:
             continue
         cmdline = _read_cmdline(pid, proc_root)
         if not cmdline:

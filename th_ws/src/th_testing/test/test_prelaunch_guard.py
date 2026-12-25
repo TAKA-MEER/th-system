@@ -225,6 +225,29 @@ def test_sweep_stale_launch_terminates_old_root_and_children(tmp_path):
     assert lines and "前回起動の残存プロセス" in lines[0]
 
 
+def test_sweep_spares_wrapper_that_started_us(tmp_path):
+    """`xvfb-run … ros2 launch …` の包み側は引数が launch と同じに見えるが、自分の親。
+
+    止めると仮想画面ごと消え、深度カメラの sim が起動できない（2026-12-25）。
+    包みの外に残った前回の launch は、今までどおり止める。
+    """
+    proc_root = str(tmp_path)
+    launch = ["ros2", "launch", "th_bringup", "gazebo.launch.py"]
+    _make_proc(proc_root, 50, ppid=1, cmdline=["/bin/bash"])
+    _make_proc(proc_root, 60, ppid=50, cmdline=["/bin/sh", "/usr/bin/xvfb-run", "-a"] + launch)
+    _make_proc(proc_root, 61, ppid=60, cmdline=["Xvfb", ":99"])
+    _make_proc(proc_root, 999, ppid=60, cmdline=["/usr/bin/python3"] + launch)
+    _make_proc(proc_root, 100, ppid=50, cmdline=["/usr/bin/python3"] + launch)
+    _make_proc(proc_root, 101, ppid=100, cmdline=["gzserver"])
+
+    hit = set()
+    pg.sweep_stale_launch(
+        own_pid=999, proc_root=proc_root, term_wait_s=0.2, poll_interval_s=0.01,
+        kill_fn=lambda pid, sig: hit.add(pid), alive_fn=lambda pid: False,
+        sleep_fn=lambda s: None, now_fn=_fake_clock())
+    assert hit == {100, 101}
+
+
 def test_sweep_stale_launch_noop_when_nothing_stale(tmp_path):
     proc_root = str(tmp_path)
     _make_proc(proc_root, 999, ppid=1, cmdline=[

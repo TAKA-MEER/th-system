@@ -14,7 +14,6 @@ Gazebo シミュレータ側のトピックに無線遅延を重畳して流す�
 header（stamp/frame_id）は書き換えない。
 """
 
-import math
 import os
 import random
 import sys
@@ -24,6 +23,7 @@ sys.path.insert(0, os.path.dirname(__file__))  # sim_link_delay_core.py と同�
 
 import rclpy
 from rclpy.clock import Clock, ClockType
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import (
     QoSHistoryPolicy,
@@ -32,8 +32,8 @@ from rclpy.qos import (
     qos_profile_sensor_data,
 )
 from rcl_interfaces.msg import SetParametersResult
-from geometry_msgs.msg import Twist, LaserScan
-from sensor_msgs.msg import CameraInfo, Image
+from geometry_msgs.msg import Twist
+from sensor_msgs.msg import CameraInfo, Image, LaserScan
 
 from array import array
 
@@ -207,32 +207,26 @@ class SimLinkDelay(Node):
 
     # ── パラメータの走行中変更 ──────────────────────────────
 
-    def _reject_value(self, name, value):
-        return SetParametersResult(
-            successful=False,
-            reason=f'{name}={value} は 0.0〜1.0 の範囲で指定してください')
-
     def _on_set_parameters(self, params):
-        result = SetParametersResult(successful=True, reason='')
+        # 全部を調べ終えてから反映する（途中で断ったとき、一部だけ効くのを防ぐ）
+        new = {}
         for p in params:
-            name = p.name
-            if name == 'depth_drop_rate':
-                v = float(p.value)
-                if math.isnan(v) or v < 0.0 or v > 1.0:
-                    return self._reject_value(name, p.value)
-                self._depth_line.drop_rate = v
-                self.depth_drop_rate = v
-            elif name == 'depth_hole_ratio':
-                v = float(p.value)
-                if math.isnan(v) or v < 0.0 or v > 1.0:
-                    return self._reject_value(name, p.value)
-                self.depth_hole_ratio = v
-            elif name in self._OWN_PARAMS:
+            if p.name in ('depth_drop_rate', 'depth_hole_ratio'):
+                v = p.value
+                if not isinstance(v, float) or not 0.0 <= v <= 1.0:  # NaN もここで断る
+                    return SetParametersResult(
+                        successful=False,
+                        reason=f'{p.name}={v} は 0.0〜1.0 の範囲で指定してください')
+                new[p.name] = v
+            elif p.name in self._OWN_PARAMS:
                 return SetParametersResult(
                     successful=False,
-                    reason=f'{name} は起動後の変更に対応していません')
+                    reason=f'{p.name} は起動後の変更に対応していません')
             # use_sim_time など、このノードが宣言していないパラメータは通す
-        return result
+        if 'depth_drop_rate' in new:
+            self._depth_line.drop_rate = new['depth_drop_rate']
+        self.depth_hole_ratio = new.get('depth_hole_ratio', self.depth_hole_ratio)
+        return SetParametersResult(successful=True)
 
 
 def main(args=None):
@@ -240,12 +234,11 @@ def main(args=None):
     node = SimLinkDelay()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
-        # Ctrl-C で例外の跡を出さずに終わる
-        pass
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass  # Ctrl-C で例外の跡を出さずに終わる
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':
