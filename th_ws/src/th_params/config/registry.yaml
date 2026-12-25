@@ -2421,7 +2421,7 @@
   class: b
   status: given
   value: 0.1
-  consumers: [depth_obstacles]
+  consumers: [depth_obstacles, depth_map]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
   note: "障害物とみなす高さの下限（床から）。これより低い段差・ケーブルは対象外。仮の値"
 
@@ -2430,7 +2430,7 @@
   class: b
   status: given
   value: 2.0
-  consumers: [depth_obstacles]
+  consumers: [depth_obstacles, depth_map]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
   note: "障害物とみなす高さの上限。機体の全高がほぼ 2 m。余裕は実機で決める。仮の値"
 
@@ -2439,7 +2439,7 @@
   class: b
   status: given
   value: 3.0
-  consumers: [depth_obstacles]
+  consumers: [depth_obstacles, depth_map]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
   note: "使う距離（カメラからの水平距離）。走行中の傾きで、遠い床が障害物に見えるため。仮の値"
 
@@ -2448,7 +2448,7 @@
   class: b
   status: given
   value: 0.05
-  consumers: [depth_obstacles]
+  consumers: [depth_obstacles, depth_map]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
   note: "障害物の点をまとめるマスの一辺。会場地図の 1 マスと同じ。仮の値"
 
@@ -2457,6 +2457,42 @@
   class: b
   status: given
   value: 4.5
-  consumers: [depth_obstacles]
+  consumers: [depth_obstacles, depth_map]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
   note: "床が見えず傾きを直せないときに見込む傾き。高さの下限を距離×tan(この角度) だけ上げる。走行記録 20 本の最大 4.4 度（depth-camera-usage.md §2.2）を覆う値。仮の値"
+
+- name: depth_map_rate_hz
+  unit: Hz
+  class: b
+  status: given
+  value: 5.0
+  consumers: [depth_map]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "3D 地図に積む枚数（毎秒）。カメラの 15 枚を全部は使わない。仮の値"
+
+- name: depth_map_confirm_frames
+  unit: null
+  class: b
+  status: given
+  value: 3
+  consumers: [depth_map]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "同じマスで続けて何枚見たら障害物として覚えるか。1 枚だけの偽の点を入れないため。仮の値"
+
+- name: depth_map_clear_frames
+  unit: null
+  class: b
+  status: given
+  value: 3
+  consumers: [depth_map]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "覚えたマスの向こうが何枚続けて見えたら消すか。仮の値"
+
+- name: depth_map_clear_margin_m
+  unit: m
+  class: b
+  status: given
+  value: 0.1
+  consumers: [depth_map]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "マスよりこれ以上遠くが見えたら「空いていた」とみなす。自己位置と深度の誤差を見込む。仮の値"

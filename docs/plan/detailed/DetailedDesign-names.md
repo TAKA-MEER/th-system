@@ -87,6 +87,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `calib_runner` | `th_maintenance` | `scripts/calib_runner.py` | 校正 |
 | `lidar_filter` | `th_perception` | `scripts/lidar_filter.py` | 死角マスク（既存） |
 | `depth_obstacles` | `th_perception` | `scripts/depth_obstacles.py` | 深度から障害物の点を取り出す（任意の機器。[depthcamera](DetailedDesign-depthcamera.md) §4） |
+| `depth_map` | `th_perception` | `scripts/depth_map.py` | 障害物の 3D 地図（積む・消す・会場地図と組で保存。同 §5） |
 | `person_tracker_bridge` | `th_perception` | `scripts/person_tracker_bridge.py` | 人物追跡の橋渡し（既存） |
 | `esp32_bridge` | `th_esp32_bridge` | `scripts/esp32_bridge.py` | ESP32 リンク（既存） |
 | **`measure_link`** | **`th_measure`** | **`scripts/measure_link.py`** | **測定機能の生存確認と `/measure/status`**（[measure](DetailedDesign-measure.md) §6.1。2026-11-23） |
@@ -601,6 +602,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`normal_accel_mps2`** ／ **`normal_jerk_mps3`** ／ **`normal_angular_accel_rps2`** | m/s² / m/s³ / rad/s² | (b)。**`obstacle_limiter` が `/cmd_vel_muxed` の生値に掛ける通常時ランプ**（`DetailedDesign-safety.md` §7.1）。`normal_accel_mps2=0.4`、`normal_jerk_mps3=0.5` で前後速度は加速度・加加速度を制限した S 字にする。加加速度 0 以下なら直線ランプ。障害物ブレーキ・estop・fault_lock・stale 由来の停止はランプを経由せず即時。ESP32 ファーム側のランプとは別層。ジョグ解放後はWebUIが減速の尾の間リースとゼロ指令を継続する。角速度側は超信地旋回が遅くなるため `normal_angular_accel_rps2=0.0`（無制限）に撤去済み |
 | `depth_min_height_m` ／ `depth_max_height_m` ／ `depth_max_range_m` ／ `depth_voxel_m` | m | (b) given（仮）。デプスカメラで障害物とみなす高さ・使う距離・マス（[depthcamera](DetailedDesign-depthcamera.md) §4） |
 | `depth_tilt_fallback_deg` | deg | (b) given（仮）。床が見えないときに見込む傾き（同上） |
+| `depth_map_rate_hz` ／ `depth_map_confirm_frames` ／ `depth_map_clear_frames` ／ `depth_map_clear_margin_m` | Hz・枚・枚・m | (b) given（仮）。障害物の 3D 地図に積む・覚える・消す条件（同 §5） |
 
 ### 7.5 マージン 3 種の使い分け
 

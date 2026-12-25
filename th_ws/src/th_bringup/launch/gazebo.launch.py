@@ -527,6 +527,15 @@ def _scenario_setup(context, *args, **kwargs):
             parameters=[os.path.join(GENERATED_DIR, 'depth_obstacles.yaml')],
             output='screen',
         ))
+        # 障害物の 3D 地図（DC-3）。会場地図と同じ場所に保存する（slam_control と同じ venue_map_dir）
+        actions.append(Node(
+            package='th_perception',
+            executable='depth_map.py',
+            name='depth_map',
+            parameters=[os.path.join(GENERATED_DIR, 'depth_map.yaml'),
+                        {'venue_map_dir': LaunchConfiguration('venue_dir').perform(context)}],
+            output='screen',
+        ))
 
     return actions
 

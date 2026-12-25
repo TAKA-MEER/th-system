@@ -42,6 +42,13 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_obstacles_node
     test/test_depth_obstacles_node.py
     TIMEOUT 120)
+  # DC-3: 障害物の 3D 地図（core は numpy、node は ROS2 が要る）
+  ament_add_pytest_test(test_depth_map_core
+    test/test_depth_map_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_map_node
+    test/test_depth_map_node.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_depth_sim_launch
     test/test_depth_sim_launch.py
     TIMEOUT 60)
