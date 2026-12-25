@@ -423,6 +423,8 @@ class VoxelMap:
         t: np.ndarray,
         node_id: int = 0,
         rgb_image: Optional[np.ndarray] = None,
+        exclude_xy: Optional[np.ndarray] = None,
+        exclude_radius: float = 0.0,
     ) -> None:
         """1 枚分の障害物点と深度画像で地図を更新する。"""
         fx, fy, cx, cy = _validate_K(K)
@@ -434,6 +436,10 @@ class VoxelMap:
             raise ValueError(f"R は有限の (3, 3) 行列で指定してください: shape={rot.shape}")
         if trans.shape != (3,) or not np.all(np.isfinite(trans)):
             raise ValueError(f"t は有限の (3,) ベクトルで指定してください: shape={trans.shape}")
+        if not _is_finite_number(exclude_radius) or float(exclude_radius) < 0.0:
+            raise ValueError(
+                f"exclude_radius は 0 以上の有限値で指定してください: {exclude_radius!r}")
+        exc_r = float(exclude_radius)
 
         height, width = depth_mm.shape
         pts_arr = np.asarray(points_map, dtype=np.float64)
@@ -445,6 +451,24 @@ class VoxelMap:
                 raise ValueError(f"points_map は (M, 3) で指定してください: shape={pts_arr.shape}")
             finite_mask = np.all(np.isfinite(pts_arr), axis=1)
             pts_arr = pts_arr[finite_mask]
+            # 人の周囲の点は積む前に捨てる（消す判定は変えない）
+            if exclude_xy is not None and exc_r > 0.0 and len(pts_arr) > 0:
+                ex = np.asarray(exclude_xy, dtype=np.float64)
+                if ex.size > 0:
+                    if ex.ndim != 2 or ex.shape[1] != 2:
+                        raise ValueError(
+                            f"exclude_xy は (P, 2) で指定してください: shape={ex.shape}")
+                    ex = ex[np.all(np.isfinite(ex), axis=1)]
+                    if len(ex) > 0:
+                        r2 = exc_r * exc_r
+                        keep = np.ones(len(pts_arr), dtype=bool)
+                        px = pts_arr[:, 0]
+                        py = pts_arr[:, 1]
+                        for ex_x, ex_y in ex:
+                            dx = px - ex_x
+                            dy = py - ex_y
+                            keep &= (dx * dx + dy * dy) > r2
+                        pts_arr = pts_arr[keep]
             hit_keys, hit_means = _group_unique_points(pts_arr, self.voxel)
 
         # 1. 既存マスへのヒットを特定し、枚数を 1 だけ増やし・空き数を 0 に戻す

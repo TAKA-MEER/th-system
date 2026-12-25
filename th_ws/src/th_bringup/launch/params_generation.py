@@ -437,6 +437,69 @@ def apply_nav2_tol_override(out_dir: str = GENERATED_DIR,
 
 
 # ---------------------------------------------------------------------------
+# 3D 地図の障害物層（DC-4）: depth_planning_enabled が true のときだけ足す
+# ---------------------------------------------------------------------------
+
+_DEPTH_MAP_LAYER_NAME = "depth_map_layer"
+_DEPTH_MAP_LAYER_CONFIG: dict[str, Any] = {
+    "plugin": "th_costmap_layers::DepthMapLayer",
+    "enabled": True,
+    "topic": "/depth_map/obstacles",
+}
+
+
+def add_depth_map_layer(nav2_doc: Mapping[str, Any]) -> dict[str, Any]:
+    """全体・局所の両方の costmap に depth_map_layer を inflation_layer の直前へ足す（純粋関数）。
+
+    既に入っていればそのまま返す。形が違う・inflation_layer が無いときは ValueError を送出する。
+    """
+    if not isinstance(nav2_doc, Mapping):
+        raise ValueError("nav2_doc は辞書で指定してください")
+    doc = copy.deepcopy(dict(nav2_doc))
+    for name in ("global_costmap", "local_costmap"):
+        try:
+            params = doc[name][name]["ros__parameters"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(
+                f"{name}.{name}.ros__parameters が見つかりません") from exc
+        if not isinstance(params, dict):
+            raise ValueError(f"{name}.{name}.ros__parameters が辞書ではありません")
+        plugins = params.get("plugins")
+        if not isinstance(plugins, list):
+            raise ValueError(f"{name}.plugins がリストではありません")
+        if _DEPTH_MAP_LAYER_NAME in plugins:
+            continue
+        if "inflation_layer" not in plugins:
+            raise ValueError(f"{name}.plugins に inflation_layer がありません")
+        idx = plugins.index("inflation_layer")
+        plugins.insert(idx, _DEPTH_MAP_LAYER_NAME)
+        params[_DEPTH_MAP_LAYER_NAME] = dict(_DEPTH_MAP_LAYER_CONFIG)
+    return doc
+
+
+def _apply_depth_planning_layer(out_dir: str = GENERATED_DIR) -> None:
+    """`depth_map.yaml` の `depth_planning_enabled` が true のときだけ Nav2 に層を足す。"""
+    depth_path = Path(out_dir) / "depth_map.yaml"
+    if not depth_path.exists():
+        return
+    with open(depth_path, encoding="utf-8") as f:
+        depth_doc = yaml.safe_load(f) or {}
+    enabled = ((depth_doc.get("depth_map") or {})
+               .get("ros__parameters") or {}).get("depth_planning_enabled")
+    if enabled is not True:
+        return
+    nav2_path = Path(out_dir) / "nav2" / "nav2_params.yaml"
+    if not nav2_path.exists():
+        raise GenerationError(
+            f"depth_planning_enabled が true ですが {nav2_path} がありません")
+    with open(nav2_path, encoding="utf-8") as f:
+        nav2_doc = yaml.safe_load(f) or {}
+    layered = add_depth_map_layer(nav2_doc)
+    with open(nav2_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(layered, f, allow_unicode=True, sort_keys=True)
+
+
+# ---------------------------------------------------------------------------
 # blind_angle_ranges: 空配列を生成物へ書き戻す reshape は撤去した（2026-08-27）
 # ---------------------------------------------------------------------------
 #
@@ -544,6 +607,8 @@ def run_generation(*, stage: int, sim: bool, nodes: Sequence[str] | None = REGIS
     apply_calib_blind_override(out_dir, calib_dir)
     # SG-B15: 到着許容差を Nav2 の実機用 params へ写す（sim は対象外）。
     apply_nav2_tol_override(out_dir, nav2_static_path)
+    # DC-4: 3D 地図を経路計画に使うときだけ、生成済み nav2_params.yaml に層を足す。
+    _apply_depth_planning_layer(out_dir)
 
 
 # ---------------------------------------------------------------------------

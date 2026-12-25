@@ -24,7 +24,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument, GroupAction, IncludeLaunchDescription,
-    TimerAction, LogInfo, OpaqueFunction,
+    SetLaunchConfiguration, TimerAction, LogInfo, OpaqueFunction,
 )
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -40,7 +40,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 # ヘルパー。launch ファイルと同じディレクトリに share インストールされるが
 # sys.path には自動で乗らないため、自分でパスを通してから import する。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from params_generation import GENERATED_DIR, make_opaque_function  # noqa: E402
+from params_generation import GENERATED_DIR, add_depth_map_layer, make_opaque_function  # noqa: E402
 from prelaunch_guard import make_guard_opaque_function  # noqa: E402
 
 BRINGUP_DIR  = get_package_share_directory('th_bringup')
@@ -90,6 +90,21 @@ def _resolve_depth_sim(is_sim, depth_camera, link_delay):
     depth_on = (d == 'true')
     link_on = depth_on if l == 'auto' else (l == 'true')
     return (depth_on, link_on)
+
+
+def _resolve_depth_planning(word, depth_on, registry_value) -> bool:
+    """depth_planning の起動引数を bool に解決する。
+
+    大文字小文字は区別しない。auto/true/false のみ受け付け、それ以外は
+    RuntimeError を送出する。auto は registry_value。depth_on が偽なら常に False。
+    """
+    w = str(word).strip().lower()
+    if w not in ('auto', 'true', 'false'):
+        raise RuntimeError(
+            f"depth_planning は auto・true・false のいずれかでなければなりません: {word!r}")
+    if not depth_on:
+        return False
+    return bool(registry_value) if w == 'auto' else (w == 'true')
 
 
 def _check_display(env, x11_dir='/tmp/.X11-unix'):
@@ -195,6 +210,20 @@ def _scenario_setup(context, *args, **kwargs):
     depth_tilt_err_deg_v = LaunchConfiguration('depth_tilt_err_deg').perform(context)
     if depth_on:
         _check_display(os.environ)
+    registry_planning = False
+    if depth_on:
+        depth_yaml = os.path.join(GENERATED_DIR, 'depth_map.yaml')
+        if os.path.exists(depth_yaml):
+            with open(depth_yaml, encoding='utf-8') as f:
+                depth_doc = yaml.safe_load(f) or {}
+            registry_planning = bool(
+                ((depth_doc.get('depth_map') or {})
+                 .get('ros__parameters') or {}).get('depth_planning_enabled', False))
+    planning_on = _resolve_depth_planning(
+        LaunchConfiguration('depth_planning').perform(context),
+        depth_on,
+        registry_planning,
+    )
 
     scen_name = LaunchConfiguration('scenario').perform(context).strip()
     scen      = _load_scenario(scen_name) if scen_name else {}
@@ -277,6 +306,16 @@ def _scenario_setup(context, *args, **kwargs):
             output='screen',
         ),
     ]
+    if planning_on:
+        with open(nav2_params_sim, encoding='utf-8') as f:
+            sim_nav2_doc = yaml.safe_load(f) or {}
+        sim_nav2_layered = add_depth_map_layer(sim_nav2_doc)
+        nav2_sim_out_dir = os.path.join(GENERATED_DIR, 'nav2')
+        os.makedirs(nav2_sim_out_dir, exist_ok=True)
+        nav2_sim_out_path = os.path.join(nav2_sim_out_dir, 'nav2_params_sim.yaml')
+        with open(nav2_sim_out_path, 'w', encoding='utf-8') as f:
+            yaml.safe_dump(sim_nav2_layered, f, allow_unicode=True, sort_keys=True)
+        actions.insert(0, SetLaunchConfiguration('nav2_params_sim_file', nav2_sim_out_path))
     if scen_name:
         actions.append(LogInfo(msg=[
             f"[scenario:{scen_name}] {scen.get('description', '')} "
@@ -533,7 +572,8 @@ def _scenario_setup(context, *args, **kwargs):
             executable='depth_map.py',
             name='depth_map',
             parameters=[os.path.join(GENERATED_DIR, 'depth_map.yaml'),
-                        {'venue_map_dir': LaunchConfiguration('venue_dir').perform(context)}],
+                        {'venue_map_dir': LaunchConfiguration('venue_dir').perform(context),
+                         'depth_planning_enabled': bool(planning_on)}],
             output='screen',
         ))
 
@@ -608,6 +648,8 @@ def generate_launch_description():
             description='深度画像の欠損画素率 (0.0〜1.0)'),
         DeclareLaunchArgument('depth_tilt_err_deg', default_value='0.0',
             description='TF は変えずにカメラだけ傾ける角度 [deg]（正=上・負=下）'),
+        DeclareLaunchArgument('depth_planning', default_value='auto',
+            description='3D 地図を経路計画に使うか (auto/true/false。auto=registry の値に従う)'),
     ]
 
     sim        = LaunchConfiguration('sim')
@@ -1058,7 +1100,7 @@ def generate_launch_description():
             os.path.join(BRINGUP_DIR, 'launch', 'navigation_launch.py')),
         launch_arguments={
             'use_sim_time': 'True',
-            'params_file':  nav2_params_sim,
+            'params_file':  LaunchConfiguration('nav2_params_sim_file', default=nav2_params_sim),
             'autostart':    'true',
         }.items(),
         condition=IfCondition(sim),
