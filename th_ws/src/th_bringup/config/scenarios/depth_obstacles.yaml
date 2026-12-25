@@ -1,0 +1,31 @@
+# ============================================================
+# scenario: depth_obstacles — 深度カメラ・高さ障害物検証
+# 机の天板・壁からの張り出し・低い箱・薄い板・高い梁を置いた静的環境。
+# 動く人・移動障害物は出さない（inspector は隅 (4.3, 3.3) で静止）。
+#
+# 起動（画面の無い環境）:
+#   xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch th_bringup gazebo.launch.py \
+#     scenario:=depth_obstacles depth_camera:=true gui:=false rviz:=false
+# ============================================================
+scenario:
+  description: "深度カメラ検証 — 机・張り出し・低い箱・薄い板・高い梁（静的）"
+  recommended_mode: 5
+
+  world: depth_obstacles.world
+  slam: true
+  map_yaml: ""
+
+  robot_spawn: {x: -4.0, y: -1.5, yaw: 0.0}
+
+  person:
+    pattern: static
+    # person_mover.py の pattern=static は (1.5, 0.0) へ動かしてしまうため、
+    # waypoints で world 内の初期位置 (4.3, 3.3) に固定する。
+    waypoints: [4.3, 3.3, 999.0]
+    move_speed: 0.0
+
+  relay:
+    max_detect_range: 12.0
+
+  obstacle:
+    enabled: false

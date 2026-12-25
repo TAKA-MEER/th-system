@@ -26,6 +26,11 @@
   <xacro:property name="body_mass"       value="8.0"/>    <!-- kg (暫定) -->
   <xacro:property name="wheel_mass"      value="0.3"/>
 
+  <!-- ── シミュレーション用オプション引数 ────────────────── -->
+  <xacro:arg name="depth_camera" default="false"/>
+  <xacro:arg name="link_delay" default="false"/>
+  <xacro:arg name="depth_tilt_err_deg" default="0.0"/>
+
   <!-- ── インクルード ───────────────────────────────────────── -->
   <xacro:include filename="$(find th_description)/urdf/materials.xacro"/>
   <xacro:include filename="$(find th_description)/urdf/gazebo_plugins.xacro"/>
@@ -93,7 +98,13 @@
   <joint name="base_footprint_joint" type="fixed">
     <parent link="base_footprint"/>
     <child  link="base_link"/>
-    <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
+    <xacro:if value="$(arg depth_camera)">
+      <!-- 深度カメラ有効時は床面と車体底面を一致させる (0.10 m) -->
+      <origin xyz="0 0 ${body_height/2}" rpy="0 0 0"/>
+    </xacro:if>
+    <xacro:unless value="$(arg depth_camera)">
+      <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
+    </xacro:unless>
   </joint>
 
   <!-- base_link: 車体重心 -->
@@ -145,7 +156,13 @@
   <joint name="laser_joint" type="fixed">
     <parent link="base_link"/>
     <child  link="laser_link"/>
-    <origin xyz="0 0 ${body_height/2 + lidar_thick/2}" rpy="0 0 0"/>
+    <xacro:if value="$(arg depth_camera)">
+      <!-- 深度カメラ有効時は LiDAR を床から 0.32 m に合わせる (0.10 + 0.22) -->
+      <origin xyz="0 0 0.22" rpy="0 0 0"/>
+    </xacro:if>
+    <xacro:unless value="$(arg depth_camera)">
+      <origin xyz="0 0 ${body_height/2 + lidar_thick/2}" rpy="0 0 0"/>
+    </xacro:unless>
   </joint>
   <xacro:gazebo_material_orange link="laser_link"/>
 
@@ -163,5 +180,41 @@
     <child  link="imu_link"/>
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
+
+  <!-- 深度カメラ (depth_camera:=true のときだけ追加。縦向き・上向き 15.2°) -->
+  <xacro:if value="$(arg depth_camera)">
+    <link name="depth_link">
+      <inertial>
+        <mass value="0.01"/>
+        <inertia ixx="0.00001" ixy="0" ixz="0"
+                 iyy="0.00001" iyz="0" izz="0.00001"/>
+      </inertial>
+    </link>
+
+    <joint name="depth_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="depth_link"/>
+      <!-- 前面中央 x=0.25 m、床から 0.57 m (0.10 + 0.47)、上向き 15.2° (ピッチ負) -->
+      <origin xyz="0.25 0 0.47" rpy="0 ${-15.2 * pi / 180.0} 0"/>
+    </joint>
+
+    <!-- 縦向き取り付けのため +X 軸まわりに +90° 回した中間フレーム -->
+    <link name="depth_body"/>
+
+    <joint name="depth_body_joint" type="fixed">
+      <parent link="depth_link"/>
+      <child  link="depth_body"/>
+      <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+    </joint>
+
+    <!-- 光学フレーム (z 前・x 画像の右・y 画像の下) -->
+    <link name="depth_optical_frame"/>
+
+    <joint name="depth_optical_joint" type="fixed">
+      <parent link="depth_body"/>
+      <child  link="depth_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+    </joint>
+  </xacro:if>
 
 </robot>
