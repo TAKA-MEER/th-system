@@ -1,0 +1,202 @@
+<?xml version="1.0"?>
+<!--
+  depth_obstacles.world
+  ─────────────────────
+  深度カメラ・高さ障害物検証シナリオ (scenario:=depth_obstacles) 用ワールド。
+  内寸 10×8 m の部屋に、2D LiDAR に映りにくい障害物・無視すべき物を配置:
+    - table: 脚 4 本 (r=0.03) + 天板 1.2×0.8×0.04 (上面 0.70 m)
+    - overhang: 南壁から張り出す箱 1.5×0.8×0.05 (上面 0.90 m、脚なし)
+    - low_box: 0.4×0.3×0.18 (床置き)
+    - flat_board: 0.6×0.6×0.05 (床置き、障害物にしない)
+    - beam: 0.3×8.0×0.2 (下端 2.30 m、障害物にしない)
+    - pillar_01 / pillar_02: 位置合わせ用の柱 0.3×0.3×3.0
+  ロボットスポーン: (-4.0, -1.5, yaw=0.0)
+-->
+<sdf version="1.6">
+  <world name="depth_obstacles">
+
+    <physics name="default_physics" default="0" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros><namespace>/gazebo</namespace></ros>
+      <update_rate>10.0</update_rate>
+    </plugin>
+
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal></plane></geometry>
+          <surface><friction><ode><mu>100</mu><mu2>50</mu2></ode></friction></surface>
+        </collision>
+        <visual name="visual">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <material><script><name>Gazebo/Grey</name></script></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 外周壁 (内寸 10.0 × 8.0) -->
+    <model name="wall_south">
+      <static>true</static><pose>0 -4.1 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>10.2 0.2 3.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>10.2 0.2 3.0</size></box></geometry>
+          <material><script><name>Gazebo/White</name></script></material></visual>
+      </link>
+    </model>
+    <model name="wall_north">
+      <static>true</static><pose>0 4.1 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>10.2 0.2 3.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>10.2 0.2 3.0</size></box></geometry>
+          <material><script><name>Gazebo/White</name></script></material></visual>
+      </link>
+    </model>
+    <model name="wall_west">
+      <static>true</static><pose>-5.1 0 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.2 8.2 3.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.2 8.2 3.0</size></box></geometry>
+          <material><script><name>Gazebo/White</name></script></material></visual>
+      </link>
+    </model>
+    <model name="wall_east">
+      <static>true</static><pose>5.1 0 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.2 8.2 3.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.2 8.2 3.0</size></box></geometry>
+          <material><script><name>Gazebo/White</name></script></material></visual>
+      </link>
+    </model>
+
+    <!-- 机: 脚 4 本 (円柱 r=0.03) + 天板 (1.2×0.8×0.04、上面 0.70 m) -->
+    <model name="table">
+      <static>true</static>
+      <pose>0.0 -1.5 0 0 0 0</pose>
+      <link name="link">
+        <collision name="leg1"><pose>0.55 0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry></collision>
+        <collision name="leg2"><pose>0.55 -0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry></collision>
+        <collision name="leg3"><pose>-0.55 0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry></collision>
+        <collision name="leg4"><pose>-0.55 -0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry></collision>
+        <collision name="top"><pose>0 0 0.68 0 0 0</pose>
+          <geometry><box><size>1.2 0.8 0.04</size></box></geometry></collision>
+        <visual name="leg1v"><pose>0.55 0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry>
+          <material><ambient>0.25 0.25 0.25 1</ambient><diffuse>0.25 0.25 0.25 1</diffuse></material></visual>
+        <visual name="leg2v"><pose>0.55 -0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry>
+          <material><ambient>0.25 0.25 0.25 1</ambient><diffuse>0.25 0.25 0.25 1</diffuse></material></visual>
+        <visual name="leg3v"><pose>-0.55 0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry>
+          <material><ambient>0.25 0.25 0.25 1</ambient><diffuse>0.25 0.25 0.25 1</diffuse></material></visual>
+        <visual name="leg4v"><pose>-0.55 -0.35 0.33 0 0 0</pose>
+          <geometry><cylinder><radius>0.03</radius><length>0.66</length></cylinder></geometry>
+          <material><ambient>0.25 0.25 0.25 1</ambient><diffuse>0.25 0.25 0.25 1</diffuse></material></visual>
+        <visual name="top"><pose>0 0 0.68 0 0 0</pose>
+          <geometry><box><size>1.2 0.8 0.04</size></box></geometry>
+          <material><ambient>0.65 0.40 0.15 1</ambient><diffuse>0.65 0.40 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- 南壁からの張り出し (1.5×0.8×0.05、上面 0.90 m、脚なし) -->
+    <model name="overhang">
+      <static>true</static>
+      <pose>2.5 -3.6 0.875 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>1.5 0.8 0.05</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>1.5 0.8 0.05</size></box></geometry>
+          <material><ambient>0.10 0.45 0.90 1</ambient><diffuse>0.10 0.45 0.90 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- 低い箱 (0.4×0.3×0.18、床置き) -->
+    <model name="low_box">
+      <static>true</static>
+      <pose>-1.5 0.5 0.09 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.4 0.3 0.18</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.4 0.3 0.18</size></box></geometry>
+          <material><ambient>0.90 0.15 0.15 1</ambient><diffuse>0.90 0.15 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- とても低い板 (0.6×0.6×0.05、床置き、障害物にしてはいけない) -->
+    <model name="flat_board">
+      <static>true</static>
+      <pose>-3.0 1.0 0.025 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.6 0.6 0.05</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.6 0.6 0.05</size></box></geometry>
+          <material><ambient>0.95 0.85 0.10 1</ambient><diffuse>0.95 0.85 0.10 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- 高い梁 (0.3×8.0×0.2、下端 2.30 m、障害物にしてはいけない) -->
+    <model name="beam">
+      <static>true</static>
+      <pose>-0.5 0.0 2.40 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.3 8.0 0.2</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.3 8.0 0.2</size></box></geometry>
+          <material><ambient>0.60 0.20 0.80 1</ambient><diffuse>0.60 0.20 0.80 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- 位置合わせ用の柱 (0.3×0.3×3.0) -->
+    <model name="pillar_01">
+      <static>true</static>
+      <pose>3.5 2.5 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.3 0.3 3.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.3 0.3 3.0</size></box></geometry>
+          <material><ambient>0.15 0.70 0.30 1</ambient><diffuse>0.15 0.70 0.30 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="pillar_02">
+      <static>true</static>
+      <pose>-4.2 3.0 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.3 0.3 3.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>0.3 0.3 3.0</size></box></geometry>
+          <material><ambient>0.10 0.75 0.80 1</ambient><diffuse>0.10 0.75 0.80 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- 静的な試験員模擬シリンダー (シナリオ設定で動かさない) -->
+    <model name="inspector">
+      <static>true</static>
+      <pose>4.3 3.3 0.9 0 0 0</pose>
+      <link name="link">
+        <collision name="col">
+          <geometry><cylinder><radius>0.25</radius><length>1.8</length></cylinder></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><cylinder><radius>0.25</radius><length>1.8</length></cylinder></geometry>
+          <material>
+            <ambient>0.95 0.45 0.10 1</ambient>
+            <diffuse>0.95 0.45 0.10 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

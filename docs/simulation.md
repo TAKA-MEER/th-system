@@ -164,6 +164,32 @@ th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-bui
 
 ---
 
+## 深度カメラと無線の遅れ
+
+`gazebo.launch.py` の引数で深度カメラと無線の遅れを有効にできる。**既定（`depth_camera:=false link_delay:=auto`）では、展開後の URDF・起動するノード・トピックは従来と 1 つも変わらない。**
+
+| 引数 | 既定 | 意味 |
+| --- | --- | --- |
+| `depth_camera` | `false` | 深度カメラを載せ、LiDAR 高さを実機と同じ床から 0.32 m に合わせる |
+| `link_delay` | `auto` | 無線の遅れを入れるか（`auto` / `true` / `false`。`auto` は `depth_camera` と同じ） |
+| `scan_delay_ms` | `85.0` | LiDAR → PC の片道遅延 [ms] |
+| `cmd_delay_ms` | `150.0` | PC → 車輪の片道遅延 [ms] |
+| `depth_delay_ms` | `34.0` | 深度画像 → PC の片道遅延 [ms] |
+| `depth_drop_rate` | `0.0` | 深度の 1 枚が届かない割合（0.0〜1.0） |
+| `depth_hole_ratio` | `0.0` | 深度画素が欠損（0）になる割合（0.0〜1.0） |
+| `depth_tilt_err_deg` | `0.0` | TF は変えずにカメラだけ上向きに傾ける角度 [deg] |
+
+各遅延の値の出どころと根拠は [DetailedDesign-depthcamera.md §2](plan/detailed/DetailedDesign-depthcamera.md#2-遅れの値と根拠) を参照。
+
+起動例（画面の無い環境では `xvfb-run` を使う。未設定または死んだ `DISPLAY` では起動時に止まる）:
+
+```bash
+xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch th_bringup gazebo.launch.py \
+  scenario:=depth_obstacles depth_camera:=true gui:=false rviz:=false
+```
+
+---
+
 ## 起動コマンド早見表
 
 ```bash

@@ -70,6 +70,50 @@ SAFETY_ENABLED_TARGETS_SIM = ['lidar', 'limiter',
 # なくモジュールレベル定数にする。
 SAFETY_MONITOR_SIM_YAML = os.path.join(BRINGUP_DIR, 'config', 'safety_monitor_sim.yaml')
 
+def _resolve_depth_sim(is_sim, depth_camera, link_delay):
+    """depth_camera / link_delay の起動引数を (depth_on, link_on) に解決する。
+
+    大文字小文字は区別しない。depth_camera は true/false、link_delay は
+    auto/true/false のみ受け付け、それ以外は RuntimeError を送出する。
+    auto は depth_on と同じ。is_sim が False なら常に (False, False)。
+    """
+    d = str(depth_camera).strip().lower()
+    l = str(link_delay).strip().lower()
+    if d not in ('true', 'false'):
+        raise RuntimeError(
+            f"depth_camera は true か false でなければなりません: {depth_camera!r}")
+    if l not in ('auto', 'true', 'false'):
+        raise RuntimeError(
+            f"link_delay は auto・true・false のいずれかでなければなりません: {link_delay!r}")
+    if not is_sim:
+        return (False, False)
+    depth_on = (d == 'true')
+    link_on = depth_on if l == 'auto' else (l == 'true')
+    return (depth_on, link_on)
+
+
+def _check_display(env, x11_dir='/tmp/.X11-unix'):
+    """深度カメラの描画に必要な DISPLAY が生きているか確認する。
+
+    DISPLAY が未設定・空、またはローカル画面 (:N / :N.M) で対応ソケット
+    <x11_dir>/XN が無い場合に RuntimeError を送出する。ホスト名付きは調べない。
+    """
+    import re
+    display = (env.get('DISPLAY') or '').strip()
+    usage = 'xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch …'
+    if not display:
+        raise RuntimeError(
+            f'depth_camera:=true には DISPLAY が必要です（未設定または空）。'
+            f'画面の無い環境では次のように起動してください: {usage}')
+    m = re.match(r'^:(\d+)(?:\.\d+)?$', display)
+    if m:
+        sock = os.path.join(x11_dir, f'X{m.group(1)}')
+        if not os.path.exists(sock):
+            raise RuntimeError(
+                f'DISPLAY={display} のソケット ({sock}) が見つかりません。'
+                f'画面の無い環境では次のように起動してください: {usage}')
+
+
 def _load_occlusion_file(path: str):
     """person_occlusion_file（world_prep の occlusion.json）を平らな線分列にする。
 
@@ -143,6 +187,15 @@ def _scenario_setup(context, *args, **kwargs):
     センチネル ''、slam / obstacle は 'auto' が「未指定」を表す。
     """
     is_sim    = LaunchConfiguration('sim').perform(context).lower() in ('true', '1', 'yes')
+    depth_on, link_on = _resolve_depth_sim(
+        is_sim,
+        LaunchConfiguration('depth_camera').perform(context),
+        LaunchConfiguration('link_delay').perform(context),
+    )
+    depth_tilt_err_deg_v = LaunchConfiguration('depth_tilt_err_deg').perform(context)
+    if depth_on:
+        _check_display(os.environ)
+
     scen_name = LaunchConfiguration('scenario').perform(context).strip()
     scen      = _load_scenario(scen_name) if scen_name else {}
 
@@ -201,7 +254,29 @@ def _scenario_setup(context, *args, **kwargs):
     slam_params_sim  = os.path.join(BRINGUP_DIR, 'config', 'slam_params_sim.yaml')
     slam_params_real = os.path.join(BRINGUP_DIR, 'config', 'slam_params.yaml')
 
-    actions = []
+    # ── URDF / robot_description ─────────────────────────────
+    # link_delay は auto を解決した true/false を xacro へ渡す。
+    urdf_file = os.path.join(DESC_DIR, 'urdf', 'th_robot.urdf.xacro')
+    robot_description = ParameterValue(
+        Command([
+            'xacro ', urdf_file,
+            ' depth_camera:=', 'true' if depth_on else 'false',
+            ' link_delay:=', 'true' if link_on else 'false',
+            ' depth_tilt_err_deg:=', depth_tilt_err_deg_v,
+        ]),
+        value_type=str,
+    )
+
+    actions = [
+        # robot_state_publisher（URDF → TF）
+        Node(
+            package='robot_state_publisher',
+            executable='robot_state_publisher',
+            name='robot_state_publisher',
+            parameters=[{'robot_description': robot_description}],
+            output='screen',
+        ),
+    ]
     if scen_name:
         actions.append(LogInfo(msg=[
             f"[scenario:{scen_name}] {scen.get('description', '')} "
@@ -322,8 +397,9 @@ def _scenario_setup(context, *args, **kwargs):
         ))
 
     # /clock は gazebo_ros の既定で 10 Hz しか出ず、全ノードの sim 時刻が
-    # 100 ms 刻みになって制御と位置配信が遅れる。operator:=true のときだけ
-    # publish_rate 200 Hz の params_file を渡す（既定では引数を足さない）。
+    # 100 ms 刻みになって制御と位置配信が遅れる。operator:=true または
+    # 深度カメラ／無線遅延の有効時だけ publish_rate 50 Hz の params_file を渡す
+    # （既定では引数を足さない）。
     gazebo_launch_args = {
         'world':   world_v,
         'verbose': 'false',
@@ -331,7 +407,7 @@ def _scenario_setup(context, *args, **kwargs):
         # fk 申し送り 26（2026-11-22）: gui:=false で gzclient を出さない
         'gui':     LaunchConfiguration('gui'),
     }
-    if operator_on:
+    if operator_on or depth_on or link_on:
         gazebo_launch_args['params_file'] = os.path.join(
             BRINGUP_DIR, 'config', 'gazebo_clock_params.yaml')
     actions.append(IncludeLaunchDescription(
@@ -419,6 +495,29 @@ def _scenario_setup(context, *args, **kwargs):
             output='screen',
         ))
 
+    # 深度カメラ変換・無線遅延の中継（depth_camera / link_delay 有効時だけ起動）
+    if depth_on or link_on:
+        actions.append(Node(
+            package='th_perception',
+            executable='sim_link_delay.py',
+            name='sim_link_delay',
+            parameters=[{
+                'link_enabled': bool(link_on),
+                'depth_enabled': bool(depth_on),
+                'scan_delay_ms': float(
+                    LaunchConfiguration('scan_delay_ms').perform(context)),
+                'cmd_delay_ms': float(
+                    LaunchConfiguration('cmd_delay_ms').perform(context)),
+                'depth_delay_ms': float(
+                    LaunchConfiguration('depth_delay_ms').perform(context)),
+                'depth_drop_rate': float(
+                    LaunchConfiguration('depth_drop_rate').perform(context)),
+                'depth_hole_ratio': float(
+                    LaunchConfiguration('depth_hole_ratio').perform(context)),
+            }],
+            output='screen',
+        ))
+
     return actions
 
 def generate_launch_description():
@@ -473,6 +572,23 @@ def generate_launch_description():
         DeclareLaunchArgument('person_occlusion_file', default_value='',
             description='world_prep の occlusion.json のパス。指定すると '
                         'gazebo_person_relay の遮蔽チェックをこの線分で有効化する'),
+        DeclareLaunchArgument('depth_camera', default_value='false',
+            description='true=Gazebo に深度カメラを載せ、LiDAR 高さを実機に合わせる '
+                        '(DetailedDesign-depthcamera.md §1)'),
+        DeclareLaunchArgument('link_delay', default_value='auto',
+            description='無線の遅れを入れるか (auto/true/false。auto=depth_camera と同じ)'),
+        DeclareLaunchArgument('scan_delay_ms', default_value='85.0',
+            description='LiDAR→PC の片道遅延 [ms]'),
+        DeclareLaunchArgument('cmd_delay_ms', default_value='150.0',
+            description='PC→車輪の片道遅延 [ms]'),
+        DeclareLaunchArgument('depth_delay_ms', default_value='34.0',
+            description='深度画像→PC の片道遅延 [ms]'),
+        DeclareLaunchArgument('depth_drop_rate', default_value='0.0',
+            description='深度画像のドロップ率 (0.0〜1.0)'),
+        DeclareLaunchArgument('depth_hole_ratio', default_value='0.0',
+            description='深度画像の欠損画素率 (0.0〜1.0)'),
+        DeclareLaunchArgument('depth_tilt_err_deg', default_value='0.0',
+            description='TF は変えずにカメラだけ上向きに傾ける誤差角 [deg]'),
     ]
 
     sim        = LaunchConfiguration('sim')
@@ -486,9 +602,8 @@ def generate_launch_description():
         ["'", sim, "' == 'true' and '", operator,
          "'.lower() in ('true', '1', 'yes')"]))
 
-    # ── URDF / robot_description ─────────────────────────────
-    urdf_file = os.path.join(DESC_DIR, 'urdf', 'th_robot.urdf.xacro')
-    robot_description = ParameterValue(Command(['xacro ', urdf_file]), value_type=str)
+    # URDF / robot_description と robot_state_publisher は
+    # depth_camera / link_delay の解決が必要なため _scenario_setup 内で構築する。
 
     # ── 設定ファイルパス ─────────────────────────────────────
     nav2_params_sim  = os.path.join(BRINGUP_DIR, 'config', 'nav2_params_sim.yaml')
@@ -522,14 +637,6 @@ def generate_launch_description():
     # 共通ノード（実機・シミュレーション共通）
     # ════════════════════════════════════════════════════════
     common_nodes = [
-        # robot_state_publisher（URDF → TF）
-        Node(
-            package='robot_state_publisher',
-            executable='robot_state_publisher',
-            name='robot_state_publisher',
-            parameters=[{'robot_description': robot_description}],
-            output='screen',
-        ),
         # twist_mux
         # 静的 th_safety/config/twist_mux.yaml は読まない。generated/twist_mux.yaml
         # が階層構造(locks/topics)を完全に持つ唯一の情報源 (G-3, 二重管理の防止)。
