@@ -59,8 +59,8 @@ class ConnectivityChecker(Node):
         self.declare_parameter('esp32_alive_timeout_ms', Parameter.Type.INTEGER)
         self.declare_parameter('scan_expected_points', Parameter.Type.INTEGER)
         # DC-6: デプスカメラの映像の途絶の判定（registry 由来）。
-        self.declare_parameter('depth_lost_ms', Parameter.Type.INTEGER)
-        self.declare_parameter('depth_back_ms', Parameter.Type.INTEGER)
+        self.declare_parameter('depth_lost_ms', 2000)
+        self.declare_parameter('depth_back_ms', 3000)
         self.declare_parameter('required_nodes', Parameter.Type.STRING_ARRAY)
         # restart_control_stack の打ち切り条件（O-d4。registry.yaml では placeholder のまま。
         # 生成 yaml に載らないため、起動時は None（＝上限に達したとみなして実行しない）。

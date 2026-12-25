@@ -201,8 +201,8 @@ class StateManager(Node):
         # route_recorder が落ちても保存中に閉じ込めない。registry 由来（生成 yaml が上書き）。
         self.declare_parameter('teach_save_timeout_ms', Parameter.Type.INTEGER)
         # DC-6: デプスカメラの映像の途絶の判定（registry 由来）。
-        self.declare_parameter('depth_lost_ms', Parameter.Type.INTEGER)
-        self.declare_parameter('depth_back_ms', Parameter.Type.INTEGER)
+        self.declare_parameter('depth_lost_ms', 2000)
+        self.declare_parameter('depth_back_ms', 3000)
         # SG-C14: S-50 で変える自動ブレーキの既定（registry 由来。生成 yaml が
         # 上書きする）。既定は Spec-safety §2.1 と同じ on / on。/params/set で
         # 変えた値は overrides.yaml に残り、再起動後も維持される（次の起動から効く）。
