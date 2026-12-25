@@ -22,8 +22,8 @@ import rclpy
 from geometry_msgs.msg import Point, TransformStamped, Twist, Vector3
 from rclpy.duration import Duration
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
-from sensor_msgs.msg import CameraInfo, Image
-from std_msgs.msg import String
+from sensor_msgs.msg import CameraInfo, Image, PointCloud2
+from std_msgs.msg import Float32, String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from th_system_msgs.msg import LimiterStatus, PersonTargets, SystemState
 
@@ -84,6 +84,9 @@ class TestDepthBrake(unittest.TestCase):
         n = cls.n = rclpy.create_node('t_depth_brake')
         cls.st = []
         n.create_subscription(String, '/depth_camera/brake', lambda m: cls.st.append(json.loads(m.data)), 10)
+        cls.top = []
+        n.create_subscription(PointCloud2, '/depth_camera/obstacles', cls._cloud, 10)
+        cls.ph = n.create_publisher(Float32, '/robot/height', _LATCHED)
         cls.pd = n.create_publisher(Image, '/depth_camera/depth', 5)
         cls.pi = n.create_publisher(CameraInfo, '/depth_camera/camera_info', 5)
         cls.pv = n.create_publisher(Twist, '/cmd_vel', 10)
@@ -102,6 +105,11 @@ class TestDepthBrake(unittest.TestCase):
             rclpy.spin_once(n, timeout_sec=.1)
         cls.ps.publish(SystemState(mode='MANUAL', state='RUN', auto_brake=True))
         cls._spin(1.)
+
+    @classmethod
+    def _cloud(cls, m):
+        z = np.frombuffer(bytes(m.data), '<f4').reshape(-1, 3)[:, 2]
+        cls.top.append(float(z.max()) if len(z) else 0.)
 
     @classmethod
     def tearDownClass(cls):
@@ -227,3 +235,27 @@ class TestDepthBrake(unittest.TestCase):
         self.assertIn('/depth_camera/brake', names)
         self.assertEqual({k for k, t in info if 'geometry_msgs/msg/Twist' in t}, set())
         self.assertLessEqual(names, {'/depth_camera/brake', '/rosout', '/parameter_events'})
+
+    def test_9_robot_height_decides_whether_a_beam_matters(self):
+        # 下端 2.3 m の梁。機体が 2.0 m なら下を通れる。高さを上げたら、もう見えていなくても覚えていた分で警告する
+        beam = ((-6., -2., 2.3), (-5.7, 2., 2.5))
+        self._run(-8., -8., 0., [beam], sec=1.5)
+        self.assertLess(self.top[-1], 2.0)
+        self._run(-8., -6.55, .5, [beam])
+        self.assertEqual(set(self._states()), {'NONE'})
+        for bad in (9., float('nan'), 0.):
+            self.ph.publish(Float32(data=bad))
+            self._spin(.1)
+        self._run(-6.55, -6.53, .1, [beam])
+        self.assertEqual(set(self._states()), {'NONE'}, 'だめな高さを使った')
+        self.ph.publish(Float32(data=3.))
+        self._spin(.3)
+        self._run(-6.53, -6.48, .3, [beam], sec=.6)
+        self.assertIn(self.st[-1]['state'], ('SLOW', 'STOP'))
+        self.assertEqual(self.st[-1]['source'], 'remembered')
+        self._run(-8., -8., 0., [beam], sec=1.)
+        self.assertGreater(self.top[-1], 2.2)       # いま見えている点も同じ高さで切る
+        self.ph.publish(Float32(data=2.))
+        self._spin(.3)
+        self._run(-8., -8., 0., [beam], sec=.6)
+        self.assertLess(self.top[-1], 2.0)

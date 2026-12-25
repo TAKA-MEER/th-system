@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 from _depth_scene import H, K, LOW_BOX, R0, T0, TABLE, W, WALL_FAR, off_box, render
 
-from th_perception.depth_map_core import DepthMapSession, GraphTracker, VoxelMap
+from th_perception.depth_map_core import (
+    DepthMapSession, GraphTracker, VoxelMap, height_problem, within_height)
 from th_perception.depth_obstacle_core import DepthObstacleExtractor
 
 EX = DepthObstacleExtractor(K, (H, W), R0, T0)
@@ -498,3 +499,32 @@ def test_person_does_not_erase_what_is_known():
     assert len(pts(m)) == n
     see_with(m, [], [(2.2, 0.)], n=3, radius=1.5)  # 物が無くなれば、人が近くても消す
     assert len(pts(m)) == 0
+
+
+# ── 機体の高さ（DC-9・§10） ─────────────────────────────────
+def test_within_height_keeps_cells_whose_bottom_is_below_the_robot():
+    p = np.array([[0, 0, .3], [0, 0, 1.96], [0, 0, 1.999], [0, 0, 2.001], [0, 0, 2.04], [0, 0, 3.9]])
+    assert within_height(p, 2.0, .05).tolist() == [True, True, True, False, False, False]
+    # 2.03 m の機体は、下の面が 2.00 m のマスに当たりうる（点の高さで切ると 2.04 が抜ける）
+    assert within_height(p, 2.03, .05).tolist() == [True] * 5 + [False]
+    assert within_height(p, 4.0, .05).all()
+
+
+@pytest.mark.parametrize('h', [np.arange(.2, 4.01, .05)])
+def test_within_height_is_exact_on_every_cell_boundary(h):
+    # float32 で届いた高さでも、境のちょうど上のマスを含めない・下のマスを落とさない
+    for v in h:
+        p = np.array([[0, 0, v - .025], [0, 0, v + .025]], np.float32)
+        assert within_height(p, float(np.float32(v)), .05).tolist() == [True, False], v
+
+
+def test_within_height_of_nothing():
+    assert within_height(np.zeros((0, 3), np.float32), 2.0, .05).shape == (0,)
+
+
+@pytest.mark.parametrize('h,ok', [
+    (2.0, True), (3.5, True), (4.0, True), (float(np.float32(3.3)), True), (.11, True),
+    (4.01, False), (.1, False), (0., False), (-1., False),
+    (float('nan'), False), (float('inf'), False), (float('-inf'), False)])
+def test_height_problem(h, ok):
+    assert (height_problem(h, .1, 4.0) == '') is ok

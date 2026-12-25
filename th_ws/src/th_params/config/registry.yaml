@@ -2432,7 +2432,16 @@
   value: 2.0
   consumers: [depth_obstacles, depth_map, depth_brake]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
-  note: "障害物とみなす高さの上限。機体の全高がほぼ 2 m。余裕は実機で決める。仮の値"
+  note: "機体の高さ＝障害物とみなす高さの上限（F-74）。昇降機を縮めた全高がほぼ 2 m。運用中は depth_map のパラメータで変える（/robot/height で全員に届く）。仮の値"
+
+- name: depth_map_max_height_m
+  unit: m
+  class: b
+  status: given
+  value: 4.0
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §10"
+  note: "3D 地図に記録する高さの上限（F-74）。depth_max_height_m はこれを超えられない"
 
 - name: depth_max_range_m
   unit: m

@@ -24,7 +24,9 @@ import rclpy
 from geometry_msgs.msg import Point, TransformStamped
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2
-from std_msgs.msg import String
+from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
+from std_msgs.msg import Float32, String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from th_system_msgs.msg import MapPicture, MapSessionStatus, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
@@ -35,7 +37,7 @@ for _p in (_DIR, _LAUNCH):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import params_generation as pg  # noqa: E402
-from _depth_scene import F, H, K, R0, T0, TABLE, W, WALL_FAR, off_box, render  # noqa: E402
+from _depth_scene import BEAM, F, H, K, R0, T0, TABLE, W, WALL_FAR, off_box, render  # noqa: E402
 
 _ROOT = tempfile.mkdtemp(prefix='depth_map_')
 _FILE = os.path.join(_ROOT, 'venue', 'map.depth.npz')
@@ -80,6 +82,9 @@ class TestDepthMap(unittest.TestCase):
         n.create_subscription(PointCloud2, '/depth_map/obstacles', cls.pts.append, _LATCHED)
         n.create_subscription(
             String, '/depth_map/status', lambda m: cls.st.append(json.loads(m.data)), _LATCHED)
+        cls.height = []
+        n.create_subscription(Float32, '/robot/height', lambda m: cls.height.append(m.data), _LATCHED)
+        cls.set = n.create_client(SetParameters, '/depth_map/set_parameters')
         cls.pd = n.create_publisher(Image, '/depth_camera/depth', 5)
         cls.pc = n.create_publisher(Image, '/depth_camera/color', 5)
         cls.pi = n.create_publisher(CameraInfo, '/depth_camera/camera_info', 5)
@@ -287,3 +292,50 @@ class TestDepthMap(unittest.TestCase):
         p, _ = self._cloud()
         for x, y in ((1.8, .6), (1.8, -.6), (2.2, 0.)):
             self.assertLess(np.hypot(p[:, 0] - 1. - x, p[:, 1] - 2. - y).min(), .15)
+
+    def _set_height(self, h):
+        self.assertTrue(self.set.wait_for_service(timeout_sec=5))
+        v = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(h))
+        f = self.set.call_async(SetParameters.Request(
+            parameters=[Parameter(name='depth_max_height_m', value=v)]))
+        end = time.monotonic() + 5
+        while not f.done() and time.monotonic() < end:
+            self._spin(.05)
+        self._spin(1.4)
+        return f.result().results[0]
+
+    def test_7_robot_height_changes_what_is_used_without_seeing_again(self):
+        # 梁（下端 2.3 m）は記録だけしておき、機体の高さを上げた時に使う（F-74）
+        self.assertEqual(self.height, [2.0])
+        self.at = (1., 2.)
+        self._status('i7', 'MAPPING')
+        self._see([TABLE, BEAM])
+        s, (low, _) = self.st[-1], self._cloud()
+        self.assertGreater(len(low), 10)
+        self.assertLess(low[:, 2].max(), 2.0)
+        self.assertEqual((s['robot_height'], s['points']), (2.0, len(low)))
+        self.assertGreater(s['recorded'], s['points'] + 10)
+        # 真上から見た絵では、使わない高さの梁で床を隠さない
+        n = len(self.pic)
+
+        r = self._set_height(3.0)
+        self.assertTrue(r.successful, r.reason)
+        p, _ = self._cloud()
+        high = p[p[:, 2] > 2.2]
+        self.assertGreater(len(high), 10)
+        self.assertLess(off_box(high, tuple(np.array(BEAM) + [1., 2., 0.])).max(), .07)
+        s = self.st[-1]
+        self.assertEqual((self.height[-1], s['robot_height'], s['points']), (3.0, 3.0, len(p)))
+        self.assertEqual(s['recorded'], len(p))
+        self.assertGreaterEqual(len(self.pic), n)
+
+        for bad in (4.5, .1, float('nan')):
+            r = self._set_height(bad)
+            self.assertFalse(r.successful)
+            self.assertTrue(r.reason)
+        self.assertEqual((self.height[-1], self.st[-1]['robot_height']), (3.0, 3.0))
+        self.assertEqual(len(self._cloud()[0]), len(p))
+
+        self.assertTrue(self._set_height(2.0).successful)
+        self.assertEqual(len(self._cloud()[0]), len(low))
+        self.assertEqual(self.height, [2.0, 3.0, 2.0])

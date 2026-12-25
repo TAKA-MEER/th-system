@@ -375,3 +375,20 @@ Gazebo のセンサは専用のリンク `depth_sensor_link` に載せ、傾き�
 
 **確かめていないこと**: 本物の色（明るさの変わり方・床の反射・色の画像と深度のずれ）。sim の床は 1 色。
 **実機の画面で見て決めること**: 薄め方。灰色の床は薄めると「まだ見ていない所」の灰に近くなる。
+
+## 10. DC-9 記録する高さと機体の高さを分ける
+
+仕様は [Spec-safety.md](../spec/Spec-safety.md) §2.6・[Spec-onsite.md](../spec/Spec-onsite.md) §4.0.4（F-74）。
+
+| 値 | 既定 | 使い道 |
+| --- | --- | --- |
+| `depth_map_max_height_m` | 4.0 m | 3D 地図（`depth_map`）と警告の記憶（`depth_brake`）に**積む**高さの上限。運用中は変えない |
+| `depth_max_height_m` | 2.0 m | **機体の高さ。**経路計画・警告に**使う**高さの上限。運用中に変えられる |
+
+- **変え方**: `ros2 param set /depth_map depth_max_height_m 3.5`。持ち主は `depth_map` だけで、変わると **`/robot/height`**（`std_msgs/Float32`・transient_local）を出し、`depth_obstacles`・`depth_brake` が従う。起動時にも 1 回出す。昇降機とつなぐときは、同じ口に高さを渡す（扱いは O-d21）。
+- **受け付けない値**: 有限でない・`depth_min_height_m` 以下・`depth_map_max_height_m` 超。前の値のまま。`/robot/height` を受ける側も同じ判定をして、だめな値は無視する。
+- 起動時の値（registry・上書き）がだめなときは、警告を出して `depth_map_max_height_m` を使う（低すぎる高さで走るより、避けすぎる方を選ぶ）。
+- **`/depth_map/obstacles` は機体の高さまで**（costmap の層は変えない）。高さが変わったら次の配信（1 秒以内）で出し直す。マスの下の面が機体の高さより低ければ含める。
+- 真上から見た色の絵（`/depth_map/picture`）も機体の高さまで（高い梁や天井で床が隠れないように）。
+- `/depth_map/status` に `robot_height`・`recorded`（記録している全部の数）を足す。`points`・`stored` は機体の高さまでの数。
+- 保存（`map.depth.npz`）は記録した全部。再起動すると機体の高さは registry の値に戻る。
