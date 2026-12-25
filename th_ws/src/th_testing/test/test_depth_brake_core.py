@@ -116,7 +116,11 @@ def test_live_and_remembered_are_counted_apart():
 def test_things_the_lidar_also_sees_are_left_to_the_lidar():
     assert judge(.5, at(.60), lidar=.60).state == 'NONE'
     assert judge(.5, at(.60), lidar=.69).state == 'NONE'
-    assert judge(.5, at(.60), lidar=.72).state == 'SLOW'
+    # LiDAR の距離は約 0.15 秒古い。0.5 m/s なら 7.5 cm 近くなっている（同じ壁で警告しない）
+    assert judge(.5, at(.60), lidar=.77).state == 'NONE'
+    assert judge(.5, at(.60), lidar=.78).state == 'SLOW'
+    assert judge(-.5, NONE3, at(-.60), lidar=.77).state == 'NONE'
+    assert judge(.1, at(.57), lidar=.69).state == 'STOP'             # 遅ければ差はほぼ 10 cm
     assert judge(.5, at(.60), lidar=.40).state == 'NONE'
     assert judge(.5, at(.60), lidar=float('nan')).state == 'SLOW'    # 分からなければ数える
 

@@ -197,6 +197,7 @@ python3 /root/th_ws/scripts/depth_camera/obstacle_check.py
 `depth_camera:=true` のときは、深度から障害物の点を取り出す `depth_obstacles` も起動する（[DetailedDesign-depthcamera.md §4](plan/detailed/DetailedDesign-depthcamera.md)）。点はまだ走行には使っていない。
 障害物の 3D 地図 `depth_map`（同 §5）も起動し、会場地図と同じ `venue_dir` に `map.depth.npz` を保存する。通しの確認は `map_check.py`（`operator:=true` で起動し、使い方はファイルの先頭）。
 経路計画に使う確認は `plan_check.py`（`depth_planning:=true operator:=true` で起動。切との比較は `depth_planning:=false` で起動して `--off`）。
+カメラだけが見つけた障害物の警告の確認は `brake_check.py`（`operator:=true` で起動し、先に launch の `depth_brake` だけを止める。CPU を使い切ると警告が遅れて出るので、追従・教示・Nav2 など関係ないノードも止めて測る。`localization_health` は残す）。
 
 2026-12-25 より前に作ったイメージには `xvfb` が無い。`docker compose build` で作り直すか、コンテナの中で `apt-get install xvfb xauth` を行う。
 

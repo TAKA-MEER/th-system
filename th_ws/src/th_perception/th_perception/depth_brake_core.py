@@ -23,6 +23,8 @@ class BrakeParams:
     body_length: float
     body_width: float
     same_as_lidar_m: float = 0.10
+    # LiDAR の距離は届くまでに古くなる（記録では無線 85 ms＋1 周 100 ms の半分）
+    lidar_lag_s: float = 0.15
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ def nearest(points, direction: str, params: BrakeParams) -> Optional[Nearest]:
 
     half_len = float(params.body_length) * 0.5
     half_wid = float(params.body_width) * 0.5
-    # 機体の四角（横から見た外形）の中の点は数えない
+    # 機体の四角（上から見た外形）の中の点は数えない
     inside_body = (np.abs(x) <= half_len) & (np.abs(y) <= half_wid)
     angle = np.arctan2(y, x)
     diff = np.abs(np.arctan2(np.sin(angle - target), np.cos(angle - target)))
@@ -180,6 +182,7 @@ class BrakeJudge:
             lidar = float(lidar_nearest_m)
         except (TypeError, ValueError):
             lidar = float('nan')
+        lidar -= abs(v) * float(p.lidar_lag_s)     # 走ったぶん、いまはもっと近い
         lidar_thinks = math.isfinite(lidar) and distance > (lidar - float(p.same_as_lidar_m))
 
         if lidar_thinks:
@@ -347,7 +350,7 @@ class EventLog:
         return out
 
     def flush(self, now: float):
-        """続いている警告を閉じて返し、带の状態を NONE にする。"""
+        """続いている警告を閉じて返し、帯の状態を NONE にする。"""
         out = []
         if self._active is not None:
             event = self._finish()

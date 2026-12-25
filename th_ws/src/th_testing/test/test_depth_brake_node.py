@@ -19,7 +19,8 @@ import launch_testing.actions
 import numpy as np
 import pytest
 import rclpy
-from geometry_msgs.msg import Point, TransformStamped, Twist
+from geometry_msgs.msg import Point, TransformStamped, Twist, Vector3
+from rclpy.duration import Duration
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import String
@@ -123,7 +124,7 @@ class TestDepthBrake(unittest.TestCase):
         while time.monotonic() < end:
             rclpy.spin_once(cls.n, timeout_sec=.005)
 
-    def _run(self, x0, x1, v, boxes, sec=None, camera=True, cmd=None):
+    def _run(self, x0, x1, v, boxes, sec=None, camera=True, cmd=None, lag=0.):
         """odom の x0 → x1 を速さ v で動く。boxes は odom の座標。毎秒 10 枚。"""
         n = round((sec if sec else abs(x1 - x0) / abs(v)) * 10)
         self.st.clear()
@@ -131,7 +132,9 @@ class TestDepthBrake(unittest.TestCase):
             x = x0 + (x1 - x0) * i / n
             now = self.n.get_clock().now().to_msg()
             # 本物と同じく odom の z=0 は床ではない
-            self.tf.sendTransform(self._tf('odom', 'base_footprint', (x, 0., -.1)))
+            m = self._tf('odom', 'base_footprint', (x - v * lag, 0., -.1))
+            m.header.stamp = (self.n.get_clock().now() - Duration(seconds=lag)).to_msg()
+            self.tf.sendTransform(m)
             t = Twist()
             t.linear.x = float(v if cmd is None else cmd)
             self.pv.publish(t)
@@ -183,10 +186,16 @@ class TestDepthBrake(unittest.TestCase):
         self.assertEqual(self.st[-1]['count'], 1)
 
     def test_4_left_to_the_lidar(self):
+        # 走り出しは /cmd_vel が先に届き、LiDAR の距離は前の値（無し）のまま
+        self._run(1.5, 1.5, 0., [LOW_BOX], sec=.8)
+        before = self.st[-1]['count']
+        self.pv.publish(Twist(linear=Vector3(x=.3)))
+        self._spin(.12)
         type(self).lidar = .5
         self._run(1.5, 1.5, .3, [LOW_BOX], sec=1.)
         type(self).lidar = float('inf')
-        self.assertEqual(set(self._states()), {'NONE'})
+        self.assertEqual(self.st[-1]['count'], before, '走り出しの一瞬に反応した')
+        self.assertEqual(set(self._states()), {'NONE'}, self.st)
 
     def test_5_camera_lost_is_not_a_fault_and_not_a_warning(self):
         self._run(1.5, 1.5, .3, [LOW_BOX], sec=2., camera=False)
@@ -203,7 +212,16 @@ class TestDepthBrake(unittest.TestCase):
         self._run(-1.8, -1.4, .5, [])
         self.assertEqual(set(self._states()), {'NONE'}, '立ち去った人の足元に反応した')
 
-    def test_7_never_publishes_a_velocity(self):
+    def test_7_position_arriving_later_than_the_picture(self):
+        # 実機の位置は無線で約 150 ms 遅れる。次の点群に置き換わって待ち続けると、見えていない扱いになる
+        self._run(-3., -3., 0., [], sec=1.5, lag=.2)
+        self.assertTrue(all(s['camera_ok'] for s in self.st[-2:]))
+        table = ((-1.0, -.6, .66), (-.2, .6, .70))
+        self._run(-3., -1.55, .5, [table], lag=.2)
+        self.assertTrue(all(s['camera_ok'] for s in self.st))
+        self.assertEqual(self.st[-1]['state'], 'SLOW')       # 位置が 10 cm 手前のままなので
+
+    def test_8_never_publishes_a_velocity(self):
         info = self.n.get_publisher_names_and_types_by_node('depth_brake', '/')
         names = {k for k, _ in info}
         self.assertIn('/depth_camera/brake', names)

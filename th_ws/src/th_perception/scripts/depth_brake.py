@@ -16,6 +16,7 @@
 速度のトピックには一切出さない（記録と警告だけ）。
 仕様: Spec-safety.md §2.6・DetailedDesign-depthcamera.md §7
 """
+from collections import deque
 import json
 import math
 import os
@@ -54,6 +55,9 @@ _TF_WAIT_MAX_S = 0.30
 _JUDGE_PERIOD_S = 0.1
 _CMD_STALE_S = 0.5
 _LIDAR_STALE_S = 0.5
+# 走り出し・向きの切り替わりの直後は、LiDAR の距離がまだ前の向きの値のことがあるので判定しない
+_START_GRACE_S = 0.2
+_MOVING_EPS_MPS = 0.01
 _PUBLISH_PERIOD_S = 0.5
 _EVENT_FILE = 'events.jsonl'
 _EVENT_MAX_BYTES = 5 * 1024 * 1024
@@ -264,13 +268,15 @@ class DepthBrakeNode(Node):
 
         # いま見えている点（odom 座標）と TF 待ち
         self._cloud_seen = False
-        self._cloud_rx_mono = None
-        self._pending_live = None
+        self._live_rx_mono = None     # 位置まで分かった最後の点群を受けた時刻
+        self._pending_live = deque(maxlen=16)   # (受けた時刻, stamp, 点)。15 枚/秒で約 1 秒分
         self._live_odom_points = _EMPTY3.copy()
 
         # 速度・LiDAR 距離・モード
         self._cmd_v = 0.0
         self._cmd_rx_mono = None
+        self._cmd_dir = 0             # いまの向き（1／-1／0）と、それに変わった時刻
+        self._cmd_dir_since = 0.0
         self._lidar_m = float('inf')
         self._lidar_rx_mono = None
         self._mode = ''
@@ -350,9 +356,7 @@ class DepthBrakeNode(Node):
     def _cb_obstacles(self, msg: PointCloud2) -> None:
         try:
             self._cloud_seen = True
-            self._cloud_rx_mono = time.monotonic()
-            pts = _decode_cloud(msg)
-            self._pending_live = (msg.header.stamp, pts)
+            self._pending_live.append((time.monotonic(), msg.header.stamp, _decode_cloud(msg)))
             self._resolve_pending_live()
         except Exception as exc:
             if not self._warned_error:
@@ -361,8 +365,14 @@ class DepthBrakeNode(Node):
 
     def _cb_cmd(self, msg: Twist) -> None:
         try:
-            self._cmd_v = float(msg.linear.x)
-            self._cmd_rx_mono = time.monotonic()
+            v = float(msg.linear.x)
+            now = time.monotonic()
+            direction = 0 if not abs(v) >= _MOVING_EPS_MPS else (1 if v > 0.0 else -1)
+            if direction != self._cmd_dir:
+                self._cmd_dir = direction
+                self._cmd_dir_since = now
+            self._cmd_v = v
+            self._cmd_rx_mono = now
         except Exception as exc:
             if not self._warned_error:
                 self._warned_error = True
@@ -515,22 +525,23 @@ class DepthBrakeNode(Node):
             return 'drop', None
 
     def _resolve_pending_live(self) -> None:
-        """受けてある点群を、その時刻の odom 座標へ直す。取れなければ待つ。"""
-        pending = self._pending_live
-        if pending is None:
+        """受けてある点群のうち、位置が分かる一番新しい物を odom 座標へ直す。
+
+        実機では位置（無線で約 150 ms 遅れ）が点群より後に届く。最新の 1 つだけを待つと、
+        位置が届く前に次の点群で置き換わり、いつまでも直せない。
+        """
+        waiting = self._pending_live
+        for i in range(len(waiting) - 1, -1, -1):
+            rx, stamp, pts = waiting[i]
+            pose = self._lookup_pose_at(stamp)
+            if pose is None:
+                continue
+            rot, trans = pose
+            self._live_odom_points = pts @ rot.T + trans
+            self._live_rx_mono = rx
+            for _ in range(i + 1):
+                waiting.popleft()
             return
-        stamp, pts = pending
-        pose = self._lookup_pose_at(stamp)
-        if pose is None:
-            return
-        rot, trans = pose
-        arr = np.asarray(pts, dtype=np.float64)
-        if arr.size == 0:
-            self._live_odom_points = _EMPTY3.copy()
-        else:
-            arr = arr.reshape(-1, 3)
-            self._live_odom_points = arr @ rot.T + trans
-        self._pending_live = None
 
     # ── VoxelMap の更新 ──────────────────────────────────
     def _try_process_frame(self, msg: Image) -> str:
@@ -631,6 +642,8 @@ class DepthBrakeNode(Node):
     def _current_cmd(self, now: float) -> float:
         if self._cmd_rx_mono is None or (now - self._cmd_rx_mono) > _CMD_STALE_S:
             return 0.0
+        if (now - self._cmd_dir_since) < _START_GRACE_S:
+            return 0.0
         return float(self._cmd_v)
 
     def _current_lidar(self, now: float) -> float:
@@ -657,8 +670,8 @@ class DepthBrakeNode(Node):
                 return
 
             camera_ok = (
-                self._cloud_rx_mono is not None
-                and (now - self._cloud_rx_mono) <= self._stale_s
+                self._live_rx_mono is not None
+                and (now - self._live_rx_mono) <= self._stale_s
             )
             cmd_v = self._current_cmd(now)
             lidar = self._current_lidar(now)
@@ -770,6 +783,10 @@ def main(args=None):
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass  # Ctrl-C で例外の跡を出さずに終わる
+    except RuntimeError:
+        # 受信の最中に Ctrl-C が来ると rclpy がこれを出す。動いている間の物は隠さない
+        if rclpy.ok():
+            raise
     finally:
         try:
             node.shutdown_flush()
