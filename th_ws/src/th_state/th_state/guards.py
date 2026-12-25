@@ -15,6 +15,7 @@ from th_state.state_core import (ESTOP_RESUME_RUN, GOTO_KIND_MAP, prev_resumes_t
                                    RESUME_RUN_UNAVAILABLE_MODES,
                                    RESUME_STATE_UNAVAILABLE_MODES,
                                    TEACH_MODES,
+                                   is_autonomous_driving,
                                    is_driving)
 
 # モードによって PAUSE を持たない集合（§4.1.1 末尾。state_core.py の同名集合と同じ定義）。
@@ -304,6 +305,15 @@ def _carry_prev_is_replay_localize(mode, state, ctx) -> bool:
 def _presence_stops_mode(mode, state, ctx) -> bool:
     raise NotImplementedError(
         "presence_stops_mode は build_guards(mode_entry, attributes) で束縛してから使う"
+        "（guards.build_guards() を参照）")
+
+
+# DC-6: sys.depth_camera_lost（デプスカメラの映像の途絶）用。自律走行中と
+# BLOCKED だけ PAUSE に落とす。判定は state_core.is_autonomous_driving に集約し、
+# build_guards() が attributes を束縛する（presence_stops_mode と同じ作法）。
+def _depth_loss_stops_mode(mode, state, ctx) -> bool:
+    raise NotImplementedError(
+        "depth_loss_stops_mode は build_guards(mode_entry, attributes) で束縛してから使う"
         "（guards.build_guards() を参照）")
 
 
@@ -711,9 +721,10 @@ GUARDS: Dict[str, Callable] = {
     "resume_run_available": _resume_run_available,
     "resume_state_available": _resume_state_available,
     "presence_stops_mode": _presence_stops_mode,
+    "depth_loss_stops_mode": _depth_loss_stops_mode,
 }
 
-assert len(GUARDS) == 82, len(GUARDS)
+assert len(GUARDS) == 83, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:
@@ -743,4 +754,8 @@ def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, 
             return is_driving(mode, state, attributes,
                               bool((ctx.flags or {}).get("jog_active")))
         guards["presence_stops_mode"] = _bound_presence_stops_mode
+
+        def _bound_depth_loss_stops_mode(mode, state, ctx) -> bool:
+            return is_autonomous_driving(mode, state, attributes)
+        guards["depth_loss_stops_mode"] = _bound_depth_loss_stops_mode
     return guards

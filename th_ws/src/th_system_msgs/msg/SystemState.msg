@@ -27,7 +27,7 @@ string speed_limit        # 速度上限。registry のパラメータ名 or "st
                             # 結果。obstacle_limiter はこれに v_reverse と障害物
                             # クランプを重ねる（N-13 で新設・N-15 で合成対象を拡張）
 
-string pause_reason        # PAUSE に入った理由 ("" / "fault" / "jog" / "presence_lost")。
+string pause_reason        # PAUSE に入った理由 ("" / "fault" / "jog" / "presence_lost" / "depth_camera_lost")。
                             # PAUSE を抜けたら ""。端末が離れていた間に PAUSE に落ちても、
                             # 戻ってきた端末は一回きりの effect を受け取れないため、
                             # 状態から再開確認（W-1）を出す（Spec-safety.md §6.2.2）。

@@ -356,7 +356,8 @@ _STATIC_GUARD_OVERRIDES = {
     # 真にできないため、ここには載せない（下の表明で mode_entry_allowed と
     # 同じく除外し、_scenario_for で走行中の三つ組を組み立てる）。
 }
-assert set(_STATIC_GUARD_OVERRIDES) | {"mode_entry_allowed", "presence_stops_mode"} == set(
+assert set(_STATIC_GUARD_OVERRIDES) | {"mode_entry_allowed", "presence_stops_mode",
+                                          "depth_loss_stops_mode"} == set(
     __import__("th_state.guards", fromlist=["GUARDS"]).GUARDS)
 
 
@@ -420,7 +421,7 @@ def _scenario_for(row):
     if guard == "mode_entry_allowed":
         targets = _MODE_ENTRY.get(mode, [])
         kwargs["arg"] = {"mode": targets[0]} if targets else {}
-    elif guard == "presence_stops_mode":
+    elif guard in ("presence_stops_mode", "depth_loss_stops_mode"):
         # 1b-1 SG-A12: C-16 は走行中の三つ組でないと発火しない。具体モードの
         # run_state（PREP だけ RETURN）に入れて走行中にする。
         run = (_ATTRIBUTES.get(mode) or {}).get("run_state")
