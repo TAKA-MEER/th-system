@@ -7,7 +7,7 @@ import zlib
 
 import numpy as np
 import pytest
-from _depth_scene import H, K, R0, T0, TABLE, W, WALL_FAR, render
+from _depth_scene import FLAT, H, K, LOW_BOX, R0, T0, TABLE, W, WALL_FAR, render
 
 from th_perception.depth_color_core import FloorColors, draw_picture, encode_png_rgba, floor_samples
 from th_perception.depth_map_core import VoxelMap
@@ -51,16 +51,30 @@ def test_floor_pixels_only(kw):
     assert left.any()
 
 
+def test_flat_things_are_floor_but_obstacles_are_not():
+    # 高さ 5 cm の板の上面も色が付く。10 cm 以上は障害物の側が持つ
+    def inside(box, **kw):
+        mm, rgb, res = look([box])
+        xy, _ = samples(mm, np.full_like(rgb, 77), res, **kw)
+        lo, hi = np.array(box[0]), np.array(box[1])
+        return int(np.all((xy > lo[:2] + .03) & (xy < hi[:2] - .03), axis=1).sum())
+    assert inside(FLAT) > 100 and inside(LOW_BOX) == 0
+    assert inside(FLAT, max_height=.04) == 0
+
+
 def test_pixels_without_colour_or_depth_are_skipped():
     mm, rgb, res = look()
     n = len(samples(mm, rgb, res)[0])
     half = rgb.copy()
-    half[:, W // 2:] = 0            # 色が写っていない
+    half[H // 2:] = 0               # 色が写っていない（縦向きなので、画像の下半分が機体の右側）
     a = samples(mm, half, res)
     assert 0 < len(a[0]) < n and not np.any(np.all(a[1] == 0, axis=1))
     gone = mm.copy()
-    gone[:, W // 2:] = 0
-    assert len(samples(gone, rgb, res)[0]) < n
+    gone[H // 2:] = 0
+    assert 0 < len(samples(gone, rgb, res)[0]) < n
+    none = rgb.copy()
+    none[:, W // 2:] = 0            # 床の側だけ色が無い枚。上の方の色を床に塗らない
+    assert len(samples(mm, none, res)[0]) == 0
     xy, c = samples(np.zeros_like(mm), rgb, res)
     assert xy.shape == (0, 2) and c.shape == (0, 3)
 
@@ -140,9 +154,9 @@ def test_floor_is_saved_with_the_map(tmp_path):
     a, b = m.floor.cells(), got.floor.cells()
     assert np.allclose(a[0], b[0], atol=1e-3) and np.array_equal(a[1], b[1])
     # 読んだ床も、最初の通知で一番近いノードに結ばれて動く
-    got.set_nodes({7: (0., 0.)})
-    got.apply_correction({7: (0., np.array([2., 0.]))})
-    assert np.allclose(np.sort(got.floor.cells()[0][:, 0]), [1.5, 2.5], atol=.03)
+    got.set_nodes({7: (-.5, 0.), 99: (.5, 0.)})
+    got.apply_correction({7: (0., np.array([0., 0.])), 99: (0., np.array([2., 0.]))})
+    assert np.allclose(np.sort(got.floor.cells()[0][:, 0]), [-.5, 2.5], atol=.03)
 
 
 @pytest.mark.parametrize('case', ['old', 'half', 'length', 'type', 'nan'])
@@ -181,7 +195,7 @@ def draw(floor=(), obs=(), **kw):
 def test_picture_places_and_layers():
     pic = draw([((.02, .02), RED), ((1.02, .02), BLUE), ((.02, 2.02), (5, 6, 7))],
                [((1.02, .02, .3), (1, 1, 1)), ((1.02, .02, .7), (70, 71, 72)),
-                ((.02, .02, .5), (128, 128, 128)), ((.02, 2.02, .5), (0, 0, 0))])
+                ((.02, .02, .5), (128, 128, 128)), ((1.02, .02, .9), (128, 128, 128)), ((.02, 2.02, .5), (0, 0, 0))])
     img, res, ox, oy = pic
     assert img.dtype == np.uint8 and img.shape[2] == 4 and res == pytest.approx(.05)
     assert abs(ox / .05 - round(ox / .05)) < 1e-6 and abs(oy / .05 - round(oy / .05)) < 1e-6

@@ -562,7 +562,8 @@ class DepthMapNode(Node):
         try:
             if rgb_img is not None:
                 floor_xy, floor_rgb = floor_samples(
-                    depth_mm, rgb_img, intrinsics, rot_mo, trans_mo, self._max_range_m)
+                    depth_mm, rgb_img, intrinsics, rot_mo, trans_mo, self._max_range_m,
+                    max_height=self._obs_params.min_height)
                 if len(floor_xy):
                     self._dm_session.map.floor.paint(
                         floor_xy, floor_rgb, node_id=self._current_node_id)

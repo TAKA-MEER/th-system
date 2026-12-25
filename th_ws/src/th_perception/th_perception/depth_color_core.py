@@ -18,7 +18,7 @@ _KEY_LIMIT = _KEY_OFFSET - 1
 # まだノード番号に結んでいない印
 _NO_NODE_ID = -1
 
-# 床面からの許容高さ [m]・保存から読んだマスの回数
+# 床より下に出る点の許容 [m]・保存から読んだマスの回数
 _FLOOR_Z_TOL = 0.03
 _LOADED_COUNT = 8
 
@@ -38,8 +38,8 @@ def _is_grey_or_black(rgb: np.ndarray) -> np.ndarray:
     return np.all(rgb == 128, axis=-1) | np.all(rgb == 0, axis=-1)
 
 
-def floor_samples(depth_mm, rgb, K, R, t, max_range):
-    """深度画像から床（z=0 ±3 cm）の色付き画素を世界座標で返す。"""
+def floor_samples(depth_mm, rgb, K, R, t, max_range, max_height=0.10):
+    """深度画像から床と、障害物にならない低い物（max_height 未満）の色付き画素を地図の座標で返す。"""
     fx, fy, cx, cy = (float(v) for v in K)
     depth = np.asarray(depth_mm)
     color = np.asarray(rgb)
@@ -64,7 +64,8 @@ def floor_samples(depth_mm, rgb, K, R, t, max_range):
     py = x * rot[1, 0] + y * rot[1, 1] + z * rot[1, 2] + trans[1]
     pz = x * rot[2, 0] + y * rot[2, 1] + z * rot[2, 2] + trans[2]
     keep = (
-        (np.abs(pz) <= _FLOOR_Z_TOL)
+        (pz >= -_FLOOR_Z_TOL)
+        & (pz < float(max_height))
         & (np.hypot(px - trans[0], py - trans[1]) <= float(max_range))
     )
     if not np.any(keep):
@@ -72,15 +73,7 @@ def floor_samples(depth_mm, rgb, K, R, t, max_range):
     xy = np.stack((px[keep], py[keep]), axis=1)
     cols = color[mask][keep].astype(np.uint8, copy=False)
     colored = np.any(cols != 0, axis=1)
-    if np.any(colored):
-        return xy[colored], cols[colored]
-    # 床に色が全く無い枚は、画像内の色から代表色を作って半分に間引く
-    frame_cols = color[np.any(color != 0, axis=2)]
-    if len(frame_cols) == 0:
-        return np.empty((0, 2), dtype=np.float64), np.empty((0, 3), dtype=np.uint8)
-    rep = frame_cols[0].astype(np.uint8)
-    xy = xy[::2]
-    return xy, np.repeat(rep[None, :], len(xy), axis=0)
+    return xy[colored], cols[colored]
 
 
 class FloorColors:
@@ -333,9 +326,9 @@ def draw_picture(floor, points, points_rgb, voxel, max_px=1000):
         fix = np.empty(0, dtype=np.int64)
         fiy = np.empty(0, dtype=np.int64)
 
-    # 同じマスでは z の高い方を採り、色なしの印は描かない
+    # 色なしの印は描かない。同じマスでは z の高い方を採る
     if len(pts) > 0:
-        ok = np.all(np.isfinite(pts), axis=1)
+        ok = np.all(np.isfinite(pts), axis=1) & ~_is_grey_or_black(prgb)
         pts = pts[ok]
         prgb = prgb[ok]
     if len(pts) > 0:
@@ -348,8 +341,6 @@ def draw_picture(floor, points, points_rgb, voxel, max_px=1000):
         last[:-1] = sk[:-1] != sk[1:]
         last[-1] = True
         top = order[last]
-        visible = ~_is_grey_or_black(prgb[top])
-        top = top[visible]
         oix = pix[top]
         oiy = piy[top]
         orgb = prgb[top]

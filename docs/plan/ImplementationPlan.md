@@ -747,7 +747,7 @@ S-50 のトグルもそのまま。**通常運用に入る直前に対策を決�
 | DC-4 | 経路計画に使う（前日の 3D 地図を含む）。**実機で確かめるまで既定で切っておく**（2026-12-25 ユーザー決定）。人かどうかは区別せず、見えた物はすべて積む（同日変更） | **sim で確認済み・既定は切（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。値 `depth_planning_enabled`。結果と確かめていないことは [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §6.3 |
 | DC-5 | 自動ブレーキ。**記録と警告だけ**（新しいノード `depth_brake`。`obstacle_limiter` は変えない）。止める動作は実機確認の後 | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §7.3。実機の深度では未確認 |
 | DC-6 | 途絶の扱い（自律系の一時停止と再開。Spec-modes の遷移の行を先に足す）・S-00 の表示。~~地図作成中の人物検出の自動 ON~~ は取りやめ（2026-12-25 ユーザー決定。人物検出の多くは人ではなく、カメラの処理に使うと本物の障害物を捨てるため） | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §8.1。実機の途絶では未確認 |
-| DC-7 | 地図にカメラの色を敷く | 未着手 |
+| DC-7 | 地図にカメラの色を敷く（会場地図のある S-20・S-21。入切でき、既定は切） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §9.4。本物の色と薄め方は実機で見る |
 | DC-8 | ラズパイの配信（深度と色の間引き・起動・途絶からの復帰） | 未着手。**導入と確認は実機が要る** |
 
 ### いつでもできる（実機不要）
