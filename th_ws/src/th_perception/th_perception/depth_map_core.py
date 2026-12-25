@@ -584,6 +584,18 @@ class VoxelMap:
                 np.zeros(n_cnt, dtype=bool),
             )
 
+    def keep_near(self, xy, radius: float) -> None:
+        """代表位置が xy から水平 radius 以内のマスだけ残す（cleared は増やさない）。"""
+        if len(self._keys) == 0:
+            return
+        x = float(xy[0])
+        y = float(xy[1])
+        r = float(radius)
+        dx = self._pos[:, 0] - x
+        dy = self._pos[:, 1] - y
+        keep = (dx * dx + dy * dy) <= (r * r)
+        self._keep_mask(keep)
+
     def save(self, path: str, instance_id: str) -> None:
         """覚えたマスだけを同じディレクトリの一時ファイル経由で原子的に保存する。"""
         obs = self.obstacles()
