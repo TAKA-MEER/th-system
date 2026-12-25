@@ -49,6 +49,16 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_map_node
     test/test_depth_map_node.py
     TIMEOUT 120)
+  # DC-4: 3D 地図を経路計画に使う（core は g++、config は ROS 不要、node は Nav2 が要る）
+  ament_add_pytest_test(test_depth_map_layer_core
+    test/test_depth_map_layer_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_planning_config
+    test/test_depth_planning_config.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_map_layer_node
+    test/test_depth_map_layer_node.py
+    TIMEOUT 180)
   ament_add_pytest_test(test_depth_sim_launch
     test/test_depth_sim_launch.py
     TIMEOUT 60)

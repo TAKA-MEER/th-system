@@ -19,12 +19,12 @@ import launch_testing.actions
 import numpy as np
 import pytest
 import rclpy
-from geometry_msgs.msg import TransformStamped
+from geometry_msgs.msg import Point, TransformStamped
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2
 from std_msgs.msg import String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
-from th_system_msgs.msg import MapSessionStatus, VenueMapInfo
+from th_system_msgs.msg import MapSessionStatus, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
 _DIR = os.path.dirname(__file__)
@@ -82,14 +82,16 @@ class TestDepthMap(unittest.TestCase):
         cls.pi = n.create_publisher(CameraInfo, '/depth_camera/camera_info', 5)
         cls.ps = n.create_publisher(MapSessionStatus, '/map_session/status', _LATCHED)
         cls.pv = n.create_publisher(VenueMapInfo, '/map_session/venue_map', _LATCHED)
+        cls.pp = n.create_publisher(PersonTargets, '/person/targets', 1)
+        cls.people = []
         cls.pg = n.create_publisher(MarkerArray, '/slam_toolbox/graph_visualization', 10)
         cls.stf, cls.tf = StaticTransformBroadcaster(n), TransformBroadcaster(n)
         t = cls._tf('base_footprint', 'depth_optical_frame', T0, _quat(R0))
-        cls.stf.sendTransform(t)
+        cls.stf.sendTransform([t, cls._tf('base_footprint', 'base_link', (0., 0., .1))])
         cls.at = (0., 0.)
         end = time.monotonic() + 20
         while time.monotonic() < end and not (
-                all(p.get_subscription_count() for p in (cls.pd, cls.pc, cls.pi, cls.ps, cls.pv, cls.pg))
+                all(p.get_subscription_count() for p in (cls.pd, cls.pc, cls.pi, cls.ps, cls.pv, cls.pg, cls.pp))
                 and n.count_publishers('/depth_map/obstacles')):
             rclpy.spin_once(n, timeout_sec=.1)
         cls._spin(1.0)
@@ -157,6 +159,11 @@ class TestDepthMap(unittest.TestCase):
                 m.header.stamp, m.header.frame_id = now, 'depth_optical_frame'
             if tf:
                 self.tf.sendTransform(self._tf('map', 'base_footprint', (*self.at, -.1)))   # 本物と同じく、map の z=0 は床ではない
+            if self.people:             # base_link は base_footprint の真上（x・y・向きは同じ）
+                t = PersonTargets(is_lost=True, selected_index=-1)
+                t.header.stamp, t.header.frame_id = now, 'base_link'
+                t.candidates = [Point(x=float(x), y=float(y)) for x, y in self.people]
+                self.pp.publish(t)
             self.pi.publish(info)
             self.pc.publish(c)
             self.pd.publish(d)
@@ -235,3 +242,21 @@ class TestDepthMap(unittest.TestCase):
         # 目の前が壁で床が見えない枚は、置く所が確かでないので使わない
         self._see([((.7, -2., 0.), (.8, 2., 2.5))], 1.5)
         self.assertEqual(self.st[-1]['points'], 0)
+
+    def test_6_people_are_not_added(self):
+        # 天板の手前の角に 2 人。選んだ人がいなくても（is_lost）、見つけた全員の周りを積まない
+        self.at = (1., 2.)
+        type(self).people = [(1.8, .6), (1.8, -.6)]
+        self._status('i6', 'MAPPING')
+        self._see([TABLE])
+        p, _ = self._cloud()
+        self.assertGreater(len(p), 3)
+        for x, y in self.people:
+            self.assertGreater(np.hypot(p[:, 0] - 1. - x, p[:, 1] - 2. - y).min(), .42)
+        # 見つからなくなって 1 秒たてば積む
+        type(self).people = []
+        self._see([TABLE], 3.)
+        q, _ = self._cloud()
+        self.assertLess(np.hypot(q[:, 0] - 2.8, q[:, 1] - 2.6).min(), .15)
+        self.assertGreater(len(q), len(p))
+        self.assertIs(self.st[-1]['planning'], False)

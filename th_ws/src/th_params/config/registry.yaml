@@ -2496,3 +2496,21 @@
   consumers: [depth_map]
   spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
   note: "マスよりこれ以上遠くが見えたら「空いていた」とみなす。自己位置と深度の誤差を見込む。仮の値"
+
+- name: depth_map_person_radius_m
+  unit: m
+  class: b
+  status: given
+  value: 0.5
+  consumers: [depth_map]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5.6"
+  note: "人物追跡が見つけている人からこの距離の内側は、3D 地図に新しく積まない。仮の値"
+
+- name: depth_planning_enabled
+  unit: null
+  class: b
+  status: given
+  value: false
+  consumers: [depth_map]
+  spec_ref: "Spec-safety.md §2.6 / Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §6"
+  note: "3D 地図とカメラで見た障害物を経路計画に使うか。実機で誤検知が無いことを確かめるまで false（2026-12-25 ユーザー決定）。次の起動から効く"

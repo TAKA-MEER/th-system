@@ -603,6 +603,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `depth_min_height_m` ／ `depth_max_height_m` ／ `depth_max_range_m` ／ `depth_voxel_m` | m | (b) given（仮）。デプスカメラで障害物とみなす高さ・使う距離・マス（[depthcamera](DetailedDesign-depthcamera.md) §4） |
 | `depth_tilt_fallback_deg` | deg | (b) given（仮）。床が見えないときに見込む傾き（同上） |
 | `depth_map_rate_hz` ／ `depth_map_confirm_frames` ／ `depth_map_clear_frames` ／ `depth_map_clear_margin_m` | Hz・枚・枚・m | (b) given（仮）。障害物の 3D 地図に積む・覚える・消す条件（同 §5） |
+| `depth_map_person_radius_m` | m | (b) given（仮）。見つけた人の周りを 3D 地図に積まない半径（同 §5.6） |
+| `depth_planning_enabled` | — | (b) given。3D 地図を経路計画に使うか。**既定 false**（同 §6） |
 
 ### 7.5 マージン 3 種の使い分け
 

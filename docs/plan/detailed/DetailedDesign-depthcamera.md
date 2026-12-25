@@ -1,7 +1,7 @@
 # デプスカメラの詳細設計
 
 仕様は [Spec-safety.md](../spec/Spec-safety.md) §2.6・[Spec-onsite.md](../spec/Spec-onsite.md) §4.0.4。
-作業の一覧は [ImplementationPlan.md](../ImplementationPlan.md) §6「デプスカメラ」。いまは DC-1 だけを書いてある。
+作業の一覧は [ImplementationPlan.md](../ImplementationPlan.md) §6「デプスカメラ」。
 
 ## 1. DC-1 シミュレーションの深度カメラ
 
@@ -195,4 +195,41 @@ Gazebo のセンサは専用のリンク `depth_sensor_link` に載せ、傾き�
 
 - 負荷は 1 コアの約 20%・メモリ 85 MB。
 - **確かめていないこと**: 会場地図の補正（§5.3）は作った通知での試験だけ（sim の自己位置はずれないので、補正が起きない）。実機の自己位置のずれで物が二重に積もる程度。
-- **残る課題**: 地図作成中に前に立った人も積もる。人が動いた後にもう一度見れば消えるが、見ないまま保存すると残る。DC-4 で経路計画に使う前に決める。
+- **残る課題**: 人が積もらないのは人物検出が動いている間だけ（§5.6）。
+
+### 5.6 人の周りを積まない（DC-4 で追加）
+
+- `/person/targets` の `candidates`（選択中の 1 人だけでなく全員。`base_link` 基準）を `map` に直し、**直近 1 秒に見つけた全員の位置**から水平 `depth_map_person_radius_m`（0.5 m）以内の点を、積む前に捨てる。
+  1 秒ぶんを使うのは、検出が深度より遅れて届くのと、一瞬の抜けを埋めるため。
+- 消す判定（§5.1）は変えない。覚えている物は、前に人が立っても残る。
+- **人物検出（`tracker_enabled`）は試験準備に入った時点では切れている**（待機中に自動で切れ、自動で入るのは追従と教示（追従）だけ）。画面で入れていない間は、この処理は効かない。
+
+## 6. DC-4 経路計画に使う
+
+仕様は [Spec-safety.md](../spec/Spec-safety.md) §2.6・[Spec-onsite.md](../spec/Spec-onsite.md) §4.0.4。**既定は切。切っているときの Nav2 の設定は今までと 1 字も変わらない。**
+
+### 6.1 入切
+
+| 項目 | 決め方 |
+| --- | --- |
+| 値 | registry の `depth_planning_enabled`（既定 `false`）。上書き（`overrides.yaml`）でも変えられ、**次の起動から効く** |
+| 入のとき | `params_generation` が、生成する `nav2_params.yaml` の全体・局所の両方の costmap に `depth_map_layer` を足す（`inflation_layer` の直前） |
+| sim | `gazebo.launch.py` の `depth_planning:=auto`（既定。registry の値に従う）／`true`／`false`。`depth_camera:=false` なら常に切 |
+| 今の状態 | `/depth_map/status` の `planning` |
+
+### 6.2 costmap の層 `th_costmap_layers::DepthMapLayer`（C++）
+
+`/depth_map/obstacles`（当日カメラで見た物も前日の物も入っている）をそのまま障害物（通れない）として書く。
+
+| 項目 | 決め方 |
+| --- | --- |
+| 消えた物 | 点群から無くなれば、次の更新で costmap からも消える |
+| 「障害物の記録の消去」 | **消さない**（`isClearable()` が偽。Spec-onsite §4.0.4） |
+| 機体のいる範囲 | 機体の形の中の点は、いる間だけ書かない |
+| 座標 | 点群の frame から costmap の frame へ TF（最新）で直す。取れないときは最後に取れた位置を使う。一度も取れていなければ書かない。**costmap を「古い」扱いにはしない**（planner が待ち続けるため） |
+| 点群が来ない・壊れている | 何も足さない・前の点群を使い続ける。Nav2 は止めない |
+
+**Nav2 に元からある層を使わない理由**: `ObstacleLayer` は、物をどけても点群の側から消せず、記録の消去でも消えてしまう。
+`StaticLayer` は 2 つ目を足すと、会場地図の大きさが変わるたびに互いの大きさに合わせて中身を消す。
+
+計算だけの部分は `depth_map_layer_core.hpp`（ROS 非依存。ホストの g++ で試験する）。

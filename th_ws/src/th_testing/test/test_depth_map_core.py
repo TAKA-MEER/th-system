@@ -459,3 +459,42 @@ def test_update_is_fast():
     t = time.perf_counter()
     see(m, [TABLE], 10)
     assert (time.perf_counter() - t) / 10 < .050
+
+
+# ── 人の周りを積まない（§5.6）──────────────────────────────
+def see_with(m, boxes, people, n=3, radius=.5):
+    d = render(tuple(boxes) + (WALL_FAR,))
+    res = EX.process(d)
+    for _ in range(n):
+        m.update(res.points, d, K, res.rotation, res.translation,
+                 exclude_xy=np.array(people, float).reshape(-1, 2), exclude_radius=radius)
+    return m
+
+
+def test_points_near_a_person_are_not_added():
+    # 天板は x 1.8〜2.6・y −0.6〜0.6
+    p = pts(see_with(vm(), [TABLE], [(1.8, .6)]))
+    d = np.hypot(p[:, 0] - 1.8, p[:, 1] - .6)
+    assert len(p) >= 5 and d.min() > .45
+    full = pts(see(vm(), [TABLE], 3))
+    far = np.hypot(full[:, 0] - 1.8, full[:, 1] - .6) > .55
+    assert len(p) >= far.sum()                     # 離れた所は今までどおり積もる
+
+
+def test_every_person_counts():
+    p = pts(see_with(vm(), [TABLE], [(1.8, .6), (1.8, -.6), (1.8, 0.)]))
+    assert len(p) == 0 or np.hypot(p[:, 0] - 1.8, np.abs(p[:, 1]) - .6).min() > .45
+
+
+def test_no_person_changes_nothing():
+    a, b = pts(see_with(vm(), [TABLE], [])), pts(see(vm(), [TABLE], 3))
+    assert len(b) > 10 and np.array_equal(a, b)
+
+
+def test_person_does_not_erase_what_is_known():
+    m = see(vm(), [TABLE], 3)
+    n = len(pts(m))
+    see_with(m, [TABLE], [(2.2, 0.)], n=6, radius=1.5)
+    assert len(pts(m)) == n
+    see_with(m, [], [(2.2, 0.)], n=3, radius=1.5)  # 物が無くなれば、人が近くても消す
+    assert len(pts(m)) == 0
