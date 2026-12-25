@@ -85,7 +85,7 @@ def _generate(tmp_path, override=None):
 def test_default_is_off_and_nav2_is_unchanged(tmp_path):
     out = _generate(tmp_path)
     p = _load(out / 'depth_map.yaml')['depth_map']['ros__parameters']
-    assert p['depth_planning_enabled'] is False and p['depth_map_person_radius_m'] == 0.5
+    assert p['depth_planning_enabled'] is False and p['depth_map_person_radius_m'] == 0.
     tol = _load(out / 'venue_navigator.yaml')['venue_navigator']['ros__parameters']['arrival_xy_tol_m']
     assert _load(out / 'nav2' / 'nav2_params.yaml') == pg.patch_nav2_goal_tolerance(_load(_STATIC['real']), tol)
 

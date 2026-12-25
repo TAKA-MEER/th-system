@@ -280,6 +280,7 @@ class StateCore:
 | `C-13` | `IDLE` ／ `MANUAL` | `*` | `ui.enter_mode` | `mode_entry_allowed` | `$arg.mode` | `$initial` | — |
 | `C-14` | `*` | `*` | `ui.screen` | — | `=` | `=` | `set_screen{screen_id}` |
 | **`C-16`** | `*` | `*` | `sys.presence_lost` | **`presence_stops_mode`**（走行中だけ真。`state_core.is_driving` に束縛。1b-1 SG-A12） | `=` | `PAUSE`（`PREP/RETURN` では `PREP/PAUSE`） | `open_window{id:W-1}` |
+| **`C-17`** | `*` | `*` | `sys.depth_camera_lost` | **`depth_loss_stops_mode`**（自律走行中と `BLOCKED` だけ真。`state_core.is_autonomous_driving` に束縛。DC-6） | `=` | `PAUSE` | `open_window{id:W-1}` |
 | **`C-15`** | `IDLE` | `NONE` | `ui.goto` | `goto_allowed` | **`$arg.kind`**（§3.5） | `$initial` | — |
 
 **`C-06r` / `C-09f` / `C-15` は新設。**それぞれ次の穴を塞ぐ。

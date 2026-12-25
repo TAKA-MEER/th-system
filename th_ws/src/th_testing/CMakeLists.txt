@@ -66,6 +66,15 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_brake_node
     test/test_depth_brake_node.py
     TIMEOUT 120)
+  ament_add_pytest_test(test_depth_link_core
+    test/test_depth_link_core.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_depth_camera_lost_fsm
+    test/test_depth_camera_lost_fsm.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_depth_camera_lost_node
+    test/test_depth_camera_lost_node.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_depth_sim_launch
     test/test_depth_sim_launch.py
     TIMEOUT 60)

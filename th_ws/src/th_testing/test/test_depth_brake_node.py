@@ -202,15 +202,15 @@ class TestDepthBrake(unittest.TestCase):
         self.assertFalse(self.st[-1]['camera_ok'])
         self.assertEqual(self.st[-1]['state'], 'NONE')
 
-    def test_6_a_person_who_left_is_not_remembered(self):
-        # 3 m 先まで離れて前の箱を忘れ、人（低い箱と同じ大きさの足元）の前まで進み、人が消える
+    def test_6_things_near_person_candidates_are_remembered(self):
+        # 人物検出の候補の多くは人ではない。低い箱が候補になっても、視野の下に入った後まで覚えて警告する
         self._run(-3., -3., 0., [], sec=1.)
-        feet = ((-1.0, -.2, 0.), (-.7, .2, .18))
+        box = ((-1.0, -.2, 0.), (-.7, .2, .18))
         type(self).people = [(-.85, 0.)]
-        self._run(-3., -1.8, .5, [feet])
+        self._run(-3., -1.55, .5, [box])
         type(self).people = []
-        self._run(-1.8, -1.4, .5, [])
-        self.assertEqual(set(self._states()), {'NONE'}, '立ち去った人の足元に反応した')
+        self.assertIn('SLOW', self._states())
+        self.assertEqual(self.st[-1]['source'], 'remembered')
 
     def test_7_position_arriving_later_than_the_picture(self):
         # 実機の位置は無線で約 150 ms 遅れる。次の点群に置き換わって待ち続けると、見えていない扱いになる

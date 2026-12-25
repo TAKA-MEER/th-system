@@ -163,7 +163,7 @@ class DepthMapNode(Node):
         self.declare_parameter('depth_map_clear_margin_m', 0.10)
         self.declare_parameter('depth_map_confirm_frames', 3)
         self.declare_parameter('depth_map_clear_frames', 3)
-        self.declare_parameter('depth_map_person_radius_m', 0.5)
+        self.declare_parameter('depth_map_person_radius_m', 0.0)
         self.declare_parameter('depth_planning_enabled', False)
 
         gp = self.get_parameter

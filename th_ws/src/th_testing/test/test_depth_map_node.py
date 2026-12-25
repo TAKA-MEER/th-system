@@ -243,20 +243,13 @@ class TestDepthMap(unittest.TestCase):
         self._see([((.7, -2., 0.), (.8, 2., 2.5))], 1.5)
         self.assertEqual(self.st[-1]['points'], 0)
 
-    def test_6_people_are_not_added(self):
-        # 天板の手前の角に 2 人。選んだ人がいなくても（is_lost）、見つけた全員の周りを積まない
+    def test_6_things_near_person_candidates_are_added(self):
+        # 人物検出の候補の多くは人ではない。机が候補になっても、天板を捨てない（2026-12-25 ユーザー決定）
         self.at = (1., 2.)
-        type(self).people = [(1.8, .6), (1.8, -.6)]
+        type(self).people = [(1.8, .6), (1.8, -.6), (2.2, 0.)]
         self._status('i6', 'MAPPING')
         self._see([TABLE])
-        p, _ = self._cloud()
-        self.assertGreater(len(p), 3)
-        for x, y in self.people:
-            self.assertGreater(np.hypot(p[:, 0] - 1. - x, p[:, 1] - 2. - y).min(), .42)
-        # 見つからなくなって 1 秒たてば積む
         type(self).people = []
-        self._see([TABLE], 3.)
-        q, _ = self._cloud()
-        self.assertLess(np.hypot(q[:, 0] - 2.8, q[:, 1] - 2.6).min(), .15)
-        self.assertGreater(len(q), len(p))
-        self.assertIs(self.st[-1]['planning'], False)
+        p, _ = self._cloud()
+        for x, y in ((1.8, .6), (1.8, -.6), (2.2, 0.)):
+            self.assertLess(np.hypot(p[:, 0] - 1. - x, p[:, 1] - 2. - y).min(), .15)

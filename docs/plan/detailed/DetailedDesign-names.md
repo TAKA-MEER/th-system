@@ -433,7 +433,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/system/effect` | `StateEffect` | reliable, depth 10 | 事象時（`demo-teach-replay` で新設。`state_manager` が self 以外の effect を配送） |
 | `/system/params_status` | `ParamsStatus` | transient_local, depth 1 | 変化時 |
 | `/system/dev_mode` | `std_msgs/String`（JSON。`dev_mode`／項目別の無視指定／実効状態） | transient_local, depth 1, reliable | 1 Hz（発行者は `connectivity_checker`。WP-DEV-01A。購読者は WebUI・`safety_monitor`・`obstacle_limiter`（2026-09-23）） |
-| **`/system/link_status`** | **`std_msgs/String`（JSON。`items` に `esp32_feedback`／`esp32_loopback`／`lidar`／`nodes` の `ok`（本当の受信で判定。開発モードで外しても偽のまま）・`age_ms`（最後の受信からの経過。未受信は null）・`ignored`（開発モードの `link`）・`excluded`（`sim`）、`lidar` は `points`／`expected_points`、`nodes` は `missing`。ほかに `timeout_ms`・`estop_hw`（`seen`／`pressed`））** | **transient_local, depth 1, reliable** | **1 Hz（発行者は `connectivity_checker`。購読者は WebUI の S-00。Spec-webui.md §3.1 の機器別の行。2026-10-04）** |
+| **`/system/link_status`** | **`std_msgs/String`（JSON。`items` に `esp32_feedback`／`esp32_loopback`／`lidar`／`nodes` の `ok`（本当の受信で判定。開発モードで外しても偽のまま）・`age_ms`（最後の受信からの経過。未受信は null）・`ignored`（開発モードの `link`）・`excluded`（`sim`）、`lidar` は `points`／`expected_points`、`nodes` は `missing`。ほかに `timeout_ms`・`estop_hw`（`seen`／`pressed`）・`depth_camera`（null／`state`（`ok`／`lost`）・`age_ms`。DC-6））** | **transient_local, depth 1, reliable** | **1 Hz（発行者は `connectivity_checker`。購読者は WebUI の S-00。Spec-webui.md §3.1 の機器別の行。2026-10-04）** |
 | `/ui/active_screen` | `ActiveScreen` | reliable, depth 5 | 2 Hz（端末ごと） |
 | `/safety/estop_hw` | `std_msgs/Bool` | reliable | 10 Hz |
 | `/safety/estop_ui` | `std_msgs/Bool` | reliable | 押下・解除時＋2 Hz |
@@ -606,8 +606,10 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `depth_min_height_m` ／ `depth_max_height_m` ／ `depth_max_range_m` ／ `depth_voxel_m` | m | (b) given（仮）。デプスカメラで障害物とみなす高さ・使う距離・マス（[depthcamera](DetailedDesign-depthcamera.md) §4） |
 | `depth_tilt_fallback_deg` | deg | (b) given（仮）。床が見えないときに見込む傾き（同上） |
 | `depth_map_rate_hz` ／ `depth_map_confirm_frames` ／ `depth_map_clear_frames` ／ `depth_map_clear_margin_m` | Hz・枚・枚・m | (b) given（仮）。障害物の 3D 地図に積む・覚える・消す条件（同 §5） |
-| `depth_map_person_radius_m` | m | (b) given（仮）。見つけた人の周りを 3D 地図に積まない半径（同 §5.6） |
+| `depth_map_person_radius_m` | m | (b) given。**0（使わない。2026-12-25 ユーザー決定）**。人物検出の候補の周りを覚えない半径（同 §5.6） |
 | `depth_stale_ms` | ms | (b) given（仮）。カメラの点がこれより古ければ、カメラでの判定をしない（同 §7） |
+| `depth_lost_ms` | ms | (b) given（仮）。使えていたカメラの結果がこれだけ来なければ途絶とみなす（同 §8） |
+| `depth_back_ms` | ms | (b) given（仮）。これだけ続けて来たら使えるとみなす（同 §8） |
 | `depth_planning_enabled` | — | (b) given。3D 地図を経路計画に使うか。**既定 false**（同 §6） |
 
 ### 7.5 マージン 3 種の使い分け

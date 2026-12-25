@@ -148,7 +148,7 @@ class DepthBrakeNode(Node):
         self.declare_parameter('depth_map_clear_frames', 3)
         self.declare_parameter('depth_map_clear_margin_m', 0.1)
         self.declare_parameter('depth_map_confirm_frames', 3)
-        self.declare_parameter('depth_map_person_radius_m', 0.5)
+        self.declare_parameter('depth_map_person_radius_m', 0.0)
         self.declare_parameter('depth_map_rate_hz', 5.0)
         self.declare_parameter('depth_max_height_m', 2.0)
         self.declare_parameter('depth_max_range_m', 3.0)

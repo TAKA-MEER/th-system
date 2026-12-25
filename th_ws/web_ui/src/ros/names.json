@@ -235,6 +235,8 @@
     "corridor_width_m",
     "critical_fault_hold_ms",
     "cruise_speed_mps",
+    "depth_back_ms",
+    "depth_lost_ms",
     "depth_map_clear_frames",
     "depth_map_clear_margin_m",
     "depth_map_confirm_frames",

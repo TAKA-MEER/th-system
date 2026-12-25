@@ -2501,10 +2501,10 @@
   unit: m
   class: b
   status: given
-  value: 0.5
+  value: 0.0
   consumers: [depth_map, depth_brake]
   spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5.6"
-  note: "人物追跡が見つけている人からこの距離の内側は、3D 地図に新しく積まない。仮の値"
+  note: "人物検出の候補からこの距離の内側を覚えない。0 は使わない（2026-12-25 ユーザー決定。候補の多くは人ではなく、本物の障害物を捨てるため）"
 
 - name: depth_stale_ms
   unit: ms
@@ -2514,6 +2514,24 @@
   consumers: [depth_brake]
   spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §7"
   note: "カメラの点がこれより古ければ、カメラでの警告の判定をしない。深度は毎秒 15 枚。仮の値"
+
+- name: depth_lost_ms
+  unit: ms
+  class: b
+  status: given
+  value: 2000
+  consumers: [state_manager, connectivity_checker]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §8"
+  note: "使えていたデプスカメラの結果がこれだけ来なければ途絶とみなし、自律走行を一時停止する。仮の値"
+
+- name: depth_back_ms
+  unit: ms
+  class: b
+  status: given
+  value: 3000
+  consumers: [state_manager, connectivity_checker]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §8"
+  note: "デプスカメラの結果がこれだけ続けて来たら使えるとみなす。仮の値"
 
 - name: depth_planning_enabled
   unit: null
