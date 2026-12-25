@@ -750,7 +750,7 @@ S-50 のトグルもそのまま。**通常運用に入る直前に対策を決�
 | DC-7 | 地図にカメラの色を敷く（会場地図のある S-20・S-21。入切でき、既定は切） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §9.4。本物の色と薄め方は実機で見る |
 | DC-8 | ラズパイの配信（深度と色の間引き・起動・途絶からの復帰） | 未着手。**導入と確認は実機が要る** |
 | DC-9 | 3D 地図の記録を 4.0 m までにし、経路計画・警告に使う「機体の高さ」（いまは 2.0 m）を分けて、運用中に変えられるようにする（F-74） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §10.1 |
-| DC-10 | 地図の「3D で見る」（S-20・S-21。F-75） | 未着手。spec は反映済み（2026-12-26） |
+| DC-10 | 地図の「3D で見る」（S-20・S-21。F-75） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §11.4。iPad での滑らかさと本物の色は実機で確かめる |
 
 ### いつでもできる（実機不要）
 

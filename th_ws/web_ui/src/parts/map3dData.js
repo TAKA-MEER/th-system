@@ -36,6 +36,20 @@ const EMPTY = () => ({
   count: 0, resolution: 0, xyz: new Int32Array(0), rgb: new Uint8Array(0),
 })
 
+// 同じ中身の点が続けて届いたかを見分ける。二進で届くと長さが同じで中身だけ違うことがあるので、中身から作る
+export function voxelsKey(message) {
+  if (!message) return null
+  const data = message.data
+  let body = data
+  if (typeof data !== 'string') {
+    let h = 0x811c9dc5
+    const n = data?.length ?? 0
+    for (let i = 0; i < n; i += 1) h = Math.imul(h ^ data[i], 0x01000193)
+    body = `n:${n}:${h >>> 0}`
+  }
+  return `${message.count}|${message.resolution}|${body}`
+}
+
 export async function unpackVoxels(message) {
   const count = Number(message?.count) || 0
   const resolution = Number(message?.resolution) || 0

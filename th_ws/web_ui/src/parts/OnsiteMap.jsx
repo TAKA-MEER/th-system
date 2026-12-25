@@ -1273,7 +1273,7 @@ export default function OnsiteMap({
       style={toolsStyle}
       showVisited={legendVisited}
       show3d={show3d}
-      can3d={can3d}
+      can3d={can3d && !!mapData?.info}
       onToggle3d={handle3dToggle}
       threeDDisabled={flatOnly}
       threeDReason={flatOnly ? '位置を決める間と手動操作の間は平面だけです' : null}

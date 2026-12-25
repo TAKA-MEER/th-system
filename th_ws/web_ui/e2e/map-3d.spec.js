@@ -14,8 +14,8 @@ const MAP = {
   }),
 }
 // 赤い塔（x 4〜4.5・y 3〜3.5・高さ 2 m）と、機体の手前（南）の青い盤（x 1.5〜2.5・y 1.3〜1.4・高さ 1.8 m）
-function voxels() {
-  const cells = []
+function voxels(more = []) {
+  const cells = [...more]
   for (let z = 0; z < 40; z += 1) for (let x = 80; x < 90; x += 1) for (let y = 60; y < 70; y += 1) cells.push([x, y, z, 220, 20, 20])
   for (let z = 0; z < 36; z += 1) for (let x = 30; x < 50; x += 1) for (let y = 26; y < 28; y += 1) cells.push([x, y, z, 20, 20, 220])
   const n = cells.length
@@ -85,6 +85,16 @@ test('3D 地図が無いとき・描けない端末では、ボタンを置か�
   await expect(other.getByTestId('s21-map-camcolor-toggle')).toBeVisible()
   await expect(btn(other)).toHaveCount(0)
   await other.close()
+})
+
+test('会場地図がまだ無い間は、3D 地図があってもボタンを置かない', async ({ page }) => {
+  await page.addInitScript((c) => { window.__thTestMapColor = c }, DEPTH)
+  await gotoScreenWithOnsite(page, 'S21', { mode: 'AT_HOME', state: 'IDLE_H' }, {
+    pins: PINS, pose: { x: 2, y: 2, yaw: 0.4, frame: 'map' }, openVenueMap: { success: true, message: '' },
+  })
+  await unlockOnsiteVenueMap(page)
+  await expect(id(page, '-costmap-toggle')).toBeVisible()
+  await expect(btn(page)).toHaveCount(0)
 })
 
 for (const [width, height, name] of [[1280, 720, 'landscape'], [960, 1280, 'portrait']]) {
@@ -171,10 +181,21 @@ test('盤の陰でも機体と経路が見え、機体が動くとついてく�
   const hidden = await shade(2.3, 1.6, 0.03)
   await page.evaluate(() => window.__thSetTestPlannedPath([]))
   await expect.poll(async () => hidden - await shade(2.3, 1.6, 0.03)).toBeGreaterThan(15)
-  const robot = await shade(2, 2, 0.61)
+  const robot = await shade(2.1, 1.72, 0.3)
   await page.evaluate(() => window.__thSetTestRoutePose({ x: 6, y: 3.5, yaw: 0, frame: 'map' }))
   await expect.poll(async () => green(await colour(page, 5.85, 3.3, 0.6))).toBe(true)
-  expect(robot).not.toBeNaN()
+  // 盤の陰にいた機体が見えていた（いなくなると、そこの緑みが消える）
+  expect(robot - await shade(2.1, 1.72, 0.3)).toBeGreaterThan(15)
+})
+
+test('カメラが見た部屋の壁は、視点の側だけ描かない', async ({ page }) => {
+  // 南（視点の側）と北の壁を、カメラも高さ 1.8 m まで見ている
+  const walls = []
+  for (let z = 0; z < 36; z += 1) for (let x = 20; x < 100; x += 1) for (const y of [-20, -19, 98, 99]) walls.push([x, y, z, 220, 20, 20])
+  await open(page, { ...DEPTH, voxels: voxels(walls) })
+  await open3d(page)
+  expect(red(await colour(page, 3.5, 4.9, 1.2))).toBe(true) // 北の壁の、部屋の中を向く面
+  expect(red(await colour(page, 3.5, -1, 1.2))).toBe(false) // 南の壁の、外を向く面
 })
 
 test('回す・動かす・拡大・全体表示。ピンの名前は出るが、押しても選ばれない', async ({ page }) => {

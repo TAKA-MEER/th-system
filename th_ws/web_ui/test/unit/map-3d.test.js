@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
-import { canShow3d, unpackVoxels } from '../../src/parts/map3dData.js'
+import { canShow3d, unpackVoxels, voxelsKey } from '../../src/parts/map3dData.js'
 import {
   HEIGHT_MAX, HEIGHT_MIN, fitView, panView, projectPoint, startView, turnView, voxelFaces, wallFaces, zoomView,
 } from '../../src/parts/map3dShape.js'
@@ -39,6 +39,14 @@ test('届いた点をほどく（base64 でも数の並びでも）', async () =
     assert.deepEqual([...v.rgb], [200, 100, 50, 0, 255, 1])
   }
   assert.equal((await unpackVoxels({ count: 0, resolution: 0, data: '' })).count, 0)
+})
+
+test('長さが同じでも、中身が違えば別の点とみなす（二進で届いたとき）', () => {
+  const m = (...d) => ({ count: 1, resolution: 0.05, data: Uint8Array.from(d) })
+  assert.equal(voxelsKey(m(1, 2, 3)), voxelsKey(m(1, 2, 3)))
+  assert.notEqual(voxelsKey(m(1, 2, 3)), voxelsKey(m(1, 2, 4)))
+  assert.notEqual(voxelsKey(m(1, 2, 3)), voxelsKey(m(3, 2, 1)))
+  assert.equal(voxelsKey(null), null)
 })
 
 test('壊れた点は、描かずに失敗にする', async () => {

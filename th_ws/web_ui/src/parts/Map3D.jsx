@@ -8,7 +8,7 @@ import { muteColors } from './mapCamColor.js'
 import { MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED } from './mapColors.js'
 import { panelOrderOf } from '../mapGeometry.js'
 import { pinName } from './pinName.js'
-import { unpackVoxels } from './map3dData.js'
+import { unpackVoxels, voxelsKey } from './map3dData.js'
 import {
   HEIGHT_MAX, projectPoint, panView, turnView, zoomView, startView, prepareVoxels, facesBelow, wallFaces,
 } from './map3dShape.js'
@@ -62,11 +62,7 @@ export default function Map3D({
   const pictureMsg = TEST_MODE ? testColor?.picture : livePicture
   const pic = useMapPicture(pictureMsg, muteColors, true)
 
-  const voxelKey = useMemo(() => {
-    if (!voxelMsg) return null
-    const data = voxelMsg.data
-    return `${voxelMsg.count}|${voxelMsg.resolution}|${typeof data === 'string' ? data : `n:${data?.length ?? ''}`}`
-  }, [voxelMsg])
+  const voxelKey = useMemo(() => voxelsKey(voxelMsg), [voxelMsg])
 
   // 同じ中身が 10 秒ごとに届くので、変わったときだけ、指が止まってから作り直す
   useEffect(() => {
