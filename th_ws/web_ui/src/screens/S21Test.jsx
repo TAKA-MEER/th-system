@@ -602,6 +602,7 @@ export default function S21Test({ onExit }) {
             testId="s21"
             mapKey={mapSession?.instance_id ?? ''}
             blocked={isNavMode && stateName === 'BLOCKED'}
+            pointing={showWizard}
           />
           <LoadingNote
             active={venueBusy}

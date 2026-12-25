@@ -3,13 +3,13 @@
 // 絵は大きいので、入の間だけ購読する。
 //
 // TEST_MODE: window.__thTestMapColor = { status, picture }、window.__thSetTestMapColor(次の値)。
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { TOPICS, MSG_TYPES } from './topics.js'
 import { hasMapColor, readMapColorVisible, writeMapColorVisible } from '../parts/mapCamColor.js'
 
 const TEST_MODE = typeof window !== 'undefined' && window.__thTestState !== undefined
 
-function useLatest(ros, name, messageType, enabled) {
+export function useLatest(ros, name, messageType, enabled) {
   const [msg, setMsg] = useState(null)
   useEffect(() => {
     const ROSLIB = window.ROSLIB
@@ -24,12 +24,27 @@ function useLatest(ros, name, messageType, enabled) {
   return msg
 }
 
+let testMapColor = TEST_MODE ? (window.__thTestMapColor ?? null) : null
+const testMapColorListeners = new Set()
+const subscribeTestMapColor = (listener) => {
+  testMapColorListeners.add(listener)
+  return () => testMapColorListeners.delete(listener)
+}
+const readTestMapColor = () => testMapColor
+export function setTestMapColor(next) {
+  testMapColor = typeof next === 'function' ? next(testMapColor) : next
+  for (const listener of testMapColorListeners) listener()
+}
+export function useTestMapColor() {
+  return useSyncExternalStore(subscribeTestMapColor, readTestMapColor, readTestMapColor)
+}
+
 export function useMapColor(ros) {
   const [on, setOn] = useState(readMapColorVisible)
-  const [test, setTest] = useState(() => (TEST_MODE ? (window.__thTestMapColor ?? null) : null))
+  const test = useTestMapColor()
   useEffect(() => {
     if (!TEST_MODE) return undefined
-    window.__thSetTestMapColor = setTest
+    window.__thSetTestMapColor = setTestMapColor
     return () => { delete window.__thSetTestMapColor }
   }, [])
 

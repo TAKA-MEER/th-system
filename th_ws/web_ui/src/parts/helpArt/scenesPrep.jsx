@@ -2,7 +2,7 @@
 // 見本（docs/plan/spec/img/help-sample.html）にある絵は、場面と動きを移してある（機体・ピンの形と色は §6.1）。
 import {
   A, At, Arrow, Block, Board, Card, Caution, Finger, Folder, Good, Home, LRoom, Num, Person, Pin, Ring, Robot, Room, Row,
-  T, Trace, Trash, Way, INK, LOOP_PX, MAP_COST, MAP_FREE, MAP_OCCUPIED, MAP_PIN, PAPER, SOFT,
+  T, Trace, Trash, Way, INK, LOOP_PX, MAP_COST, MAP_FREE, MAP_OCCUPIED, MAP_PIN, PAPER, SEL, SOFT,
 } from './kit.jsx'
 import PlacePinMark from '../PlacePinMark.jsx'
 
@@ -226,6 +226,32 @@ export const PREP = {
       <Row x={40} y={32}><Trace v={0} /></Row><rect x="40" y="82" width="150" height="36" rx="5" fill="none" stroke={SOFT} strokeWidth="3" strokeDasharray="8 6" />
       <Row x={40} y={132}><Trace v={2} /></Row><Trash x={325} y={100} />
       <A c="op" x={210} o={[115, 100]}><Row x={40} y={82} on><Trace v={1} color={PAPER} /></Row></A>
+    </>
+  ),
+
+  // ---- 3D 表示（§6.1 F-75）----
+  cube3d: () => (
+    <>
+      <A c="s2">
+        <At x={201} y={90} k={5.5}>
+          <g transform="translate(-12 -12)">
+            <path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4Z" fill={PAPER} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+            <path d="M4 7.4 12 12l8-4.6M12 12v9.2" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+          </g>
+        </At>
+      </A>
+      <T x={201} y={142} s="20" a="middle">3D で見る</T>
+    </>
+  ),
+  slider: () => (
+    <>
+      <A c="s2">
+        <At x={120} y={80}>
+          <rect x="0" y="0" width="180" height="10" rx="5" fill={SOFT} />
+          <circle cx="160" cy="5" r="13" fill={SEL} stroke={INK} strokeWidth="2" />
+        </At>
+      </A>
+      <T x={210} y={112} s="20">見せる高さ</T>
     </>
   ),
 }
