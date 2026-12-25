@@ -59,6 +59,13 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_map_layer_node
     test/test_depth_map_layer_node.py
     TIMEOUT 180)
+  # DC-5: カメラだけが見つけた障害物の警告と記録（core は numpy、node は ROS2 が要る）
+  ament_add_pytest_test(test_depth_brake_core
+    test/test_depth_brake_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_brake_node
+    test/test_depth_brake_node.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_depth_sim_launch
     test/test_depth_sim_launch.py
     TIMEOUT 60)

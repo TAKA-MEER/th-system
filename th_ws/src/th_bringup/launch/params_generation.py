@@ -71,6 +71,7 @@ REGISTRY_NODES: tuple[str, ...] = (
     "lidar_filter",
     "depth_obstacles",
     "depth_map",
+    "depth_brake",
     "safety_monitor",
     "twist_mux",
     "state_manager",

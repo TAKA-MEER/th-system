@@ -588,6 +588,14 @@ def _scenario_setup(context, *args, **kwargs):
                         {'venue_map_dir': LaunchConfiguration('venue_dir').perform(context)}],
             output='screen',
         ))
+        # カメラだけが見つけた障害物の警告と記録（DC-5。機体は止めない）
+        actions.append(Node(
+            package='th_perception',
+            executable='depth_brake.py',
+            name='depth_brake',
+            parameters=[os.path.join(GENERATED_DIR, 'depth_brake.yaml')],
+            output='screen',
+        ))
 
     return actions
 

@@ -204,3 +204,24 @@ def test_image_has_xvfb():
     assert re.search(r'\bxvfb\b', d) and re.search(r'\bxauth\b', d)
     # 後ろの層に足す（前の大きな apt の層に足すとイメージ全体の作り直しになる）
     assert d.index('xvfb') > d.index('git clone -b jazzy-devel')
+
+
+def test_depth_brake_is_wired_only_with_the_camera():
+    src = _read(_LAUNCH)
+    calls = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)
+             and getattr(n.func, 'id', '') == 'Node'
+             and any(k.arg == 'name' and getattr(k.value, 'value', None) == 'depth_brake'
+                     for k in n.keywords)]
+    assert len(calls) == 1
+    assert "os.path.join(GENERATED_DIR, 'depth_brake.yaml')" in ast.get_source_segment(src, calls[0])
+    guard = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.If)
+             and getattr(n.test, 'id', '') == 'depth_on' and "'depth_brake.py'" in ast.get_source_segment(src, n)]
+    assert guard
+
+
+def test_depth_brake_only_listens_to_velocity():
+    # 記録と警告だけ（Spec-safety §2.6）。速度を出す手段を持たせない
+    p = _read(os.path.join(_SRC, 'th_perception', 'scripts', 'depth_brake.py'))
+    pubs = re.findall(r"create_publisher\(\s*(\w+),\s*'([^']+)'", p)
+    assert pubs == [('String', '/depth_camera/brake')]
+    assert p.count('create_publisher') == 1

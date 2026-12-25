@@ -89,6 +89,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `lidar_filter` | `th_perception` | `scripts/lidar_filter.py` | 死角マスク（既存） |
 | `depth_obstacles` | `th_perception` | `scripts/depth_obstacles.py` | 深度から障害物の点を取り出す（任意の機器。[depthcamera](DetailedDesign-depthcamera.md) §4） |
 | `depth_map` | `th_perception` | `scripts/depth_map.py` | 障害物の 3D 地図（積む・消す・会場地図と組で保存。同 §5） |
+| `depth_brake` | `th_perception` | `scripts/depth_brake.py` | カメラだけが見つけた障害物の警告と記録。**止めない・`/cmd_vel` には出さない**（同 §7） |
 | `person_tracker_bridge` | `th_perception` | `scripts/person_tracker_bridge.py` | 人物追跡の橋渡し（既存） |
 | `esp32_bridge` | `th_esp32_bridge` | `scripts/esp32_bridge.py` | ESP32 リンク（既存） |
 | **`measure_link`** | **`th_measure`** | **`scripts/measure_link.py`** | **測定機能の生存確認と `/measure/status`**（[measure](DetailedDesign-measure.md) §6.1。2026-11-23） |
@@ -605,6 +606,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `depth_tilt_fallback_deg` | deg | (b) given（仮）。床が見えないときに見込む傾き（同上） |
 | `depth_map_rate_hz` ／ `depth_map_confirm_frames` ／ `depth_map_clear_frames` ／ `depth_map_clear_margin_m` | Hz・枚・枚・m | (b) given（仮）。障害物の 3D 地図に積む・覚える・消す条件（同 §5） |
 | `depth_map_person_radius_m` | m | (b) given（仮）。見つけた人の周りを 3D 地図に積まない半径（同 §5.6） |
+| `depth_stale_ms` | ms | (b) given（仮）。カメラの点がこれより古ければ、カメラでの判定をしない（同 §7） |
 | `depth_planning_enabled` | — | (b) given。3D 地図を経路計画に使うか。**既定 false**（同 §6） |
 
 ### 7.5 マージン 3 種の使い分け
