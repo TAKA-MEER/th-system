@@ -46,6 +46,8 @@ export const TOPICS = {
   LIMITER_STATUS: '/safety/limiter_status',
   // D147: 追従が自分から止まった理由と、止めている物の点（follow_runner。useFollowHold.js）。
   FOLLOW_HOLD: '/follow/hold',
+  // DC-5: カメラだけが見つけた障害物の警告（std_msgs/String の JSON。機体の depth_brake。useDepthBrake.js）。
+  DEPTH_BRAKE: '/depth_camera/brake',
   // P5 / demo-teach-replay: 教示（手動）S-13 と 教示再生 S-14 が使う経路一覧・
   // 記録状況。route_recorder（教示中）/ replay_runner（再生中）が publish する。
   ROUTE_CATALOG: '/route/catalog',

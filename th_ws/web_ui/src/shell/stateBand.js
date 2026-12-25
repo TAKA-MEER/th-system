@@ -10,6 +10,7 @@ import {
   BAND_STOP_REASONS, BAND_TARGET_LOST, BAND_GUIDES, BAND_SAVING, BAND_SAVED, BAND_SAVED_LENGTH,
   BAND_BLOCKED_NAME, BAND_BLOCKED_NEXT, BAND_BLOCKED_NEXT_SHORT, BAND_BLOCKED_SEARCHING,
   BAND_BLOCKED_NO_PATH, BAND_BLOCKED_NO_PATH_SHORT, BAND_HELP_HINT, BAND_HELP_OFF,
+  BAND_CAMERA_OBSTACLE,
 } from '../i18n/band.js'
 
 // 「終わった」（白）が出ている時間
@@ -112,6 +113,7 @@ export function stateBandItems({
   estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
   stopReasonKey = null, guides = [], targetLost = false, registerLostShown = false,
   autoBrakeOff = false, save = null, arrivedEnd = '', blocked = null, helpHint = null,
+  cameraObstacle = null,
 } = {}) {
   // 「？」を押したときの一言（§3.3.6）。いちばん低い優先度で、並びの最後。
   // 機体からの知らせを縮めずに入るかは StateBand.jsx が測り、入らなければ「？」のそばに出す
@@ -143,6 +145,9 @@ export function stateBandItems({
       next: stop.next, nextShort: stop.nextShort ?? '', icon: 'warn',
     }))
   }
+  // カメラだけが見つけた障害物。LiDAR で止まっているときは、そちらの文だけにする
+  const camera = BAND_CAMERA_OBSTACLE[cameraObstacle]
+  if (camera && stopReasonKey !== 'obstacle') yellow.push(item('camera_obstacle', 'yellow', camera.name, { ...camera, icon: 'warn' }))
   const has = (key) => guides.some((g) => g.key === key)
   for (const g of guides) {
     const text = BAND_GUIDES[g.key]

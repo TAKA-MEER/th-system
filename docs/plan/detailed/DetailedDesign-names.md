@@ -472,6 +472,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/follow/trail`** | `nav_msgs/Path`（`odom`） | 追従で人の通った軌跡のうち機体の添字から先。発行者 `follow_runner`。reliable, depth 1, 5 Hz（DetailedDesign-transit §1.4.2。2026-12-18） |
 | **`/follow/path`** | `nav_msgs/Path`（`base_link`） | 追従で機体がたどる経路（帯の中でずらした道を含む）。発行者 `follow_runner`。レーダーの描画用。reliable, depth 1, 5 Hz（同上） |
 | **`/follow/hold`** | `FollowHold` | 追従が止まった理由と、止めている物の点。発行者 `follow_runner` だけ。reliable, depth 1（latched にしない）。`CONFIRM`／`RUN` の役の間 5 Hz、理由が変わったら待たずに出し、役から外れたら `reason=""` を 1 回出して黙る（DetailedDesign-transit §1.4.2） |
+| **`/depth_camera/brake`** | `std_msgs/String`（JSON） | カメラだけが見つけた障害物の警告。発行者 `depth_brake` だけ。reliable。変わったときと 0.5 秒ごと。カメラが一度も見えなければ出さない（[depthcamera](DetailedDesign-depthcamera.md) §7.2） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 

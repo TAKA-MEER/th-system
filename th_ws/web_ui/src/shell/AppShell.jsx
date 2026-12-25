@@ -9,6 +9,7 @@ import { useActiveScreenPublisher } from '../ros/useActiveScreenPublisher.js'
 import { getClientId } from '../ros/clientId.js'
 import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { useFollowHold } from '../ros/useFollowHold.js'
+import { useDepthBrake } from '../ros/useDepthBrake.js'
 import { TOPICS, MSG_TYPES } from '../ros/topics.js'
 import attributes from '../generated/attributes.json'
 import Header from './Header.jsx'
@@ -96,6 +97,8 @@ function AppShellInner({ screenName, screenId, children }) {
   const limiterStatus = useLimiterStatus(ros)
   // D147: 追従が自分から止まった理由（追従走行・教示（追従）の帯と札）。
   const followHold = useFollowHold(ros, mode)
+  // DC-5: カメラだけが見つけた障害物の向き（帯に出すだけ）
+  const cameraObstacle = useDepthBrake(ros)
 
   // WS-9X: ?dev=1 か localStorage['th.devMode']。S-50 開発モードタブの
   // トグルが DEV_MODE_EVENT を投げてくるので、リロード無しで追従する。
@@ -382,7 +385,7 @@ function AppShellInner({ screenName, screenId, children }) {
     estopUi, estopHw, estopFromUi: !!state?.estop_from_ui, w1Active, stopReasonKey,
     guides: bandGuides, registerLostShown: guideKey === 'register_target_lost',
     autoBrakeOff: state?.auto_brake === false, save: bandSave, targetLost: targetMemory.lost,
-    arrivedEnd, helpHint,
+    arrivedEnd, helpHint, cameraObstacle,
   })
   const hintItem = bandItems.find((i) => i.key === 'help_hint')
   const hintAside = hintItem && !hintFits ? hintItem.name : null
