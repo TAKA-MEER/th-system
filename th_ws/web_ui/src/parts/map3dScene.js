@@ -130,7 +130,7 @@ export function createMap3DScene(canvas, { onLost } = {}) {
   scene.add(robot)
 
   const poles = new THREE.LineSegments(
-    new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: MAP_PIN, depthTest: false }))
+    new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: MAP_PIN, depthTest: false, transparent: true }))
   poles.renderOrder = 8
   poles.frustumCulled = false
   scene.add(poles)

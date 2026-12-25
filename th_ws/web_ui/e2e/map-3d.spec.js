@@ -104,6 +104,17 @@ for (const [width, height, name] of [[1280, 720, 'landscape'], [960, 1280, 'port
     await expect(id(page, '')).toBeHidden()
 
     expect(red(await colour(page, 4.25, 3, 1.5))).toBe(true) // 塔の手前の面
+    // 開いたときから、全部のピンと機体が枠の中で、ボタンの下にも入らない。ピンは柱で床につながる
+    const whole = await view(page).boundingBox()
+    const bar = await id(page, '-reset-view').boundingBox()
+    for (const p of ['p1', 'h1']) {
+      const b = await page.getByTestId(`s21-map-3d-pin-${p}`).boundingBox()
+      expect(b.x).toBeGreaterThan(whole.x)
+      expect(b.x + b.width).toBeLessThan(whole.x + whole.width)
+      expect(b.y).toBeGreaterThan(whole.y)
+      expect(b.y + b.height).toBeLessThan(bar.y)
+    }
+    expect(Math.max(...await colour(page, 6, 1, 0.3))).toBeLessThan(150)
     const low = await at(page, 4.25, 3, 0.1)
     const high = await at(page, 4.25, 3, 1.9)
     expect(high[1]).toBeLessThan(low[1] - 20)

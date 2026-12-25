@@ -235,3 +235,17 @@ export function zoomView(view, factor) {
     ppm: Math.min(1000, Math.max(2, view.ppm * factor)),
   }
 }
+
+// 点（床の上の [x, y]）と、その上の壁の高さまでが、枠の余白 inset の内側に入る見え方（「全体表示」）
+export function fitView(points, w, h, { rotDeg = 0, inset = { l: 0, r: 0, t: 0, b: 0 }, maxPpm = Infinity } = {}) {
+  const unit = startView({ x: 0, y: 0, ppm: 1, rotDeg })
+  const seen = points.flatMap(([x, y]) => [0, WALL_H].map((z) => projectPoint(unit, 0, 0, x, y, z)))
+  if (!seen.length) return null
+  const [xs, ys] = [seen.map((p) => p[0]), seen.map((p) => p[1])]
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  const [iw, ih] = [Math.max(1, w - inset.l - inset.r), Math.max(1, h - inset.t - inset.b)]
+  const ppm = Math.min(iw / Math.max(x1 - x0, 1e-6), ih / Math.max(y1 - y0, 1e-6), maxPpm)
+  const toX = inset.l + iw / 2 - w / 2
+  const toY = inset.t + ih / 2 - h / 2
+  return panView({ ...unit, ppm }, toX - (ppm * (x0 + x1)) / 2, toY - (ppm * (y0 + y1)) / 2)
+}

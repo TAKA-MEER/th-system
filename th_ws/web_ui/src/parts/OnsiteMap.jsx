@@ -73,7 +73,7 @@ import {
 import { placeName, NAME_FONT_PX } from './mapNames.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
 import { canShow3d } from './map3dData.js'
-import { HEIGHT_MAX, startView } from './map3dShape.js'
+import { HEIGHT_MAX, fitView, startView } from './map3dShape.js'
 import './mapTools.css'
 import { pinName, hasOwnName } from './pinName.js'
 import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE, RADAR_SELECTED } from '../i18n/screens.js'
@@ -730,9 +730,18 @@ export default function OnsiteMap({
       return
     }
     if (!can3d || flatOnly || !cam) return
-    setOpen3dView(startView({ x: cam.x, y: cam.y, ppm: cam.ppm * displayK, rotDeg }))
-    const f = fit()
-    setFit3dView(f ? startView({ x: f.x, y: f.y, ppm: f.ppm * displayK, rotDeg }) : null)
+    // 「全体表示」は、斜めから見て使う所が全部入る大きさ（端のボタンと名前の分を空ける）
+    const [w3, h3] = [vbW * displayK, vbH * displayK]
+    const bars = avoid.filter(([, y]) => y > 0.5).map(([, y]) => y)
+    const whole = fitView(usePoints.map((p) => [p.x, p.y]), w3, h3, {
+      rotDeg,
+      maxPpm: fit().ppm * displayK,
+      inset: { l: 60, r: 60, t: 70, b: (bars.length ? (1 - Math.min(...bars)) * h3 : 0) + 24 },
+    })
+    setFit3dView(whole)
+    // 指で動かした・機体を追っているときは、いま見ている所から始める
+    setOpen3dView((!manual && !follow && whole)
+      || startView({ x: cam.x, y: cam.y, ppm: cam.ppm * displayK, rotDeg }))
     setCut3d(HEIGHT_MAX)
     setShow3d(true)
     onSelectPin?.(null)

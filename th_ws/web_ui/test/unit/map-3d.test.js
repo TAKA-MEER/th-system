@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import { canShow3d, unpackVoxels } from '../../src/parts/map3dData.js'
 import {
-  HEIGHT_MAX, HEIGHT_MIN, panView, projectPoint, startView, turnView, voxelFaces, wallFaces, zoomView,
+  HEIGHT_MAX, HEIGHT_MIN, fitView, panView, projectPoint, startView, turnView, voxelFaces, wallFaces, zoomView,
 } from '../../src/parts/map3dShape.js'
 
 const RES = 0.05
@@ -167,4 +167,21 @@ test('回す・拡大する。真横・真上を越えず、中央は動かな�
   for (const u of [t, zoomView(v, 2)]) near(projectPoint(u, W, H, 2, 3, 0)[0], W / 2)
   assert.equal(zoomView(v, 2).ppm, 100)
   assert.ok(zoomView(v, 1e6).ppm <= 1000 && zoomView(v, 1e-6).ppm >= 2)
+})
+
+test('「全体表示」は、斜めにしても使う所が余白の内側に入る', () => {
+  const pts = [[0, 0], [8, 1], [3, 6], [-2, 4]]
+  const inset = { l: 60, r: 60, t: 70, b: 120 }
+  for (const rotDeg of [0, 90, 210]) {
+    const v = fitView(pts, W, H, { rotDeg, inset })
+    const p = pts.flatMap(([x, y]) => [projectPoint(v, W, H, x, y, 0), projectPoint(v, W, H, x, y, 0.8)])
+    const [xs, ys] = [p.map((q) => q[0]), p.map((q) => q[1])]
+    const e = 1e-6
+    assert.ok(Math.min(...xs) >= 60 - e && Math.max(...xs) <= W - 60 + e && Math.min(...ys) >= 70 - e && Math.max(...ys) <= H - 120 + e)
+    // どちらかの向きは、いっぱいに使う
+    assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - (W - 120)) < e || Math.abs(Math.max(...ys) - Math.min(...ys) - (H - 190)) < e)
+  }
+  const one = fitView([[2, 3]], W, H, { maxPpm: 80 })
+  assert.equal(one.ppm, 80) // 1 点だけでも、寄りすぎない
+  assert.equal(fitView([], W, H), null)
 })
