@@ -1,0 +1,77 @@
+# デプスカメラの詳細設計
+
+仕様は [Spec-safety.md](../spec/Spec-safety.md) §2.6・[Spec-onsite.md](../spec/Spec-onsite.md) §4.0.4。
+作業の一覧は [ImplementationPlan.md](../ImplementationPlan.md) §6「デプスカメラ」。いまは DC-1 だけを書いてある。
+
+## 1. DC-1 シミュレーションの深度カメラ
+
+`gazebo.launch.py` の引数で足す。**既定（`depth_camera:=false`）では、URDF・トピック・ノードを今までと変えない**
+（故障注入の試験と fk-system の sim が同じ launch を使うため）。
+
+| 引数 | 既定 | 意味 |
+| --- | --- | --- |
+| `depth_camera` | `false` | 深度カメラを載せ、LiDAR の高さを実機に合わせる（§1.2） |
+| `link_delay` | `auto` | 無線の遅れを入れるか。`auto` は `depth_camera` と同じ |
+| `scan_delay_ms` ／ `cmd_delay_ms` ／ `depth_delay_ms` | 85 ／ 150 ／ 34 | §2 |
+| `depth_drop_rate` | 0.0 | 深度の 1 枚が届かない割合（0〜1）。`ros2 param set /sim_link_delay depth_drop_rate 1.0` で走行中に途絶させられる |
+| `depth_hole_ratio` | 0.0 | 深度の画素が測れない（0 になる）割合 |
+| `depth_tilt_err_deg` | 0.0 | TF は変えずにカメラだけ上へ傾ける角度。床の誤検知を試すため（[usage §2.2](../depth-camera-usage.md) の 1.5・2.5・4.4） |
+
+### 1.1 トピック
+
+| Gazebo 側（sim だけ） | 利用側 | 型 |
+| --- | --- | --- |
+| `/sim/depth/image` | `/depth_camera/depth` | `Image`。**16UC1・mm・0 は測れない**（実機の送信と同じ形。Gazebo は 32FC1・m） |
+| `/sim/depth/color` | `/depth_camera/color` | `Image`（rgb8） |
+| `/sim/depth/camera_info` | `/depth_camera/camera_info` | `CameraInfo` |
+| `/sim/scan` | `/scan` | `LaserScan`。`link_delay` のときだけ間に挟む |
+| `/sim/cmd_vel` | （元は `/cmd_vel`） | `Twist`。`link_delay` のときだけ、駆動プラグインがこちらを読む |
+
+- 212×120・15 fps。`header.stamp` は**撮った・測った時刻のまま**（遅れて届くので、使う側は stamp の時刻の TF を引く）。
+- `sim_link_delay`（`th_perception`）は `/cmd_vel` を**購読するだけ**。「`/cmd_vel` に出すのは `obstacle_limiter` だけ」の決まりは変わらない。
+
+### 1.2 取り付けと高さ
+
+| 項目 | `depth_camera:=true` | 既定 |
+| --- | --- | --- |
+| 床から `base_link` | 0.10 m（箱の半分。床に接する） | TF 上 0.0391 m（実際の床との差が約 6 cm ある） |
+| LiDAR の床からの高さ | **0.32 m**（実機と同じ） | 約 0.22 m（0.18 m の箱の上を通るが、実機とは違う） |
+| カメラ | 前面中央 x 0.25 m・床から 0.57 m・上向き 15.2°・縦向き | なし |
+
+フレームは `depth_link`（機体の向きに見上げを足したもの）と `depth_optical_frame`（z 前・x 右・y 下。画像の `frame_id`）。
+
+### 1.3 場面
+
+`scenario:=depth_obstacles`（`depth_obstacles.world`。10×8 m）。動く人・障害物は出さない。
+
+| 物 | 高さ | ねらい |
+| --- | --- | --- |
+| 机（脚 4 本） | 天板 0.70 m | 脚だけ LiDAR に写る |
+| 壁からの張り出し（脚なし） | 0.90 m | LiDAR に何も写らない |
+| 低い箱 | 0.18 m | LiDAR の面より下 |
+| とても低い板 | 0.05 m | **障害物にしてはいけない**（10 cm 未満） |
+| 高い梁 | 下端 2.30 m | **障害物にしてはいけない**（2.0 m 超） |
+
+### 1.4 画面の無い環境
+
+カメラは描画が要る。**`DISPLAY` が無いと深度のトピックが 1 つも出ず、エラーも出ない**ので、launch が起動時に `DISPLAY` を確かめて止める。
+画面が無ければ `xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch …` で起動する（イメージに `xvfb`・`xauth` を足す）。
+
+## 2. 遅れの値と根拠
+
+| 経路 | 値 | 根拠 |
+| --- | --- | --- |
+| LiDAR → PC | **85 ms** | **ユーザーの記憶（2026-12-25）。使える実測が無い。**2026-08-20 の `meas06` の約 7 秒は、ラズパイの時計ずれを含む |
+| PC → 車輪 | **150 ms** | 記録と記憶が一致。[安全性の検証結果](../../安全性の検証結果.md) §1.3 の「約 0.15 秒」。元の `brake_1111.csv` では、指令が 0 になってから車輪の減速が PC に届くまで 154〜208 ms（6 回）。車輪の速度は 100 ms ごとにしか届かないので、最大 100 ms の待ちを含む |
+| 車輪・IMU → PC | 入れない | 上の値が戻りも含むため。別に足すと二重になる |
+| 深度 → PC | **34 ms** | 1/4 の画像の実測の最大（中央 4・95% 6 ms。[premises §6](../depth-camera-premises.md)）。**無線の分だけで、撮影とカメラの処理は未測定** |
+
+遅れは一定の値。`*_jitter_ms`（既定 0）でばらつきを足せる。順番は入れ替えない。
+時間は壁時計で数える（sim の時計は刻みが粗い）ので、sim が実時間より遅いと、sim の時間では遅れが短くなる。
+
+## 3. DC-1 の合格条件
+
+1. 既定の起動で、URDF の展開結果と起動するノードが変わらない。
+2. `scenario:=depth_obstacles` で、深度から戻した点が天板・張り出し・箱の実際の位置と 5 cm 以内で合い、同じ物が `/scan` には出ない（机は脚だけ）。
+3. `/scan`・深度の届く遅れと、指令から動き出すまでの遅れが §2 の値どおり。
+4. `depth_drop_rate` を 1.0 にすると深度だけが止まり、0 に戻すと再び届く。

@@ -46,6 +46,7 @@
 | [DetailedDesign-measure.md](DetailedDesign-measure.md) | **測定機能（fk-system）とのやり取り**（通り道・名前・型。2026-11-04。案） | 自律測定・お立会試験の測定の担当／fk-system |
 | [DetailedDesign-maintenance.md](DetailedDesign-maintenance.md) | 始業点検・校正・故障診断 | 保守の担当 |
 | [DetailedDesign-webui.md](DetailedDesign-webui.md) | 15 画面 | UI の担当 |
+| [DetailedDesign-depthcamera.md](DetailedDesign-depthcamera.md) | **デプスカメラ**（DC-1〜DC-8。シミュレーションの深度カメラと無線の遅れ） | デプスカメラの担当 |
 | [DetailedDesign-hardware.md](DetailedDesign-hardware.md) | **機器構成・ESP32 フレーム・手配** | **部品を買う前／ファームを触る前に必読** |
 | [DetailedDesign-reuse.md](DetailedDesign-reuse.md) | **既存資産の去就** | **既存コードを消す前に必読** |
 | [DetailedDesign-open.md](DetailedDesign-open.md) | 未確定・申し送り・レビュー指摘管理表 | 全員 |
