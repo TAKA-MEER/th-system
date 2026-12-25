@@ -49,6 +49,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_color_core
     test/test_depth_color_core.py
     TIMEOUT 120)
+  ament_add_pytest_test(test_depth_voxels_core
+    test/test_depth_voxels_core.py
+    TIMEOUT 120)
   ament_add_pytest_test(test_depth_map_node
     test/test_depth_map_node.py
     TIMEOUT 120)

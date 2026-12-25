@@ -28,7 +28,7 @@ from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
 from std_msgs.msg import Float32, String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
-from th_system_msgs.msg import MapPicture, MapSessionStatus, PersonTargets, VenueMapInfo
+from th_system_msgs.msg import MapPicture, MapSessionStatus, MapVoxels, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
 _DIR = os.path.dirname(__file__)
@@ -336,3 +336,31 @@ class TestDepthMap(unittest.TestCase):
         self.assertTrue(self._set_height(2.0).successful)
         self.assertEqual(len(self._cloud()[0]), len(low))
         self.assertEqual(self.height, [2.0, 3.0, 2.0])
+
+    def test_8_voxels_for_the_3d_view(self):
+        # 見せる点は記録した全部（機体の高さで切らない）。受け手がいる間だけ送る（DC-10）
+        got = []
+        self.at = (1., 2.)
+        self._status('i8', 'MAPPING')
+        sub = self.n.create_subscription(MapVoxels, '/depth_map/voxels', lambda m: got.append((time.monotonic(), m)), _LATCHED)
+        self._see([TABLE, BEAM], sec=4.)
+        self._spin(3.5)
+        m = got[-1][1]
+        self.assertEqual(m.count, self.st[-1]['recorded'])
+        self.assertAlmostEqual(m.resolution, .05, places=5)
+        raw = zlib.decompress(bytes(m.data))
+        self.assertEqual(len(raw), 9 * m.count)
+        p = (np.frombuffer(raw[:6 * m.count], '<i2').reshape(3, -1).T + .5) * m.resolution
+        self.assertGreater((p[:, 2] > 2.2).sum(), 10)            # 梁（機体の高さ 2.0 m より上）
+        low = self._cloud()[0]
+        self.assertLess(np.abs(np.sort(p[p[:, 2] < 2.], axis=0) - np.sort(low, axis=0)).max(), 1e-3)
+        c = np.frombuffer(raw[6 * m.count:], np.uint8).reshape(3, -1).T
+        self.assertIn([200, 100, 50], c.tolist())
+        n = len(got)
+        self._spin(12.)                                          # 変わらなくても 10 秒ごと
+        self.assertEqual(len(got), n + 1)
+        self.assertTrue(all(b[0] - a[0] > 2.5 for a, b in zip(got[1:], got[2:])))
+        self._status('i8', 'UNLOADED')                               # 地図を閉じたら空
+        self._spin(1.5)
+        self.assertEqual((got[-1][1].count, len(got[-1][1].data)), (0, 0))
+        self.n.destroy_subscription(sub)
