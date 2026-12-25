@@ -115,6 +115,23 @@
     args:
       id: W-1
   spec_ref: SM-3.1.1-03
+# C-17: 自律走行中にデプスカメラの映像が途絶えた（sys.depth_camera_lost。
+# Spec-modes.md SM-3.1.1-20・DetailedDesign-depthcamera.md §8）。C-16 と同じく
+# モードを保ったまま PAUSE に落とし、W-1 を開く。自律走行中（MANUAL・
+# TEACH_MANUAL を除く走行中）と BLOCKED だけ depth_loss_stops_mode が通す。
+- id: C-17
+  layer: 0
+  mode: '*'
+  state: '*'
+  event: sys.depth_camera_lost
+  guard: depth_loss_stops_mode
+  to_mode: '='
+  to_state: PAUSE
+  effects:
+  - name: open_window
+    args:
+      id: W-1
+  spec_ref: SM-3.1.1-20
 - id: C-06a
   layer: 0
   mode: '*'

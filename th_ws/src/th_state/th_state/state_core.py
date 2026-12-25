@@ -166,6 +166,15 @@ def is_driving(mode: str, state: str, attrs: Dict[str, dict],
     return False
 
 
+def is_autonomous_driving(mode: str, state: str, attrs: Dict[str, dict]) -> bool:
+    """自律走行中（デプスカメラ途絶で PAUSE に落とす対象。SM-3.1.1-20）。
+    走行中から MANUAL・TEACH_MANUAL を除いたもの。BLOCKED は空けば自分で
+    走り出すので含める。"""
+    if is_driving(mode, state, attrs) and mode not in ("MANUAL", "TEACH_MANUAL"):
+        return True
+    return state == "BLOCKED"
+
+
 def is_manual_run(mode: str, state: str) -> bool:
     """手動走行の RUN かどうか（#43）。MANUAL の RUN はスティック操作そのもので、
     ジョグ介入（jog_active）の対象ではないため、別の参照点としてここに置く。"""
