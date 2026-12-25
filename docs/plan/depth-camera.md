@@ -14,6 +14,8 @@
 - **ROS 2 で PC へ送れる**（2026-12-23）。そのままの 848×480・30fps は無線の上限（約 95 Mbps）で頭打ちになり 14.5fps しか出ない。**縦横 1/4（212×120）なら 30fps・12 Mbps・遅れ 4 ms（95% で 6 ms）**で、ラズパイの CPU も 1 コアの 11% で済む（[premises §6](depth-camera-premises.md)）。
 - **未解決は 1 つ**: **ストリームを止めた後に約 1 分カメラが応答しない**。電源を直しても残ったので、ラズパイのカーネルの UVC ドライバとの相性と見ている（[premises §5](depth-camera-premises.md)）。
 
+- **使い方の案（2026-12-25）**: つながっているときだけ、LiDAR に写らない障害物の検知に使う。自己位置推定は LiDAR だけ。座標を合わせた 3D の障害物地図を別に持つ。**手元のデータでは作れる見込みが高い**が、走行中の重なりと色は未確認。**決めることが 4 つ残っている**（[usage §4](depth-camera-usage.md)）。
+
 ## 確かめたこと
 
 | 日付 | つなぎ先 | 結果 |
@@ -42,12 +44,14 @@
 2. 「止めた後に応答しない」は電源を直しても残ったので、SDK を RSUSB（カーネルのドライバを使わない方式）でビルドし直し、止めて流し直しても固まらないかを確かめる。
 3. ~~ROS 2 で PC へ送れるか~~（2026-12-23 に確認。1/4 に間引けば 30fps で送れる）。製品にするなら、送る形（間引いた深度か、ラズパイで障害物の点だけにするか）と、LiDAR・制御と同じ無線を分け合ったときの影響を決める。公式の `realsense2_camera` はラズパイに入っていない（インターネットに出られないので PC で deb を落として展開する必要がある）。
 4. 近づいて視野から外れた障害物を覚えておく作り（Nav2 の障害物マップに書き込む）と、天井を捨てる高さの上限を決める。
-5. 組み込むと決めたら spec（`O-d18`・Spec-safety）を直す。
+5. 走りながら深度・カラー・LiDAR を同時に記録する（[usage §5](depth-camera-usage.md)）。
+6. [usage §4](depth-camera-usage.md) が決まったら spec（`O-d18`・Spec-safety）を直す。
 
 ## 詳細ファイル
 
 | ファイル | 中身 |
 | --- | --- |
 | [depth-camera-premises.md](depth-camera-premises.md) | カメラの仕様・実測の詳細・ラズパイでの動かし方・既知の問題 |
+| [depth-camera-usage.md](depth-camera-usage.md) | 使い方の案・手元のデータで測った見込み・決めること |
 | [depth-camera-mounting.md](depth-camera-mounting.md) | 取り付け位置の考え方と計算・残る死角 |
 | [`th_ws/scripts/depth_camera/`](../../th_ws/scripts/depth_camera/) | 確認に使ったスクリプト（`probe.py`・`side_view.py`・ROS 2 の送受信 `ros_pub.py`・`ros_sub.py`） |
