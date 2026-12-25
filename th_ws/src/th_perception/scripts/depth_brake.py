@@ -9,6 +9,7 @@
 - /safety/limiter_status           (th_system_msgs/LimiterStatus)
 - /system/state                    (th_system_msgs/SystemState)
 - /person/targets                  (th_system_msgs/PersonTargets)
+- /robot/height                    (std_msgs/Float32, transient_local)
 
 配信:
 - /depth_camera/brake              (std_msgs/String, JSON)
@@ -37,12 +38,12 @@ from rclpy.qos import (
 )
 from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2
-from std_msgs.msg import String
+from std_msgs.msg import Float32, String
 from tf2_ros import Buffer, ExtrapolationException, TransformException, TransformListener
 from th_system_msgs.msg import LimiterStatus, PersonTargets, SystemState
 
 from th_perception.depth_brake_core import BrakeJudge, BrakeParams, EventLog, _json_safe
-from th_perception.depth_map_core import VoxelMap
+from th_perception.depth_map_core import VoxelMap, height_problem, within_height
 from th_perception.depth_obstacle_core import DepthObstacleExtractor, DepthObstacleParams
 
 _ODOM_FRAME = 'odom'
@@ -151,6 +152,7 @@ class DepthBrakeNode(Node):
         self.declare_parameter('depth_map_person_radius_m', 0.0)
         self.declare_parameter('depth_map_rate_hz', 5.0)
         self.declare_parameter('depth_max_height_m', 2.0)
+        self.declare_parameter('depth_map_max_height_m', 4.0)
         self.declare_parameter('depth_max_range_m', 3.0)
         self.declare_parameter('depth_min_height_m', 0.1)
         self.declare_parameter('depth_stale_ms', 500)
@@ -172,7 +174,8 @@ class DepthBrakeNode(Node):
         confirm_frames = int(gp('depth_map_confirm_frames').value)
         person_radius = float(gp('depth_map_person_radius_m').value)
         rate_hz = float(gp('depth_map_rate_hz').value)
-        max_height = float(gp('depth_max_height_m').value)
+        robot_height = float(gp('depth_max_height_m').value)
+        map_max_height = float(gp('depth_map_max_height_m').value)
         max_range = float(gp('depth_max_range_m').value)
         min_height = float(gp('depth_min_height_m').value)
         stale_ms = int(gp('depth_stale_ms').value)
@@ -191,6 +194,17 @@ class DepthBrakeNode(Node):
             person_radius = 0.0
         self._person_radius_m = person_radius
         self._stale_s = max(0, stale_ms) / 1000.0
+        self._warned_height = False
+        reason = height_problem(robot_height, min_height, map_max_height)
+        if reason:
+            self.get_logger().warn(
+                f'depth_max_height_m={robot_height} は使えません（{reason}）。'
+                f'{map_max_height} を使います')
+            robot_height = map_max_height
+            self._warned_height = True
+        self._min_height_m = min_height
+        self._map_max_height_m = map_max_height
+        self._robot_height = robot_height
 
         self._brake_params = BrakeParams(
             floor_m=floor,
@@ -214,7 +228,7 @@ class DepthBrakeNode(Node):
         )
         self._obs_params = DepthObstacleParams(
             min_height=min_height,
-            max_height=max_height,
+            max_height=map_max_height,
             max_range=max_range,
             voxel=voxel,
             tilt_fallback_deg=tilt_fallback,
@@ -309,6 +323,8 @@ class DepthBrakeNode(Node):
             SystemState, '/system/state', self._cb_state, latched_qos)
         self._sub_persons = self.create_subscription(
             PersonTargets, '/person/targets', self._cb_persons, person_qos)
+        self._sub_height = self.create_subscription(
+            Float32, '/robot/height', self._cb_height, latched_qos)
 
         # 周期タイマー（sim の時計は粗いため STEADY_TIME を使う）
         self._steer_clock = Clock(clock_type=ClockType.STEADY_TIME)
@@ -320,6 +336,22 @@ class DepthBrakeNode(Node):
             _JUDGE_PERIOD_S, self._cb_judge_tick, clock=self._steer_clock)
 
     # ── 入力 ─────────────────────────────────────────────
+    def _cb_height(self, msg: Float32) -> None:
+        try:
+            h = float(msg.data)
+            reason = height_problem(h, self._min_height_m, self._map_max_height_m)
+            if reason:
+                if not self._warned_height:
+                    self._warned_height = True
+                    self.get_logger().warn(
+                        f'/robot/height の値 {h} は使えません（{reason}）')
+                return
+            self._robot_height = h
+        except Exception as exc:
+            if not self._warned_error:
+                self._warned_error = True
+                self.get_logger().warn(f'/robot/height の処理に失敗: {exc}')
+
     def _cb_info(self, msg: CameraInfo) -> None:
         try:
             height = int(msg.height)
@@ -676,7 +708,11 @@ class DepthBrakeNode(Node):
             cmd_v = self._current_cmd(now)
             lidar = self._current_lidar(now)
             obs = self._vm.obstacles()
-            remembered_count = int(len(obs.points))
+            rem_pts = obs.points[
+                within_height(obs.points, self._robot_height, self._vm.voxel)]
+            live_pts = self._live_odom_points[
+                within_height(self._live_odom_points, self._robot_height, self._vm.voxel)]
+            remembered_count = int(len(rem_pts))
             pose = self._lookup_latest_pose()
 
             if not camera_ok or pose is None:
@@ -685,8 +721,8 @@ class DepthBrakeNode(Node):
                 rem_base = _EMPTY3.copy()
             else:
                 rot, trans = pose
-                live_base = self._to_base(self._live_odom_points, rot, trans)
-                rem_base = self._to_base(obs.points, rot, trans)
+                live_base = self._to_base(live_pts, rot, trans)
+                rem_base = self._to_base(rem_pts, rot, trans)
                 v_eff = cmd_v
 
             judgement = self._judge.update(v_eff, live_base, rem_base, lidar)

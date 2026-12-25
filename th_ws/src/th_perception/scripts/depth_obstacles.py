@@ -4,6 +4,7 @@
 購読:
 - /depth_camera/depth       (sensor_msgs/Image, 16UC1)
 - /depth_camera/camera_info (sensor_msgs/CameraInfo)
+- /robot/height             (std_msgs/Float32, transient_local)
 
 配信:
 - /depth_camera/obstacles   (sensor_msgs/PointCloud2, base_footprint, x/y/z float32)
@@ -21,15 +22,17 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import (
+    QoSDurabilityPolicy,
     QoSHistoryPolicy,
     QoSProfile,
     QoSReliabilityPolicy,
     qos_profile_sensor_data,
 )
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
-from std_msgs.msg import String
+from std_msgs.msg import Float32, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
+from th_perception.depth_map_core import height_problem
 from th_perception.depth_obstacle_core import (
     DepthObstacleExtractor,
     DepthObstacleParams,
@@ -86,17 +89,38 @@ class DepthObstacles(Node):
 
         self.declare_parameter('depth_min_height_m', 0.10)
         self.declare_parameter('depth_max_height_m', 2.0)
+        self.declare_parameter('depth_map_max_height_m', 4.0)
         self.declare_parameter('depth_max_range_m', 3.0)
         self.declare_parameter('depth_voxel_m', 0.05)
         self.declare_parameter('depth_tilt_fallback_deg', 4.5)
 
         gp = self.get_parameter
+        min_height = float(gp('depth_min_height_m').value)
+        robot_height = float(gp('depth_max_height_m').value)
+        map_max_height = float(gp('depth_map_max_height_m').value)
+        max_range = float(gp('depth_max_range_m').value)
+        voxel = float(gp('depth_voxel_m').value)
+        tilt_fallback = float(gp('depth_tilt_fallback_deg').value)
+        self._min_height = min_height
+        self._map_max_height = map_max_height
+        self._max_range = max_range
+        self._voxel = voxel
+        self._tilt_fallback = tilt_fallback
+        self._warned_height = False
+        reason = height_problem(robot_height, min_height, map_max_height)
+        if reason:
+            self.get_logger().warn(
+                f'depth_max_height_m={robot_height} は使えません（{reason}）。'
+                f'{map_max_height} を使います')
+            robot_height = map_max_height
+            self._warned_height = True
+        self._robot_height = robot_height
         self._obstacle_params = DepthObstacleParams(
-            min_height=float(gp('depth_min_height_m').value),
-            max_height=float(gp('depth_max_height_m').value),
-            max_range=float(gp('depth_max_range_m').value),
-            voxel=float(gp('depth_voxel_m').value),
-            tilt_fallback_deg=float(gp('depth_tilt_fallback_deg').value),
+            min_height=min_height,
+            max_height=robot_height,
+            max_range=max_range,
+            voxel=voxel,
+            tilt_fallback_deg=tilt_fallback,
         )
 
         # 購読は sensor_data を元に depth=1（処理が間に合わなければ古い枚を捨てる）
@@ -111,6 +135,12 @@ class DepthObstacles(Node):
             reliability=QoSReliabilityPolicy.RELIABLE,
             history=QoSHistoryPolicy.KEEP_LAST,
             depth=5,
+        )
+        height_qos = QoSProfile(
+            reliability=QoSReliabilityPolicy.RELIABLE,
+            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+            history=QoSHistoryPolicy.KEEP_LAST,
+            depth=1,
         )
 
         self._pub_obstacles = self.create_publisher(
@@ -137,6 +167,34 @@ class DepthObstacles(Node):
             CameraInfo, '/depth_camera/camera_info', self._cb_info, sub_qos)
         self._sub_depth = self.create_subscription(
             Image, '/depth_camera/depth', self._cb_depth, sub_qos)
+        self._sub_height = self.create_subscription(
+            Float32, '/robot/height', self._cb_height, height_qos)
+
+    def _cb_height(self, msg: Float32) -> None:
+        try:
+            h = float(msg.data)
+            reason = height_problem(h, self._min_height, self._map_max_height)
+            if reason:
+                if not self._warned_height:
+                    self._warned_height = True
+                    self.get_logger().warn(
+                        f'/robot/height の値 {h} は使えません（{reason}）')
+                return
+            if h == self._robot_height:
+                return
+            self._robot_height = h
+            self._obstacle_params = DepthObstacleParams(
+                min_height=self._min_height,
+                max_height=h,
+                max_range=self._max_range,
+                voxel=self._voxel,
+                tilt_fallback_deg=self._tilt_fallback,
+            )
+            self._extractor = None
+        except Exception as exc:
+            if not self._warned_error:
+                self._warned_error = True
+                self.get_logger().warn(f'/robot/height の処理に失敗: {exc}')
 
     def _cb_info(self, msg: CameraInfo) -> None:
         try:
