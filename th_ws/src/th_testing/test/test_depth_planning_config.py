@@ -127,4 +127,14 @@ def test_sim_launch_wiring():
     # 既定では静的な sim 用の設定をそのまま読む
     assert "'params_file': LaunchConfiguration('nav2_params_sim_file', default=nav2_params_sim)" in src
     assert "SetLaunchConfiguration('nav2_params_sim_file'" in src
-    assert "'depth_planning_enabled': bool(planning_on)" in src
+    # 辞書で渡した値は、ノード名つきの生成 yaml に負けて効かない（2026-12-25 に sim で判明）
+    assert "_set_depth_planning(os.path.join(GENERATED_DIR, 'depth_map.yaml'), planning_on)" in src
+    assert src.count("'depth_planning_enabled'") == 2       # 読む所と書く所だけ
+
+
+def test_sim_switch_rewrites_the_generated_value(tmp_path):
+    p = _generate(tmp_path) / 'depth_map.yaml'
+    want = _load(p)
+    want['depth_map']['ros__parameters']['depth_planning_enabled'] = True
+    _func('_set_depth_planning')(str(p), True)
+    assert _load(p) == want

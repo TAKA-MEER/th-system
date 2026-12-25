@@ -57,6 +57,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `th_description` | `ament_cmake` | URDF | 既存・維持 |
 | `th_testing` | `ament_cmake` + pytest | 全テスト | 既存・拡張 |
 | `leg_detection_bringup` ／ `multiple_sensor_person_tracking` ／ `multiple_observation_kalman_filter` | vendored | 人物追跡 | 既存・**触らない** |
+| `th_costmap_layers` | C++ | Nav2 の costmap の層 `DepthMapLayer`（3D 地図の障害物を書く。[depthcamera](DetailedDesign-depthcamera.md) §6） | 新規（2026-12-25） |
 
 **廃止するパッケージ**: `th_mode_manager` ／ `th_planning` ／ `th_calibration` ／ `th_config_manager`。
 移設先は [DetailedDesign-reuse.md](DetailedDesign-reuse.md)。

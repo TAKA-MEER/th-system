@@ -107,6 +107,15 @@ def _resolve_depth_planning(word, depth_on, registry_value) -> bool:
     return bool(registry_value) if w == 'auto' else (w == 'true')
 
 
+def _set_depth_planning(path, on):
+    """生成済みの depth_map.yaml の depth_planning_enabled を on にする。"""
+    with open(path, encoding='utf-8') as f:
+        doc = yaml.safe_load(f)
+    doc['depth_map']['ros__parameters']['depth_planning_enabled'] = bool(on)
+    with open(path, 'w', encoding='utf-8') as f:
+        yaml.safe_dump(doc, f, allow_unicode=True, sort_keys=True)
+
+
 def _check_display(env, x11_dir='/tmp/.X11-unix'):
     """深度カメラの描画に必要な DISPLAY が生きているか確認する。
 
@@ -224,6 +233,10 @@ def _scenario_setup(context, *args, **kwargs):
         depth_on,
         registry_planning,
     )
+
+    if planning_on != registry_planning:
+        # 辞書で渡すと `/**` の値になり、ノード名つきの生成 yaml に負ける。生成物の方を書き換える
+        _set_depth_planning(os.path.join(GENERATED_DIR, 'depth_map.yaml'), planning_on)
 
     scen_name = LaunchConfiguration('scenario').perform(context).strip()
     scen      = _load_scenario(scen_name) if scen_name else {}
@@ -572,8 +585,7 @@ def _scenario_setup(context, *args, **kwargs):
             executable='depth_map.py',
             name='depth_map',
             parameters=[os.path.join(GENERATED_DIR, 'depth_map.yaml'),
-                        {'venue_map_dir': LaunchConfiguration('venue_dir').perform(context),
-                         'depth_planning_enabled': bool(planning_on)}],
+                        {'venue_map_dir': LaunchConfiguration('venue_dir').perform(context)}],
             output='screen',
         ))
 

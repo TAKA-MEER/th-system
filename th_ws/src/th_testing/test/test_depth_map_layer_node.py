@@ -23,6 +23,7 @@ import yaml
 from geometry_msgs.msg import PoseStamped, TransformStamped
 from lifecycle_msgs.msg import Transition
 from lifecycle_msgs.srv import ChangeState
+from map_msgs.msg import OccupancyGridUpdate
 from nav2_msgs.action import ComputePathToPose
 from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import OccupancyGrid
@@ -70,6 +71,9 @@ class TestLayer(unittest.TestCase):
         for k in ('global', 'local'):
             n.create_subscription(OccupancyGrid, f'/{k}_costmap/costmap',
                                   lambda m, k=k: cls.g.__setitem__(k, m), _LATCHED)
+            # 局所は always_send_full_costmap が無いので、変わった所だけが届く
+            n.create_subscription(OccupancyGridUpdate, f'/{k}_costmap/costmap_updates',
+                                  lambda m, k=k: cls._patch(k, m), 10)
         cls.pm = n.create_publisher(OccupancyGrid, '/map', _LATCHED)
         cls.pc = n.create_publisher(PointCloud2, '/depth_map/obstacles', _LATCHED)
         cls.tf = TransformBroadcaster(n)
@@ -93,6 +97,15 @@ class TestLayer(unittest.TestCase):
     def tearDownClass(cls):
         cls.n.destroy_node()
         rclpy.shutdown()
+
+    @classmethod
+    def _patch(cls, k, u):
+        m = cls.g.get(k)
+        if m is None:
+            return
+        g = np.array(m.data, np.int8).reshape(m.info.height, m.info.width)
+        g[u.y:u.y + u.height, u.x:u.x + u.width] = np.array(u.data, np.int8).reshape(u.height, u.width)
+        m.data = array('b', g.tobytes())
 
     @classmethod
     def _tick(cls):
