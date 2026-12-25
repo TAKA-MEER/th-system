@@ -4,7 +4,7 @@
 // 決め方: 置ける所を格子で全部ためし、いちばん安い所を選ぶ。
 //   絶対に重ねない = hard（ヘッダ・右列・停止する・スティック・下端のボタン・相手自身）
 //   なるべく重ねない = soft（ほかのボタン）。主表示の外と、相手から遠い所も高くする。
-//   線は hard とほかのボタンの上を通さない。すぐ隣に置けたら線の代わりに三角を出す。
+//   線と三角は hard とほかのボタンの上を通さない。すぐ隣に置けたら線の代わりに三角を出す。
 
 export const HELP_GAP = 20 // 隣に置くときの、相手との間（三角の長さ）
 const STEP = 16
@@ -164,7 +164,13 @@ export function placeHelp({ size, anchor, area, main, hard, soft }) {
     let extra = 0
     if (!spot.inside) {
       const tri = spot.d <= HELP_GAP + 1 ? triangle(spot.box, anchor) : null
-      if (tri) link = { triangle: tri, line: null, crossings: 0 }
+      if (tri) {
+        // 三角も、ほかのボタンの上を通さない（底辺の中央から頂点まで）
+        const from = [(tri[0][0] + tri[1][0]) / 2, (tri[0][1] + tri[1][1]) / 2]
+        const crossings = obstacles.filter((o) => segmentHits(from, tri[2], o, LINE_CLEAR)).length
+        extra = crossings * COST_CROSS
+        link = { triangle: tri, line: null, crossings }
+      }
       else {
         const r = route(spot.box, anchor, obstacles)
         if (!r) continue
