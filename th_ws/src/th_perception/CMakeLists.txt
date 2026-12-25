@@ -20,6 +20,7 @@ install(PROGRAMS
   scripts/sim_link_delay.py
   scripts/depth_obstacles.py
   scripts/depth_map.py
+  scripts/depth_brake.py
   DESTINATION lib/${PROJECT_NAME})
 install(FILES
   scripts/gazebo_person_relay_core.py
