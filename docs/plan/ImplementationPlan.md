@@ -743,7 +743,7 @@ S-50 のトグルもそのまま。**通常運用に入る直前に対策を決�
 | --- | --- | --- |
 | DC-1 | シミュレーションに深度カメラと、天板・低い箱のある場面を足す（傾き・遅れ・欠けを入れられるように。イメージに Xvfb）。**LiDAR と駆動の無線の遅れも入れる**（2026-12-25 ユーザー指示。値は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §2） | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` は未マージ）**。物の位置は 5 cm 以内、LiDAR には机の脚だけ。結果は設計書 §3.1。sim の道具なので実機確認は要らない |
 | DC-2 | 深度から障害物を取り出す純コア（高さ・距離・傾きの補正・孤立点の除去）とノード `depth_obstacles`。結果はまだどこにも使っていない（使うのは DC-3〜DC-5） | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。値と結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §4。実機の深度では未確認 |
-| DC-3 | 3D 地図（積む・覚える・見て空いていたら消す・会場地図の補正に合わせて直す・会場地図と組で保存） | 未着手 |
+| DC-3 | 3D 地図のノード `depth_map`（積む・覚える・見て空いていたら消す・会場地図の補正に合わせて直す・会場地図と組で保存）。結果はまだ経路計画に使っていない | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。結果と残る課題は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §5.5。会場地図の補正への追従は試験だけ |
 | DC-4 | 経路計画に使う（前日の 3D 地図を含む）。**実機で確かめるまで既定で切っておく**（2026-12-25 ユーザー決定） | 未着手 |
 | DC-5 | 自動ブレーキ。**記録と警告だけ**で入れ、止める動作は実機確認の後 | 未着手 |
 | DC-6 | 途絶の扱い（自律系の一時停止と再開。Spec-modes の遷移の行を先に足す）・S-00 の表示 | 未着手 |

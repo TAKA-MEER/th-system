@@ -122,6 +122,41 @@ def test_not_seen_is_not_free(case):
     assert (off_box(p, LOW_BOX) < .06).sum() == n
 
 
+def _one_voxel(u, v, near=None):
+    """画素 (u, v) の 2 m 先に覚えたマスを 1 つ置き、向こうが見えている枚を 5 枚。near は手前の物が写る画素。"""
+    m = vm()
+    R, t = np.eye(3), np.zeros(3)
+    c = (np.floor(np.array([(u - K[2]) / K[0] * 2, (v - K[3]) / K[1] * 2, 2.]) / .05) + .5) * .05
+    m.add_confirmed(c[None])
+    d = np.full((H, W), 5000, np.uint16)
+    if near:
+        pu, pv = np.rint(c[:2] / c[2] * K[0] + K[2:]).astype(int)
+        d[pv + near[1], pu + near[0]] = 2000
+    for _ in range(5):
+        m.update(np.zeros((0, 3)), d, K, R, t)
+    return len(pts(m))
+
+
+@pytest.mark.parametrize('near', [(1, 0), (-1, 0), (0, 1), (0, -1)])
+def test_anything_left_inside_the_voxel_keeps_it(near):
+    assert _one_voxel(106, 60) == 0           # 比べる相手: 何も残っていなければ消える
+    assert _one_voxel(106, 60, near) == 1     # 中心は抜けていても、マスの端に物がある
+
+
+@pytest.mark.parametrize('side', ['left', 'right', 'top', 'bottom'])
+def test_voxel_cut_by_the_image_edge_is_kept(side):
+    # 中心は画像の中（端から 1 画素）でも、マス（1 m 先で約 5 画素）の一部は写っていない
+    ax, size = (0, W) if side in ('left', 'right') else (1, H)
+    c = np.array([.025, .025, 1.025])
+    t = np.zeros(3)                     # カメラの方を横にずらす
+    t[ax] = c[ax] - ((1 if side in ('left', 'top') else size - 2) - K[2 + ax]) / K[0] * c[2]
+    m = vm()
+    m.add_confirmed(c[None])
+    for _ in range(5):
+        m.update(np.zeros((0, 3)), np.full((H, W), 5000, np.uint16), K, np.eye(3), t)
+    assert len(pts(m)) == 1
+
+
 def test_neighbour_of_a_standing_object_is_kept():
     # 物は残っているのに、縁のマスが削れていかない
     m = see(vm(), [TABLE], 3)
@@ -153,6 +188,7 @@ def test_file_round_trip(tmp_path):
     assert np.allclose(o.points, a.points, atol=1e-4) and np.array_equal(o.rgb, a.rgb)
     assert o.stored.all() and not a.stored.any()
     assert os.listdir(tmp_path) == ['map.depth.npz']
+    assert os.stat(f).st_mode & 0o777 == 0o644      # コンテナの root 以外も写しを取れる
     see(b, [], 3)
     assert len(pts(b)) == 0
     see(b, [LOW_BOX], 3)

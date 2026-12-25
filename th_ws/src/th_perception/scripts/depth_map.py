@@ -390,8 +390,13 @@ class DepthMapNode(Node):
             return 'wait', None
         t_msg = tr.transform.translation
         q_msg = tr.transform.rotation
-        rot = _quat_to_rotation_matrix(q_msg.x, q_msg.y, q_msg.z, q_msg.w)
-        trans = np.array([t_msg.x, t_msg.y, t_msg.z], dtype=np.float64)
+        # x・y・向きだけを使い、床を z=0 とする。EKF が結ぶのは odom -> base_link で、
+        # map の z=0 は車軸の高さ。TF の z をそのまま使うと地図が 10 cm 下がる。
+        full = _quat_to_rotation_matrix(q_msg.x, q_msg.y, q_msg.z, q_msg.w)
+        yaw = math.atan2(full[1, 0], full[0, 0])
+        c, s = math.cos(yaw), math.sin(yaw)
+        rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+        trans = np.array([t_msg.x, t_msg.y, 0.0], dtype=np.float64)
         return 'ok', (rot, trans)
 
     def _try_process_frame(self, msg: Image) -> str:

@@ -584,6 +584,7 @@ class VoxelMap:
                 )
                 tmp_file.flush()
                 os.fsync(tmp_file.fileno())
+            os.chmod(tmp_path, 0o644)   # 一時ファイルは 0600。会場地図と同じく誰でも読めるようにする
             os.replace(tmp_path, target)
             tmp_path = None
         finally:

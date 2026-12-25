@@ -127,16 +127,18 @@ class TestDepthMap(unittest.TestCase):
         self.pv.publish(m)
         self._spin(.7)
 
-    def _graph(self, nodes):
+    def _graph(self, nodes, stamp=None):
         a = MarkerArray()
         for i, (x, y) in nodes.items():
             m = Marker(ns='slam_toolbox', id=i, type=Marker.SPHERE)
             m.header.frame_id = 'map'
-            m.header.stamp = self.n.get_clock().now().to_msg()
+            m.header.stamp = stamp or self.n.get_clock().now().to_msg()
             m.pose.position.x, m.pose.position.y = float(x), float(y)
             a.markers.append(m)
-        for i in range(2):          # 本物と同じく、線の印（番号が重なる）も混ざる
-            a.markers.append(Marker(ns='slam_toolbox_edges', id=i, type=Marker.LINE_LIST))
+        for i in range(3):          # 本物と同じく、線の印（番号が重なる）も混ざる
+            e = Marker(ns='slam_toolbox_edges', id=i, type=Marker.LINE_LIST)
+            e.header = a.markers[0].header
+            a.markers.append(e)
         self.pg.publish(a)
         self._spin(.3)
 
@@ -154,7 +156,7 @@ class TestDepthMap(unittest.TestCase):
             for m in (info, c, d):
                 m.header.stamp, m.header.frame_id = now, 'depth_optical_frame'
             if tf:
-                self.tf.sendTransform(self._tf('map', 'base_footprint', (*self.at, 0.)))
+                self.tf.sendTransform(self._tf('map', 'base_footprint', (*self.at, -.1)))   # 本物と同じく、map の z=0 は床ではない
             self.pi.publish(info)
             self.pc.publish(c)
             self.pd.publish(d)
@@ -185,8 +187,13 @@ class TestDepthMap(unittest.TestCase):
         here = tuple(np.array(TABLE) + [1., 2., 0.])
         self.assertGreater(len(p), 10)
         self.assertLess(off_box(p, here).max(), .07)
+        self.assertAlmostEqual(float(np.median(p[:, 2])), .67, delta=.03)   # 床から測った高さ
         self.assertTrue(np.all(c == (50, 100, 200)))      # PointCloud2 の rgb は B・G・R の順
         self._graph({0: (0., 0.), 1: (.5, 1.), 2: (1., 2.)})
+        # 地図を切り替える前の通知が遅れて届いても、補正とみなさない
+        old = self.n.get_clock().now().to_msg()
+        old.sec -= 60
+        self._graph({0: (3., 3.)}, old)
         self._graph({0: (0., .3), 1: (.5, 1.3), 2: (1., 2.3)})
         self._spin(1.3)
         p, _ = self._cloud()
