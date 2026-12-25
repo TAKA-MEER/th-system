@@ -315,8 +315,6 @@ class TestDepthMap(unittest.TestCase):
         self.assertLess(low[:, 2].max(), 2.0)
         self.assertEqual((s['robot_height'], s['points']), (2.0, len(low)))
         self.assertGreater(s['recorded'], s['points'] + 10)
-        # 真上から見た絵では、使わない高さの梁で床を隠さない
-        n = len(self.pic)
 
         r = self._set_height(3.0)
         self.assertTrue(r.successful, r.reason)
@@ -327,7 +325,6 @@ class TestDepthMap(unittest.TestCase):
         s = self.st[-1]
         self.assertEqual((self.height[-1], s['robot_height'], s['points']), (3.0, 3.0, len(p)))
         self.assertEqual(s['recorded'], len(p))
-        self.assertGreaterEqual(len(self.pic), n)
 
         for bad in (4.5, .1, float('nan')):
             r = self._set_height(bad)

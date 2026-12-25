@@ -475,6 +475,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/depth_camera/brake`** | `std_msgs/String`（JSON） | カメラだけが見つけた障害物の警告。発行者 `depth_brake` だけ。reliable。変わったときと 0.5 秒ごと。カメラが一度も見えなければ出さない（[depthcamera](DetailedDesign-depthcamera.md) §7.2） |
 | **`/depth_map/status`** | `std_msgs/String`（JSON） | 障害物の 3D 地図の状態。発行者 `depth_map` だけ。transient_local・毎秒 1 回。画面は `colored`（色の付いた床のマスの数）だけを使う（[depthcamera](DetailedDesign-depthcamera.md) §5.4・§9.2） |
 | **`/depth_map/picture`** | `MapPicture` | 真上から見たカメラの色の絵（RGBA の PNG）。発行者 `depth_map` だけ。transient_local（[depthcamera](DetailedDesign-depthcamera.md) §9.2） |
+| **`/robot/height`** | `std_msgs/Float32` | 機体の高さ [m]（障害物とみなす高さの上限。F-74）。発行者 `depth_map` だけ。transient_local・変わったときだけ。`depth_obstacles`・`depth_brake` が従う（[depthcamera](DetailedDesign-depthcamera.md) §10） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 

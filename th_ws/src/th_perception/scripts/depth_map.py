@@ -191,9 +191,20 @@ class DepthMapNode(Node):
         self._max_range_m = max_range_m
         self._planning_enabled = bool(gp('depth_planning_enabled').value)
 
+        # 積むのは記録の上限まで。使うのは機体の高さまで（運用中に変わる。F-74）
+        self._min_height_m = float(gp('depth_min_height_m').value)
+        self._map_max_height_m = float(gp('depth_map_max_height_m').value)
+        self._robot_height = float(gp('depth_max_height_m').value)
+        reason = height_problem(self._robot_height, self._min_height_m, self._map_max_height_m)
+        if reason:
+            self.get_logger().warn(
+                f'depth_max_height_m={self._robot_height} は使えません（{reason}）。'
+                f'{self._map_max_height_m} を使います')
+            self._robot_height = self._map_max_height_m
+
         self._obs_params = DepthObstacleParams(
-            min_height=float(gp('depth_min_height_m').value),
-            max_height=float(gp('depth_max_height_m').value),
+            min_height=self._min_height_m,
+            max_height=self._map_max_height_m,
             max_range=max_range_m,
             voxel=voxel_m,
             tilt_fallback_deg=float(gp('depth_tilt_fallback_deg').value),
