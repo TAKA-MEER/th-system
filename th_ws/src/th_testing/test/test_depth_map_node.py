@@ -6,9 +6,11 @@
 import json
 import os
 import sys
+import struct
 import tempfile
 import time
 import unittest
+import zlib
 from array import array
 
 os.environ.setdefault('ROS_DOMAIN_ID', '77')
@@ -24,7 +26,7 @@ from rclpy.qos import QoSDurabilityPolicy, QoSProfile
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2
 from std_msgs.msg import String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
-from th_system_msgs.msg import MapSessionStatus, PersonTargets, VenueMapInfo
+from th_system_msgs.msg import MapPicture, MapSessionStatus, PersonTargets, VenueMapInfo
 from visualization_msgs.msg import Marker, MarkerArray
 
 _DIR = os.path.dirname(__file__)
@@ -73,7 +75,8 @@ class TestDepthMap(unittest.TestCase):
     def setUpClass(cls):
         rclpy.init()
         n = cls.n = rclpy.create_node('t_depth_map')
-        cls.pts, cls.st = [], []
+        cls.pts, cls.st, cls.pic = [], [], []
+        n.create_subscription(MapPicture, '/depth_map/picture', cls.pic.append, _LATCHED)
         n.create_subscription(PointCloud2, '/depth_map/obstacles', cls.pts.append, _LATCHED)
         n.create_subscription(
             String, '/depth_map/status', lambda m: cls.st.append(json.loads(m.data)), _LATCHED)
@@ -177,11 +180,27 @@ class TestDepthMap(unittest.TestCase):
         a = np.frombuffer(bytes(m.data), np.uint8).reshape(-1, m.point_step)
         return a[:, :12].copy().view('<f4').reshape(-1, 3), a[:, 12:15]
 
+    def _colour_at(self, x, y):
+        """最後に届いた絵の、地図の (x, y) の RGBA。"""
+        m = self.pic[-1]
+        png, pos, body = bytes(m.png), 8, b''
+        while pos < len(png):
+            n, kind = struct.unpack('>I4s', png[pos:pos + 8])
+            body += png[pos + 8:pos + 8 + n] if kind == b'IDAT' else b''
+            pos += 12 + n
+        img = np.frombuffer(zlib.decompress(body), np.uint8).reshape(m.height, 1 + 4 * m.width)[:, 1:]
+        col, row = int((x - m.origin_x) // m.resolution), int((y - m.origin_y) // m.resolution)
+        if not (0 <= col < m.width and 0 <= row < m.height):
+            return (0, 0, 0, 0)
+        return tuple(img.reshape(m.height, m.width, 4)[m.height - 1 - row, col].tolist())
+
     def test_1_nothing_without_a_map(self):
         self._venue(0, '')
         self._status('i1', 'UNLOADED')
         self._see([TABLE], 1.0)
         self.assertTrue(not self.pts or self.pts[-1].width == 0)
+        self.assertTrue(not self.pic or not len(self.pic[-1].png))
+        self.assertEqual(self.st[-1]['colored'], 0)
 
     def test_2_map_save_and_correction(self):
         self.at = (1., 2.)
@@ -189,7 +208,12 @@ class TestDepthMap(unittest.TestCase):
         self._see([TABLE], .5, tf=False)
         self.assertTrue(not self.pts or self.pts[-1].width == 0, '位置が無いのに積んだ')
         self._graph({0: (0., 0.), 1: (.5, 1.), 2: (1., 2.)})
-        self._see([TABLE])
+        before = len(self.pic)
+        self._see([TABLE], 4.0)
+        self.assertLessEqual(len(self.pic) - before, 3, '絵の送りすぎ（変わっていれば 3 秒ごと）')
+        self.assertGreater(self.st[-1]['colored'], 100)
+        self.assertEqual(self._colour_at(2.5, 2.), (200, 100, 50, 255))     # 天板の手前の床
+        self.assertEqual(self._colour_at(0., 2.)[3], 0)                     # 機体の後ろは見ていない
         p, c = self._cloud()
         here = tuple(np.array(TABLE) + [1., 2., 0.])
         self.assertGreater(len(p), 10)
@@ -201,8 +225,11 @@ class TestDepthMap(unittest.TestCase):
         old = self.n.get_clock().now().to_msg()
         old.sec -= 60
         self._graph({0: (3., 3.)}, old)
+        side = max(y for y in np.arange(2., 5., .05) if self._colour_at(2.5, y)[3])  # 色の付いた端
         self._graph({0: (0., .3), 1: (.5, 1.3), 2: (1., 2.3)})
-        self._spin(1.3)
+        self._spin(4.3)
+        self.assertEqual(self._colour_at(2.5, side + .2)[3], 255)
+        self.assertEqual(self._colour_at(2.5, side + .5)[3], 0)
         p, _ = self._cloud()
         self.assertLess(off_box(p, tuple(np.array(here) + [0, .3, 0])).max(), .09)
         self.assertGreater(len(p), 10)
@@ -217,9 +244,15 @@ class TestDepthMap(unittest.TestCase):
         self._status('i2', 'UNLOADED')
         self._spin(1.3)
         self.assertEqual(self.pts[-1].width, 0)
+        self.assertEqual((len(self.pic[-1].png), self.st[-1]['colored']), (0, 0))
         self._status('i1', 'LOCALIZING')
         self._spin(1.3)
         s = self.st[-1]
+        self.assertGreater(s['colored'], 100)
+        self.assertEqual(self._colour_at(2.5, 2.3), (200, 100, 50, 255))
+        n = len(self.pic)
+        self._spin(11.5)        # 変わらなくても、後から開いた画面のために送り直す
+        self.assertIn(len(self.pic) - n, (1, 2))
         self.assertEqual((s['file'], s['mode'], s['instance_id']), ('loaded', 'LOCALIZING', 'i1'))
         self.assertGreater(s['points'], 10)
         self.assertEqual(s['stored'], s['points'])
@@ -236,12 +269,13 @@ class TestDepthMap(unittest.TestCase):
         self._status('i3', 'MAPPING')
         self._spin(1.3)
         s = self.st[-1]
-        self.assertEqual((s['file'], s['points']), ('mismatch', 0))
+        self.assertEqual((s['file'], s['points'], s['colored']), ('mismatch', 0, 0))
+        self.assertEqual(len(self.pic[-1].png), 0)
 
     def test_5_unseen_floor_frames_are_not_used(self):
         # 目の前が壁で床が見えない枚は、置く所が確かでないので使わない
         self._see([((.7, -2., 0.), (.8, 2., 2.5))], 1.5)
-        self.assertEqual(self.st[-1]['points'], 0)
+        self.assertEqual((self.st[-1]['points'], self.st[-1]['colored']), (0, 0))
 
     def test_6_things_near_person_candidates_are_added(self):
         # 人物検出の候補の多くは人ではない。机が候補になっても、天板を捨てない（2026-12-25 ユーザー決定）

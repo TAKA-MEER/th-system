@@ -473,6 +473,8 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/follow/path`** | `nav_msgs/Path`（`base_link`） | 追従で機体がたどる経路（帯の中でずらした道を含む）。発行者 `follow_runner`。レーダーの描画用。reliable, depth 1, 5 Hz（同上） |
 | **`/follow/hold`** | `FollowHold` | 追従が止まった理由と、止めている物の点。発行者 `follow_runner` だけ。reliable, depth 1（latched にしない）。`CONFIRM`／`RUN` の役の間 5 Hz、理由が変わったら待たずに出し、役から外れたら `reason=""` を 1 回出して黙る（DetailedDesign-transit §1.4.2） |
 | **`/depth_camera/brake`** | `std_msgs/String`（JSON） | カメラだけが見つけた障害物の警告。発行者 `depth_brake` だけ。reliable。変わったときと 0.5 秒ごと。カメラが一度も見えなければ出さない（[depthcamera](DetailedDesign-depthcamera.md) §7.2） |
+| **`/depth_map/status`** | `std_msgs/String`（JSON） | 障害物の 3D 地図の状態。発行者 `depth_map` だけ。transient_local・毎秒 1 回。画面は `colored`（色の付いた床のマスの数）だけを使う（[depthcamera](DetailedDesign-depthcamera.md) §5.4・§9.2） |
+| **`/depth_map/picture`** | `MapPicture` | 真上から見たカメラの色の絵（RGBA の PNG）。発行者 `depth_map` だけ。transient_local（[depthcamera](DetailedDesign-depthcamera.md) §9.2） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 
