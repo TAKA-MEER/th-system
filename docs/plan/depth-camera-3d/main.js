@@ -218,7 +218,7 @@ const robot = new THREE.Group()
 
 // ── ピンと物の名前（正立のまま。文字は DOM） ──
 const pole = new THREE.LineBasicMaterial({ color: '#1a1a1a' })
-const LABELS = [
+const LABELS = D.labels ?? [
   { x: -4.2, y: -2.8, z: 0.7, t: '待機場所', pin: '⌂' }, { x: 0.6, y: 3.2, z: 0.7, t: '盤 1', pin: '1' }, { x: 3.4, y: 0.2, z: 0.7, t: '盤 2', pin: '2' },
   { x: 0, y: -1.5, z: 0.85, t: '机（天板 0.70 m）' }, { x: 2.5, y: -3.4, z: 1.0, t: '張り出し 0.90 m' }, { x: -1.5, y: 0.5, z: 0.3, t: '低い箱 0.18 m' },
 ]
