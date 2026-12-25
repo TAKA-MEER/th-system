@@ -18,6 +18,7 @@ install(PROGRAMS
   scripts/obstacle_mover.py
   scripts/dr_spaam_lifecycle_controller.py
   scripts/sim_link_delay.py
+  scripts/depth_obstacles.py
   DESTINATION lib/${PROJECT_NAME})
 install(FILES
   scripts/gazebo_person_relay_core.py
