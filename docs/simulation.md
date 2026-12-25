@@ -177,7 +177,7 @@ th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-bui
 | `depth_delay_ms` | `34.0` | 深度画像 → PC の片道遅延 [ms] |
 | `depth_drop_rate` | `0.0` | 深度の 1 枚が届かない割合（0.0〜1.0） |
 | `depth_hole_ratio` | `0.0` | 深度画素が欠損（0）になる割合（0.0〜1.0） |
-| `depth_tilt_err_deg` | `0.0` | TF は変えずにカメラだけ上向きに傾ける角度 [deg] |
+| `depth_tilt_err_deg` | `0.0` | TF は変えずにカメラだけ傾ける角度 [deg]（正＝上へ・負＝下へ。床の誤検知を試すときは負） |
 
 各遅延の値の出どころと根拠は [DetailedDesign-depthcamera.md §2](plan/detailed/DetailedDesign-depthcamera.md#2-遅れの値と根拠) を参照。
 
@@ -186,7 +186,12 @@ th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-bui
 ```bash
 xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch th_bringup gazebo.launch.py \
   scenario:=depth_obstacles depth_camera:=true gui:=false rviz:=false
+
+# 別の端末で、位置・遅れ・途絶が設計どおりか測る（約 40 秒）
+python3 /root/th_ws/scripts/depth_camera/sim_check.py
 ```
+
+2026-12-25 より前に作ったイメージには `xvfb` が無い。`docker compose build` で作り直すか、コンテナの中で `apt-get install xvfb xauth` を行う。
 
 ---
 

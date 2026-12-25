@@ -159,11 +159,9 @@
            depth_tilt_err_deg は TF を変えずにカメラだけ上向きに傾ける。
            ================================================== -->
       <xacro:if value="$(arg depth_camera)">
-        <gazebo reference="depth_link">
+        <!-- センサの <pose> は URDF→SDF の変換で捨てられるので、向きはリンクで与える -->
+        <gazebo reference="depth_sensor_link">
           <sensor name="depth_camera" type="depth">
-            <!-- SDF の rpy は Rz・Ry・Rx の順なので、縦向き(roll=pi/2)のまま
-                 depth_link の Y 軸まわりに上向き(pitch 負)へ傾く -->
-            <pose>0 0 0 ${pi/2} ${-float('$(arg depth_tilt_err_deg)') * pi / 180.0} 0</pose>
             <always_on>1</always_on>
             <update_rate>15</update_rate>
             <camera>

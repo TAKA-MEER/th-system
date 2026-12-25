@@ -15,7 +15,7 @@
 | `scan_delay_ms` ／ `cmd_delay_ms` ／ `depth_delay_ms` | 85 ／ 150 ／ 34 | §2 |
 | `depth_drop_rate` | 0.0 | 深度の 1 枚が届かない割合（0〜1）。`ros2 param set /sim_link_delay depth_drop_rate 1.0` で走行中に途絶させられる |
 | `depth_hole_ratio` | 0.0 | 深度の画素が測れない（0 になる）割合 |
-| `depth_tilt_err_deg` | 0.0 | TF は変えずにカメラだけ上へ傾ける角度。床の誤検知を試すため（[usage §2.2](../depth-camera-usage.md) の 1.5・2.5・4.4） |
+| `depth_tilt_err_deg` | 0.0 | TF は変えずにカメラだけ傾ける角度（正＝上へ・負＝下へ）。**床の誤検知は負で起きる**（−2.5 で 3 m 先の床が +11.7 cm に見えた）。試す値は [usage §2.2](../depth-camera-usage.md) の 1.5・2.5・4.4 |
 
 ### 1.1 トピック
 
@@ -27,7 +27,8 @@
 | `/sim/scan` | `/scan` | `LaserScan`。`link_delay` のときだけ間に挟む |
 | `/sim/cmd_vel` | （元は `/cmd_vel`） | `Twist`。`link_delay` のときだけ、駆動プラグインがこちらを読む |
 
-- 212×120・15 fps。`header.stamp` は**撮った・測った時刻のまま**（遅れて届くので、使う側は stamp の時刻の TF を引く）。
+- Gazebo の `camera_info` は画像の中心が 1 画素ずれている（106.5。正しくは 105.5）。見上げの角度の 0.5° に当たるので、`sim_link_delay` が直してから出す。
+- 212×120・設定は 15 fps（開発 PC の Xvfb で実際は 13 fps）。`header.stamp` は**撮った・測った時刻のまま**（遅れて届くので、使う側は stamp の時刻の TF を引く）。
 - `sim_link_delay`（`th_perception`）は `/cmd_vel` を**購読するだけ**。「`/cmd_vel` に出すのは `obstacle_limiter` だけ」の決まりは変わらない。
 
 ### 1.2 取り付けと高さ
@@ -37,6 +38,8 @@
 | 床から `base_link` | 0.10 m（箱の半分。床に接する） | TF 上 0.0391 m（実際の床との差が約 6 cm ある） |
 | LiDAR の床からの高さ | **0.32 m**（実機と同じ） | 約 0.22 m（0.18 m の箱の上を通るが、実機とは違う） |
 | カメラ | 前面中央 x 0.25 m・床から 0.57 m・上向き 15.2°・縦向き | なし |
+
+Gazebo のセンサは専用のリンク `depth_sensor_link` に載せ、傾きの誤差もここに入れる。**センサの `<pose>` は URDF→SDF の変換で捨てられる**ので使わない。
 
 フレームは `depth_link`（機体の向きに見上げを足したもの）と `depth_optical_frame`（z 前・x 右・y 下。画像の `frame_id`）。
 
@@ -55,6 +58,7 @@
 ### 1.4 画面の無い環境
 
 カメラは描画が要る。**`DISPLAY` が無いと深度のトピックが 1 つも出ず、エラーも出ない**ので、launch が起動時に `DISPLAY` を確かめて止める。
+起動前の後始末（`prelaunch_guard`）は、自分を起動した包み側（`xvfb-run`）を止めない。
 画面が無ければ `xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch …` で起動する（イメージに `xvfb`・`xauth` を足す）。
 
 ## 2. 遅れの値と根拠
@@ -75,3 +79,14 @@
 2. `scenario:=depth_obstacles` で、深度から戻した点が天板・張り出し・箱の実際の位置と 5 cm 以内で合い、同じ物が `/scan` には出ない（机は脚だけ）。
 3. `/scan`・深度の届く遅れと、指令から動き出すまでの遅れが §2 の値どおり。
 4. `depth_drop_rate` を 1.0 にすると深度だけが止まり、0 に戻すと再び届く。
+
+### 3.1 結果（2026-12-25・開発 PC のコンテナ。`th_ws/scripts/depth_camera/sim_check.py`）
+
+| 条件 | 結果 |
+| --- | --- |
+| 1 | 展開後の URDF が変更前と一致。深度・`/sim/` のトピックと `sim_link_delay` は 0 |
+| 2 | 机の天板・張り出し・低い箱・薄い板・梁とも、近くの点が全部 5 cm 以内。`/scan` に写るのは机の脚だけ。2〜5 m 先の床の高さは 0.0 cm |
+| 3 | `/scan` 中央 91 ms・深度 37 ms。指令から車輪が動くまで 178〜206 ms（16 回。実機の記録は 154〜208 ms） |
+| 4 | 1.0 で深度 0 枚・`/scan` は続く。0.0 で再び届く |
+
+**ノイズの無い理想の深度での値**で、実物の D435 の精度ではない。

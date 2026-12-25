@@ -588,7 +588,7 @@ def generate_launch_description():
         DeclareLaunchArgument('depth_hole_ratio', default_value='0.0',
             description='深度画像の欠損画素率 (0.0〜1.0)'),
         DeclareLaunchArgument('depth_tilt_err_deg', default_value='0.0',
-            description='TF は変えずにカメラだけ上向きに傾ける誤差角 [deg]'),
+            description='TF は変えずにカメラだけ傾ける角度 [deg]（正=上・負=下）'),
     ]
 
     sim        = LaunchConfiguration('sim')

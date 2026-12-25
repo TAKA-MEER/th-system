@@ -98,12 +98,38 @@ def test_relay_node_is_wired():
         assert f"'{p}'" in seg, p
 
 
+def test_each_switch_reaches_its_own_side():
+    # 深度だけ・遅れだけの組み合わせがあるので、取り違えると片方が黙って止まる
+    src = re.sub(r'\s+', ' ', _read(_LAUNCH))
+    for want in ("'link_enabled': bool(link_on)", "'depth_enabled': bool(depth_on)",
+                 "' depth_camera:=', 'true' if depth_on else 'false'",
+                 "' link_delay:=', 'true' if link_on else 'false'",
+                 'if depth_on or link_on: actions.append(Node('):
+        assert src.count(want) == 1, want
+
+
 def test_xacro_args_default_off():
     root = ET.parse(_URDF).getroot()
     args = {a.get('name'): a.get('default') for a in root.iter(_X + 'arg')}
     assert args.get('depth_camera') == 'false'
     assert args.get('link_delay') == 'false'
     assert float(args.get('depth_tilt_err_deg')) == 0.0
+
+
+def test_sensor_direction_is_given_by_link_not_pose():
+    # URDF→SDF の変換はセンサの <pose> を捨てる（2026-12-25 に実起動で判明。横向きのままになった）
+    plug = ET.parse(os.path.join(os.path.dirname(_URDF), 'gazebo_plugins.xacro')).getroot()
+    hit = [(g.get('reference'), s) for g in plug.iter('gazebo') for s in g.iter('sensor')
+           if s.get('type') == 'depth']
+    assert len(hit) == 1
+    ref, sensor = hit[0]
+    assert ref == 'depth_sensor_link' and sensor.find('pose') is None
+    origin = {j.get('name'): j.find('origin').get('rpy')
+              for j in ET.parse(_URDF).getroot().iter('joint') if j.find('origin') is not None}
+    assert origin['depth_sensor_joint'].startswith('${pi/2} ')
+    assert 'depth_tilt_err_deg' in origin['depth_sensor_joint']
+    # 傾きの誤差は TF（光学フレーム）側へ入れない
+    assert 'tilt' not in origin['depth_joint'] + origin['depth_body_joint'] + origin['depth_optical_joint']
 
 
 # ── 場面 ────────────────────────────────────────────────
