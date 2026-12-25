@@ -9,7 +9,7 @@ const WALL_H = 0.8 // 仮（LiDAR の地図は高さを持たない）
 const SMALL_H = 0.25 // 仮（小さい点の集まり。机の脚など）
 const $ = (id) => document.getElementById(id)
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-const S = { view: '3d', color: true, walls: true, front: true, cut: 1.2, az: -0.6, el: 0.85, cx: 0, cy: 0, ppm: 60 }
+const S = { coarse: true, view: '3d', color: true, walls: true, front: true, cut: 1.2, az: -0.6, el: 0.85, cx: 0, cy: 0, ppm: 60 }
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true })
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -106,8 +106,6 @@ scene.add(wall3d, wall2d)
 // ── カメラが見た物。5 cm の箱（高さは本物）。低い順に並べ、上限より上は個数で切る ──
 const P = D.points
 const C = bytes(D.colors)
-const order = Array.from({ length: P.length / 3 }, (_, i) => i).sort((a, b) => P[a * 3 + 2] - P[b * 3 + 2])
-const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(VOXEL, VOXEL, VOXEL), new THREE.MeshLambertMaterial(), order.length)
 // 部屋の外側を向く壁の箱は、その向きを持たせておき、視点の側に来たら低くする（奥の物を隠さないため）。
 // 外側＝0.5 m 先が空きでない向き。周りがほぼ空きの物（机など）は向きを持たない
 const eye = { value: new THREE.Vector2() }
@@ -124,30 +122,64 @@ function outward(x, y) {
   const d = Math.hypot(ox, oy)
   return n >= 6 && d > 2 ? [ox / d, oy / d] : [0, 0]
 }
-const outs = new Float32Array(order.length * 2)
-boxes.geometry.setAttribute('outw', new THREE.InstancedBufferAttribute(outs, 2))
+// 外から見える面だけを 1 つの形にまとめる（箱どうしが接する面と底は描かない）。高さの上限を変えたら作り直す
+const N = P.length / 3
+const key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512
+const at = new Map()
+const outs = new Float32Array(N * 2)
+const cols = new Float32Array(N * 3)
+for (let i = 0; i < N; i += 1) {
+  at.set(key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), i)
+  if (P[i * 3 + 2] >= 3) outs.set(outward((P[i * 3] + 0.5) * VOXEL, (P[i * 3 + 1] + 0.5) * VOXEL), i * 2)
+  // 状態の色（緑・黄）と紛れないよう、鮮やかさを半分にする
+  const [r, g, b] = [C[i * 3], C[i * 3 + 1], C[i * 3 + 2]]
+  const l = 0.299 * r + 0.587 * g + 0.114 * b
+  const f = (v) => (40 + 0.84 * (l + 0.55 * (v - l))) / 255
+  const c = new THREE.Color().setRGB(f(r), f(g), f(b), THREE.SRGBColorSpace)
+  cols.set([c.r, c.g, c.b], i * 3)
+}
+const FACES = [
+  [0, 0, 1, [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]], [0, -1, 0, [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]], [0, 1, 0, [1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1]],
+  [-1, 0, 0, [0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1]], [1, 0, 0, [1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1]],
+]
+function skin(cut) {
+  const top = Math.round(cut / VOXEL) // この段より上は描かない
+  const [pos, nor, col, out, idx] = [[], [], [], [], []]
+  for (let i = 0; i < N; i += 1) {
+    const [x, y, z] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]
+    if (z >= top) continue
+    for (const [dx, dy, dz, q] of FACES) {
+      const n = at.get(key(x + dx, y + dy, z + dz))
+      // 隣も同じように消える・残るときだけ、間の面を省く
+      if (n !== undefined && z + dz < top && outs[n * 2] === outs[i * 2] && outs[n * 2 + 1] === outs[i * 2 + 1]) continue
+      const v = pos.length / 3
+      for (let k = 0; k < 12; k += 3) {
+        pos.push((x + q[k]) * VOXEL, (y + q[k + 1]) * VOXEL, (z + q[k + 2]) * VOXEL)
+        nor.push(dx, dy, dz)
+        col.push(cols[i * 3], cols[i * 3 + 1], cols[i * 3 + 2])
+        out.push(outs[i * 2], outs[i * 2 + 1])
+      }
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setAttribute('outw', new THREE.Float32BufferAttribute(out, 2))
+  g.setIndex(idx)
+  return g
+}
+const boxes = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }))
+boxes.frustumCulled = false
 boxes.material.onBeforeCompile = (sh) => {
   sh.uniforms.eye = eye
   sh.vertexShader = `attribute vec2 outw;\nuniform vec2 eye;\n${sh.vertexShader}`.replace('#include <begin_vertex>',
     `#include <begin_vertex>
-    if (dot(outw, eye) > 0.25 && instanceMatrix[3].z > 0.15) transformed *= 0.0;`)
+    if (dot(outw, eye) > 0.25) transformed *= 0.0;`)
 }
-{
-  const t = new THREE.Matrix4()
-  const c = new THREE.Color()
-  order.forEach((i, k) => {
-    t.setPosition((P[i * 3] + 0.5) * VOXEL, (P[i * 3 + 1] + 0.5) * VOXEL, (P[i * 3 + 2] + 0.5) * VOXEL)
-    boxes.setMatrixAt(k, t)
-    outs.set(outward((P[i * 3] + 0.5) * VOXEL, (P[i * 3 + 1] + 0.5) * VOXEL), k * 2)
-    // 状態の色（緑・黄）と紛れないよう、鮮やかさを半分にする
-    const [r, g, b] = [C[i * 3], C[i * 3 + 1], C[i * 3 + 2]]
-    const l = 0.299 * r + 0.587 * g + 0.114 * b
-    const f = (v) => (40 + 0.84 * (l + 0.55 * (v - l))) / 255
-    boxes.setColorAt(k, c.setRGB(f(r), f(g), f(b), THREE.SRGBColorSpace))
-  })
-  boxes.frustumCulled = false
-  scene.add(boxes)
-}
+scene.add(boxes)
+let skinned = 0
 
 // ── 経路（見本では sim で通った跡）・機体 ──
 function ribbon(pts, w, z) {
@@ -202,6 +234,14 @@ scene.add(poles)
 // ── 描画（動いたときだけ） ──
 let asked = false
 let size = [0, 0]
+let moving = false // 動かしている間は粗く描き、止まって 0.2 秒たったら細かく描き直す
+let settle = 0
+function move() {
+  moving = true
+  clearTimeout(settle)
+  settle = setTimeout(() => { moving = false; draw() }, 200)
+  draw()
+}
 const times = []
 function draw() {
   if (asked) return
@@ -212,6 +252,8 @@ function render(now) {
   asked = false
   const flat = S.view === '2d'
   const [w, h] = [$('wrap').clientWidth, $('wrap').clientHeight]
+  const ratio = Math.min(window.devicePixelRatio, moving && S.coarse ? 1 : 2)
+  if (ratio !== renderer.getPixelRatio()) { renderer.setPixelRatio(ratio); size = [0, 0] }
   if (size[0] !== w || size[1] !== h) { size = [w, h]; renderer.setSize(w, h, false) } // 変えるたびに絵が消えるので、変わったときだけ
   Object.assign(cam, { left: -w / 2 / S.ppm, right: w / 2 / S.ppm, top: h / 2 / S.ppm, bottom: -h / 2 / S.ppm })
   const el = flat ? Math.PI / 2 - 1e-4 : S.el
@@ -226,18 +268,22 @@ function render(now) {
   boxes.visible = !flat
   poles.visible = !flat
   if (floorColor) floorColor.visible = S.color
-  let n = 0
-  while (n < order.length && (P[order[n] * 3 + 2] + 1) * VOXEL <= S.cut + 1e-6) n += 1
-  boxes.count = n
+  if (skinned !== S.cut) { boxes.geometry.dispose(); boxes.geometry = skin(S.cut); skinned = S.cut }
   renderer.render(scene, cam)
   for (const l of LABELS) {
     const v = new THREE.Vector3(l.x, l.y, flat ? 0 : l.z).project(cam)
     l.el.style.transform = `translate(-50%,-50%) translate(${(v.x + 1) * w / 2}px,${(1 - v.y) * h / 2}px)`
     l.el.style.display = l.pin || (!flat && S.notes) ? '' : 'none'
   }
+  // 続けて動いている間だけ数える（0.15 秒より長く空いたら、止まっていたと見て数え直す）
+  if (!moving || now - times.at(-1) > 150) times.length = 0
   times.push(now)
-  while (times.length > 2 && now - times[0] > 1000) times.shift()
-  if (times.length > 5) $('fps').textContent = `描画 毎秒 ${Math.round((times.length - 1) * 1000 / (now - times[0]))} 枚`
+  while (now - times[0] > 1000) times.shift()
+  if (times.length > 10) {
+    let worst = 0
+    for (let i = 1; i < times.length; i += 1) worst = Math.max(worst, times[i] - times[i - 1])
+    $('fps').textContent = `描画 毎秒 ${Math.round((times.length - 1) * 1000 / (now - times[0]))} 枚（最も遅い 1 枚 ${Math.round(worst)} ミリ秒）`
+  }
 }
 
 // ── 指・マウス: 1 本＝回す（平面では動かす）、2 本＝動かす・拡大、右ドラッグ＝動かす、ホイール＝拡大 ──
@@ -269,9 +315,9 @@ el.addEventListener('pointermove', (e) => {
     S.el = Math.min(1.5, Math.max(0.35, S.el + dy * 0.006))
   }
   ptr.set(e.pointerId, [e.clientX, e.clientY])
-  draw()
+  move()
 })
-el.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12); draw() }, { passive: false })
+el.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12); move() }, { passive: false })
 
 // ── 切り替え ──
 function reset() {
@@ -284,14 +330,14 @@ function reset() {
 }
 function sync() {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === S.view)
-  for (const k of ['color', 'walls', 'front', 'notes']) $(k).setAttribute('aria-pressed', !!S[k])
+  for (const k of ['color', 'walls', 'front', 'notes', 'coarse']) $(k).setAttribute('aria-pressed', !!S[k])
   for (const e of document.querySelectorAll('.only3d')) e.style.visibility = S.view === '3d' ? '' : 'hidden'
   $('cutv').textContent = `${S.cut.toFixed(1)} m`
   draw()
 }
 S.notes = true
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { S.view = b.dataset.view; reset(); sync() }
-for (const k of ['color', 'walls', 'front', 'notes']) $(k).onclick = () => { S[k] = !S[k]; sync() }
+for (const k of ['color', 'walls', 'front', 'notes', 'coarse']) $(k).onclick = () => { S[k] = !S[k]; sync() }
 $('cut').oninput = (e) => { S.cut = Number(e.target.value); sync() }
 $('fit').onclick = () => { reset(); draw() }
 $('spin').onclick = () => { // 1 周まわして、なめらかさを見る
@@ -299,7 +345,7 @@ $('spin').onclick = () => { // 1 周まわして、なめらかさを見る
   const step = () => {
     const k = Math.min(1, (performance.now() - t0) / 8000)
     S.az = a0 + k * 2 * Math.PI
-    draw()
+    move()
     if (k < 1 && S.view === '3d') requestAnimationFrame(step)
   }
   step()
