@@ -7,7 +7,7 @@ export const HELP_ART = {
   'jog-speed': 'speed',
 
   'map-rotate-left': 'rotl', 'map-rotate-right': 'rotr', 'map-reset-view': 'all', 'map-follow': 'follow',
-  'map-costmap': 'inh', 'map-legend': 'legend',
+  'map-costmap': 'inh', 'map-camcolor': 'camColor', 'map-legend': 'legend',
 
   venueOpen: 'openMap', pinGo: 'goPin', nextPanel: 'nextPanel', destHome: 'ret', summon: 'summon', record: 'record',
   abort: 'abort', reroute: 'reroute', measure: 'measure', 'measure-open': 'measureOpen', unstop: 'unstop', camera: 'camera',

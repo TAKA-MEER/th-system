@@ -195,6 +195,13 @@ export const PREP = {
       <Robot x={200} y={100} />
     </>
   ),
+  camColor: () => (
+    <>
+      <Room />
+      <A c="s1"><path d="M24 22H190V178H24Z" fill="#ddd0c2" /><path d="M190 22H378V178H190Z" fill="#c6d2dd" /><rect x="286" y="50" width="54" height="100" fill="#c9b7a6" /></A>
+      <Robot x={130} y={100} />
+    </>
+  ),
   legend: () => (
     <>
       <Room /><Home x={55} y={145} /><Pin x={344} y={60} n={1} r={-90} />

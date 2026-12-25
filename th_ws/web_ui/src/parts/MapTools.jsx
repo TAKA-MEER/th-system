@@ -5,6 +5,7 @@
 // （既定は右下）。回転と「入れない所を表示」はアイコンだけのボタン（語は aria-label
 // と title）。「凡例」は語のボタン（§3.3.7・§6.1）。
 //   - 「入れない所を表示」＝コストマップの入切。入っている間は反転（凡例の中の語は「入れない所」）。
+//   - 「カメラの色を表示」＝地図の下に敷くカメラの色の入切。3D 地図が無いときは置かない（F-73）。
 //   - 「凡例」＝押すと上へ開く 2 列の凡例。× かもう一度押すと閉じる。
 //   - 「左へ回す」「右へ回す」＝地図の向きを 15° ずつ回す（試験準備だけ）。
 // 地図の面には説明を出さないが、端のボタンには出す（§3.3.6）。
@@ -14,6 +15,7 @@ import RobotMark from './RobotMark.jsx'
 import { MAP_FREE, MAP_OCCUPIED, MAP_SCAN, MAP_NEAR, MAP_COST, MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_UNKNOWN } from './mapColors.js'
 
 export const MAP_TOOLS_COSTMAP_LABEL = '入れない所を表示'
+export const MAP_TOOLS_CAMCOLOR_LABEL = 'カメラの色を表示'
 export const MAP_TOOLS_LEGEND_LABEL = '凡例'
 export const MAP_TOOLS_ROTATE_LEFT_LABEL = '左へ回す'
 export const MAP_TOOLS_ROTATE_RIGHT_LABEL = '右へ回す'
@@ -24,6 +26,15 @@ function IconNoEntry() {
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2.4" />
       <line x1="5" y1="5" x2="19" y2="19" stroke="currentColor" strokeWidth="2.4" />
+    </svg>
+  )
+}
+// 絵の具のパレット
+function IconPalette() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.2-1.1 1.6-2.3-.7-1.4.2-2.7 1.8-2.7H18a3 3 0 0 0 3-3C21 7 17 3 12 3Z" />
+      <g fill="currentColor" stroke="none"><circle cx="7.6" cy="12" r="1.5" /><circle cx="10" cy="7.8" r="1.5" /><circle cx="15" cy="8" r="1.5" /></g>
     </svg>
   )
 }
@@ -111,6 +122,7 @@ export default function MapTools({
   testId,
   costmapOn,
   onCostmapToggle,
+  camColor = null, // { on, toggle }。null の間はボタンを置かない
   onRotateLeft = null, // null の間は回転ボタンを出さない（試験準備だけ）
   onRotateRight = null,
   className = '',
@@ -184,6 +196,21 @@ export default function MapTools({
         <IconNoEntry />
       </button>
       </HelpTip>
+      {camColor ? (
+        <HelpTip helpKey="map-camcolor" flat>
+        <button
+          type="button"
+          className={`mapToolBtn${camColor.on ? ' on' : ''}`}
+          data-testid={`${testId}-map-camcolor-toggle`}
+          aria-label={MAP_TOOLS_CAMCOLOR_LABEL}
+          title={MAP_TOOLS_CAMCOLOR_LABEL}
+          aria-pressed={camColor.on}
+          onClick={camColor.toggle}
+        >
+          <IconPalette />
+        </button>
+        </HelpTip>
+      ) : null}
       <HelpTip helpKey="map-legend" flat>
       <button
         type="button"

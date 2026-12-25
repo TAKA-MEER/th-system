@@ -48,6 +48,9 @@ export const TOPICS = {
   FOLLOW_HOLD: '/follow/hold',
   // DC-5: カメラだけが見つけた障害物の警告（std_msgs/String の JSON。機体の depth_brake。useDepthBrake.js）。
   DEPTH_BRAKE: '/depth_camera/brake',
+  // DC-7: 障害物の 3D 地図の状態（JSON）と、真上から見たカメラの色の絵（機体の depth_map。useMapColor.js）。
+  DEPTH_MAP_STATUS: '/depth_map/status',
+  DEPTH_MAP_PICTURE: '/depth_map/picture',
   // P5 / demo-teach-replay: 教示（手動）S-13 と 教示再生 S-14 が使う経路一覧・
   // 記録状況。route_recorder（教示中）/ replay_runner（再生中）が publish する。
   ROUTE_CATALOG: '/route/catalog',
@@ -165,6 +168,7 @@ export const MSG_TYPES = {
   FAULT_HISTORY: 'th_system_msgs/FaultHistory',
   MAP_SESSION_STATUS: 'th_system_msgs/MapSessionStatus',
   VENUE_MAP_INFO: 'th_system_msgs/VenueMapInfo',
+  MAP_PICTURE: 'th_system_msgs/MapPicture',
   PANEL_PROGRESS: 'th_system_msgs/PanelProgress',
   // WP-UI-03: geometry_msgs/Twist (roslib shorthand "geometry_msgs/Twist")
   // and std_msgs/String are both built into roslib, no custom message.

@@ -41,6 +41,7 @@ import { destFromProgress } from '../ros/panelProgressState.js'
 import { useWaitClearStatus } from '../ros/useWaitClearStatus.js'
 import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
 import { useOnsiteCostmap } from '../ros/useCostmap.js'
+import { useMapColor } from '../ros/useMapColor.js'
 import { usePlannedPath } from '../ros/usePlannedPath.js'
 import { useRoutePose } from '../ros/useRoutePose.js'
 import { useNewDestination } from '../shell/blockedDest.js'
@@ -148,6 +149,7 @@ export default function S21Test({ onExit }) {
   const routeMap = useOnsiteMapView(ros)
   const routePose = useRoutePose(ros)
   const costmapData = useOnsiteCostmap(ros)
+  const camColor = useMapColor(ros)
   const plannedPath = usePlannedPath(ros, state)
   const mapSession = useMapSessionStatus(ros)
   const wait = useWaitClearStatus(ros)
@@ -586,6 +588,7 @@ export default function S21Test({ onExit }) {
             } : summonPlacing.target ? { list: [summonPlacing.target] } : null}
             aimPin={summonPlacing.aim ? { ...summonPlacing.aim, kind: 'PANEL', number: null } : null}
             costmapData={costmapData}
+            camColor={camColor}
             plannedPath={plannedPath}
             scanPoints={scanPoints}
             selectedPinId={selectedPinId}

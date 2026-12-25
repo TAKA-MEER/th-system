@@ -55,6 +55,7 @@ import { usePersonPlacing } from '../ros/usePersonPlacing.js'
 import { usePinWarning } from '../ros/usePinWarning.js'
 import { useOnsiteMapView } from '../ros/useOnsiteMapView.js'
 import { useOnsiteCostmap } from '../ros/useCostmap.js'
+import { useMapColor } from '../ros/useMapColor.js'
 import { usePlannedPath } from '../ros/usePlannedPath.js'
 import { useRoutePose } from '../ros/useRoutePose.js'
 import { useMappingActive } from '../ros/useMappingActive.js'
@@ -166,6 +167,7 @@ export default function S20Prep() {
   const routePose = useRoutePose(ros)
   // brief-MAP-COSTMAP: 地図に Nav2 の costmap と直近の経路を重ねる。
   const costmapData = useOnsiteCostmap(ros)
+  const camColor = useMapColor(ros)
   const plannedPath = usePlannedPath(ros, state)
   const { twoPoint, editPin, registerPinHere, registerPinMapTap, resolvePin,
     resumeVenueMap } = useOnsiteService()
@@ -1103,6 +1105,7 @@ export default function S20Prep() {
                 number: nextPinNumber(pins, registerKind, null),
               } : null}
               costmapData={costmapData}
+              camColor={camColor}
               plannedPath={plannedPath}
               scanPoints={scanPoints}
               selectedPinId={selectedPinId}

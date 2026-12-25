@@ -55,6 +55,8 @@ import {
   MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_PLACE, MAP_UNKNOWN,
   ROBOT_HALF_M,
 } from './mapColors.js'
+import { useMapPicture } from './useMapPicture.js'
+import { muteColors, wallPixels } from './mapCamColor.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
 import RouteArrows from './RouteArrows.jsx'
 import HelpTip from './HelpTip.jsx'
@@ -127,6 +129,8 @@ export default function OnsiteMap({
   scanPoints,
   overlayText,
   costmapData = null,
+  // 地図の下に敷くカメラの色（ros/useMapColor.js の戻り値。敷けるものが無ければ null）。
+  camColor = null,
   plannedPath = [],
   // D130: plannedPath の順を「進む向き」として矢印を出す（S-14）。
   routeArrows = false,
@@ -220,6 +224,19 @@ export default function OnsiteMap({
     setCostmapUrl(off.toDataURL())
     return undefined
   }, [costmapData])
+
+  // カメラの色（§6.1・F-73）。色が壁を隠さないよう、壁だけを上に描き直す。
+  const camPic = useMapPicture(camColor?.picture, muteColors, true)
+  const [wallUrl, setWallUrl] = useState(null)
+  useEffect(() => {
+    const { width, height } = mapData?.info ?? {}
+    if (!camPic || !(width > 0 && height > 0) || !mapData.data?.length) { setWallUrl(null); return }
+    const off = document.createElement('canvas')
+    off.width = width
+    off.height = height
+    off.getContext('2d').putImageData(new ImageData(wallPixels(mapData.data, width, height), width, height), 0, 0)
+    setWallUrl(off.toDataURL())
+  }, [mapData, !!camPic])
 
   // 「入れない所」の入切（全地図で共通。localStorage。読めないときは既定）。
   const [costmapOn, setCostmapOn] = useState(readCostmapVisible)
@@ -683,20 +700,16 @@ export default function OnsiteMap({
   // brief-MAP-COSTMAP: costmap の world 矩形（origin と origin+width*res /
   // +height*res）を toPx() で対角 2 点に落とし、SVG は y が下向き（worldToCanvas が
   // 上下反転済み）なので min/abs で <image> の矩形にする。
+  const worldRect = (x, y, w, h) => {
+    const [x0, y0] = t.toPx(x, y)
+    const [x1, y1] = t.toPx(x + w, y + h)
+    return { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) }
+  }
   let costmapRect = null
   if (costmapUrl && costmapData?.info && costmapOn) {
     const info = costmapData.info
-    const [x0, y0] = t.toPx(info.origin.position.x, info.origin.position.y)
-    const [x1, y1] = t.toPx(
-      info.origin.position.x + info.width * info.resolution,
-      info.origin.position.y + info.height * info.resolution,
-    )
-    costmapRect = {
-      x: Math.min(x0, x1),
-      y: Math.min(y0, y1),
-      width: Math.abs(x1 - x0),
-      height: Math.abs(y1 - y0),
-    }
+    costmapRect = worldRect(info.origin.position.x, info.origin.position.y,
+      info.width * info.resolution, info.height * info.resolution)
   }
 
   // §6.1: 経路が塞がれた（BLOCKED）の間だけ、塞いでいる所を注意の黄の円で示す。
@@ -818,6 +831,20 @@ export default function OnsiteMap({
           href={mapUrl}
           data-testid={`${testId}-map-raster`}
         />
+      ) : null}
+
+      {hasMap && camPic && wallUrl ? (
+        <>
+          <image
+            {...worldRect(camPic.origin_x, camPic.origin_y,
+              camPic.width * camPic.resolution, camPic.height * camPic.resolution)}
+            preserveAspectRatio="none" href={camPic.url} data-testid={`${testId}-map-camcolor`}
+          />
+          <image
+            x={t.view.offX} y={t.view.offY} width={t.view.drawW} height={t.view.drawH}
+            href={wallUrl} data-testid={`${testId}-map-walls`}
+          />
+        </>
       ) : null}
 
       {costmapRect ? (
@@ -1155,6 +1182,7 @@ export default function OnsiteMap({
       testId={testId}
       costmapOn={costmapOn}
       onCostmapToggle={handleCostmapToggle}
+      camColor={camColor}
       onRotateLeft={rotateEnabled && !rotateTopLeft ? handleRotateLeft : null}
       onRotateRight={rotateEnabled && !rotateTopLeft ? handleRotateRight : null}
       className={toolsClassName}
