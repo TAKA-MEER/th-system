@@ -28,6 +28,16 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_estop_release_fault
     test/test_estop_release_fault.py
     TIMEOUT 60)
+  # DC-1: sim の深度カメラと無線の遅れ（node だけ ROS2 が要る）
+  ament_add_pytest_test(test_sim_link_delay_core
+    test/test_sim_link_delay_core.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_sim_link_delay_node
+    test/test_sim_link_delay_node.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_sim_launch
+    test/test_depth_sim_launch.py
+    TIMEOUT 60)
   # #61/#62: gazebo_person_relay の is_lost 変わり目の純関数（ROS2 不要）
   ament_add_pytest_test(test_gazebo_person_relay_logic
     test/test_gazebo_person_relay_logic.py
