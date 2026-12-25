@@ -21,6 +21,7 @@ import ReasonButton from '../parts/ReasonButton.jsx'
 import { useHeaderChip } from '../shell/headerChip.js'
 import {
   S00_RESTART_CHIP, S00_DIAG_PC, S00_DIAG_AP, S00_DIAG_TABLET, S00_DIAG_LIDAR, S00_DIAG_ESP32, S00_DIAG_CAM,
+  S00_DIAG_DEPTH, S00_DIAG_DEPTH_LOST,
   S00_DIAG_CHECKED_AT,
   S00_DIAG_FIX_LIDAR, S00_DIAG_FIX_ESP32, S00_DIAG_FIX_PC, S00_DIAG_FIX_AP, S00_DIAG_FIX_AP_DOWN, S00_DIAG_AP_DOWN_DETAIL, S00_DIAG_FIX_CAM,
   S00_DIAG_WIRED, S00_DIAG_RPI_AP_WIRED,
@@ -62,6 +63,12 @@ const N = {
   lidar: { x: 760, y: 110, name: S00_DIAG_LIDAR, req: true },
   esp: { x: 760, y: 250, name: S00_DIAG_ESP32, req: true },
   cam: { x: 760, y: 400, name: S00_DIAG_CAM, req: false },
+}
+// デプスカメラ（任意）はつながったときだけ足す。カメラを少し下げて間に入れる
+const N_DEPTH = {
+  ...N,
+  depth: { x: 760, y: 337, name: S00_DIAG_DEPTH, req: false, w: 230 },
+  cam: { ...N.cam, y: 421 },
 }
 const EDGES = [['pc', 'ap'], ['ap', 'tab'], ['ap', 'lidar'], ['ap', 'esp'], ['ap', 'cam']]
 
@@ -110,6 +117,12 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
       : { m: 'none', tone: 'tone-warn', detail: '' },
     cam: { m: 'none', tone: '', detail: '' },
   }
+  // 無いことを「だめ」と示さない。使えていたものが途絶えたときも × にしない（Spec-webui §3.1）
+  const depth = stale ? null : link?.depthCamera ?? null
+  if (depth) {
+    nodes.depth = depth.state === 'ok' ? { m: 'ok', tone: 'tone-ok', detail: '' }
+      : { m: 'none', tone: '', detail: S00_DIAG_DEPTH_LOST }
+  }
 
   // 図の節点の実データ（リンク行の detail）。カメラは値が無いので出さない。
   // 図の中は短く（モックアップ「0.1 秒ごと」の位置）。点数などの続き（・の後ろ）は落とす。
@@ -117,7 +130,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   const short = (t) => (t ? String(t).split('・')[0] : '')
   const DATA = {
     pc: nodes.pc.m === 'ok' ? '' : short(nodes.pc.detail), ap: '', tab: '',
-    lidar: short(nodes.lidar.detail), esp: short(nodes.esp.detail), cam: '',
+    lidar: short(nodes.lidar.detail), esp: short(nodes.esp.detail), cam: '', depth: nodes.depth?.detail ?? '',
   }
   DATA.ap = nodes.ap.m === 'ng' ? nodes.ap.detail : ''
 
@@ -127,7 +140,7 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
   // タブレットの節点と必須扱いは変えない: Spec-webui §3.1 の図の説明はタブレットを
   // 残したままで、有線のときの変更は PC↔ラズパイの線だけと定めている（§6.1.1 の
   // 「有線のときは PC の画面だけで操作」は運用の約束であって、図から落とす定めではない）。
-  const diagNodes = Object.fromEntries(Object.entries(N).map(([k, n]) => [k, {
+  const diagNodes = Object.fromEntries(Object.entries(depth ? N_DEPTH : N).map(([k, n]) => [k, {
     ...n,
     ...nodes[k],
     name: k === 'ap' && wired ? S00_DIAG_RPI_AP_WIRED : n.name,
@@ -138,8 +151,8 @@ export default function S00Connect({ onAdvance, onOpenSettings }) {
       viewBox="0 0 920 470"
       testPrefix="s00"
       nodes={diagNodes}
-      edges={EDGES}
-      keepLive={['cam']}
+      edges={depth ? [...EDGES, ['ap', 'depth']] : EDGES}
+      keepLive={['cam', 'depth']}
       wiredEdge={wired ? 'pc-ap' : null}
       wiredLabel={wired ? (
         <text

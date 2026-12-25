@@ -30,6 +30,11 @@ export const BAND_CAMERA_OBSTACLE = {
   reverse: { name: 'カメラが後ろに障害物を見つけました', ...BAND_CAMERA_NEXT },
 }
 
+// 使えていたデプスカメラの映像が途絶えている（Spec-safety.md §2.6）
+export const BAND_DEPTH_CAMERA_LOST = {
+  name: 'デプスカメラの映像が途絶えています', next: 'LiDAR だけで走ります',
+}
+
 // 経路が塞がれている（D136）。時間とボタンは StateBand.jsx が並べる。
 export const BAND_BLOCKED_NAME = '経路が塞がれています'
 export const BAND_BLOCKED_NEXT = '物をどける　空けば自動で続きを走ります'

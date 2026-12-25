@@ -6,6 +6,7 @@
 //              "esp32_loopback": {...},
 //              "lidar": {..., "points", "expected_points"},
 //              "nodes": {"ok", "missing", "ignored", "excluded"}},
+//    "depth_camera": null | {"state": "ok"|"lost", "age_ms"},
 //    "timeout_ms": int, "esp32_blocked": {"blocked", "owner"}, "estop_hw": {"seen", "pressed"}}
 //
 // `ok` は本当の受信で決まる（開発モードの link で外していても偽のまま）。
@@ -62,6 +63,9 @@ export function parseLinkStatus(raw) {
       // #36: ラズパイへ届く経路があり口がつながっているか。真偽以外（null・欄なし）は null＝不明。
       up: typeof obj.pc_link?.up === 'boolean' ? obj.pc_link.up : null,
     },
+    // DC-6: デプスカメラ。null は一度も使えていない（古い機体側の欄なしも同じ）
+    depthCamera: ['ok', 'lost'].includes(obj.depth_camera?.state)
+      ? { state: obj.depth_camera.state, ageMs: num(obj.depth_camera.age_ms) } : null,
     // 1b-6 SG-B7: 再起動の回数（start.sh が control_attempt で渡した起動回数と、
     // このノードが restart_control_stack を実行した回数）。S-00 の
     // 「制御系を再起動しています（n 回目）」表示に使うのは attempt。
