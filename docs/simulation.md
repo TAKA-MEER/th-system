@@ -189,7 +189,11 @@ xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch th_bringup gazebo.launch.py \
 
 # 別の端末で、位置・遅れ・途絶が設計どおりか測る（約 40 秒）
 python3 /root/th_ws/scripts/depth_camera/sim_check.py
+# 取り出した障害物の点（/depth_camera/obstacles）が、置いた物の位置と合うか測る（約 25 秒。--drive で走りながら）
+python3 /root/th_ws/scripts/depth_camera/obstacle_check.py
 ```
+
+`depth_camera:=true` のときは、深度から障害物の点を取り出す `depth_obstacles` も起動する（[DetailedDesign-depthcamera.md §4](plan/detailed/DetailedDesign-depthcamera.md)）。点はまだ走行には使っていない。
 
 2026-12-25 より前に作ったイメージには `xvfb` が無い。`docker compose build` で作り直すか、コンテナの中で `apt-get install xvfb xauth` を行う。
 

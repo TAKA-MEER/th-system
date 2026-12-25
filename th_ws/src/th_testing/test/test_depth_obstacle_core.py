@@ -136,6 +136,13 @@ def test_isolated_pixels_are_dropped():
     assert len(ex().process(mm).points) == 0
 
 
+def test_neighbours_at_other_distances_do_not_count():
+    # 物の縁に出る偽の点: 隣り合っていても距離がばらばら
+    mm = render((WALL_FAR,))
+    mm[60, 20:80:2], mm[60, 21:80:2] = 1200, 2000
+    assert len(ex().process(mm).points) == 0
+
+
 def test_thin_pole_is_kept():
     pole = ((2.0, -.015, 0.), (2.03, .015, 1.5))
     r = ex().process(render((pole, WALL_FAR)))
