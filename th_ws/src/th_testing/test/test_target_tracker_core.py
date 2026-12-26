@@ -232,3 +232,28 @@ def test_result_xy_is_smoothed_position():
     tr.select((2.0, 0.0))
     r = tr.update(_t + DT, [(2.0, 0.2)])
     assert 0.0 < r.xy[1] < 0.2
+
+
+def test_unseen_still_object_does_not_absorb_the_passing_person():
+    """点いたり消えたりする物の横を本人が通っても、本人の検出を物の跡に渡さない。"""
+    tr = TargetTracker(TrackerParams())
+    person, chair = (0.0, 0.0), (1.5, 0.45)
+    t, _ = _steady(tr, [person, chair])
+    tr.select(person)
+    # 椅子は見えなくなり、本人は 1 回抜けてから、急に速く歩いて椅子の横に出る
+    for k in range(1, 6):
+        assert tr.update(t + k * DT, [(0.14 * k, 0.0)]).index == 0
+    tr.update(t + 6 * DT, [])
+    assert tr.update(t + 7 * DT, [(1.35, 0.05)]).index == 0
+
+
+def test_moving_other_person_is_followed_as_another_object():
+    """横切る別の人は動いている物として追い、対象が抜けた隙にも対象にしない。"""
+    tr = TargetTracker(TrackerParams())
+    tr.update(0.0, [(2.0, 0.0), (2.0, 2.0)])
+    tr.select((2.0, 0.0))
+    for k in range(1, 13):
+        other = (2.0, 2.0 - 0.25 * k)
+        pts = [other] if k in (7, 8, 9) else [other, (2.0, 0.0)]
+        r = tr.update(k * DT, pts)
+        assert r.index == (-1 if k in (7, 8, 9) else 1), k

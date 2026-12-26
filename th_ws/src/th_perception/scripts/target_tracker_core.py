@@ -20,6 +20,7 @@ class TrackerParams:
     track_keep_s: float = 5.0         # 見えない跡を覚えておく秒
     select_tol_m: float = 0.35        # select で候補を選ぶときの許容
     ambiguous_m: float = 0.5          # 複数候補の近さの差がこれ未満なら決めない
+    still_m: float = 0.25             # 生まれた場所からこの範囲にとどまる跡は「止まっている」
     pos_alpha: float = 0.5            # 位置の平滑化係数
     vel_alpha: float = 0.4            # 速度の平滑化係数
 
@@ -45,6 +46,9 @@ class _Track:
     vy: float = 0.0
     last_seen: float = 0.0
     covisible: int = 0   # 対象と同じ update で見えた回数
+    born_x: float = 0.0
+    born_y: float = 0.0
+    still: bool = True   # 生まれた場所から still_m を出たことがない
     other: bool = False  # 対象とは別の物だと分かっている
 
 
@@ -132,6 +136,12 @@ class TargetTracker:
         # 見失っている間に生まれた跡は、本人の続きかもしれない）。
         assigned_track: dict[int, int] = {}
         assigned_cand: dict[int, int] = {}
+        if not target_was_visible:
+            # 直前まで動いて見えていた別の人の続きは、先にその人のものにする
+            # （見えない対象の位置を横切っても、対象にしない）。
+            movers = [tr for tr in self._tracks
+                      if tr.other and not tr.still and tr.last_seen == self._last_t]
+            self._assign(movers, cands, t, assigned_track, assigned_cand)
         known = [tr for tr in self._tracks if tr.other or tr is target_track]
         self._assign(known, cands, t, assigned_track, assigned_cand)
 
@@ -168,7 +178,7 @@ class TargetTracker:
                 self._next_id += 1
                 self._tracks.append(_Track(
                     track_id=tid, x=cx, y=cy,
-                    last_raw_x=cx, last_raw_y=cy, last_seen=t,
+                    last_raw_x=cx, last_raw_y=cy, last_seen=t, born_x=cx, born_y=cy,
                 ))
             cand_track_ids[ci] = tid
 
@@ -216,6 +226,9 @@ class TargetTracker:
         return None
 
     def _gate_radius(self, tr: _Track, t: float) -> float:
+        if tr.other and tr.still:
+            # 止まっている物の範囲は時間で広げない（通りかかった本人の検出を吸わせない）
+            return self.params.gate_margin_m
         dt = max(0.0, t - tr.last_seen)
         return min(
             self.params.gate_max_m,
@@ -223,6 +236,8 @@ class TargetTracker:
         )
 
     def _predict(self, tr: _Track, t: float) -> tuple[float, float]:
+        if tr.other and tr.still:
+            return tr.x, tr.y
         dt = max(0.0, t - tr.last_seen)
         speed = self.params.walk_speed_mps
         if speed > 0.0:
@@ -255,6 +270,8 @@ class TargetTracker:
         a = self.params.pos_alpha
         tr.x = a * cx + (1.0 - a) * px
         tr.y = a * cy + (1.0 - a) * py
+        if math.hypot(cx - tr.born_x, cy - tr.born_y) > self.params.still_m:
+            tr.still = False
         tr.last_raw_x = cx
         tr.last_raw_y = cy
         tr.last_seen = t
