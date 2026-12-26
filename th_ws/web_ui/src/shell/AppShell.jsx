@@ -301,16 +301,14 @@ function AppShellInner({ screenName, screenId, children }) {
   // これ以降に起きて解消した記録だけ（Spec-webui.md §4.1。2026-11-10）。
   const w1SinceSec = Number(state?.since?.sec) || 0
   // WS-9R: 速度上限が 0 に落ちている理由（在席未確認・障害物・指令途絶など）。
-  // #49: obstacle だけはスティックを離したあとも 5 秒残す（残す判断は limits.js の純関数）。
+  // #49: obstacle だけはスティックを離したあとも 5 秒残す（残す判断は limits.js の obstacleHoldStep）。
   // 残すのは安全装置が止めたものだけ。追従の理由は機体が解けるのを待ってから消すので、
   // そのまま従う。person_close になったら、残っていた障害物の文も捨てる（D147）。
   const rawStopReasonKey = stopReason(state, limiterStatus, fault, attributes, followHold)
   const obstacleHoldRef = useRef(null)
   const [, setObstacleTick] = useState(0)
-  const canMoveNow = !!limiterStatus && limiterStatus.action !== 'STOP'
-    && ((attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true)
   const estopOrFault = mode === 'ESTOP' || mode === 'CARRY' || !!fault?.active
-  const running = (attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true
+  const running = (!!attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true
   const oh = obstacleHoldStep(obstacleHoldRef.current, {
     nowMs: Date.now(), mode, screenId, running, estopOrFault,
     reason: rawStopReasonKey, limiterStatus,

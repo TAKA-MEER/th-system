@@ -139,6 +139,7 @@ export default function RadarSelect({
   const ringFont = pad > 0 ? 9 : 12
   const ringLabels = radarRingLabels(rangeM, ringFont)
     .map((l) => ({ ...l, fontSize: ringFont, text: RADAR_METERS(formatRadarMeters(l.d)) }))
+  const headingAt = radarHeadingPlace(coordList, rangeM)
   const labelPlace = radarLabelPlacements(coordList, selectedIndex, {
     selectedText: RADAR_SELECTED,
     bounds: { minX: vbX, minY: vbY, maxX: vbX + vbW, maxY: vbY + vbH },
@@ -303,7 +304,7 @@ export default function RadarSelect({
           </g>
           {/* 縁が出ている間は「前」を出さない（前は白い三角で分かる。点滅に合わせて出し入れしない） */}
           {!hasEdges && (
-            <text x={radarHeadingPlace(coordList, rangeM).x} y={radarHeadingPlace(coordList, rangeM).y} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
+            <text x={headingAt.x} y={headingAt.y} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
               {RADAR_HEADING}
             </text>
           )}

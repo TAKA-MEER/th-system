@@ -228,7 +228,7 @@ export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { s
   const sel = candidatesSvg[selectedIndex]
   if (!sel) return { selected: null, confidence: null }
   const [sx, sy] = sel
-  const { reach, headingY } = radarRobot(rangeM)
+  const { reach } = radarRobot(rangeM)
   const headingPlace = radarHeadingPlace(candidatesSvg, rangeM)
   const obstacles = [
     radarTextBox(headingPlace.x, headingPlace.y, 'middle', '前', 11), // 「前」の文字
@@ -247,29 +247,22 @@ export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { s
   return { selected, confidence }
 }
 
-
+// 「前」の置き場所（#42）。正面の人の丸に重なるときだけ、機体より前のいちばん近い空きへずらす。
+// 人の位置は測った値なので動かさない。
 export function radarHeadingPlace(candidatesSvg = [], rangeM = RADAR_RANGE_DEFAULT_M) {
-  const robot = radarRobot(rangeM)
-  const base = { x: RADAR_CX, y: robot.headingY }
-  const reach = robot.reach
-  const robotBox = { x1: RADAR_CX - reach, y1: RADAR_CY - reach, x2: RADAR_CX + reach, y2: RADAR_CY + reach }
-  const discs = (candidatesSvg || []).map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 }))
-  const valid = (p) => {
+  const { reach, headingY } = radarRobot(rangeM)
+  const base = { x: RADAR_CX, y: headingY }
+  const discs = candidatesSvg.map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 }))
+  const free = (p) => {
     const b = radarTextBox(p.x, p.y, 'middle', '前', 11)
-    if (b.x1 < 0 || b.x2 > 240 || b.y1 < 0 || b.y2 > 240) return false
-    if (b.y2 > RADAR_CY - reach) return false
-    if (boxHits(b, robotBox)) return false
-    if (discs.some((d) => boxHits(b, d))) return false
-    return true
+    return b.x1 >= 0 && b.x2 <= RADAR_VIEW_SIZE && b.y1 >= 0 && b.y2 <= RADAR_CY - reach
+      && !discs.some((d) => boxHits(b, d))
   }
-  if (valid(base)) return base
-  for (let step = 1; step <= 80; step++) {
-    const tries = []
-    for (let dx = -step; dx <= step; dx++) tries.push([dx, -step])
-    tries.push([step, 0], [-step, 0], [0, -step])
-    for (const [dx, dy] of tries) {
+  if (free(base)) return base
+  for (let step = 1; step <= 80; step += 1) {
+    for (const [dx, dy] of [[step, 0], [-step, 0], [step, -step], [-step, -step], [0, -step]]) {
       const p = { x: base.x + dx, y: base.y + dy }
-      if (valid(p)) return p
+      if (free(p)) return p
     }
   }
   return base
