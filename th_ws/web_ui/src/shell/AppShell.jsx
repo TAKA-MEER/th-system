@@ -34,7 +34,7 @@ import { stateBandItems, nextBandExpiryMs } from './stateBand.js'
 import { attachTabletSound, updateTabletSound } from './tabletSound.js'
 import { usePersonTargets } from '../ros/usePersonTargets.js'
 import { stampToMs } from './effectDispatch.js'
-import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldReason, OBSTACLE_HOLD_MS, OBSTACLE_MOVING_CLEAR_MS, waitingChip, followStopKind, HOLD_PAUSE_REASONS } from './limits.js'
+import { isW1Active, isWorkingActive, stopReason, showEstopRelease, obstacleHoldStep, waitingChip, followStopKind, HOLD_PAUSE_REASONS } from './limits.js'
 import { ConfirmWindowContext } from './confirmWindow.js'
 import { JogPanelContext } from './jogPanel.js'
 import { ScreenFrozenContext } from './screenFrozen.js'
@@ -306,45 +306,22 @@ function AppShellInner({ screenName, screenId, children }) {
   // そのまま従う。person_close になったら、残っていた障害物の文も捨てる（D147）。
   const rawStopReasonKey = stopReason(state, limiterStatus, fault, attributes, followHold)
   const obstacleHoldRef = useRef(null)
-  const canMoveSinceRef = useRef(null)
   const [, setObstacleTick] = useState(0)
   const canMoveNow = !!limiterStatus && limiterStatus.action !== 'STOP'
     && ((attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true)
-  useEffect(() => {
-    const now = Date.now()
-    if (rawStopReasonKey === 'person_close') {
-      obstacleHoldRef.current = null
-      canMoveSinceRef.current = null
-    } else if (rawStopReasonKey === 'obstacle') {
-      if (limiterStatus?.action === 'STOP') {
-        obstacleHoldRef.current = { untilMs: now + OBSTACLE_HOLD_MS, mode, screenId }
-      }
-      canMoveSinceRef.current = null
-    } else if (canMoveNow) {
-      if (canMoveSinceRef.current == null) canMoveSinceRef.current = now
-    } else {
-      canMoveSinceRef.current = null
-    }
-  }, [rawStopReasonKey, canMoveNow, mode, screenId, limiterStatus, stateName])
-  const stopReasonKey = obstacleHoldReason({
-    reason: rawStopReasonKey, nowMs: Date.now(),
-    holdUntilMs: obstacleHoldRef.current?.untilMs ?? null,
-    heldMode: obstacleHoldRef.current?.mode ?? null,
-    heldScreenId: obstacleHoldRef.current?.screenId ?? null,
-    mode, screenId, canMove: canMoveNow, canMoveSinceMs: canMoveSinceRef.current,
-    estopOrFault: mode === 'ESTOP' || mode === 'CARRY' || !!fault?.active,
+  const estopOrFault = mode === 'ESTOP' || mode === 'CARRY' || !!fault?.active
+  const running = (attributes?.[mode]?.run_state && stateName === attributes[mode].run_state) || state?.jog_active === true
+  const oh = obstacleHoldStep(obstacleHoldRef.current, {
+    nowMs: Date.now(), mode, screenId, running, estopOrFault,
+    reason: rawStopReasonKey, limiterStatus,
   })
+  obstacleHoldRef.current = oh.hold
+  const stopReasonKey = oh.reason
   useEffect(() => {
-    if (rawStopReasonKey === 'obstacle' || stopReasonKey !== 'obstacle') return undefined
-    const hold = obstacleHoldRef.current
-    if (!hold) return undefined
-    let wake = hold.untilMs
-    if (canMoveNow && canMoveSinceRef.current != null) {
-      wake = Math.min(wake, canMoveSinceRef.current + OBSTACLE_MOVING_CLEAR_MS)
-    }
-    const t = setTimeout(() => setObstacleTick((x) => x + 1), Math.max(0, wake - Date.now()) + 1)
+    if (oh.wakeAtMs == null) return undefined
+    const t = setTimeout(() => setObstacleTick((x) => x + 1), Math.max(0, oh.wakeAtMs - Date.now()) + 1)
     return () => clearTimeout(t)
-  }, [stopReasonKey, rawStopReasonKey, canMoveNow])
+  }, [oh.wakeAtMs])
 
   // D122（#39）: 障害物で止まっている間だけ、動いているという札を「障害物待ち」に替える。
   // 判断は limits.js の waitingChip（時刻は引数）。ここは時計と、保ちが切れたときの

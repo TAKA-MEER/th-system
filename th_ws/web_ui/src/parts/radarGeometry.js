@@ -229,8 +229,9 @@ export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { s
   if (!sel) return { selected: null, confidence: null }
   const [sx, sy] = sel
   const { reach, headingY } = radarRobot(rangeM)
+  const headingPlace = radarHeadingPlace(candidatesSvg, rangeM)
   const obstacles = [
-    radarTextBox(RADAR_CX, headingY, 'middle', '前', 11), // 「前」の文字
+    radarTextBox(headingPlace.x, headingPlace.y, 'middle', '前', 11), // 「前」の文字
     { x1: RADAR_CX - reach, y1: RADAR_CY - reach, x2: RADAR_CX + reach, y2: RADAR_CY + reach }, // 機体の印
     ...candidatesSvg.filter((_, i) => i !== selectedIndex)
       .map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 })),
@@ -244,4 +245,32 @@ export function radarLabelPlacements(candidatesSvg = [], selectedIndex = -1, { s
     ['above', 'below', 'right', 'left', 'aboveRight', 'aboveLeft', 'belowRight', 'belowLeft', 'aboveFar', 'belowFar', 'rightFar', 'leftFar'],
     confidence ? [...obstacles, confidence.box] : obstacles, bounds)
   return { selected, confidence }
+}
+
+
+export function radarHeadingPlace(candidatesSvg = [], rangeM = RADAR_RANGE_DEFAULT_M) {
+  const robot = radarRobot(rangeM)
+  const base = { x: RADAR_CX, y: robot.headingY }
+  const reach = robot.reach
+  const robotBox = { x1: RADAR_CX - reach, y1: RADAR_CY - reach, x2: RADAR_CX + reach, y2: RADAR_CY + reach }
+  const discs = (candidatesSvg || []).map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 }))
+  const valid = (p) => {
+    const b = radarTextBox(p.x, p.y, 'middle', '前', 11)
+    if (b.x1 < 0 || b.x2 > 240 || b.y1 < 0 || b.y2 > 240) return false
+    if (b.y2 > RADAR_CY - reach) return false
+    if (boxHits(b, robotBox)) return false
+    if (discs.some((d) => boxHits(b, d))) return false
+    return true
+  }
+  if (valid(base)) return base
+  for (let step = 1; step <= 80; step++) {
+    const tries = []
+    for (let dx = -step; dx <= step; dx++) tries.push([dx, -step])
+    tries.push([step, 0], [-step, 0], [0, -step])
+    for (const [dx, dy] of tries) {
+      const p = { x: base.x + dx, y: base.y + dy }
+      if (valid(p)) return p
+    }
+  }
+  return base
 }
