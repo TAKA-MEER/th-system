@@ -18,7 +18,7 @@
 | [`detailed/`](detailed/README.md) | **詳細設計書。**ノード名・トピック名・作業パケット | 更新中 |
 | [`ImplementationPlan.md`](ImplementationPlan.md)（＋[`-specgap.md`](ImplementationPlan-specgap.md)） | **実装の進め方と進み具合。**何をやるかは §6 | 更新中 |
 | [`EXCEPTION-LEDGER.md`](EXCEPTION-LEDGER.md) | デモ特例で省略・バイパスしたままの事項 | 更新中 |
-| `ui-redesign*.md`・`ui-review*.md`・`prep-burden*.md`・`depth-camera*.md` | 検討メモ（下の運用ルールに従う） | — |
+| `ui-redesign*.md`・`ui-review*.md`・`prep-burden*.md`・`depth-camera*.md`・`operator-api*.md` | 検討メモ（下の運用ルールに従う） | — |
 
 新しく読むならまず `spec/README.md`。
 
