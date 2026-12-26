@@ -258,6 +258,18 @@ QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿
 **`require_explicit_target_selection: true` は維持する**（`leg_tracker_param.yaml`）。
 机・椅子の脚へ乗り移る誤追跡（2026-07-11 実機で確認）の再発防止。
 
+### 1.6.1 対象の引き継ぎ（2026-12-26。spec Spec-transit §1.2「別の物に乗り移らない」）
+
+12/17・12/23 の実機のログで、対象までの距離が 2 m/s を超えて飛んだ回数が 24 回あり、うち 14 回は検出が抜けた直後だった。
+`multiple_sensor_person_tracker` は、直前の位置から半径 1.10 m（抜けている間は毎秒 0.5 m ずつ広がる）で一番近い候補を
+対象にするだけで、ほかの候補を覚えていないため。**対象の決定を `person_tracker_bridge` に移し、vendored の追跡器は候補の供給元としてだけ使う。**
+
+| 段 | すること |
+| --- | --- |
+| 純コア `th_perception/scripts/target_tracker_core.py` | 候補すべてを odom 座標で追い、1 候補を 1 つの跡にだけ割り当てる。対象も跡の 1 つ。決められないときは対象を「見えていない」にする |
+| `person_tracker_bridge` | 候補が届くたびに、その stamp の `odom` ← 候補の frame の TF で odom に直してコアへ渡す。TF が無い周期は対象を「見えていない」とする。対象の番号・見失いはコアの結果で決める（`FollowingPosition`・`stop_following` は使わない） |
+| 猶予 | 今どおり `tracker_lost_grace_ms`。過ぎたら対象を外し、選び直すまで対象にしない |
+
 ### 1.7 KPI
 
 ロスト回数/100 m ／ ロスト→復帰時間 ／ **誤追従（別人・別物）回数** ／ 追従距離のばらつき。
