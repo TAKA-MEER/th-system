@@ -1,8 +1,9 @@
 """
 person_tracker_bridge_core.py
 ================================
-ROS2 非依存の純粋ロジック: FollowingPosition.status + stop_following から
-PersonStatus.is_lost / lost_reason / confidence を導出する。
+ROS2 非依存の純粋ロジック: 対象の見失いの猶予（apply_lost_grace）、
+人物検出 OFF のマスク（apply_disabled）、set_target の解釈と位置選択、
+自動選択の状態（AutoSelectState）を持つ。
 pytest で直接テスト可能 (rclpy を import しない)。
 """
 from __future__ import annotations
@@ -10,7 +11,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-STATUS_EXISTS_LEG = 1
 TRACKED_CONFIDENCE = 0.9  # dr_spaam_param.yaml の conf_thresh を通過した検出のみ EXISTS_LEG になるため固定値
 
 # brief-tracker-default-off §3.3: 人物検出 OFF（tracker_enabled=false）中の
@@ -25,31 +25,13 @@ class BridgeDecision:
     confidence: float
 
 
-def classify(status: int, stop_following: bool) -> BridgeDecision:
-    """
-    status: FollowingPosition.status (0=NO_EXISTS, 1=EXISTS_LEG, ...)
-    stop_following: 直近の sobits_follower/.../stop_following (Bool)
-                    (= PersonTracker 内の detection_lost OR target_changed_latched_)
-
-    stop_following は2つの独立した条件のORなので、status == EXISTS_LEG (detection_lost で
-    はない) にもかかわらず stop_following が真であれば、それは target_changed_latched_
-    (対象切替の疑い) によるものだと判別できる。
-    """
-    if status != STATUS_EXISTS_LEG:
-        return BridgeDecision(is_lost=True, lost_reason="DETECTION_LOST", confidence=0.0)
-    if stop_following:
-        return BridgeDecision(is_lost=True, lost_reason="TARGET_SWITCHED", confidence=0.0)
-    return BridgeDecision(is_lost=False, lost_reason="", confidence=TRACKED_CONFIDENCE)
-
-
 def apply_disabled(decision: "BridgeDecision", tracker_enabled: bool) -> "BridgeDecision":
     """人物検出 OFF（tracker_enabled=False）中は検出状態を強制 lost にする。
 
     brief-tracker-default-off §3.3: 検出の ON/OFF は推論を止めているので、真の
     検出状態（decision）がたまたま「検出あり」のままでも出力側から隠す。
     - is_lost=True / lost_reason="disabled" / confidence=0.0 を返す。
-    - 呼び出し側はこの is_lost を match_selected_index へ渡すため、選択 index も
-      自動的に -1 になる（候補表示を残さない）。
+    - 呼び出し側はこの is_lost を見て選択 index を -1 にする（候補表示を残さない）。
     - OFF から復帰したら真の decision をそのまま通す（次のトラッカー周期で最新状態）。
     """
     if not tracker_enabled:
@@ -71,9 +53,9 @@ class LostGraceState:
 def apply_lost_grace(
     state: "LostGraceState", decision: "BridgeDecision", now_ms: int, grace_ms: int,
 ) -> "tuple[LostGraceState, BridgeDecision]":
-    """classify() の判定に猶予（デバウンス）を適用する（brief-onsite-ux2 F-4）。
+    """コアの判定に猶予（デバウンス）を適用する（brief-onsite-ux2 F-4）。
 
-    脚検出は歩行中に一瞬抜けるため、classify() が is_lost=True を返した
+    脚検出は歩行中に一瞬抜けるため、判定が is_lost=True を返した
     フレームが 1 枚来ただけで即 evt.target_lost（画面には「対象を見失って
     います」）を発行すると点滅して見える（実機ログで確定。1788867908〜911 の
     4 秒間に evt.target_lost が 4 回、という事例あり）。「最後に検出できて
@@ -104,26 +86,6 @@ def apply_lost_grace(
     if now_ms - state.last_seen_ms < grace_ms:
         return state, BridgeDecision(is_lost=False, lost_reason="", confidence=GRACE_CONFIDENCE)
     return state, decision
-
-
-def match_selected_index(candidates, followed_xy, is_lost, match_tol_m=0.35) -> int:
-    """追跡中の座標 followed_xy に最も近い候補の index を返す。
-    is_lost or followed_xy None or 最近傍が match_tol_m 超 → -1。
-    candidates: list[tuple[float, float]]  (base_link 系 x,y)
-    """
-    if is_lost or followed_xy is None or not candidates:
-        return -1
-    fx, fy = followed_xy
-    best_i = -1
-    best_d = None
-    for i, (cx, cy) in enumerate(candidates):
-        d = ((cx - fx) ** 2 + (cy - fy) ** 2) ** 0.5
-        if best_d is None or d < best_d:
-            best_d = d
-            best_i = i
-    if best_d is None or best_d > match_tol_m:
-        return -1
-    return best_i
 
 
 # 位置で選べないときの select_by_position の戻り値（候補の番号は 0 以上）。
