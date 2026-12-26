@@ -942,7 +942,7 @@ ros2 launch th_bringup bringup.launch.py \
 
 # パイプライン各段の確認
 ros2 topic hz /dr_spaam/dr_spaam_detections
-ros2 topic echo sobits_follower/multiple_sensor_person_tracking/following_position
+ros2 topic echo sobits_follower/multiple_sensor_person_tracking/person_candidates
 ros2 topic echo /person/status    # is_lost が適切に切り替わるか
 ros2 topic hz /person/status      # 10 Hz 以上発行されているか
 ```
