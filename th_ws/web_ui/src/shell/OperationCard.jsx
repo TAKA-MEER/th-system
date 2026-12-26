@@ -9,10 +9,11 @@
 // icon, never colour alone). UX-2-b / UX-2-d: when a screen passes
 // manualDenyReason, the manual button is disabled and the reason is shown in
 // a badge directly beneath it (data-testid="reason-manual").
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
 import { operationCardLayout, stateToBlueButton, opButtonTone } from './limits.js'
 import { JogPanelContext } from './jogPanel.js'
 import { OP_LABELS } from '../i18n/states.js'
+import ReasonBubble from '../parts/ReasonBubble.jsx'
 import {
   IconArrow, IconJoystick, IconSave, IconStop, OP_BUTTON_KINDS,
 } from '../parts/icons.jsx'
@@ -38,6 +39,8 @@ export default function OperationCard({
   // （Spec-webui.md §4.0「自動で閉じる」。SG-C11）。手動は閉じない。
   // useJogPanel() は AppShell の外で投げるので、無くても動く素の useContext を使う。
   const jogPanel = useContext(JogPanelContext)
+  const runBtnRef = useRef(null)
+  const manualBtnRef = useRef(null)
 
   const fire = (trigger) => {
     jogPanel?.close()
@@ -81,6 +84,7 @@ export default function OperationCard({
           const btn = (
             <button
               type="button"
+              ref={runBtnRef}
               className={`btn op-run ${OP_BUTTON_KINDS.advance} ${tone('run')}`}
               disabled={disabled || runDisabled}
               onClick={() => fire('ui.run')}
@@ -92,7 +96,7 @@ export default function OperationCard({
           if (!runDenyReason) return btn
           return (
             <div className="manual-cell">
-              <span className="reason-bubble" data-testid="reason-run">押せません　{runDenyReason}</span>
+              <ReasonBubble anchorRef={runBtnRef} testId="reason-run">押せません　{runDenyReason}</ReasonBubble>
               {btn}
             </div>
           )
@@ -111,12 +115,13 @@ export default function OperationCard({
         {slots.manual && (
           <div className="manual-cell">
             {manualDenyReason && (
-              <span className="reason-bubble" data-testid="reason-manual">
+              <ReasonBubble anchorRef={manualBtnRef} testId="reason-manual">
                 押せません　{manualDenyReason}
-              </span>
+              </ReasonBubble>
             )}
             <button
               type="button"
+              ref={manualBtnRef}
               className={`btn op-manual ${OP_BUTTON_KINDS.manual} ${tone('manual')}`}
               disabled={disabled || !!manualDenyReason}
               onClick={onManualClick}

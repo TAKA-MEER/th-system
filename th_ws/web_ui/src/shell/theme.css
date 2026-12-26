@@ -1018,10 +1018,16 @@ table.lst td.r{text-align:right}
 @media (prefers-reduced-motion:reduce){.autonomous-frame{animation:none}}
 /* 押せない理由（§3.3.3）: そのボタンのそば、三角付き。ヘッダには重ねない。 */
 .reason-wrap{display:inline-flex;flex-direction:column;position:relative}
-.reason-bubble{display:block;font-size:max(15px,calc(var(--fs) * .82));font-weight:700;line-height:1.4;color:var(--tx);background:var(--panel);border:2px solid var(--jis-y);border-radius:4px;padding:4px 8px;position:relative;margin-bottom:6px;white-space:nowrap}
-.reason-bubble::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);border:8px solid transparent;border-top-color:var(--jis-y);border-bottom:none}
-.reason-bubble.below{margin-bottom:0;margin-top:6px}
-.reason-bubble.below::after{bottom:auto;top:-8px;border-top:none;border-bottom-color:var(--jis-y)}
+/* 押せない理由の吹き出し（§3.3.3）: #app 直下へ出し、ヘッダ・窓・操作系の上に収める。 */
+.reason-bubble{display:block;position:absolute;z-index:95;margin:0;width:max-content;max-width:460px;white-space:normal;
+  background:#263248;border:2px solid var(--mut);border-radius:8px;color:#fff;padding:10px 14px;
+  font-size:17px;font-weight:400;line-height:1.4;box-shadow:0 6px 18px #000a;pointer-events:none}
+.reason-bubble::after{content:'';position:absolute;left:var(--reason-arrow-x,50%);top:auto;bottom:-8px;width:12px;height:12px;
+  background:#263248;border:2px solid var(--mut);border-top:none;border-left:none;transform:translateX(-50%) rotate(45deg)}
+.reason-bubble.below::after{bottom:auto;top:-8px;border:2px solid var(--mut);border-bottom:none;border-right:none}
+.reason-bubble[data-in-win]{z-index:55}
+#app:has(#release.show) .reason-bubble:not([data-in-win]){z-index:65}
+#app:has(#overlay .win.show) .reason-bubble:not([data-in-win]){z-index:49}
 .reason-badge{font-size:max(15px,calc(var(--fs) * .82))}
 /* ---------- W0a: ヘルプ・形（§3.3.6/§3.3.7） ---------- */
 .help-wrap{position:relative;display:inline-flex}
@@ -1551,22 +1557,11 @@ table.lst td.r{text-align:right}
 /* ---- 押せない理由（§3.3.3・モックアップ .why-pop）: 押したボタンのすぐ上（入らなければ下）に「重ねて」出す。
    以前は文の流れの中に出し、ボタンや右列の下の段を押し下げていた（安定性の試験 layout-stability で検出）。
    停止│走行（.stoprun）の中の理由も同じ。角の丸みは子のボタンで付け、はみ出しを切らない ---- */
-.reason-wrap{position:relative}
-.reason-bubble{position:absolute;z-index:60;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);margin:0;
-  width:max-content;max-width:460px;white-space:normal;
-  background:#263248;border:2px solid var(--mut);color:#fff;padding:10px 14px;border-radius:8px;
-  font-size:17px;font-weight:400;line-height:1.4;box-shadow:0 6px 18px #000a;pointer-events:none}
-.reason-bubble::after{content:'';position:absolute;left:50%;bottom:-8px;top:auto;width:12px;height:12px;background:#263248;
-  border:2px solid var(--mut);border-top:none;border-left:none;transform:translateX(-50%) rotate(45deg)}
-.reason-bubble.below{bottom:auto;top:calc(100% + 10px);margin:0}
-.reason-bubble.below::after{bottom:auto;top:-8px;border:2px solid var(--mut);border-bottom:none;border-right:none}
 .stoprun{position:relative;overflow:visible}
 /* 押せない側の受け口（parts/StopRunToggle.jsx）: disabled のボタンは押しても何も届かないので、透明の受け口を重ねて押したことを拾う */
 .stoprun .sr-why{position:absolute;top:0;bottom:0;width:50%;z-index:2;cursor:not-allowed}
 .stoprun .sr-why.stop{left:0}
 .stoprun .sr-why.run{right:0}
-.stoprun .reason-bubble{left:75%}
-.stoprun .sr-why.stop ~ .reason-bubble[data-testid$="-stop-reason"]{left:25%}
 .stoprun > button:first-child{border-radius:2px 0 0 2px}
 .stoprun > button:last-of-type{border-radius:0 2px 2px 0}
 .stoprun > button:only-of-type{border-radius:2px}
