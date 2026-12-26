@@ -16,7 +16,7 @@ class TrackerParams:
     walk_speed_mps: float = 2.0       # 人の歩く速さの上限（予測の速度もここで頭打ち）
     gate_margin_m: float = 0.3        # 照合半径の余裕
     gate_max_m: float = 1.0           # 照合半径の上限
-    confirm_hits: int = 3             # 別の物と確かめるまでの観測回数
+    confirm_hits: int = 3             # 対象と同時に見えた回数がこれ以上なら別の物とみなす
     track_keep_s: float = 5.0         # 見えない跡を覚えておく秒
     select_tol_m: float = 0.35        # select で候補を選ぶときの許容
     ambiguous_m: float = 0.5          # 複数候補の近さの差がこれ未満なら決めない
@@ -44,7 +44,8 @@ class _Track:
     vx: float = 0.0
     vy: float = 0.0
     last_seen: float = 0.0
-    hits: int = 1
+    covisible: int = 0   # 対象と同じ update で見えた回数
+    other: bool = False  # 対象とは別の物だと分かっている
 
 
 class TargetTracker:
@@ -86,6 +87,10 @@ class TargetTracker:
         if best_id is None:
             return False
         self._target_id = best_id
+        # 人が見比べて選んだので、いま覚えているほかの跡はすべて別の物。
+        for tr in self._tracks:
+            tr.other = tr.track_id != best_id
+            tr.covisible = 0
         return True
 
     def update(self, t_s, points) -> TrackResult:
@@ -122,44 +127,31 @@ class TargetTracker:
         ]
         target_track = self._get_target()
 
-        pairs = []
-        for tr in self._tracks:
-            gate = self._gate_radius(tr, t)
-            px, py = self._predict(tr, t)
-            for ci, (_orig_i, cx, cy) in enumerate(cands):
-                d = math.hypot(cx - px, cy - py)
-                if d <= gate:
-                    pairs.append((d, tr.track_id, ci))
-        pairs.sort(key=lambda q: (q[0], q[1], q[2]))
-
+        # 対象と「別の物だと分かっている跡」を先に割り当て、素性の分からない跡は
+        # 残った候補だけを取る（一瞬のノイズの跡に本人の検出を横取りさせない。
+        # 見失っている間に生まれた跡は、本人の続きかもしれない）。
         assigned_track: dict[int, int] = {}
         assigned_cand: dict[int, int] = {}
-        for _d, tid, ci in pairs:
-            if tid in assigned_track or ci in assigned_cand:
-                continue
-            assigned_track[tid] = ci
-            assigned_cand[ci] = tid
+        known = [tr for tr in self._tracks if tr.other or tr is target_track]
+        self._assign(known, cands, t, assigned_track, assigned_cand)
 
-        # 対象が見えていなかった状態から戻るとき、どの跡のものでもない候補が
-        # 半径内に 2 つ以上あり近さの差が小さければ、どれも対象にしない。
-        if target_track is not None:
+        # 見えていなかった対象が戻るとき、別の物と分かっていない候補が半径内に
+        # 2 つ以上あり近さの差が小さければ、どれも対象にしない。
+        if target_track is not None and not target_was_visible:
             tid = target_track.track_id
             gate = self._gate_radius(target_track, t)
             px, py = self._predict(target_track, t)
-            eligible = []
-            for ci, (_orig_i, cx, cy) in enumerate(cands):
-                owner = assigned_cand.get(ci)
-                if owner is not None and owner != tid:
-                    continue
-                d = math.hypot(cx - px, cy - py)
-                if d <= gate:
-                    eligible.append((d, ci))
-            if not target_was_visible and len(eligible) >= 2:
-                eligible.sort()
-                if eligible[1][0] - eligible[0][0] < self.params.ambiguous_m:
-                    ci_old = assigned_track.pop(tid, None)
-                    if ci_old is not None:
-                        assigned_cand.pop(ci_old, None)
+            dists = sorted(
+                d for ci, (_i, cx, cy) in enumerate(cands)
+                if assigned_cand.get(ci, tid) == tid
+                and (d := math.hypot(cx - px, cy - py)) <= gate)
+            if len(dists) >= 2 and dists[1] - dists[0] < self.params.ambiguous_m:
+                ci_old = assigned_track.pop(tid, None)
+                if ci_old is not None:
+                    assigned_cand.pop(ci_old)
+
+        unknown = [tr for tr in self._tracks if not tr.other and tr is not target_track]
+        self._assign(unknown, cands, t, assigned_track, assigned_cand)
 
         # 割り当てられた候補で既存の跡を更新し、余った候補は新しい跡にする。
         for tr in self._tracks:
@@ -176,7 +168,7 @@ class TargetTracker:
                 self._next_id += 1
                 self._tracks.append(_Track(
                     track_id=tid, x=cx, y=cy,
-                    last_raw_x=cx, last_raw_y=cy, last_seen=t, hits=1,
+                    last_raw_x=cx, last_raw_y=cy, last_seen=t,
                 ))
             cand_track_ids[ci] = tid
 
@@ -186,15 +178,34 @@ class TargetTracker:
         ]
         self._last_t = t
 
-        target_track = self._get_target()
         visible = (
             target_track is not None
             and target_track.track_id in assigned_track
         )
         if visible:
+            for tr in self._tracks:
+                if tr is not target_track and tr.last_seen == t:
+                    tr.covisible += 1
+                    tr.other = tr.other or tr.covisible >= self.params.confirm_hits
+        if visible:
             ci = assigned_track[target_track.track_id]
             return self._result(cands[ci][0], True)
         return self._result(-1, False)
+
+    def _assign(self, tracks, cands, t, assigned_track, assigned_cand) -> None:
+        """跡と候補を、近い組から 1 対 1 に割り当てる（割り当て済みの候補は除く）。"""
+        pairs = []
+        for tr in tracks:
+            gate = self._gate_radius(tr, t)
+            px, py = self._predict(tr, t)
+            for ci, (_i, cx, cy) in enumerate(cands):
+                d = math.hypot(cx - px, cy - py)
+                if ci not in assigned_cand and d <= gate:
+                    pairs.append((d, tr.track_id, ci))
+        for _d, tid, ci in sorted(pairs):
+            if tid not in assigned_track and ci not in assigned_cand:
+                assigned_track[tid] = ci
+                assigned_cand[ci] = tid
 
     def _get_target(self) -> _Track | None:
         if self._target_id is None:
@@ -247,7 +258,6 @@ class TargetTracker:
         tr.last_raw_x = cx
         tr.last_raw_y = cy
         tr.last_seen = t
-        tr.hits += 1
 
     def _result(self, index: int, visible: bool) -> TrackResult:
         target = self._get_target()

@@ -193,3 +193,42 @@ def test_time_going_backwards_does_not_move_target():
     tr.select((1.0, 0.0))
     assert tr.update(t - 1.0, [(1.4, 0.0)]).index == -1
     assert tr.update(t + DT, [(1.0, 0.0)]).index == 0
+
+
+def test_one_shot_noise_does_not_steal_the_person():
+    """1 回だけ出たノイズの跡が、次に来た本人の検出を横取りしない。"""
+    tr = TargetTracker(TrackerParams())
+    t, _ = _steady(tr, [(2.0, 0.0)])
+    tr.select((2.0, 0.0))
+    assert tr.update(t + DT, [(2.0, 0.0), (2.3, 0.0)]).index == 0
+    r = tr.update(t + 2 * DT, [(2.25, 0.0)])      # 本人が歩いた先がノイズの跡に近い
+    assert r.index == 0
+
+
+def test_undecided_resolves_when_only_one_remains():
+    """迷った候補の片方が消えたら、残った方を同じ人として続ける。"""
+    tr = TargetTracker(TrackerParams())
+    t, _ = _steady(tr, [(2.0, 0.0)])
+    tr.select((2.0, 0.0))
+    tr.update(t + DT, [])
+    for k in (2, 3):
+        assert tr.update(t + k * DT, [(2.0, 0.25), (2.0, -0.25)]).index == -1
+    assert tr.update(t + 4 * DT, [(2.0, 0.25)]).index == 0
+
+
+def test_reselect_makes_the_previous_target_another_object():
+    tr = TargetTracker(TrackerParams())
+    a, b = (2.0, 0.0), (2.0, 0.6)
+    t, _ = _steady(tr, [a, b])
+    tr.select(a)
+    tr.update(t + DT, [a, b])
+    assert tr.select(b)
+    assert tr.update(t + 2 * DT, [a]).index == -1
+
+
+def test_result_xy_is_smoothed_position():
+    tr = TargetTracker(TrackerParams())
+    _t, _ = _steady(tr, [(2.0, 0.0)])
+    tr.select((2.0, 0.0))
+    r = tr.update(_t + DT, [(2.0, 0.2)])
+    assert 0.0 < r.xy[1] < 0.2
