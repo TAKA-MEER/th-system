@@ -254,15 +254,17 @@ class TestPersonTrackerBridgeNode(unittest.TestCase):
         assert self._publish_people((1.0, 0.0), (3.0, 0.0)).selected_index == 0
 
     def test_target_is_forgotten_after_long_absence(self):
+        """5 秒見えなければ忘れる（ほかに 2 つ見えているので自動選択は混ざらない）。"""
         self._restart_detection()
-        self._publish_people((1.0, 0.0), (3.0, 0.0))
+        person, others = (1.0, 0.0), ((3.0, 0.0), (3.0, 1.5))
+        self._publish_people(person, *others)
         self._publish_effect('set_target', {'index': 0})
-        assert self._publish_people((1.0, 0.0), (3.0, 0.0)).selected_index == 0
+        assert self._publish_people(person, *others).selected_index == 0
         end = time.time() + 5.5
         while time.time() < end:
-            self._publish_people((3.0, 0.0))
+            self._publish_people(*others)
             self._spin(0.2)
-        assert self._publish_people((1.0, 0.0), (3.0, 0.0)).selected_index == -1
+        assert self._publish_people(person, *others).selected_index == -1
 
     # ── 人物検出 OFF ─────────────────────────────────────────
     def _assert_disabled(self):
