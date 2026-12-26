@@ -761,6 +761,18 @@ S-50 のトグルもそのまま。**通常運用に入る直前に対策を決�
 | DC-10 | 地図の「3D で見る」（S-20・S-21。F-75） | **sim で確認済み（2026-12-26。`main` `5712ee23`。実機未確認＝R-182）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §11.4。iPad での滑らかさと本物の色は実機で確かめる |
 | DC-M | `main` へ入れる | **マージ済み（2026-12-26・`5712ee23`。カメラなしの実機の確認は R-181）**: ROS を含む試験全体・故障注入 14 本・WebUI（unit 1,058・e2e 2,061）で、`feat/depth-camera` で新しく落ちる試験は無い。`main` に元からある失敗は `test_transition_table`・`test_w13_registry_driven`・`test_drivetrain_ceiling`・`test_cmake_test_registration` と故障注入 02・04・08・10。 |
 
+### 操作 API（2026-12-26 ユーザー決定・[Spec-agent.md](spec/Spec-agent.md)・F-76〜F-78）
+
+LLM が人の代わりにすべての操作を行える入口。設計は [DetailedDesign-agent.md](detailed/DetailedDesign-agent.md)。**AG-1〜AG-3 は sim だけで使う**（実機では起動できない）。
+
+| # | 作業 | 状態 |
+| --- | --- | --- |
+| AG-1 | 読む道具と MCP の変換役 | 未着手 |
+| AG-2 | 操作の道具（全操作）・在席 | 未着手（AG-1 の後） |
+| AG-3 | 終わりを決めた手動の動き | 未着手（AG-2 の後） |
+| AG-S | 非常停止に「誰が押したか」を足し、ほかの相手の解除が戻らないようにする | 未着手（独立。並行できる）。fk へ申し送りが要る |
+| AG-4 | レベルの付与の画面・9090 の対策・人に頼む道具 | `O-d22`・`O-d24` の決定待ち。**実機で使う前に必須** |
+
 ### いつでもできる（実機不要）
 
 - `WP-MEAS-03`（手押し作業の時間を測る。比較の基準線）

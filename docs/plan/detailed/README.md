@@ -38,6 +38,7 @@
 | [DetailedDesign-packets.md](DetailedDesign-packets.md) | **段階と作業パケット 48 件の一覧。**実装規約・順序制約・依存グラフ | **実装者（次にここ）** |
 | [DetailedDesign-wp0.md](DetailedDesign-wp0.md) ／ [-wp1.md](DetailedDesign-wp1.md) ／ [-wp2.md](DetailedDesign-wp2.md) | **段階 0〜2 の作業パケット 23 件の実体**（§0〜§12） | **実装者（担当パケットだけ）** |
 | [DetailedDesign-names.md](DetailedDesign-names.md) | **名前辞書** | 全員（常時参照） |
+| [DetailedDesign-agent.md](DetailedDesign-agent.md) | **連携システムの入口（操作 API）**。窓口・操作の一覧・在席・非常停止の押し手（2026-12-27） | 操作 API を触る人 |
 | [DetailedDesign-state.md](DetailedDesign-state.md) | 状態機械・遷移表・ガード・effect | 状態機械／UI の担当 |
 | [DetailedDesign-safety.md](DetailedDesign-safety.md) | 安全チェーン・リミッタ・フォルト・**安全負債の台帳** | **全員（着手前に必読）** |
 | [DetailedDesign-params.md](DetailedDesign-params.md) | パラメータの実体化 | 全員（数値を書く前に） |
