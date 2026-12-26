@@ -751,6 +751,7 @@ S-50 のトグルもそのまま。**通常運用に入る直前に対策を決�
 | DC-8 | ラズパイの配信（深度と色の間引き・起動・途絶からの復帰） | 未着手。**導入と確認は実機が要る** |
 | DC-9 | 3D 地図の記録を 4.0 m までにし、経路計画・警告に使う「機体の高さ」（いまは 2.0 m）を分けて、運用中に変えられるようにする（F-74） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §10.1 |
 | DC-10 | 地図の「3D で見る」（S-20・S-21。F-75） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §11.4。iPad での滑らかさと本物の色は実機で確かめる |
+| DC-M | `main` へ入れる前の確認 | **済み（2026-12-26）**: ROS を含む試験全体・故障注入 14 本・WebUI（unit 1,058・e2e 2,061）で、`feat/depth-camera` で新しく落ちる試験は無い。`main` に元からある失敗は `test_transition_table`・`test_w13_registry_driven`・`test_drivetrain_ceiling`・`test_cmake_test_registration` と故障注入 02・04・08・10。**マージはユーザーの承認待ち** |
 
 ### いつでもできる（実機不要）
 
