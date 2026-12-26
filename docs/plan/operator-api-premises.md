@@ -11,7 +11,7 @@
 | `/system/trigger` の `requester` は、送り手の権限の判定に使っていない | 送り手の名前では制限できない。入口を分ける |
 | `meas.*` に、専用の入口・指示の番号・結果を必ず 1 つ返す台帳・版の照合がある | 同じ形を使える（[DetailedDesign-measure.md](detailed/DetailedDesign-measure.md) §3・§5・§6） |
 | 拒否の理由キーと日本語の文の表が WebUI にある（`web_ui/src/i18n/`） | 読み上げと「なぜ止まっているか」の答えに使える |
-| 前面の WebUI が無いと速度の上限が 0（`Spec-safety.md` §6.2） | レベル 4 の LLM を在席に数えるかを決める必要がある（[operator-api.md](operator-api.md) Q3） |
+| 前面の WebUI が無いと速度の上限が 0（`Spec-safety.md` §6.2） | 在席を自分で受け持つ相手のための条件を足す（[Spec-agent.md](spec/Spec-agent.md) §5） |
 
 | 非常停止（UI）は押した側が 2 Hz で送り続け、解除は `false` を 1 回送る | 窓口が押下を持つ。窓口が落ちたときに解除できなくなる問題は、WebUI と同じく残る（`Spec-safety.md` §4.2 の残る宿題） |
 | 画面のコードが手順を持つ操作がある | [catalog §2](operator-api-catalog.md) |
