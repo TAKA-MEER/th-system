@@ -203,7 +203,7 @@ test('#49: STOP/PASS の短い点滅で帯はちらつかない', async ({ page 
   await expect(banner).toBeVisible()
   await setTestLimiter(page, LIMITER_MOVING)
   await page.clock.fastForward(1200)
-  await expect(banner).toHaveCount(0)
+  await expect(banner).toHaveCount(0, { timeout: 1000 })
 })
 
 // #49（sim で見つけた残り）: 離した直後はまだ RUN で、約 3 秒後に PAUSE へ落ちる。
@@ -238,7 +238,8 @@ test('#49: S-11 で離れる向きに動けて消えた理由は、離して一�
   await expect(banner).toBeVisible()
   await setTestLimiter(page, LIMITER_MOVING)
   await page.clock.runFor(1200)
-  await expect(banner).toHaveCount(0)
+  // 待ちすぎると 5 秒の期限で消えたものも通ってしまう
+  await expect(banner).toHaveCount(0, { timeout: 1000 })
   await setTestLimiter(page, LIMITER_RELEASED)
   await page.clock.runFor(300)
   await expect(banner).toHaveCount(0)
