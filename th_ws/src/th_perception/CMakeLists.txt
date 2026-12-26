@@ -25,6 +25,7 @@ install(PROGRAMS
 install(FILES
   scripts/gazebo_person_relay_core.py
   scripts/person_tracker_bridge_core.py
+  scripts/target_tracker_core.py
   scripts/dr_spaam_lifecycle_controller_core.py
   scripts/sim_link_delay_core.py
   DESTINATION lib/${PROJECT_NAME})

@@ -812,13 +812,20 @@ ros2 topic echo /esp32/imu_data --field angular_velocity.z
 /scan_filtered (死角マスク済み)
   → dr_spaam_ros (DR-SPAAM 脚検出, human_kenchi/2d_lidar_person_detection)
   → PersonTracker (leg モード, human_kenchi/multiple_sensor_person_tracking)
-  → sobits_follower/multiple_sensor_person_tracking/following_position
+  → sobits_follower/multiple_sensor_person_tracking/person_candidates
   → person_tracker_bridge.py (th_perception)
-  → /person/status (th_system_msgs/PersonStatus)
+      ＋ TF (odom ← 候補フレーム、候補の header.stamp)
+      → target_tracker_core.py (跡の照合・対象の引き継ぎ)
+  → /person/status (th_system_msgs/PersonStatus)・/person/targets
 ```
 
-`person_tracker_bridge.py` が `following_position.status`
-（`0=NO_EXISTS` / `1=EXISTS_LEG`）を `PersonStatus.is_lost` に変換する薄い変換ノード。
+`person_tracker_bridge.py` は候補一覧（`PersonCandidates`）を候補の stamp の TF で
+odom 座標に直し、純コア `target_tracker_core.py` に渡して対象の跡を追う。対象の番号・
+見失いはコアの結果で決め、`PersonStatus` / `PersonTargets` を発行する。
+`FollowingPosition`・`stop_following` は購読せず、PersonTracker の選択/解除サービスも
+呼ばない。TF が取れない周期はコアを進めず対象を「見えていない」扱いにする。
+最後に見えてから 5 秒（候補の stamp で数える）でコアの対象を外す。
+詳細は `docs/plan/detailed/DetailedDesign-transit.md` §1.6.1 と
 `th_ws/src/th_perception/scripts/person_tracker_bridge.py` を参照。
 
 ### 人検出の起動/停止（tracker_enabled、既定 OFF。brief-tracker-default-off）
@@ -858,7 +865,8 @@ DR-SPAAM は CPU 推論の負荷が大きい（活性中は CPU 約 300%）た�
   `is_lost=true` / `lost_reason="disabled"`（`PersonStatus.msg` コメントが値の正本）/
   `confidence=0.0` にし、候補を空にする（`apply_disabled()`、
   `person_tracker_bridge_core.py`）。`evt.target_lost` の発行・自動選択・
-  `set_target`/`clear_selection` effect の PersonTracker への転送もこの間は止める。
+  `set_target`/`clear_selection` effect の処理もこの間は止める。
+  OFF→ON では `TargetTracker` を作り直し、直近の結果と猶予を初期化する。
   下流（`wait_clear_gate` の退避待ち・`pin_registrar`・`summon_navigator`）は
   `is_lost` を見て安全側に倒れるため、`lost_reason` の値による分岐は追加していない。
 - **WebUI**: 試験準備（S-20）と試験（当日）（S-21）の左上の「人検出 切│入」（`parts/PersonDetectToggle.jsx`）で
