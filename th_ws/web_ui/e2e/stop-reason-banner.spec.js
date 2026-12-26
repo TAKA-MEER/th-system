@@ -89,6 +89,9 @@ test('帯は本文を押し下げない（指の下でボタンが動かない�
 
 const LIMITER_STOP = { alive: true, action: 'STOP', nearest_obstacle_m: 0.4, source_class: 'MANUAL', applied_limit_mps: 0, approach_warning: false }
 const LIMITER_PASS = { alive: true, action: 'PASS', nearest_obstacle_m: 5.0, source_class: 'MANUAL', applied_limit_mps: 1.0, approach_warning: false }
+// 「点滅」「動けるようになった」の場面では機体が実際に動いている（#49: 速度が出ているかで見分ける）
+const LIMITER_MOVING = { ...LIMITER_PASS, in_linear: 0.15, out_linear: 0.15 }
+const LIMITER_RELEASED = { ...LIMITER_PASS, in_linear: 0, out_linear: 0 }
 const LIMITER_ZERO_STALE = { alive: true, action: 'ZERO_STALE', nearest_obstacle_m: null, source_class: 'MANUAL', applied_limit_mps: 0, approach_warning: false }
 
 // #79 (a): ジョグ中は run_state でない状態でも障害物停止を出す。jog_active でなければ出ない。
@@ -192,14 +195,57 @@ test('#49: STOP/PASS の短い点滅で帯はちらつかない', async ({ page 
     { mode: 'REPLAY', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', jog_active: false }, LIMITER_STOP)
   const banner = page.locator(STOP_ITEM)
   await expect(banner).toBeVisible()
-  await setTestLimiter(page, LIMITER_PASS)
+  await setTestLimiter(page, LIMITER_MOVING)
   await page.clock.fastForward(300)
   await expect(banner).toBeVisible()
   await setTestLimiter(page, LIMITER_STOP)
   await page.clock.fastForward(300)
   await expect(banner).toBeVisible()
-  await setTestLimiter(page, LIMITER_PASS)
+  await setTestLimiter(page, LIMITER_MOVING)
   await page.clock.fastForward(1200)
+  await expect(banner).toHaveCount(0, { timeout: 1000 })
+})
+
+// #49（sim で見つけた残り）: 離した直後はまだ RUN で、約 3 秒後に PAUSE へ落ちる。
+test('#49: S-11 で離すと、一時停止に変わるときも途切れず 5 秒残って消える', async ({ page }) => {
+  await page.clock.install()
+  const RUN = { mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', jog_active: false }
+  await gotoScreenWithLimiter(page, 'S11', RUN, LIMITER_STOP)
+  const banner = page.locator(STOP_ITEM)
+  await expect(banner).toBeVisible()
+  await setTestLimiter(page, LIMITER_RELEASED)
+  for (let i = 0; i < 3; i++) {
+    await page.clock.runFor(950)
+    // 値の同じ受信が届き続けても、期限は延びも縮みもしない
+    await setTestLimiter(page, { ...LIMITER_RELEASED })
+    await expect(banner, `${(i + 1) * 0.95} 秒`).toHaveCount(1)
+  }
+  await setTestState(page, { ...RUN, state: 'PAUSE' })
+  await setTestLimiter(page, LIMITER_ZERO_STALE)
+  await page.clock.runFor(1300)
+  await expect(banner).toHaveCount(1)
+  await page.clock.runFor(1200)
+  await expect(banner).toHaveCount(0)
+  await page.clock.runFor(2000)
+  await expect(banner).toHaveCount(0)
+})
+
+test('#49: S-11 で離れる向きに動けて消えた理由は、離して一時停止になっても出直さない', async ({ page }) => {
+  await page.clock.install()
+  const RUN = { mode: 'MANUAL', state: 'RUN', zone: 'OUT', speed_limit: 'v_max', jog_active: false }
+  await gotoScreenWithLimiter(page, 'S11', RUN, LIMITER_STOP)
+  const banner = page.locator(STOP_ITEM)
+  await expect(banner).toBeVisible()
+  await setTestLimiter(page, LIMITER_MOVING)
+  await page.clock.runFor(1200)
+  // 待ちすぎると 5 秒の期限で消えたものも通ってしまう
+  await expect(banner).toHaveCount(0, { timeout: 1000 })
+  await setTestLimiter(page, LIMITER_RELEASED)
+  await page.clock.runFor(300)
+  await expect(banner).toHaveCount(0)
+  await setTestState(page, { ...RUN, state: 'PAUSE' })
+  await setTestLimiter(page, LIMITER_ZERO_STALE)
+  await page.clock.runFor(300)
   await expect(banner).toHaveCount(0)
 })
 

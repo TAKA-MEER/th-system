@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  radarLabelPlacements, radarTextBox, radarToSvg, radarViewBox, radarCandidateDisplay,
+  radarLabelPlacements, radarHeadingPlace, radarTextBox, radarToSvg, radarViewBox, radarCandidateDisplay,
   radarMessageY, radarRingLabels, radarEdgeHalf, RADAR_EDGE_T, radarPxPerM, radarRobot, radarRingDistances, radarRangeForPinch, formatRadarMeters,
   clampRadarRange, parseRadarRange, readRadarRange, writeRadarRange,
   RADAR_CX, RADAR_CY, RADAR_OUTER_PX, RADAR_RANGE_DEFAULT_M,
@@ -172,7 +172,8 @@ test('radarLabelPlacements: 正面近・正面遠・左右端・隣接候補で�
       selectedText: '対象', confidenceText: '信頼度 92%', bounds, rangeM: range,
     })
     const mark = radarRobot(range)
-    const heading = radarTextBox(RADAR_CX, mark.headingY, 'middle', '前', 11)
+    const at = radarHeadingPlace(coords, range) // 正面に人がいれば「前」はずれる（#42）
+    const heading = radarTextBox(at.x, at.y, 'middle', '前', 11)
     const robot = { x1: RADAR_CX - mark.reach, y1: RADAR_CY - mark.reach, x2: RADAR_CX + mark.reach, y2: RADAR_CY + mark.reach }
     assert.ok(!overlaps(heading, robot), `「前」が機体と重なる: ${range} m`)
     const others = coords.slice(1).map(([x, y]) => ({ x1: x - 12, y1: y - 12, x2: x + 12, y2: y + 12 }))

@@ -310,7 +310,7 @@ test('吹き出しは同時に 1 つ: 待機場所のあと呼び寄せを押す
   await page.locator('[data-testid="s21-dest-summon-here"]').click({ force: true })
   await expect(page.locator('[data-testid="reason-s21-dest-summon-here"]')).toBeVisible()
   await expect(page.locator('[data-testid="reason-s21-dest-home"]')).toHaveCount(0)
-  await expect(page.locator('#s21 .reason-bubble')).toHaveCount(1)
+  await expect(page.locator('.reason-bubble')).toHaveCount(1)
 })
 
 // #71 逆向き: 行き先ボタンの理由（ReasonButton）→ 停止│走行トグルの理由（StopRunToggle.showWhy）。
@@ -325,7 +325,7 @@ test('吹き出しは同時に 1 つ: 行き先のあとトグルの理由を出
   await page.locator('[data-testid="stop-run-toggle-run-why"]').click()
   await expect(page.locator('[data-testid="stop-run-toggle-run-reason"]')).toContainText('会場地図がありません')
   await expect(page.locator('[data-testid="reason-s21-dest-home"]')).toHaveCount(0)
-  await expect(page.locator('#s21 .reason-bubble')).toHaveCount(1)
+  await expect(page.locator('.reason-bubble')).toHaveCount(1)
 })
 
 // SM-3.1.2-119: 会場地図を持たない間は行き先と「走行」を押せない。

@@ -141,7 +141,7 @@ test('未保存が残っている間は「停止する」が押せず理由が�
   const confirmBtn = win.getByRole('button', { name: '停止する' })
   await expect(confirmBtn).toHaveAttribute('aria-disabled', 'true')
   await confirmBtn.click({ force: true })
-  await expect(win.getByTestId('shutdown-blocked-reason')).toContainText('残り 2 件')
+  await expect(page.getByTestId('shutdown-blocked-reason')).toContainText('残り 2 件')
   // 押しても停止は呼ばない
   expect((await stdTriggerCalls(page)).map((c) => c.service)).not.toContain('/shutdown/execute')
 })

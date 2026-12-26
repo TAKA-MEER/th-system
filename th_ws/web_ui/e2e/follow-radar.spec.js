@@ -304,3 +304,16 @@ for (const size of [{ name: '横長', width: 1280, height: 720 }, { name: '縦�
     })
   }
 }
+
+// #42: 追従で止まる距離（正面 1.2 m）の人の番号に「前」が重ならない
+for (const screen of ['S10', 'S12']) {
+  test(`正面 1.2 m の人の丸に「前」が重ならない（${screen}）`, async ({ page }) => {
+    await open(page, screen, { scan: scanOf([-3, 0]), targets: { ...TARGETS, candidates: [{ x: 1.2, y: 0 }] } })
+    const head = page.getByTestId('radar-heading-text')
+    await expect(head).toBeVisible()
+    const a = await head.boundingBox()
+    const b = await page.locator('[data-testid="radar-cand-0"] circle').first().boundingBox()
+    const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+    expect(apart, JSON.stringify({ a, b })).toBe(true)
+  })
+}
