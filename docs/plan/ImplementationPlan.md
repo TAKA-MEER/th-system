@@ -748,16 +748,16 @@ S-50 のトグルもそのまま。**通常運用に入る直前に対策を決�
 | # | 作業 | 状態 |
 | --- | --- | --- |
 | DC-1 | シミュレーションに深度カメラと、天板・低い箱のある場面を足す（傾き・遅れ・欠けを入れられるように。イメージに Xvfb）。**LiDAR と駆動の無線の遅れも入れる**（2026-12-25 ユーザー指示。値は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §2） | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` は未マージ）**。物の位置は 5 cm 以内、LiDAR には机の脚だけ。結果は設計書 §3.1。sim の道具なので実機確認は要らない |
-| DC-2 | 深度から障害物を取り出す純コア（高さ・距離・傾きの補正・孤立点の除去）とノード `depth_obstacles`。結果はまだどこにも使っていない（使うのは DC-3〜DC-5） | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。値と結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §4。実機の深度では未確認 |
-| DC-3 | 3D 地図のノード `depth_map`（積む・覚える・見て空いていたら消す・会場地図の補正に合わせて直す・会場地図と組で保存）。結果はまだ経路計画に使っていない | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。結果と残る課題は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §5.5。会場地図の補正への追従は試験だけ |
-| DC-4 | 経路計画に使う（前日の 3D 地図を含む）。**実機で確かめるまで既定で切っておく**（2026-12-25 ユーザー決定）。人かどうかは区別せず、見えた物はすべて積む（同日変更） | **sim で確認済み・既定は切（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。値 `depth_planning_enabled`。結果と確かめていないことは [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §6.3 |
-| DC-5 | 自動ブレーキ。**記録と警告だけ**（新しいノード `depth_brake`。`obstacle_limiter` は変えない）。止める動作は実機確認の後 | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §7.3。実機の深度では未確認 |
-| DC-6 | 途絶の扱い（自律系の一時停止と再開。Spec-modes の遷移の行を先に足す）・S-00 の表示。~~地図作成中の人物検出の自動 ON~~ は取りやめ（2026-12-25 ユーザー決定。人物検出の多くは人ではなく、カメラの処理に使うと本物の障害物を捨てるため） | **sim で確認済み（2026-12-25。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §8.1。実機の途絶では未確認 |
-| DC-7 | 地図にカメラの色を敷く（会場地図のある S-20・S-21。入切でき、既定は切） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §9.4。本物の色と薄め方は実機で見る |
+| DC-2 | 深度から障害物を取り出す純コア（高さ・距離・傾きの補正・孤立点の除去）とノード `depth_obstacles`。結果はまだどこにも使っていない（使うのは DC-3〜DC-5） | **sim で確認済み（2026-12-25。`main` `5712ee23`。実機未確認＝R-182）**。値と結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §4。実機の深度では未確認 |
+| DC-3 | 3D 地図のノード `depth_map`（積む・覚える・見て空いていたら消す・会場地図の補正に合わせて直す・会場地図と組で保存）。結果はまだ経路計画に使っていない | **sim で確認済み（2026-12-25。`main` `5712ee23`。実機未確認＝R-182）**。結果と残る課題は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §5.5。会場地図の補正への追従は試験だけ |
+| DC-4 | 経路計画に使う（前日の 3D 地図を含む）。**実機で確かめるまで既定で切っておく**（2026-12-25 ユーザー決定）。人かどうかは区別せず、見えた物はすべて積む（同日変更） | **sim で確認済み・既定は切（2026-12-25。`main` `5712ee23`。実機未確認＝R-182）**。値 `depth_planning_enabled`。結果と確かめていないことは [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §6.3 |
+| DC-5 | 自動ブレーキ。**記録と警告だけ**（新しいノード `depth_brake`。`obstacle_limiter` は変えない）。止める動作は実機確認の後 | **sim で確認済み（2026-12-25。`main` `5712ee23`。実機未確認＝R-182）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §7.3。実機の深度では未確認 |
+| DC-6 | 途絶の扱い（自律系の一時停止と再開。Spec-modes の遷移の行を先に足す）・S-00 の表示。~~地図作成中の人物検出の自動 ON~~ は取りやめ（2026-12-25 ユーザー決定。人物検出の多くは人ではなく、カメラの処理に使うと本物の障害物を捨てるため） | **sim で確認済み（2026-12-25。`main` `5712ee23`。実機未確認＝R-182）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §8.1。実機の途絶では未確認 |
+| DC-7 | 地図にカメラの色を敷く（会場地図のある S-20・S-21。入切でき、既定は切） | **sim で確認済み（2026-12-26。`main` `5712ee23`。実機未確認＝R-182）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §9.4。本物の色と薄め方は実機で見る |
 | DC-8 | ラズパイの配信（深度と色の間引き・起動・途絶からの復帰） | 未着手。**導入と確認は実機が要る** |
-| DC-9 | 3D 地図の記録を 4.0 m までにし、経路計画・警告に使う「機体の高さ」（いまは 2.0 m）を分けて、運用中に変えられるようにする（F-74） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §10.1 |
-| DC-10 | 地図の「3D で見る」（S-20・S-21。F-75） | **sim で確認済み（2026-12-26。`feat/depth-camera`・`main` 未マージ）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §11.4。iPad での滑らかさと本物の色は実機で確かめる |
-| DC-M | `main` へ入れる前の確認 | **済み（2026-12-26）**: ROS を含む試験全体・故障注入 14 本・WebUI（unit 1,058・e2e 2,061）で、`feat/depth-camera` で新しく落ちる試験は無い。`main` に元からある失敗は `test_transition_table`・`test_w13_registry_driven`・`test_drivetrain_ceiling`・`test_cmake_test_registration` と故障注入 02・04・08・10。**マージはユーザーの承認待ち** |
+| DC-9 | 3D 地図の記録を 4.0 m までにし、経路計画・警告に使う「機体の高さ」（いまは 2.0 m）を分けて、運用中に変えられるようにする（F-74） | **sim で確認済み（2026-12-26。`main` `5712ee23`。実機未確認＝R-182）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §10.1 |
+| DC-10 | 地図の「3D で見る」（S-20・S-21。F-75） | **sim で確認済み（2026-12-26。`main` `5712ee23`。実機未確認＝R-182）**。結果は [DetailedDesign-depthcamera.md](detailed/DetailedDesign-depthcamera.md) §11.4。iPad での滑らかさと本物の色は実機で確かめる |
+| DC-M | `main` へ入れる | **マージ済み（2026-12-26・`5712ee23`。カメラなしの実機の確認は R-181）**: ROS を含む試験全体・故障注入 14 本・WebUI（unit 1,058・e2e 2,061）で、`feat/depth-camera` で新しく落ちる試験は無い。`main` に元からある失敗は `test_transition_table`・`test_w13_registry_driven`・`test_drivetrain_ceiling`・`test_cmake_test_registration` と故障注入 02・04・08・10。 |
 
 ### いつでもできる（実機不要）
 
