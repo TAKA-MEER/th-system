@@ -252,7 +252,7 @@ QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿
 
 | 契機 | 実装 |
 | --- | --- |
-| 試験員がレーダー・地図の候補をタップ | `ui.select_target {index, x, y}` → `effect: set_target` → `person_tracker_bridge` が、受け取った時点の候補のうち押した位置の人（`match_tol_m` 以内に 1 人だけ）を座標で `~/select_target` に渡す。決められない・候補が `follow_target_stale_ms` より古いときは呼ばない（[Spec-modes.md](../spec/Spec-modes.md) §9.1） |
+| 試験員がレーダー・地図の候補をタップ | `ui.select_target {index, x, y}` → `effect: set_target` → `person_tracker_bridge` が、受け取った時点の候補のうち押した位置の人（`match_tol_m` 以内に 1 人だけ）をコア（§1.6.1）の対象にする。決められない・候補が `follow_target_stale_ms` より古いときは呼ばない（[Spec-modes.md](../spec/Spec-modes.md) §9.1） |
 | 候補が 1 人だけの状態が `auto_select_hold_s` 続く | `person_tracker_bridge` が計測し `evt.auto_selected` |
 
 **`require_explicit_target_selection: true` は維持する**（`leg_tracker_param.yaml`）。
@@ -268,7 +268,8 @@ QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿
 | --- | --- |
 | 純コア `th_perception/scripts/target_tracker_core.py` | 候補すべてを odom 座標で追い、1 候補を 1 つの跡にだけ割り当てる。対象も跡の 1 つ。決められないときは対象を「見えていない」にする |
 | `person_tracker_bridge` | 候補が届くたびに、その stamp の `odom` ← 候補の frame の TF で odom に直してコアへ渡す。TF が無い周期は対象を「見えていない」とする。対象の番号・見失いはコアの結果で決める（`FollowingPosition`・`stop_following` は使わない） |
-| 猶予 | 今どおり `tracker_lost_grace_ms`。過ぎたら対象を外し、選び直すまで対象にしない |
+| 猶予 | 今どおり `tracker_lost_grace_ms`。過ぎたら `is_lost` と `evt.target_lost`（追従では状態機械が `clear_selection` で対象を外し、選び直すまで対象にしない） |
+| 忘れる | 最後に見えてから 5 秒でコアの対象を外す（`clear_selection` の無い試験準備などで、離れたあとに来た別の人を同じ人とみなさない） |
 
 ### 1.7 KPI
 
