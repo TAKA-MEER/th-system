@@ -56,7 +56,7 @@ NEW_MSGS = [
     'WaitClearStatus', 'RouteList', 'LinkQuality', 'ParamsStatus',
     'PersonTargets', 'Pin', 'PinList', 'RouteInfo', 'RouteStatus',
     'MapSessionStatus', 'CheckStatus', 'CalibStatus', 'PinWarning', 'FollowHold',
-    'MapPicture', 'VenueMapInfo',
+    'MapPicture', 'MapVoxels', 'VenueMapInfo',
 ]
 
 # M3: 既存の 9 msg・5 srv のうち FaultStatus.msg と PersonStatus.msg 以外は

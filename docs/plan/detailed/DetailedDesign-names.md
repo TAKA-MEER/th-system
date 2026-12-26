@@ -57,6 +57,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `th_description` | `ament_cmake` | URDF | 既存・維持 |
 | `th_testing` | `ament_cmake` + pytest | 全テスト | 既存・拡張 |
 | `leg_detection_bringup` ／ `multiple_sensor_person_tracking` ／ `multiple_observation_kalman_filter` | vendored | 人物追跡 | 既存・**触らない** |
+| `th_costmap_layers` | C++ | Nav2 の costmap の層 `DepthMapLayer`（3D 地図の障害物を書く。[depthcamera](DetailedDesign-depthcamera.md) §6） | 新規（2026-12-25） |
 
 **廃止するパッケージ**: `th_mode_manager` ／ `th_planning` ／ `th_calibration` ／ `th_config_manager`。
 移設先は [DetailedDesign-reuse.md](DetailedDesign-reuse.md)。
@@ -86,6 +87,9 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `opcheck_auto` | `th_maintenance` | `scripts/opcheck_auto.py` | **起動時の自動点検（Spec-ops.md §2.6。INIT 中から常時起動し、総合ステータスを `/opcheck/auto_status` に出す。`/cmd_vel_behavior` には出さない）** |
 | `calib_runner` | `th_maintenance` | `scripts/calib_runner.py` | 校正 |
 | `lidar_filter` | `th_perception` | `scripts/lidar_filter.py` | 死角マスク（既存） |
+| `depth_obstacles` | `th_perception` | `scripts/depth_obstacles.py` | 深度から障害物の点を取り出す（任意の機器。[depthcamera](DetailedDesign-depthcamera.md) §4） |
+| `depth_map` | `th_perception` | `scripts/depth_map.py` | 障害物の 3D 地図（積む・消す・会場地図と組で保存。同 §5） |
+| `depth_brake` | `th_perception` | `scripts/depth_brake.py` | カメラだけが見つけた障害物の警告と記録。**止めない・`/cmd_vel` には出さない**（同 §7） |
 | `person_tracker_bridge` | `th_perception` | `scripts/person_tracker_bridge.py` | 人物追跡の橋渡し（既存） |
 | `esp32_bridge` | `th_esp32_bridge` | `scripts/esp32_bridge.py` | ESP32 リンク（既存） |
 | **`measure_link`** | **`th_measure`** | **`scripts/measure_link.py`** | **測定機能の生存確認と `/measure/status`**（[measure](DetailedDesign-measure.md) §6.1。2026-11-23） |
@@ -313,6 +317,7 @@ def derive_limits(screens, now_ms, p):
 | **`PinList.msg`** | `Header header` / `Pin[] pins` / `string map_instance_id`（`MapSessionStatus.instance_id` と同じ意味。ピン登録時点の地図の生存世代。`WS-9AL` で追加） | transient_local |
 | **`RouteInfo.msg`** | `string id` / `string name` / `uint32 generation` / `float32 length_m` / `uint32 point_count` / `float32 start_yaw` / `builtin_interfaces/Time recorded_at` / `float32[] preview_x` / `float32[] preview_y`（形の絵。地図座標 m。始点から順。最大 40 点。同じ長さ。`/route/catalog`・`/route/trash` だけで、`/route/status` の `current` では空。D157） / `bool has_picture`（地図の画像＝`.pgm` と `.yaml` の両方がある `map` フレームの経路。有無だけで中身は読まない。`/route/catalog`・`/route/trash` だけで、`/route/status` の `current` では false） | 教示経路のメタ。一覧の並びは約束しない（画面が並べる） |
 | **`MapPicture.msg`** | `uint8[] png`（空なら画像なし。グレースケール 8 bit。0＝壁・128＝分からない・255＝空き。上が +y） / `uint32 width` / `uint32 height` / `float32 resolution`（縮めた後の m/px） / `float32 origin_x` / `float32 origin_y`（画像の左下の角の地図座標。yaw は 0） | 地図の小さな絵（D157・D159）。縮めるときは壁を消さない（壁 ＞ 空き ＞ 不明） |
+| **`MapVoxels.msg`** | `uint32 count` / `float32 resolution` / `uint8[] data`（zlib。x・y・z のマス番号 int16 → r・g・b。並びは [depthcamera](DetailedDesign-depthcamera.md) §11.1） |
 | **`VenueMapInfo.msg`** | `Header header` / `bool exists`（保存した会場地図のファイルがあるか） / `builtin_interfaces/Time saved_at`（無ければ 0） / `string instance_id`（保存した地図の生存世代） / `uint32 pin_count`（`instance_id` と同じ世代の保存済みのピン。違えば 0） / `float32 view_rotation_deg` / `MapPicture picture`（長い辺は最大 400 px） | `/map_session/venue_map`（D159） |
 | **`RouteStatus.msg`** | `Header header` / `string state` / `RouteInfo current` / `float32 recorded_m` / `float32 elapsed_sec`（記録側のみ。数えた経過時間 [s]。数えるのは記録が開いていて教示系の `REC` の間だけ。一時停止・`FINISH`・保存中・非常停止などは進めず値を保ち、`REC` に戻るとそこから足す。新しい記録は 0 から。記録を開いていないときは 0。#54） / `uint32 points` / `int32 target_index`（再生中の pure-pursuit 目標点の添字。記録中・未走行は -1。`demo-teach-replay` で追加） / `float32 start_yaw`（記録側のみ。記録開始時の向き [rad]。記録を開いていないときは 0。S-13 表示用。1b-7 S-13 で追加） / `bool saved`（記録側のみ。`finalize_route_file` 成功時だけ true。FSM の `SAVED` とは無関係。WS-9K-E2 で追加） / `bool arrived`（再生側のみ。経路の終端まで走り切ったときだけ true。`PAUSE` の原因が終端到達かフォルト/ジョグ/停止ボタンかを UI が区別するのに使う。WS-9P で追加） / `float32 cross_track_m`（再生側のみ。現在位置の経路からの横ずれ [m]。S-14 表示用） / `float32 cross_track_max_m`（再生側のみ。この再生での横ずれの最大値 [m]。停止しても残し `load_route` で 0 に戻す） / `string localize_quality`（再生側のみ。全域ローカライズの確度。`''` 未評価／`searching` 探索中／`high` 成立／`low_margin` 成立したが `m` 低／`failed` 不成立／`unknown` pgm 無しの旧経路。W-01 P2） / `float32 localize_score`（再生側のみ。最後の探索の `s`。W-01 P2） / `float32 localize_margin`（再生側のみ。最後の探索の `m`。W-01 P2） / `bool has_map`（再生側のみ。読み込んだ経路に保存地図があるか。1b-11 SG-B14） / `bool map_save_failed`（記録側のみ。保存時に地図の画像＝pgm/yaml が揃わなかったら true。S-13 の「保存しました」に警告を添える。A-21 で追加） / `bool at_end`（再生側のみ。読み込んでからまだ走り始めていない再生で、機体が走る向きの先の端にいる＝そのままでは再生できないとき true。記録側は常に false。#52・D130） / `bool reverse`（再生側のみ。いまの向き。true＝始点へ（逆再生）／false＝終点へ。`direction_decided` が false の間は意味を持たない。記録側は常に false。#52・D130） / `bool direction_decided`（再生側のみ。向きが決まったか。位置を探している間は false） / `string robot_end`（再生側のみ。走り始める前に端にいると判定しているとき `start`／`end`。それ以外は `""`） / `string arrived_end`（再生側のみ。`arrived` のとき、着いた端 `start`／`end`。向きを切り替えても変わらない） / `string direction_note`（再生側のみ。`""`／`ambiguous`＝始点側か終点側か確かめる／`opposite_failed`＝反対の端では位置が合わなかった）。D130 の 4 つは末尾に追加 / `float32 remaining_m`（再生側のみ。向かう端まで経路に沿った残り [m]。分からない間は負。着いたら 0。記録側は常に 0。D139 で末尾に追加） | S-12/S-13/S-14 の表示源 |
 | **`MapSessionStatus.msg`** | `Header header` / `string slot`（`VENUE`/`ROUTE`） / `string session_id` / `string mode`（`UNLOADED`/`MAPPING`/`LOCALIZING`） / `bool dirty` / `string instance_id`（地図の生存世代を表す乱数トークン。まっさらな地図作成を始めるたび新規発行、読み直しに成功したら読み込んだ地図のものを継承。`WS-9AL` で追加） / `float32 view_rotation_deg`（会場地図の表示の向き。15° 刻み・度・[0, 360）。試験準備の「回す」で回した向きを会場地図と一緒に保存し、試験（当日）・再開した試験準備で出す（D118。slot:VENUE のときだけ有効）） | §6.4 |
@@ -429,7 +434,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `/system/effect` | `StateEffect` | reliable, depth 10 | 事象時（`demo-teach-replay` で新設。`state_manager` が self 以外の effect を配送） |
 | `/system/params_status` | `ParamsStatus` | transient_local, depth 1 | 変化時 |
 | `/system/dev_mode` | `std_msgs/String`（JSON。`dev_mode`／項目別の無視指定／実効状態） | transient_local, depth 1, reliable | 1 Hz（発行者は `connectivity_checker`。WP-DEV-01A。購読者は WebUI・`safety_monitor`・`obstacle_limiter`（2026-09-23）） |
-| **`/system/link_status`** | **`std_msgs/String`（JSON。`items` に `esp32_feedback`／`esp32_loopback`／`lidar`／`nodes` の `ok`（本当の受信で判定。開発モードで外しても偽のまま）・`age_ms`（最後の受信からの経過。未受信は null）・`ignored`（開発モードの `link`）・`excluded`（`sim`）、`lidar` は `points`／`expected_points`、`nodes` は `missing`。ほかに `timeout_ms`・`estop_hw`（`seen`／`pressed`））** | **transient_local, depth 1, reliable** | **1 Hz（発行者は `connectivity_checker`。購読者は WebUI の S-00。Spec-webui.md §3.1 の機器別の行。2026-10-04）** |
+| **`/system/link_status`** | **`std_msgs/String`（JSON。`items` に `esp32_feedback`／`esp32_loopback`／`lidar`／`nodes` の `ok`（本当の受信で判定。開発モードで外しても偽のまま）・`age_ms`（最後の受信からの経過。未受信は null）・`ignored`（開発モードの `link`）・`excluded`（`sim`）、`lidar` は `points`／`expected_points`、`nodes` は `missing`。ほかに `timeout_ms`・`estop_hw`（`seen`／`pressed`）・`depth_camera`（null／`state`（`ok`／`lost`）・`age_ms`。DC-6））** | **transient_local, depth 1, reliable** | **1 Hz（発行者は `connectivity_checker`。購読者は WebUI の S-00。Spec-webui.md §3.1 の機器別の行。2026-10-04）** |
 | `/ui/active_screen` | `ActiveScreen` | reliable, depth 5 | 2 Hz（端末ごと） |
 | `/safety/estop_hw` | `std_msgs/Bool` | reliable | 10 Hz |
 | `/safety/estop_ui` | `std_msgs/Bool` | reliable | 押下・解除時＋2 Hz |
@@ -468,6 +473,11 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`/follow/trail`** | `nav_msgs/Path`（`odom`） | 追従で人の通った軌跡のうち機体の添字から先。発行者 `follow_runner`。reliable, depth 1, 5 Hz（DetailedDesign-transit §1.4.2。2026-12-18） |
 | **`/follow/path`** | `nav_msgs/Path`（`base_link`） | 追従で機体がたどる経路（帯の中でずらした道を含む）。発行者 `follow_runner`。レーダーの描画用。reliable, depth 1, 5 Hz（同上） |
 | **`/follow/hold`** | `FollowHold` | 追従が止まった理由と、止めている物の点。発行者 `follow_runner` だけ。reliable, depth 1（latched にしない）。`CONFIRM`／`RUN` の役の間 5 Hz、理由が変わったら待たずに出し、役から外れたら `reason=""` を 1 回出して黙る（DetailedDesign-transit §1.4.2） |
+| **`/depth_camera/brake`** | `std_msgs/String`（JSON） | カメラだけが見つけた障害物の警告。発行者 `depth_brake` だけ。reliable。変わったときと 0.5 秒ごと。カメラが一度も見えなければ出さない（[depthcamera](DetailedDesign-depthcamera.md) §7.2） |
+| **`/depth_map/status`** | `std_msgs/String`（JSON） | 障害物の 3D 地図の状態。発行者 `depth_map` だけ。transient_local・毎秒 1 回。画面は `colored`（色の付いた床のマスの数）だけを使う（[depthcamera](DetailedDesign-depthcamera.md) §5.4・§9.2） |
+| **`/depth_map/picture`** | `MapPicture` | 真上から見たカメラの色の絵（RGBA の PNG）。発行者 `depth_map` だけ。transient_local（[depthcamera](DetailedDesign-depthcamera.md) §9.2） |
+| **`/depth_map/voxels`** | `MapVoxels` | 3D 地図の記録した全部のマス（画面の「3D で見る」用。DC-10）。発行者 `depth_map`。transient_local。受け手がいる間だけ、変われば 3 秒ごと・変わらなくても 10 秒ごと |
+| **`/robot/height`** | `std_msgs/Float32` | 機体の高さ [m]（障害物とみなす高さの上限。F-74）。発行者 `depth_map` だけ。transient_local・変わったときだけ。`depth_obstacles`・`depth_brake` が従う（[depthcamera](DetailedDesign-depthcamera.md) §10） |
 | `/esp32/wheel_feedback` ／ `/esp32/wheel_cmd_speed` ／ `/esp32/imu_data` ／ `/esp32/imu_calib_status` | 既存のまま | |
 | `/odom` ／ `/odometry/filtered` ／ `/tf` ／ `/map` ／ `/plan` | 既存のまま | |
 
@@ -598,6 +608,15 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`blind_angle_ranges`** | deg の平坦配列 | **(c)**。死角セクタ。**as-built は平坦配列 `[a0,a1, a2,a3, ...]`**（`lidar_filter._build_blind_ranges()` / `th_safety::flat_to_range_pairs()` が 2 個ずつ組にする。wp2 §5 の `list[[a0,a1]]` は設計時案）。2026-09-09 に上部構造（四隅の支柱）搭載後に実測し 4 セクタで `measured`（`registry.yaml` / `scripts/measure_blind_sectors.py`）。同日中に、支柱をかすめるグレージング角のビームが 90% persist 判定の境界で切り詰められ地図に点群が漏れる不具合を実機で発見し、各セクタを再実測して拡張（`MARGIN` 1.0→5.0deg・`NEAR_M` 既定 0.5→0.6m） |
 | **`blind_calibrated`** | — | (b)。死角マスクが校正済みかどうかの明示フラグ。空配列と未校正を区別するために置く（`DetailedDesign-safety.md` §4.4） |
 | **`normal_accel_mps2`** ／ **`normal_jerk_mps3`** ／ **`normal_angular_accel_rps2`** | m/s² / m/s³ / rad/s² | (b)。**`obstacle_limiter` が `/cmd_vel_muxed` の生値に掛ける通常時ランプ**（`DetailedDesign-safety.md` §7.1）。`normal_accel_mps2=0.4`、`normal_jerk_mps3=0.5` で前後速度は加速度・加加速度を制限した S 字にする。加加速度 0 以下なら直線ランプ。障害物ブレーキ・estop・fault_lock・stale 由来の停止はランプを経由せず即時。ESP32 ファーム側のランプとは別層。ジョグ解放後はWebUIが減速の尾の間リースとゼロ指令を継続する。角速度側は超信地旋回が遅くなるため `normal_angular_accel_rps2=0.0`（無制限）に撤去済み |
+| `depth_min_height_m` ／ `depth_max_height_m` ／ `depth_max_range_m` ／ `depth_voxel_m` | m | (b) given（仮）。デプスカメラで障害物とみなす高さ・使う距離・マス（[depthcamera](DetailedDesign-depthcamera.md) §4） |
+| `depth_map_max_height_m` | m | (b) given。3D 地図に記録する高さの上限。`depth_max_height_m`（機体の高さ）はこれを超えられない（同 §10） |
+| `depth_tilt_fallback_deg` | deg | (b) given（仮）。床が見えないときに見込む傾き（同上） |
+| `depth_map_rate_hz` ／ `depth_map_confirm_frames` ／ `depth_map_clear_frames` ／ `depth_map_clear_margin_m` | Hz・枚・枚・m | (b) given（仮）。障害物の 3D 地図に積む・覚える・消す条件（同 §5） |
+| `depth_map_person_radius_m` | m | (b) given。**0（使わない。2026-12-25 ユーザー決定）**。人物検出の候補の周りを覚えない半径（同 §5.6） |
+| `depth_stale_ms` | ms | (b) given（仮）。カメラの点がこれより古ければ、カメラでの判定をしない（同 §7） |
+| `depth_lost_ms` | ms | (b) given（仮）。使えていたカメラの結果がこれだけ来なければ途絶とみなす（同 §8） |
+| `depth_back_ms` | ms | (b) given（仮）。これだけ続けて来たら使えるとみなす（同 §8） |
+| `depth_planning_enabled` | — | (b) given。3D 地図を経路計画に使うか。**既定 false**（同 §6） |
 
 ### 7.5 マージン 3 種の使い分け
 

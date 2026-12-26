@@ -23,6 +23,18 @@ export const BAND_STOP_REASONS = {
   },
 }
 
+// カメラだけが見つけた障害物（機体は止まらない。Spec-safety.md §2.6）
+const BAND_CAMERA_NEXT = { next: '自動では止まりません。確かめる', nextShort: '自動では止まりません' }
+export const BAND_CAMERA_OBSTACLE = {
+  forward: { name: 'カメラが前に障害物を見つけました', ...BAND_CAMERA_NEXT },
+  reverse: { name: 'カメラが後ろに障害物を見つけました', ...BAND_CAMERA_NEXT },
+}
+
+// 使えていたデプスカメラの映像が途絶えている（Spec-safety.md §2.6）
+export const BAND_DEPTH_CAMERA_LOST = {
+  name: 'デプスカメラの映像が途絶えています', next: 'LiDAR だけで走ります',
+}
+
 // 経路が塞がれている（D136）。時間とボタンは StateBand.jsx が並べる。
 export const BAND_BLOCKED_NAME = '経路が塞がれています'
 export const BAND_BLOCKED_NEXT = '物をどける　空けば自動で続きを走ります'

@@ -117,6 +117,11 @@ RUN apt-get update && \
 # 実行時に壊れてしまう。コピーインストールにして install/ を自己完結させる。
 RUN /bin/bash -c "source /opt/ros/humble/setup.bash && colcon build"
 
+# 深度カメラの描画に使う仮想画面 (xvfb-run で gzserver を起動するため)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends xvfb xauth && \
+    rm -rf /var/lib/apt/lists/*
+
 # ── 便利エイリアス ───────────────────────────────────────────────────
 RUN echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc && \
     echo "[ -f /root/th_ws/install/setup.bash ] && source /root/th_ws/install/setup.bash" >> /root/.bashrc && \

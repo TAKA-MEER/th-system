@@ -1,0 +1,9 @@
+<class_libraries>
+  <library path="depth_map_layer">
+    <class name="th_costmap_layers::DepthMapLayer"
+           type="th_costmap_layers::DepthMapLayer"
+           base_class_type="nav2_costmap_2d::Layer">
+      <description>3D 障害物地図（/depth_map/obstacles）をそのまま障害物として書く層</description>
+    </class>
+  </library>
+</class_libraries>

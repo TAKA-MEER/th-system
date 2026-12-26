@@ -44,3 +44,4 @@
 | wide_area.world | wide_area | 20×16 m ホール + 非対称柱 |
 | cluttered.world | cluttered | 机・椅子(細脚)・柱のある部屋 |
 | lost_reacquire.world | lost_reacquire | 自立遮蔽板 3 枚の部屋 |
+| depth_obstacles.world | depth_obstacles | 深度カメラ検証用の机・張り出し・低い箱・薄い板・高い梁・柱 |

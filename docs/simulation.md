@@ -164,6 +164,48 @@ th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-bui
 
 ---
 
+## 深度カメラと無線の遅れ
+
+`gazebo.launch.py` の引数で深度カメラと無線の遅れを有効にできる。**既定（`depth_camera:=false link_delay:=auto`）では、展開後の URDF・起動するノード・トピックは従来と 1 つも変わらない。**
+
+| 引数 | 既定 | 意味 |
+| --- | --- | --- |
+| `depth_camera` | `false` | 深度カメラを載せ、LiDAR 高さを実機と同じ床から 0.32 m に合わせる |
+| `link_delay` | `auto` | 無線の遅れを入れるか（`auto` / `true` / `false`。`auto` は `depth_camera` と同じ） |
+| `depth_planning` | `auto` | 3D 地図の障害物を経路計画に使うか（`auto` / `true` / `false`。`auto` は registry の `depth_planning_enabled`＝既定は切。`depth_camera:=false` なら常に切） |
+| `scan_delay_ms` | `85.0` | LiDAR → PC の片道遅延 [ms] |
+| `cmd_delay_ms` | `150.0` | PC → 車輪の片道遅延 [ms] |
+| `depth_delay_ms` | `34.0` | 深度画像 → PC の片道遅延 [ms] |
+| `depth_drop_rate` | `0.0` | 深度の 1 枚が届かない割合（0.0〜1.0） |
+| `depth_hole_ratio` | `0.0` | 深度画素が欠損（0）になる割合（0.0〜1.0） |
+| `depth_tilt_err_deg` | `0.0` | TF は変えずにカメラだけ傾ける角度 [deg]（正＝上へ・負＝下へ。床の誤検知を試すときは負） |
+
+各遅延の値の出どころと根拠は [DetailedDesign-depthcamera.md §2](plan/detailed/DetailedDesign-depthcamera.md#2-遅れの値と根拠) を参照。
+
+起動例（画面の無い環境では `xvfb-run` を使う。未設定または死んだ `DISPLAY` では起動時に止まる）:
+
+```bash
+xvfb-run -a -s "-screen 0 1024x768x24" ros2 launch th_bringup gazebo.launch.py \
+  scenario:=depth_obstacles depth_camera:=true gui:=false rviz:=false
+
+# 別の端末で、位置・遅れ・途絶が設計どおりか測る（約 40 秒）
+python3 /root/th_ws/scripts/depth_camera/sim_check.py
+# 取り出した障害物の点（/depth_camera/obstacles）が、置いた物の位置と合うか測る（約 25 秒。--drive で走りながら）
+python3 /root/th_ws/scripts/depth_camera/obstacle_check.py
+```
+
+`depth_camera:=true` のときは、深度から障害物の点を取り出す `depth_obstacles` も起動する（[DetailedDesign-depthcamera.md §4](plan/detailed/DetailedDesign-depthcamera.md)）。点はまだ走行には使っていない。
+障害物の 3D 地図 `depth_map`（同 §5）も起動し、会場地図と同じ `venue_dir` に `map.depth.npz` を保存する。通しの確認は `map_check.py`（`operator:=true` で起動し、使い方はファイルの先頭）。
+経路計画に使う確認は `plan_check.py`（`depth_planning:=true operator:=true` で起動。切との比較は `depth_planning:=false` で起動して `--off`）。
+カメラだけが見つけた障害物の警告の確認は `brake_check.py`（`operator:=true` で起動し、先に launch の `depth_brake` だけを止める。CPU を使い切ると警告が遅れて出るので、追従・教示・Nav2 など関係ないノードも止めて測る。`localization_health` は残す）。
+カメラの途絶（自律系の一時停止と、LiDAR だけでの再開）の確認は `lost_check.py`（`operator:=true` で起動。短い経路を教示して再生し、`ros2 param set /sim_link_delay depth_drop_rate 1.0` と同じ方法で映像を切る）。
+地図の下に敷くカメラの色の確認は `color_check.py`（準備は `map_check.py` と同じ。床に赤い紙を置いて位置を測る）。
+機体の高さ（障害物とみなす高さの上限）を走らせたまま変える確認は `height_check.py`（起動は `plan_check.py` と同じ。変えるのは `ros2 param set /depth_map depth_max_height_m 3.0`）。
+
+2026-12-25 より前に作ったイメージには `xvfb` が無い。`docker compose build` で作り直すか、コンテナの中で `apt-get install xvfb xauth` を行う。
+
+---
+
 ## 起動コマンド早見表
 
 ```bash

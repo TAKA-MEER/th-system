@@ -243,7 +243,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
      「y」以外・端末なし（--yes 無し）・止まらなかったときは、何も起動せずに終了
 DRY
     if [ "$DO_BUILD" -eq 1 ]; then
-        echo "  4. --build: コンテナ内で colcon build --symlink-install、ホストで npm run build（web_ui）"
+        echo "  4. --build: コンテナ内で colcon build --symlink-install、ホストで npm run build（web_ui。依存が変わっていれば先に npm ci）"
     fi
     cat <<DRY
      WebUI のポート ${WEBUI_PORT}（と 8766・9090）が他に取られていれば、持ち主を表示して同様に確認し、TERM で止めて空ける
@@ -438,6 +438,11 @@ trap remove_pidfile EXIT
 if [ "$DO_BUILD" -eq 1 ]; then
     info "コンテナ内で colcon build --symlink-install を行う..."
     docker exec th_robot bash -lc 'source /opt/ros/humble/setup.bash && cd /root/th_ws && colcon build --symlink-install'
+    # 依存が変わっていたら入れ直す（node_modules/.package-lock.json は npm が最後に入れた時刻）
+    if [ "$SCRIPT_DIR/web_ui/package-lock.json" -nt "$SCRIPT_DIR/web_ui/node_modules/.package-lock.json" ]; then
+        info "WebUI の依存を入れ直す（npm ci。インターネットが要る）..."
+        (cd "$SCRIPT_DIR/web_ui" && npm ci)
+    fi
     info "ホストで WebUI の本番ビルドを行う..."
     (cd "$SCRIPT_DIR/web_ui" && npm run build)
 fi

@@ -67,9 +67,12 @@ export function isWorkingActive(systemState) {
   return systemState.state === 'WORKING' || systemState.state === 'ADJUST'
 }
 
+// フォルトではないのに機体が自分で一時停止した理由（W-1 を「確認」で閉じる形で出す）
+export const HOLD_PAUSE_REASONS = ['presence_lost', 'depth_camera_lost']
+
 export function isW1Active(mode, stateName, faultActive, pauseReason = '', jogActive = false) {
   return mode === 'ESTOP' || (stateName === 'PAUSE' && !!faultActive)
-    || (stateName === 'PAUSE' && pauseReason === 'presence_lost')
+    || (stateName === 'PAUSE' && HOLD_PAUSE_REASONS.includes(pauseReason))
     || (mode === 'PREP' && stateName === 'PAUSE' && !jogActive)
     || ((mode === 'AT_PANEL' || mode === 'AT_HOME') && isWorkingActive({ state: stateName }) && !!faultActive)
 }

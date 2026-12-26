@@ -33,6 +33,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/RouteInfo.msg"
   "msg/RouteList.msg"
   "msg/MapPicture.msg"
+  "msg/MapVoxels.msg"
   "msg/VenueMapInfo.msg"
   "msg/LinkQuality.msg"
   "msg/ParamsStatus.msg"

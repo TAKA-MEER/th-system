@@ -28,6 +28,62 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_estop_release_fault
     test/test_estop_release_fault.py
     TIMEOUT 60)
+  # DC-1: sim の深度カメラと無線の遅れ（node だけ ROS2 が要る）
+  ament_add_pytest_test(test_sim_link_delay_core
+    test/test_sim_link_delay_core.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_sim_link_delay_node
+    test/test_sim_link_delay_node.py
+    TIMEOUT 120)
+  # DC-2: 深度から障害物の点を取り出す（core は numpy、node は ROS2 が要る）
+  ament_add_pytest_test(test_depth_obstacle_core
+    test/test_depth_obstacle_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_obstacles_node
+    test/test_depth_obstacles_node.py
+    TIMEOUT 120)
+  # DC-3: 障害物の 3D 地図（core は numpy、node は ROS2 が要る）
+  ament_add_pytest_test(test_depth_map_core
+    test/test_depth_map_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_color_core
+    test/test_depth_color_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_voxels_core
+    test/test_depth_voxels_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_map_node
+    test/test_depth_map_node.py
+    TIMEOUT 120)
+  # DC-4: 3D 地図を経路計画に使う（core は g++、config は ROS 不要、node は Nav2 が要る）
+  ament_add_pytest_test(test_depth_map_layer_core
+    test/test_depth_map_layer_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_planning_config
+    test/test_depth_planning_config.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_map_layer_node
+    test/test_depth_map_layer_node.py
+    TIMEOUT 180)
+  # DC-5: カメラだけが見つけた障害物の警告と記録（core は numpy、node は ROS2 が要る）
+  ament_add_pytest_test(test_depth_brake_core
+    test/test_depth_brake_core.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_brake_node
+    test/test_depth_brake_node.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_link_core
+    test/test_depth_link_core.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_depth_camera_lost_fsm
+    test/test_depth_camera_lost_fsm.py
+    TIMEOUT 60)
+  ament_add_pytest_test(test_depth_camera_lost_node
+    test/test_depth_camera_lost_node.py
+    TIMEOUT 120)
+  ament_add_pytest_test(test_depth_sim_launch
+    test/test_depth_sim_launch.py
+    TIMEOUT 60)
   # #61/#62: gazebo_person_relay の is_lost 変わり目の純関数（ROS2 不要）
   ament_add_pytest_test(test_gazebo_person_relay_logic
     test/test_gazebo_person_relay_logic.py

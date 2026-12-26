@@ -262,7 +262,7 @@
   source: "実機試験 T-13（R-66・R-69）。昇降機搭載状態での自動ブレーキ減速度 1.0〜1.4 m/s2 の最悪値。"
   blocking: true
   blocking_from_stage: 0
-  consumers: [follow_runner, venue_navigator, obstacle_limiter, replay_runner]
+  consumers: [follow_runner, venue_navigator, obstacle_limiter, replay_runner, depth_brake]
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-params.md §6.2 / DetailedDesign-wp0.md WP-PARAM-01 §5"
   note: "自動ブレーキの停止距離導出に使う最悪減速度。2026-11-10 の昇降機搭載実機試験で 1.0〜1.4 m/s2 を観測し、最悪値 1.0 を採用（Spec-safety.md §2.2）。通常ランプ停止・非常停止の空走値とは区別する。"
 
@@ -334,7 +334,7 @@
   class: b
   status: given
   value: 0.55
-  consumers: [params_audit, obstacle_limiter, follow_runner]
+  consumers: [params_audit, obstacle_limiter, follow_runner, depth_brake]
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-params.md §6.1"
   note: "機体外形（幅）。2026-08-18 に巻尺で実測（最外形）。記録ファイルは NTFS 破損で消失したため、この registry の記載が唯一の出典"
 
@@ -343,7 +343,7 @@
   class: b
   status: given
   value: 0.55
-  consumers: [params_audit, obstacle_limiter, follow_runner]
+  consumers: [params_audit, obstacle_limiter, follow_runner, depth_brake]
   spec_ref: "DetailedDesign-names.md §7.2"
   note: "機体外形（全長）。2026-08-18 に巻尺で実測（最外形）。記録ファイルは NTFS 破損で消失したため、この registry の記載が唯一の出典"
 
@@ -375,7 +375,7 @@
   value: null
   derived_from: [body_half_length_m, floor_margin_m]
   formula: floor_distance
-  consumers: [obstacle_limiter]
+  consumers: [obstacle_limiter, depth_brake]
   spec_ref: "DetailedDesign-names.md §7.2 / DetailedDesign-safety.md §3.1"
   note: "★ 速度非依存。value_by を持たない。リミッタ側の判定距離（d_floor）。brake_accel_mps2 が未測定でも計算できる"
 
@@ -611,7 +611,7 @@
   value: null
   derived_from: [obstacle_floor_distance_m, hysteresis_ratio]
   formula: hysteresis_band
-  consumers: [obstacle_limiter]
+  consumers: [obstacle_limiter, depth_brake]
   spec_ref: "DetailedDesign-params.md §3.1.2・§4（A11・P-4）"
   note: "★ obstacle_floor_distance_m から導く（obstacle_stop_distance_m からではない。P-4・A11）"
 
@@ -777,7 +777,7 @@
   class: b
   status: given
   value: 0.5
-  consumers: [obstacle_limiter, follow_runner]
+  consumers: [obstacle_limiter, follow_runner, depth_brake]
   spec_ref: "DetailedDesign-names.md §7.2"
   note: "前方のリミッタ判定コーン半幅。暫定値（follow_runner は進む方向の扇の判定に共用する）"
 
@@ -786,7 +786,7 @@
   class: b
   status: given
   value: 3
-  consumers: [obstacle_limiter, follow_runner]
+  consumers: [obstacle_limiter, follow_runner, depth_brake]
   spec_ref: "Spec-safety.md §2.5"
   note: "障害物とみなすのに必要な点数。円錐内の n 番目に小さい距離を最近傍とする。
     1 だと最小値そのもの＝スキャン 1 枚のノイズ 1 点で停止し、次のスキャンで消えるので
@@ -801,7 +801,7 @@
   class: b
   status: given
   value: 0.6
-  consumers: [obstacle_limiter]
+  consumers: [obstacle_limiter, depth_brake]
   spec_ref: "DetailedDesign-names.md §7.2"
   note: "後退時のリミッタ判定コーン半幅。前方より広い暫定値（死角ぶんの余裕）"
 
@@ -2410,3 +2410,143 @@
   consumers: [speaker_announcer]
   spec_ref: "Spec-safety.md §11"
   note: "手動で走行している間（機体が実際に動いている間）にも走行のメロディを鳴らすか（D116）。S-50 で変えられる。変えた値は機体のファイル（speaker_settings_dir の settings.json）に残り再起動後も維持する"
+
+# =========================================================================
+# デプスカメラの障害物（Spec-safety.md §2.6。DC-2。2026-12-25）
+# どれも仮の値。実機のデータで決め直す
+# =========================================================================
+
+- name: depth_min_height_m
+  unit: m
+  class: b
+  status: given
+  value: 0.1
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
+  note: "障害物とみなす高さの下限（床から）。これより低い段差・ケーブルは対象外。仮の値"
+
+- name: depth_max_height_m
+  unit: m
+  class: b
+  status: given
+  value: 2.0
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
+  note: "機体の高さ＝障害物とみなす高さの上限（F-74）。昇降機を縮めた全高がほぼ 2 m。運用中は depth_map のパラメータで変える（/robot/height で全員に届く）。仮の値"
+
+- name: depth_map_max_height_m
+  unit: m
+  class: b
+  status: given
+  value: 4.0
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §10"
+  note: "3D 地図に記録する高さの上限（F-74）。depth_max_height_m はこれを超えられない"
+
+- name: depth_max_range_m
+  unit: m
+  class: b
+  status: given
+  value: 3.0
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
+  note: "使う距離（カメラからの水平距離）。走行中の傾きで、遠い床が障害物に見えるため。仮の値"
+
+- name: depth_voxel_m
+  unit: m
+  class: b
+  status: given
+  value: 0.05
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
+  note: "障害物の点をまとめるマスの一辺。会場地図の 1 マスと同じ。仮の値"
+
+- name: depth_tilt_fallback_deg
+  unit: deg
+  class: b
+  status: given
+  value: 4.5
+  consumers: [depth_obstacles, depth_map, depth_brake]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §4"
+  note: "床が見えず傾きを直せないときに見込む傾き。高さの下限を距離×tan(この角度) だけ上げる。走行記録 20 本の最大 4.4 度（depth-camera-usage.md §2.2）を覆う値。仮の値"
+
+- name: depth_map_rate_hz
+  unit: Hz
+  class: b
+  status: given
+  value: 5.0
+  consumers: [depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "3D 地図に積む枚数（毎秒）。カメラの 15 枚を全部は使わない。仮の値"
+
+- name: depth_map_confirm_frames
+  unit: null
+  class: b
+  status: given
+  value: 3
+  consumers: [depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "同じマスで続けて何枚見たら障害物として覚えるか。1 枚だけの偽の点を入れないため。仮の値"
+
+- name: depth_map_clear_frames
+  unit: null
+  class: b
+  status: given
+  value: 3
+  consumers: [depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "覚えたマスの向こうが何枚続けて見えたら消すか。仮の値"
+
+- name: depth_map_clear_margin_m
+  unit: m
+  class: b
+  status: given
+  value: 0.1
+  consumers: [depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5"
+  note: "マスよりこれ以上遠くが見えたら「空いていた」とみなす。自己位置と深度の誤差を見込む。仮の値"
+
+- name: depth_map_person_radius_m
+  unit: m
+  class: b
+  status: given
+  value: 0.0
+  consumers: [depth_map, depth_brake]
+  spec_ref: "Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §5.6"
+  note: "人物検出の候補からこの距離の内側を覚えない。0 は使わない（2026-12-25 ユーザー決定。候補の多くは人ではなく、本物の障害物を捨てるため）"
+
+- name: depth_stale_ms
+  unit: ms
+  class: b
+  status: given
+  value: 500
+  consumers: [depth_brake]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §7"
+  note: "カメラの点がこれより古ければ、カメラでの警告の判定をしない。深度は毎秒 15 枚。仮の値"
+
+- name: depth_lost_ms
+  unit: ms
+  class: b
+  status: given
+  value: 2000
+  consumers: [state_manager, connectivity_checker]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §8"
+  note: "使えていたデプスカメラの結果がこれだけ来なければ途絶とみなし、自律走行を一時停止する。仮の値"
+
+- name: depth_back_ms
+  unit: ms
+  class: b
+  status: given
+  value: 3000
+  consumers: [state_manager, connectivity_checker]
+  spec_ref: "Spec-safety.md §2.6 / DetailedDesign-depthcamera.md §8"
+  note: "デプスカメラの結果がこれだけ続けて来たら使えるとみなす。仮の値"
+
+- name: depth_planning_enabled
+  unit: null
+  class: b
+  status: given
+  value: false
+  consumers: [depth_map]
+  spec_ref: "Spec-safety.md §2.6 / Spec-onsite.md §4.0.4 / DetailedDesign-depthcamera.md §6"
+  note: "3D 地図とカメラで見た障害物を経路計画に使うか。実機で誤検知が無いことを確かめるまで false（2026-12-25 ユーザー決定）。次の起動から効く"

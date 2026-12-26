@@ -4,7 +4,9 @@
 import { useEffect, useState } from 'react'
 import { hasPicture, pngDataUrl, recolor } from './mapPicture.js'
 
-export function useMapPicture(picture) {
+// paint: 画素（RGBA）を書き換える関数（同じものを渡し続ける）。既定は 3 値の地図の配色。
+// keep: 次の絵を開いている間、前の絵を出しておく（同じ地図の絵が続けて届くとき。ちらつかせない）。
+export function useMapPicture(picture, paint = recolor, keep = false) {
   const [done, setDone] = useState(null) // { picture, pic }
   useEffect(() => {
     if (!hasPicture(picture)) return undefined
@@ -18,7 +20,7 @@ export function useMapPicture(picture) {
       const ctx = canvas.getContext('2d')
       ctx.drawImage(img, 0, 0)
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      const known = recolor(data.data, canvas.width, canvas.height)
+      const known = paint(data.data, canvas.width, canvas.height)
       ctx.putImageData(data, 0, 0)
       const { resolution, origin_x, origin_y } = picture
       setDone({
@@ -28,6 +30,6 @@ export function useMapPicture(picture) {
     }
     img.src = pngDataUrl(picture.png)
     return () => { live = false }
-  }, [picture])
-  return done && done.picture === picture ? done.pic : null
+  }, [picture, paint])
+  return done && (done.picture === picture || (keep && hasPicture(picture))) ? done.pic : null
 }

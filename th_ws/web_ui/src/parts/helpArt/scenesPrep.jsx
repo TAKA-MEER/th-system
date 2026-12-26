@@ -2,7 +2,7 @@
 // 見本（docs/plan/spec/img/help-sample.html）にある絵は、場面と動きを移してある（機体・ピンの形と色は §6.1）。
 import {
   A, At, Arrow, Block, Board, Card, Caution, Finger, Folder, Good, Home, LRoom, Num, Person, Pin, Ring, Robot, Room, Row,
-  T, Trace, Trash, Way, INK, LOOP_PX, MAP_COST, MAP_FREE, MAP_OCCUPIED, MAP_PIN, PAPER, SOFT,
+  T, Trace, Trash, Way, INK, LOOP_PX, MAP_COST, MAP_FREE, MAP_OCCUPIED, MAP_PIN, PAPER, SEL, SOFT,
 } from './kit.jsx'
 import PlacePinMark from '../PlacePinMark.jsx'
 
@@ -46,6 +46,19 @@ function Reorder({ dir }) {
 }
 // 登録したピンは機体の下に立つ。機体を手前に描くので、ピンを機体より大きくして見えるようにする
 const HOME_AT = [112, 108]
+
+// 斜めから見た箱（x・y＝手前の角。w・d＝横と奥の張り出し、h＝高さ）。面ごとに濃さを変える
+function Prism({ x, y, w, d, h, color }) {
+  return (
+    <g fill={color} stroke={INK} strokeWidth="1.5" strokeLinejoin="round">
+      <path d={`M${x} ${y}l${-w} ${-d}v${-h}l${w} ${d}Z`} />
+      <path d={`M${x} ${y}l${w} ${-d}v${-h}l${-w} ${d}Z`} />
+      <path d={`M${x} ${y - h}l${-w} ${-d}l${w} ${-d}l${w} ${d}Z`} />
+      <path d={`M${x} ${y}l${w} ${-d}v${-h}l${-w} ${d}Z`} fill={INK} fillOpacity=".25" stroke="none" />
+      <path d={`M${x} ${y - h}l${-w} ${-d}l${w} ${-d}l${w} ${d}Z`} fill={PAPER} fillOpacity=".35" stroke="none" />
+    </g>
+  )
+}
 
 export const PREP = {
   // ---- 手順の案内の帯（135 × 67 px ほど）にも出す 4 枚 ----
@@ -195,6 +208,13 @@ export const PREP = {
       <Robot x={200} y={100} />
     </>
   ),
+  camColor: () => (
+    <>
+      <Room />
+      <A c="s1"><path d="M24 22H190V178H24Z" fill="#ddd0c2" /><path d="M190 22H378V178H190Z" fill="#c6d2dd" /><rect x="286" y="50" width="54" height="100" fill="#c9b7a6" /></A>
+      <Robot x={130} y={100} />
+    </>
+  ),
   legend: () => (
     <>
       <Room /><Home x={55} y={145} /><Pin x={344} y={60} n={1} r={-90} />
@@ -219,6 +239,26 @@ export const PREP = {
       <Row x={40} y={32}><Trace v={0} /></Row><rect x="40" y="82" width="150" height="36" rx="5" fill="none" stroke={SOFT} strokeWidth="3" strokeDasharray="8 6" />
       <Row x={40} y={132}><Trace v={2} /></Row><Trash x={325} y={100} />
       <A c="op" x={210} o={[115, 100]}><Row x={40} y={82} on><Trace v={1} color={PAPER} /></Row></A>
+    </>
+  ),
+
+  // ---- 3D 表示（§6.1 F-75）---- 平面の地図 → 斜めから見た地図／つまみを左へ → 上が切れる
+  cube3d: () => (
+    <>
+      <A c="h1"><Room /><rect x="90" y="50" width="46" height="46" fill="#a98f7c" /><rect x="260" y="90" width="70" height="40" fill="#8fa3b5" /></A>
+      <A c="s1">
+        <path d="M201 34L386 106L201 188L16 106Z" fill={MAP_FREE} stroke={MAP_OCCUPIED} strokeWidth="6" strokeLinejoin="round" />
+        <Prism x={130} y={118} w={36} d={16} h={88} color="#a98f7c" /><Prism x={262} y={136} w={46} d={20} h={42} color="#8fa3b5" />
+      </A>
+    </>
+  ),
+  slider: () => (
+    <>
+      <path d="M40 170H215" stroke={MAP_OCCUPIED} strokeWidth="5" />
+      <Prism x={125} y={166} w={44} d={19} h={62} color="#a98f7c" />
+      <A c="h2"><Prism x={125} y={104} w={44} d={19} h={62} color="#a98f7c" /></A>
+      <path d="M250 100H372" stroke={SOFT} strokeWidth="9" strokeLinecap="round" />
+      <A c="go2" x={58}><circle cx="311" cy="100" r="16" fill={SEL} stroke={INK} strokeWidth="2.5" /></A>
     </>
   ),
 }

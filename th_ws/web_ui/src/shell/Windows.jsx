@@ -32,7 +32,7 @@
 // 本文は動かない）ため、JSX のどこに置いても位置は変わらず、同じ Fragment に置ける。
 import { useEffect, useState } from 'react'
 import { useJogWinPlacement } from './useJogWinPlacement.js'
-import { resumeChoices } from './limits.js'
+import { resumeChoices, HOLD_PAUSE_REASONS } from './limits.js'
 import { unionFaultTypes } from './stateBand.js'
 import { faultWindowPlan } from './faultWindow.js'
 import FaultDiagram from './FaultDiagram.jsx'
@@ -61,7 +61,7 @@ import {
   WIN_ESTOP_RESUME_PREV, WIN_ESTOP_TO_MENU,
   WIN_SAVE_TITLE, WIN_SAVE_BODY, WIN_SAVE_YES, WIN_SAVE_TITLE_MAP, WIN_SAVE_TITLE_BOTH, WIN_SAVE_BODY_MAP, WIN_SAVE_NO_IDLE, WIN_SAVE_NO_ARMED, WIN_FINISH_CANCEL, WIN_FINISH_NO_IDLE, WIN_FINISH_NO_ARMED, WIN_FINISH_YES, WIN_SAVING_TITLE, WIN_SAVING_BODY,
   WIN_ESTOP_TITLE, WIN_FAULT_TITLE, WIN_ESTOP_RESOLVED_TITLE, WIN_FAULT_RESOLVED_TITLE,
-  WIN_PRESENCE_TITLE, WIN_PRESENCE_BODY, WIN_PREP_PAUSE_TITLE, WIN_PREP_PAUSE_BODY,
+  WIN_PRESENCE_TITLE, WIN_PRESENCE_BODY, WIN_DEPTH_CAMERA_BODY, WIN_PREP_PAUSE_TITLE, WIN_PREP_PAUSE_BODY,
   WIN_CARRY_TITLE, WIN_CARRY_ESP32_LOST,
   ESTOP_CAUSE_UI, ESTOP_CAUSE_HW, ESTOP_ACTIVE_LABEL,
   FH_RESOLVED_PREFIX, FH_RESOLVED_MORE, FH_WIN_TITLE, FH_WIN_CLOSE,
@@ -103,8 +103,9 @@ export default function Windows({
   // 1b-1 SG-A12: 在席喪失の一時停止（pause_reason === 'presence_lost'）。
   // フォルトでは無いので、W-1 は最初から「再開しますか」の形で出る
   // （w1Resolved が真。Spec-safety.md §6.2.2）。
+  // デプスカメラの途絶（depth_camera_lost。DC-6）も同じ形で、本文だけ違う。
   const w1IsPresencePause = !w1IsEstop && stateName === 'PAUSE'
-    && pauseReason === 'presence_lost'
+    && HOLD_PAUSE_REASONS.includes(pauseReason)
   // PREP の帰還の一時停止（ジョグ・非常停止から戻った場合など。pause_reason は問わない）。
   // 端末離脱・フォルトの文言が優先。それ以外で PREP/PAUSE なら帰還の文言にする。
   const w1IsPrepPause = !w1IsEstop && mode === 'PREP' && stateName === 'PAUSE'
@@ -258,7 +259,7 @@ export default function Windows({
                   {/* 重大フォルトで止まっている間は、そのフォルトの対処を 1 行 */}
                   {w1Plan && <FaultDetail plan={w1Plan} />}
                 </>
-              ) : w1IsPresencePause ? <p className="wl">{WIN_PRESENCE_BODY}</p>
+              ) : w1IsPresencePause ? <p className="wl">{pauseReason === 'depth_camera_lost' ? WIN_DEPTH_CAMERA_BODY : WIN_PRESENCE_BODY}</p>
                 : w1IsPrepPause ? <p className="wl">{WIN_PREP_PAUSE_BODY}</p>
                 : !w1Resolved ? <FaultDetail plan={w1Plan} />
                 : !resolvedInfo ? <p className="wl mut">{fault?.fault_type ? faultShortLabel(fault.fault_type) : ''}</p>

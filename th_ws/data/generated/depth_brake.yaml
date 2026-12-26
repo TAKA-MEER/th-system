@@ -1,0 +1,21 @@
+depth_brake:
+  ros__parameters:
+    body_length_m: 0.55
+    body_width_m: 0.55
+    brake_accel_mps2: 1.0
+    depth_map_clear_frames: 3
+    depth_map_clear_margin_m: 0.1
+    depth_map_confirm_frames: 3
+    depth_map_person_radius_m: 0.0
+    depth_map_rate_hz: 5.0
+    depth_max_height_m: 2.0
+    depth_max_range_m: 3.0
+    depth_min_height_m: 0.1
+    depth_stale_ms: 500
+    depth_tilt_fallback_deg: 4.5
+    depth_voxel_m: 0.05
+    hysteresis_band_m: 0.11499999999999999
+    obstacle_cone_half_width_rad: 0.5
+    obstacle_cone_half_width_reverse_rad: 0.6
+    obstacle_floor_distance_m: 0.575
+    obstacle_min_points: 3

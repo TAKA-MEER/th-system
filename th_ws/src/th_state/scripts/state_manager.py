@@ -39,10 +39,11 @@ from th_system_msgs.msg import (ActiveFaults, ActiveScreen, CalibStatus, FaultSt
 from th_system_msgs.srv import MeasureCommand, SetFlag, UiTrigger
 
 from th_state import guards as guards_module
+from th_state.depth_link_core import DepthLink
 from th_state.onsite_context import derive_person_ctx, derive_pin_kinds
 from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
                                    OPCHECK_MODE, PREP_MODE, Context, Decision, Effect,
-                                   ONSITE_NAV_MODES, REPLAY_MODE, StateCore, TEACH_MODES, is_driving,
+                                   ONSITE_NAV_MODES, REPLAY_MODE, StateCore, TEACH_MODES, is_autonomous_driving, is_driving,
                                    is_manual_run, manual_run_jog_lease_expired)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
 # 集約して import する（このファイルにモード名リテラルを書かない。N-1）。
@@ -164,6 +165,7 @@ _PAUSE_REASON_BY_EVENT = {
     "fault.recoverable": "fault",
     "ui.jog.hold": "jog",
     "sys.presence_lost": "presence_lost",
+    "sys.depth_camera_lost": "depth_camera_lost",
     # 8-g P5b（-133）: 測定機能との通信途絶で PAUSE に落ちた理由。
     "evt.measure_link_lost": "measure_link",
 }
@@ -198,6 +200,9 @@ class StateManager(Node):
         # 2026-12-15（SM-3.1.2-152）: 教示の保存（SAVING／SAVING_EXIT）の締め切り。
         # route_recorder が落ちても保存中に閉じ込めない。registry 由来（生成 yaml が上書き）。
         self.declare_parameter('teach_save_timeout_ms', Parameter.Type.INTEGER)
+        # DC-6: デプスカメラの映像の途絶の判定（registry 由来）。
+        self.declare_parameter('depth_lost_ms', 2000)
+        self.declare_parameter('depth_back_ms', 3000)
         # SG-C14: S-50 で変える自動ブレーキの既定（registry 由来。生成 yaml が
         # 上書きする）。既定は Spec-safety §2.1 と同じ on / on。/params/set で
         # 変えた値は overrides.yaml に残り、再起動後も維持される（次の起動から効く）。
@@ -271,6 +276,9 @@ class StateManager(Node):
         # 1b-1 SG-A12: 前回 tick の在席（使用中の端末あり）。起動直後は False
         # （一度も使用中の端末が無い＝走行中のはずが無いので発火させない）。
         self._presence_active = False
+        self._depth_link = DepthLink(
+            lost_ms=self.get_parameter('depth_lost_ms').value,
+            back_ms=self.get_parameter('depth_back_ms').value)
         # 1b-1 SG-A12: PAUSE に入った理由（W-1 の出し分け用）。"" / "fault" /
         # "jog" / "presence_lost"。PAUSE を抜けたら "" に戻す。
         self._pause_reason = ""
@@ -482,6 +490,12 @@ class StateManager(Node):
         calib_qos = QoSProfile(depth=5, reliability=QoSReliabilityPolicy.RELIABLE,
                                history=QoSHistoryPolicy.KEEP_LAST)
         self.create_subscription(CalibStatus, '/calib/status', self._on_calib_status, calib_qos)
+
+        # DC-6: デプスカメラの結果の有無（中身は読まず、受信した時刻だけを見る）。
+        depth_qos = QoSProfile(depth=5, reliability=QoSReliabilityPolicy.RELIABLE,
+                               history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(String, '/depth_camera/status',
+                                 self._on_depth_status, depth_qos)
 
         event_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE)
         self.create_subscription(StateEvent, '/system/event', self._on_event, event_qos)
@@ -820,6 +834,7 @@ class StateManager(Node):
                     "fault.recoverable": "fault",
                     "ui.jog.hold": "jog",
                     "evt.measure_link_lost": "link_lost",
+                    "sys.depth_camera_lost": "fault",
                     "ui.estop.press": "estop",
                     "hw.estop.press": "carry",
                     "fault.critical": "estop",
@@ -1360,6 +1375,12 @@ class StateManager(Node):
             self._measure_free_forward_m = 0.0
             self._measure_free_backward_m = 0.0
 
+    def _on_depth_status(self, msg):
+        prev = self._depth_link.state
+        self._depth_link.on_receive(self._now_ms())
+        if prev == 'lost' and self._depth_link.state == 'ok':
+            self.get_logger().info('デプスカメラの映像が戻った（ok）')
+
     def _refresh_unsaved(self):
         """1b-6 SG-B6: _unsaved をいま分かる範囲で決め直す（Spec-ops.md §4.1）。
 
@@ -1634,6 +1655,12 @@ class StateManager(Node):
                            self._jog_active):
                 self._process("sys.presence_lost", {}, "")
         self._presence_active = presence_now
+
+        # DC-6: デプスカメラの映像の途絶。自律走行中と BLOCKED だけ PAUSE へ。
+        if self._depth_link.update(now):
+            self.get_logger().warn('デプスカメラの映像が途絶えた（depth_camera_lost）')
+            if is_autonomous_driving(self.mode, self.state, self._attributes):
+                self._process("sys.depth_camera_lost", {}, "")
 
         self._publish_state()
 

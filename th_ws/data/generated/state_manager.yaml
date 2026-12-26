@@ -3,6 +3,8 @@ state_manager:
     adjust_timeout_ms: 20000
     auto_brake_default_indoor: 'on'
     auto_brake_default_outdoor: 'on'
+    depth_back_ms: 3000
+    depth_lost_ms: 2000
     esp32_alive_timeout_ms: 3000
     jog_lease_ms: 1200
     link_wait_timeout_ms: 30000

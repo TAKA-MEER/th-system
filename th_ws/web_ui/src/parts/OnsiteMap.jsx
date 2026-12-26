@@ -33,7 +33,7 @@
 // 地図の端の道具（parts/MapTools.jsx）: 「入れない所」（コストマップの入切）・
 // 「凡例」・「左へ回す」「右へ回す」（試験準備だけ）。置き場所は
 // toolsClassName / toolsStyle で親から渡せる（既定は右下）。
-import { useContext, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   onsiteMapTransform, yawToSvgDeg, quatToYaw,
   MAP_ROTATE_STEP_DEG, unrotateDelta, panelOrderOf,
@@ -55,6 +55,8 @@ import {
   MAP_GO, MAP_WARN, MAP_PIN, MAP_PIN_EDGE, MAP_PIN_VISITED, MAP_PLACE, MAP_UNKNOWN,
   ROBOT_HALF_M,
 } from './mapColors.js'
+import { useMapPicture } from './useMapPicture.js'
+import { muteColors, wallPixels } from './mapCamColor.js'
 import { readCostmapVisible, writeCostmapVisible } from './costmapVisibility.js'
 import RouteArrows from './RouteArrows.jsx'
 import HelpTip from './HelpTip.jsx'
@@ -70,6 +72,8 @@ import {
 } from './placeHandle.js'
 import { placeName, NAME_FONT_PX } from './mapNames.js'
 import MapTools, { IconRotateLeft, IconRotateRight, MAP_TOOLS_ROTATE_LEFT_LABEL, MAP_TOOLS_ROTATE_RIGHT_LABEL } from './MapTools.jsx'
+import { canShow3d } from './map3dData.js'
+import { HEIGHT_MAX, fitView, startView } from './map3dShape.js'
 import './mapTools.css'
 import { pinName, hasOwnName } from './pinName.js'
 import { S20_MAP_RESET_VIEW, MAP_FOLLOW_ROBOT, MAP_FOLLOW_NO_POSE, RADAR_SELECTED } from '../i18n/screens.js'
@@ -97,6 +101,27 @@ const PIN_DIM = 0.4
 // 手動操作パネル（W-6）で追っている間、この距離（viewBox の単位）より短い指の
 // 揺れは「地図を動かした」と数えない（地図を押しただけで追うのをやめない）。
 const JOG_PAN_SLOP = 4
+
+const Map3D = lazy(() => import('./Map3D.jsx'))
+
+class Map3DErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { failed: false }
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError?.()
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 // 機体の四角の半辺（SVG ピクセル）。実寸 0.55 m 角を地図の倍率で描く。
 function robotHalfPx(t) {
@@ -127,6 +152,8 @@ export default function OnsiteMap({
   scanPoints,
   overlayText,
   costmapData = null,
+  // 地図の下に敷くカメラの色（ros/useMapColor.js の戻り値。敷けるものが無ければ null）。
+  camColor = null,
   plannedPath = [],
   // D130: plannedPath の順を「進む向き」として矢印を出す（S-14）。
   routeArrows = false,
@@ -152,6 +179,8 @@ export default function OnsiteMap({
   // 「入れない所」のセル上の最初の経路点）で出せる範囲で描く。コストマップが
   // 無いときは経路の終点に出す（いずれも blocked が立つ間だけ）。
   blocked = false,
+  // 地図の上で位置を指す操作の間 true（登録・順番決め・呼び寄せ）。3D 表示を平面に戻す（F-75）
+  pointing = false,
   // 教示再生（S-14）の経路の始点・終点の印。{ start, end, startLabel, endLabel }。
   // 始点＝進むの色の塗り丸、終点＝進むの色の輪（§6.1）。経路（plannedPath）の
   // 行き先の輪と同じ場所になるので、経路があるときは終点の輪は描かない
@@ -221,6 +250,19 @@ export default function OnsiteMap({
     return undefined
   }, [costmapData])
 
+  // カメラの色（§6.1・F-73）。色が壁を隠さないよう、壁だけを上に描き直す。
+  const camPic = useMapPicture(camColor?.picture, muteColors, true)
+  const [wallUrl, setWallUrl] = useState(null)
+  useEffect(() => {
+    const { width, height } = mapData?.info ?? {}
+    if (!camPic || !(width > 0 && height > 0) || !mapData.data?.length) { setWallUrl(null); return }
+    const off = document.createElement('canvas')
+    off.width = width
+    off.height = height
+    off.getContext('2d').putImageData(new ImageData(wallPixels(mapData.data, width, height), width, height), 0, 0)
+    setWallUrl(off.toDataURL())
+  }, [mapData, !!camPic])
+
   // 「入れない所」の入切（全地図で共通。localStorage。読めないときは既定）。
   const [costmapOn, setCostmapOn] = useState(readCostmapVisible)
   const handleCostmapToggle = () => {
@@ -257,6 +299,18 @@ export default function OnsiteMap({
   // jogView＝指やボタンで動かしたあとの見え方。null の間は機体を追う。
   const jogOpen = !!useContext(JogPanelContext)?.isOpen
   const [jogView, setJogView] = useState(null)
+  const [show3d, setShow3d] = useState(false)
+  const [cut3d, setCut3d] = useState(HEIGHT_MAX)
+  const [open3dView, setOpen3dView] = useState(null)
+  const [fit3dView, setFit3dView] = useState(null)
+  const [reset3dSeq, setReset3dSeq] = useState(0)
+  const hasCamColor = !!camColor
+  // 描ける端末かは、3D 地図があると分かってから一度だけ調べる
+  const can3d = useMemo(() => hasCamColor && canShow3d(), [hasCamColor])
+  const flatOnly = pointing || jogOpen
+  useEffect(() => {
+    if (show3d && (!can3d || !mapData?.info || flatOnly)) setShow3d(false)
+  }, [show3d, can3d, mapData, flatOnly])
   const [clearRect, setClearRect] = useState(null) // 枠に対する割合
   const svgRef = useRef(null)
   // ピンと名前の大きさは画面上の大きさで固定する（§6.1: 当たり判定 60 論理 px・
@@ -657,6 +711,10 @@ export default function OnsiteMap({
   }
 
   function handleResetView() {
+    if (show3d) {
+      setReset3dSeq((n) => n + 1)
+      return
+    }
     if (jogOpen) {
       setJogView(fit())
       return
@@ -664,6 +722,29 @@ export default function OnsiteMap({
     setManual(null)
     setFollow(null)
     setResetSeq((n) => n + 1)
+  }
+
+  function handle3dToggle() {
+    if (show3d) {
+      setShow3d(false)
+      return
+    }
+    if (!can3d || flatOnly || !cam) return
+    // 「全体表示」は、斜めから見て使う所が全部入る大きさ（端のボタンと名前の分を空ける）
+    const [w3, h3] = [vbW * displayK, vbH * displayK]
+    const bars = avoid.filter(([, y]) => y > 0.5).map(([, y]) => y)
+    const whole = fitView(usePoints.map((p) => [p.x, p.y]), w3, h3, {
+      rotDeg,
+      maxPpm: fit().ppm * displayK,
+      inset: { l: 60, r: 60, t: 70, b: (bars.length ? (1 - Math.min(...bars)) * h3 : 0) + 24 },
+    })
+    setFit3dView(whole)
+    // 指で動かした・機体を追っているときは、いま見ている所から始める
+    setOpen3dView((!manual && !follow && whole)
+      || startView({ x: cam.x, y: cam.y, ppm: cam.ppm * displayK, rotDeg }))
+    setCut3d(HEIGHT_MAX)
+    setShow3d(true)
+    onSelectPin?.(null)
   }
 
   function handleFollow() {
@@ -683,20 +764,16 @@ export default function OnsiteMap({
   // brief-MAP-COSTMAP: costmap の world 矩形（origin と origin+width*res /
   // +height*res）を toPx() で対角 2 点に落とし、SVG は y が下向き（worldToCanvas が
   // 上下反転済み）なので min/abs で <image> の矩形にする。
+  const worldRect = (x, y, w, h) => {
+    const [x0, y0] = t.toPx(x, y)
+    const [x1, y1] = t.toPx(x + w, y + h)
+    return { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) }
+  }
   let costmapRect = null
   if (costmapUrl && costmapData?.info && costmapOn) {
     const info = costmapData.info
-    const [x0, y0] = t.toPx(info.origin.position.x, info.origin.position.y)
-    const [x1, y1] = t.toPx(
-      info.origin.position.x + info.width * info.resolution,
-      info.origin.position.y + info.height * info.resolution,
-    )
-    costmapRect = {
-      x: Math.min(x0, x1),
-      y: Math.min(y0, y1),
-      width: Math.abs(x1 - x0),
-      height: Math.abs(y1 - y0),
-    }
+    costmapRect = worldRect(info.origin.position.x, info.origin.position.y,
+      info.width * info.resolution, info.height * info.resolution)
   }
 
   // §6.1: 経路が塞がれた（BLOCKED）の間だけ、塞いでいる所を注意の黄の円で示す。
@@ -798,7 +875,7 @@ export default function OnsiteMap({
       // 自前実装しているので、ブラウザの既定タッチ処理は常に止める
       // （pan-y だけでも許すと、ブラウザ既定のスクロールと自前パンが
       // 競合しうる）。
-      style={{ cursor: placing && !place.pin ? 'crosshair' : 'grab', touchAction: 'none' }}
+      style={{ cursor: placing && !place.pin ? 'crosshair' : 'grab', touchAction: 'none', visibility: show3d ? 'hidden' : undefined }}
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -820,6 +897,20 @@ export default function OnsiteMap({
         />
       ) : null}
 
+      {hasMap && camPic && wallUrl ? (
+        <>
+          <image
+            {...worldRect(camPic.origin_x, camPic.origin_y,
+              camPic.width * camPic.resolution, camPic.height * camPic.resolution)}
+            preserveAspectRatio="none" href={camPic.url} data-testid={`${testId}-map-camcolor`}
+          />
+          <image
+            x={t.view.offX} y={t.view.offY} width={t.view.drawW} height={t.view.drawH}
+            href={wallUrl} data-testid={`${testId}-map-walls`}
+          />
+        </>
+      ) : null}
+
       {costmapRect ? (
         // Nav2 のグローバル costmap の「入れない所」（99・100 のセル）だけを
         // 薄い灰で重ねる（地図ラスタより上・ピンより下のレイヤ）。
@@ -833,7 +924,7 @@ export default function OnsiteMap({
         />
       ) : null}
 
-      {Array.isArray(scanPoints) && scanPoints.length > 0 ? (
+      {!show3d && Array.isArray(scanPoints) && scanPoints.length > 0 ? (
         // MAP-SCAN: LiDAR の生スキャン（/scan_filtered、base_link 相対）を
         // baseToWorld() で map 座標に変換した点群。壁より濃い灰で描き、
         // 外形から止める距離の 2 倍より近い点は注意の黄（§6.1・D137）。
@@ -1130,9 +1221,29 @@ export default function OnsiteMap({
         </g>
       ) : null}
     </svg>
-    {(rotateTopLeft && rotateEnabled) || topLeft ? (
+    {show3d && open3dView ? (
+      <Map3DErrorBoundary onError={() => setShow3d(false)}>
+        <Suspense fallback={null}>
+          <Map3D
+            testId={testId}
+            mapData={mapData}
+            pins={pins}
+            visitedPinIds={visitedPinIds}
+            robotPose={robotPose}
+            plannedPath={plannedPath}
+            blockedPoint={blockedPoint}
+            initialView={open3dView}
+            resetView={fit3dView}
+            resetSeq={reset3dSeq}
+            cut={cut3d}
+            onError={() => setShow3d(false)}
+          />
+        </Suspense>
+      </Map3DErrorBoundary>
+    ) : null}
+    {(rotateTopLeft && rotateEnabled && !show3d) || topLeft ? (
       <div className="mapctl" data-testid={`${testId}-map-tl`}>
-        {rotateTopLeft && rotateEnabled ? (
+        {rotateTopLeft && rotateEnabled && !show3d ? (
           <>
             <HelpTip helpKey="map-rotate-left" flat>
             <button type="button" className="mapToolBtn ico" data-testid={`${testId}-map-rotate-left`}
@@ -1155,11 +1266,19 @@ export default function OnsiteMap({
       testId={testId}
       costmapOn={costmapOn}
       onCostmapToggle={handleCostmapToggle}
+      camColor={camColor}
       onRotateLeft={rotateEnabled && !rotateTopLeft ? handleRotateLeft : null}
       onRotateRight={rotateEnabled && !rotateTopLeft ? handleRotateRight : null}
       className={toolsClassName}
       style={toolsStyle}
       showVisited={legendVisited}
+      show3d={show3d}
+      can3d={can3d && !!mapData?.info}
+      onToggle3d={handle3dToggle}
+      threeDDisabled={flatOnly}
+      threeDReason={flatOnly ? '位置を決める間と手動操作の間は平面だけです' : null}
+      cut={cut3d}
+      onCutChange={setCut3d}
     />
     {t.view ? (
       // 「全体表示」と縮尺は地図の左下に重ねる（§6.1。右下は地図の道具の置き場）。
@@ -1176,31 +1295,35 @@ export default function OnsiteMap({
           {S20_MAP_RESET_VIEW}
         </button>
         </HelpTip>
-        <HelpTip helpKey="map-follow" flat>
-        <ReasonButton
-          className={`sm mapFollowBtn${following ? ' on' : ''}`}
-          wrapStyle={{ pointerEvents: 'auto' }}
-          data-testid={`${testId}-map-follow`}
-          aria-pressed={following}
-          disabled={!canFollow}
-          reason={canFollow ? null : MAP_FOLLOW_NO_POSE}
-          reasonTestId={`${testId}-map-follow-reason`}
-          onClick={handleFollow}
-        >
-          {MAP_FOLLOW_ROBOT}
-        </ReasonButton>
-        </HelpTip>
-        {/* 数字の桁で行の幅が変わると、避ける範囲が変わって合わせ直してしまうので幅を決めておく */}
-        <span className="sm mut" data-testid={`${testId}-map-scale`}
-          style={{ display: 'inline-block', width: `calc(${SCALE_BAR_PX + 6}px + 4.5em)` }}>
-          <span
-            style={{
-              display: 'inline-block', width: SCALE_BAR_PX, height: 0,
-              borderTop: '2px solid #9aa4b2', verticalAlign: 'middle', marginRight: 6,
-            }}
-          />
-          {scaleLabel}
-        </span>
+        {!show3d ? (
+          <>
+            <HelpTip helpKey="map-follow" flat>
+            <ReasonButton
+              className={`sm mapFollowBtn${following ? ' on' : ''}`}
+              wrapStyle={{ pointerEvents: 'auto' }}
+              data-testid={`${testId}-map-follow`}
+              aria-pressed={following}
+              disabled={!canFollow}
+              reason={canFollow ? null : MAP_FOLLOW_NO_POSE}
+              reasonTestId={`${testId}-map-follow-reason`}
+              onClick={handleFollow}
+            >
+              {MAP_FOLLOW_ROBOT}
+            </ReasonButton>
+            </HelpTip>
+            {/* 数字の桁で行の幅が変わると、避ける範囲が変わって合わせ直してしまうので幅を決めておく */}
+            <span className="sm mut" data-testid={`${testId}-map-scale`}
+              style={{ display: 'inline-block', width: `calc(${SCALE_BAR_PX + 6}px + 4.5em)` }}>
+              <span
+                style={{
+                  display: 'inline-block', width: SCALE_BAR_PX, height: 0,
+                  borderTop: '2px solid #9aa4b2', verticalAlign: 'middle', marginRight: 6,
+                }}
+              />
+              {scaleLabel}
+            </span>
+          </>
+        ) : null}
       </div>
     ) : null}
     </div>

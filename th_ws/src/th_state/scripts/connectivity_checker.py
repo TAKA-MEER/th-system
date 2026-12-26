@@ -40,6 +40,7 @@ from th_system_msgs.msg import FaultStatus, StateEffect, StateEvent, SystemState
 
 from th_state.connectivity_core import (Params, evaluate, link_status, restart_allowed,
                                         should_emit_link_ok)
+from th_state.depth_link_core import DepthLink
 from th_state.dev_log_core import (FaultSnap, StateSnap, TwistSum, fault_changed,
                                    format_line, should_record_cmdvel, state_changed)
 from th_state.link_medium_core import read_pc_link
@@ -57,6 +58,9 @@ class ConnectivityChecker(Node):
         # --- R2: 裸の数値を書かない。既定値なしで宣言し、外部から必ず渡す ---
         self.declare_parameter('esp32_alive_timeout_ms', Parameter.Type.INTEGER)
         self.declare_parameter('scan_expected_points', Parameter.Type.INTEGER)
+        # DC-6: デプスカメラの映像の途絶の判定（registry 由来）。
+        self.declare_parameter('depth_lost_ms', 2000)
+        self.declare_parameter('depth_back_ms', 3000)
         self.declare_parameter('required_nodes', Parameter.Type.STRING_ARRAY)
         # restart_control_stack の打ち切り条件（O-d4。registry.yaml では placeholder のまま。
         # 生成 yaml に載らないため、起動時は None（＝上限に達したとみなして実行しない）。
@@ -145,6 +149,9 @@ class ConnectivityChecker(Node):
         self._seen_cmdvel = None
         self._logged_cmdvel = None
         self._cmdvel_emit_ms = None
+        self._depth_link = DepthLink(
+            lost_ms=self.get_parameter('depth_lost_ms').value,
+            back_ms=self.get_parameter('depth_back_ms').value)
 
         self._setup_io()
 
@@ -176,6 +183,12 @@ class ConnectivityChecker(Node):
 
         bool_qos = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.RELIABLE)
         self.create_subscription(Bool, '/safety/estop_hw', self._on_estop_hw, bool_qos)
+
+        # DC-6: デプスカメラの結果の有無（中身は読まず、受信した時刻だけを見る）。
+        depth_qos = QoSProfile(depth=5, reliability=QoSReliabilityPolicy.RELIABLE,
+                               history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(String, '/depth_camera/status',
+                                 self._on_depth_status, depth_qos)
 
         # WP-DEV-01C: 選択記録の購読。判定ロジックには一切触らない（購読専用）。
         # QoS は発行側に合わせる（state=transient_local・fault=reliable depth5・
@@ -244,6 +257,9 @@ class ConnectivityChecker(Node):
     def _on_scan(self, msg):
         self._last_scan_ms = self._now_ms()
         self._scan_points = len(msg.ranges)
+
+    def _on_depth_status(self, msg):
+        self._depth_link.on_receive(self._now_ms())
 
     def _on_estop_hw(self, msg):
         self._hw_estop = bool(msg.data)
@@ -466,6 +482,7 @@ class ConnectivityChecker(Node):
         self._link_ok_gate_prev = gate
 
         self._publish_dev_state()
+        self._depth_link.update(self._now_ms())
         self._publish_link_status(p)
         self._log_dev_state()
         self._maybe_log_selections()
@@ -513,6 +530,11 @@ class ConnectivityChecker(Node):
         # F-69: PC→ラズパイが有線か無線か（S-00 の表示用）。読めない・例外でも
         # 既存の link_status の発行は止めず、null にするだけ。
         payload["pc_link"] = self._pc_link()
+        depth_state = self._depth_link.state
+        payload["depth_camera"] = (None if depth_state == 'none' else {
+            "state": depth_state,
+            "age_ms": self._depth_link.age_ms(self._now_ms()),
+        })
         self._pub_link.publish(String(data=json.dumps(payload, sort_keys=True)))
 
     def _pc_link(self):

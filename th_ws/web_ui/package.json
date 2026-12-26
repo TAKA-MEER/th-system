@@ -6,7 +6,8 @@
   "dependencies": {
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "roslib": "^1.4.0"
+    "roslib": "^1.4.0",
+    "three": "0.170.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

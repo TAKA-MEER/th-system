@@ -178,6 +178,7 @@ export const WIN_FAULT_RESOLVED_TITLE = '異常が解消しました'
 // 最初から「再開しますか」の形で出す（Spec-safety.md §6.2.2）。
 export const WIN_PRESENCE_TITLE = '一時停止しました'
 export const WIN_PRESENCE_BODY = '操作端末が離れたため一時停止しました。「確認」を押すと閉じます。走行は再開しません。'
+export const WIN_DEPTH_CAMERA_BODY = 'デプスカメラの映像が途絶えたため一時停止しました。「確認」を押すと閉じます。走行を再開すると、LiDAR だけで走ります（机の天板や低い箱は見えません）。'
 // 試験準備の自動帰還の一時停止（ジョグ・非常停止から戻った場合など。理由は問わない）。
 export const WIN_PREP_PAUSE_TITLE = '一時停止しました'
 export const WIN_PREP_PAUSE_BODY = '自動帰還を一時停止しています。「確認」を押すと地図作成に戻ります。'
