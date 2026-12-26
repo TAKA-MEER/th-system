@@ -21,6 +21,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_mapless_follow_logic
     test/test_mapless_follow_logic.py
     TIMEOUT 60)
+  ament_add_pytest_test(test_target_tracker_core
+    test/test_target_tracker_core.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_person_tracker_bridge_logic
     test/test_person_tracker_bridge_logic.py
     TIMEOUT 60)
