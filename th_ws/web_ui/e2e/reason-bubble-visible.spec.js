@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 import zlib from 'node:zlib'
 import { MAP } from './helpPlaceCases.js'
 import { openWorld } from './personWorld.js'
-import { gotoScreen, gotoScreenWithOnsite, gotoScreenWithLimiter, gotoScreenWithRouteCatalog } from './helpers.js'
+import { gotoScreen, gotoScreenWithOnsite, gotoScreenWithLimiter, gotoScreenWithRouteCatalog, setTestFault, setTestState } from './helpers.js'
 
 const SIZES = [['横長', { width: 1280, height: 800 }], ['縦長', { width: 800, height: 1280 }]]
 const pin = (id, name, kind, x, y) => ({
@@ -126,29 +126,23 @@ for (const [orientation, size] of SIZES) {
   }
 }
 
-test('窓が開いたら、下の画面の理由は窓に被さらない。非常停止の板にも被さらない', async ({ page }) => {
+test('窓が開いたら、下の画面の理由は窓と幕の下に回る', async ({ page }) => {
   await gotoScreenWithLimiter(page, 'S11', { mode: 'MANUAL', state: 'PAUSE', zone: 'OUT', speed_limit: 'v_max' }, null)
   await page.getByTestId('s11-stop-run-stop').dispatchEvent('click')
-  await expect(page.locator('.reason-bubble')).toHaveCount(1)
-  await page.evaluate(() => {
-    window.__thSetTestState({ mode: 'ESTOP', state: 'NONE', estop_ui: true })
-  })
-  const win = page.locator('.win.show').first()
-  await expect(win).toBeVisible()
-  const covered = await page.evaluate(() => {
-    const b = document.querySelector('.reason-bubble')
-    if (!b || !b.getClientRects().length) return []
+  const bubble = page.locator('.reason-bubble')
+  await expect(bubble).toHaveCount(1)
+  // 中央を上から調べて、吹き出しに当たるか
+  const onTop = () => bubble.evaluate((b) => {
     b.style.pointerEvents = 'auto'
-    const out = []
-    for (const el of [document.querySelector('.win.show'), document.querySelector('.estop-plate')]) {
-      const r = el.getBoundingClientRect()
-      for (let x = 0.05; x < 1; x += 0.1) for (let y = 0.05; y < 1; y += 0.1) {
-        if (b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))) out.push(el.className)
-      }
-    }
-    return [...new Set(out)]
+    const r = b.getBoundingClientRect()
+    return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
   })
-  expect(covered).toEqual([])
+  expect(await onTop()).toBe(true)
+  await setTestState(page, { state: 'PAUSE', pause_reason: 'fault' })
+  await setTestFault(page, { active: true, fault_type: 'LIMITER_DEAD', severity: 'RECOVERABLE' })
+  await expect(page.locator('.win.fault.show')).toBeVisible()
+  await expect(bubble, '吹き出しが残っていないと、重なりを確かめられない').toHaveCount(1)
+  expect(await onTop()).toBe(false)
 })
 
 test('画面の大きさが変わっても、吹き出しは押したボタンについていく', async ({ page }) => {

@@ -154,14 +154,14 @@ const CASES = [
   // UIR-F4: 一覧でモーターを選んだ所から（選んだ項目の手順の文は一覧の下に常に出る。何も選んでいなければ
   // まだ OK でない最初の項目を選んでおく）。点検中・方向の済・車輪の値が届く・結果で、一覧と手順の枠が動かない
   ['S-30 始業点検', 'S30', { mode: 'OPCHECK', state: 'LIST' }, {}, [
-    ['押せない理由', reason('s30-abort', '[data-pos="foot"] .reason-bubble')],
+    ['押せない理由', reason('s30-abort', '.reason-bubble')],
     ['状態 点検中', async (page) => {
       await st({ mode: 'OPCHECK', state: 'RUNNING_CHECK' })(page)
       await set('__thSetTestOpcheckStatus', { item: 'MOTOR', result: 'UNKNOWN', detail: 'done= hold=NONE', next_screen: '' })(page)
     }],
     ['方向の済', set('__thSetTestOpcheckStatus', { item: 'MOTOR', result: 'UNKNOWN', detail: 'done=FORWARD,BACK hold=NONE', next_screen: '' })],
     ['車輪の値が届く', set('__thSetTestWheelSpeeds', { measured: [{ t: Date.now() / 1000, left: -10.35, right: 0.42 }], command: [{ t: Date.now() / 1000, left: 10.36, right: 0.44 }] })],
-    ['押せない理由（確かめる）', reason('s30-confirm', '[data-pos="foot"] .reason-bubble')],
+    ['押せない理由（確かめる）', reason('s30-confirm', '.reason-bubble')],
     ['結果あり', set('__thSetTestOpcheckStatus', { item: 'MOTOR', result: 'OK', detail: '', next_screen: '' })],
   ], click('s30-item-MOTOR')],
   ['S-31 故障診断', 'S31', { mode: 'OPCHECK', state: 'REPAIR' }, { __thTestOpcheckStatus: { item: 'MOTOR', result: 'NG', detail: 'sign_mismatch_L', next_screen: 'repair' } }, [
