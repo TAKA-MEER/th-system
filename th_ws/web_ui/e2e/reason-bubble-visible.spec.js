@@ -3,6 +3,9 @@
 // 画面に見えている「押せないボタン」を全部押し、吹き出しが (1) 画面の内側 (2) ヘッダより下
 // (3) ほかの部品に覆われていない ことを、横長と縦長で確かめる。
 import { test, expect } from '@playwright/test'
+import zlib from 'node:zlib'
+import { MAP } from './helpPlaceCases.js'
+import { openWorld } from './personWorld.js'
 import { gotoScreen, gotoScreenWithOnsite, gotoScreenWithLimiter, gotoScreenWithRouteCatalog } from './helpers.js'
 
 const SIZES = [['横長', { width: 1280, height: 800 }], ['縦長', { width: 800, height: 1280 }]]
@@ -15,6 +18,29 @@ const ONSITE = { pins: PINS, targets: NO_TARGET, pose: { x: 0, y: 0, yaw: 0 }, m
 const session = (page, mode) => page.addInitScript((m) => {
   window.__thTestMapSession = { slot: 'VENUE', session_id: 'venue', mode: m, dirty: false, instance_id: 'x' }
 }, mode)
+
+// 3D で見ている地図（DC-10）。点は 1 つでよい
+const with3d = async (page, screen, state) => {
+  const b = Buffer.alloc(9)
+  await page.addInitScript((c) => { window.__thTestMapColor = c }, {
+    status: JSON.stringify({ colored: 9000 }), picture: { png: '', width: 0, height: 0, resolution: 0, origin_x: 0, origin_y: 0 },
+    voxels: { count: 1, resolution: 0.05, data: zlib.deflateSync(b).toString('base64') },
+  })
+  await session(page, 'LOCALIZING')
+  await gotoScreenWithOnsite(page, screen, { tracker_enabled: false, ...state }, { ...ONSITE, routeMap: MAP, pose: { x: 2, y: 2, yaw: 0, frame: 'map' } })
+  await page.getByTestId(`${screen.toLowerCase()}-map-3d-toggle`).click()
+  await expect(page.getByTestId(`${screen.toLowerCase()}-map-3d`)).toHaveAttribute('data-ready', 'true')
+}
+// 2 点指示の 2 点目で、まだ動いていない（#65）
+const tooClose = async (page, s) => {
+  await openWorld(page, s.toUpperCase(), { world: { people: [{ id: 'a', x: 3.2, y: 2.6 }], selected: 'a' } })
+  if (s === 's20') {
+    await page.getByTestId('s20-method-person').click()
+    await page.getByTestId('s20-reg-panel').click()
+  }
+  await page.getByTestId(`${s}-wiz-press`).click()
+  await expect(page.getByTestId(`${s}-wiz-press`)).toHaveAttribute('aria-disabled', 'true')
+}
 
 const SCREENS = {
   'S-01（走行 ▸・経路なし）': async (page) => {
@@ -30,6 +56,18 @@ const SCREENS = {
   'S-21（地図なし）': async (page) => { await session(page, 'UNLOADED'); await gotoScreenWithOnsite(page, 'S21', { mode: 'IDLE', state: 'NONE', tracker_enabled: true }, ONSITE) },
   'S-21（人の検出が切）': async (page) => { await session(page, 'LOCALIZING'); await gotoScreenWithOnsite(page, 'S21', { mode: 'AT_HOME', state: 'IDLE_H', tracker_enabled: false }, ONSITE) },
   'S-21（一時停止）': async (page) => { await session(page, 'LOCALIZING'); await gotoScreenWithOnsite(page, 'S21', { mode: 'PANEL_NAV', state: 'PAUSE', tracker_enabled: true }, ONSITE) },
+  'S-20（3D で見ている）': (page) => with3d(page, 'S20', { mode: 'PREP', state: 'MAPPING' }),
+  'S-21（3D で見ている）': (page) => with3d(page, 'S21', { mode: 'AT_HOME', state: 'IDLE_H' }),
+  'S-20（2 点目がまだ近い）': (page) => tooClose(page, 's20'),
+  'S-21（2 点目がまだ近い）': (page) => tooClose(page, 's21'),
+  'S-01（停止の確認の窓）': async (page) => {
+    await page.addInitScript(() => {
+      window.__thTestServices = { ...(window.__thTestServices ?? {}), '/shutdown/prepare': { success: true, message: JSON.stringify(['route', 'calib']) } }
+    })
+    await gotoScreen(page, 'S01', { mode: 'IDLE', unsaved: ['route', 'calib'] })
+    await page.getByRole('button', { name: '制御系を停止する' }).click()
+    await expect(page.getByTestId('s01-shutdown-window')).toBeVisible()
+  },
 }
 
 // 吹き出しの見え方。覆われていないかは、試験の間だけ押せるようにして上から調べる
@@ -74,9 +112,12 @@ for (const [orientation, size] of SIZES) {
         const btn = page.locator(OFF).nth(i)
         if (!(await btn.isVisible())) continue
         const id = await btn.getAttribute('data-testid')
+        // 窓が開いている間、下の画面のボタンは押せない
+        if (await page.locator('#overlay.has-modal').count() && !(await btn.evaluate((e) => !!e.closest('.win')))) continue
         await btn.dispatchEvent('click')
         await expect(page.locator('.reason-bubble'), `${id} の理由`).toHaveCount(1)
         shown += 1
+        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${name}-${orientation}-${id}.png` })
         for (const why of await probe(page)) bad.push(`${id}: ${why}`)
       }
       expect(shown, '押せないボタンが 1 つも無い（場面の作り方が古い）').toBeGreaterThan(0)

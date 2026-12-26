@@ -5,8 +5,10 @@ import { createPortal } from 'react-dom'
 import { measureWith } from './anchorRect.js'
 import { reasonPlace } from './reasonPlace.js'
 
+// 画面が縮小されていると、同じ場所でも測るたびに小数が揺れる。等号で比べると描き直しが止まらない
+const near = (a, b) => Math.abs(a - b) < 0.5
 const samePlace = (a, b) => a && b
-  && a.x === b.x && a.y === b.y && a.side === b.side && a.arrowX === b.arrowX && a.inWin === b.inWin
+  && near(a.x, b.x) && near(a.y, b.y) && a.side === b.side && near(a.arrowX, b.arrowX) && a.inWin === b.inWin
 
 export default function ReasonBubble({ anchorRef, testId, children }) {
   const bubbleRef = useRef(null)

@@ -1018,15 +1018,14 @@ table.lst td.r{text-align:right}
 @media (prefers-reduced-motion:reduce){.autonomous-frame{animation:none}}
 /* 押せない理由（§3.3.3）: そのボタンのそば、三角付き。ヘッダには重ねない。 */
 .reason-wrap{display:inline-flex;flex-direction:column;position:relative}
-/* 押せない理由の吹き出し（§3.3.3）: #app 直下へ出し、ヘッダ・窓・操作系の上に収める。 */
-.reason-bubble{display:block;position:absolute;z-index:95;margin:0;width:max-content;max-width:460px;white-space:normal;
+/* 押せない理由の吹き出し（§3.3.3）: #app の直下に描く（parts/ReasonBubble.jsx）。案内の帯（50）・手動の窓（60）より上、
+   解除の帯（70）・ヘッダより下。窓（#overlay）が開いたら、窓の外のボタンの理由だけ窓の下へ回す。 */
+.reason-bubble{display:block;position:absolute;z-index:65;margin:0;width:max-content;max-width:460px;white-space:normal;
   background:#263248;border:2px solid var(--mut);border-radius:8px;color:#fff;padding:10px 14px;
   font-size:17px;font-weight:400;line-height:1.4;box-shadow:0 6px 18px #000a;pointer-events:none}
 .reason-bubble::after{content:'';position:absolute;left:var(--reason-arrow-x,50%);top:auto;bottom:-8px;width:12px;height:12px;
   background:#263248;border:2px solid var(--mut);border-top:none;border-left:none;transform:translateX(-50%) rotate(45deg)}
 .reason-bubble.below::after{bottom:auto;top:-8px;border:2px solid var(--mut);border-bottom:none;border-right:none}
-.reason-bubble[data-in-win]{z-index:55}
-#app:has(#release.show) .reason-bubble:not([data-in-win]){z-index:65}
 #app:has(#overlay .win.show) .reason-bubble:not([data-in-win]){z-index:49}
 .reason-badge{font-size:max(15px,calc(var(--fs) * .82))}
 /* ---------- W0a: ヘルプ・形（§3.3.6/§3.3.7） ---------- */
@@ -1554,9 +1553,7 @@ table.lst td.r{text-align:right}
   font-size:20px;font-weight:800;padding:0;box-shadow:0 4px 14px #0003}
 #releaseBtn svg{width:26px;height:26px;flex:none}
 
-/* ---- 押せない理由（§3.3.3・モックアップ .why-pop）: 押したボタンのすぐ上（入らなければ下）に「重ねて」出す。
-   以前は文の流れの中に出し、ボタンや右列の下の段を押し下げていた（安定性の試験 layout-stability で検出）。
-   停止│走行（.stoprun）の中の理由も同じ。角の丸みは子のボタンで付け、はみ出しを切らない ---- */
+/* 停止│走行: 角の丸みは子のボタンで付け、はみ出しを切らない */
 .stoprun{position:relative;overflow:visible}
 /* 押せない側の受け口（parts/StopRunToggle.jsx）: disabled のボタンは押しても何も届かないので、透明の受け口を重ねて押したことを拾う */
 .stoprun .sr-why{position:absolute;top:0;bottom:0;width:50%;z-index:2;cursor:not-allowed}
