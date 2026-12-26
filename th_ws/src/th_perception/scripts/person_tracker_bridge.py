@@ -279,12 +279,14 @@ class PersonTrackerBridge(Node):
         now_ms = self._now_ms()
         self._disabled = not self._tracker_enabled
 
-        # 自動選択: 候補がちょうど1つ・まだ選ばれていない・追跡継続中のみ。
+        # 自動選択: 候補がちょうど1つ・対象を持っていないときだけ。
         # OFF 中は実施しない（状態も進めない）。選べたら set_target と同じ道を通す。
         if not self._disabled:
-            already_selected = (
-                (self._last_result_visible and self._last_result_index >= 0)
-                or self._auto_selected)
+            # 対象を持っている間は、見えていなくても自動選択しない（本人が抜けた隙に
+            # 1 つだけ残った誤検知を対象にしないため）。
+            already_selected = self._tracker.has_target or self._auto_selected
+            if already_selected:
+                self._auto_select.single_since_ms = None   # 外れたら数え直す
             prev_single = self._auto_select.single_since_ms
             prev_fired = self._auto_select.fired
             state, idx = auto_select_step(
