@@ -298,3 +298,44 @@ export function waitingChip({
   }
   return { shown: false, active: false, hold: null }
 }
+
+
+// #49: 純関数版（AppShell 用）。1 描画 = 1 歩。
+export function limiterMoving(status) {
+  if (!status || status.action === 'STOP') return false
+  const v = status.out_linear
+  if (typeof v !== 'number' || !Number.isFinite(v)) return false
+  return Math.abs(v) >= 0.001
+}
+
+export function obstacleHoldStep(hold, input = {}) {
+  const { nowMs = 0, mode = null, screenId = null, running = false,
+    estopOrFault = false, reason = null, limiterStatus = null } = input
+  let h = hold
+  if (h && (estopOrFault || h.mode !== mode || h.screenId !== screenId)) h = null
+  if (reason === 'person_close') h = null
+  if (reason === 'obstacle') {
+    if (limiterStatus?.action === 'STOP') {
+      h = { untilMs: nowMs + OBSTACLE_HOLD_MS, mode, screenId, canMoveSinceMs: null }
+    }
+    return { reason: 'obstacle', hold: h, wakeAtMs: null }
+  }
+  if (reason != null) {
+    return { reason, hold: null, wakeAtMs: null }
+  }
+  if (!h) return { reason: null, hold: null, wakeAtMs: null }
+  if (nowMs >= h.untilMs) return { reason: null, hold: null, wakeAtMs: null }
+  const canMove = !!running && limiterMoving(limiterStatus)
+  if (canMove) {
+    if (h.canMoveSinceMs == null) h = { ...h, canMoveSinceMs: nowMs }
+    if (nowMs - h.canMoveSinceMs >= OBSTACLE_MOVING_CLEAR_MS) {
+      return { reason: null, hold: null, wakeAtMs: null }
+    }
+  } else {
+    h = { ...h, canMoveSinceMs: null }
+  }
+  const wake = h.canMoveSinceMs != null
+    ? Math.min(h.untilMs, h.canMoveSinceMs + OBSTACLE_MOVING_CLEAR_MS)
+    : h.untilMs
+  return { reason: 'obstacle', hold: h, wakeAtMs: wake }
+}

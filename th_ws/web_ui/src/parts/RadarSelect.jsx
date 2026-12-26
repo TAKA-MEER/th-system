@@ -37,7 +37,7 @@ import {
   RADAR_CX, RADAR_CY, RADAR_RANGE_MAX_M, RADAR_RANGE_MIN_M, RADAR_ROBOT_HEAD,
   RADAR_EDGE_EXTRA, RADAR_EDGE_T, radarEdgeHalf, radarRingLabels,
   formatRadarMeters, radarCandidateDisplay, radarLabelPlacements, radarMessageY, radarPxPerM,
-  radarRangeForPinch, radarRingDistances, radarRobot, radarToSvg, radarViewBox,
+  radarHeadingPlace, radarRangeForPinch, radarRingDistances, radarRobot, radarToSvg, radarViewBox,
   readRadarRange, roundRadarRange, writeRadarRange,
 } from './radarGeometry.js'
 import HelpTip from './HelpTip.jsx'
@@ -303,7 +303,7 @@ export default function RadarSelect({
           </g>
           {/* 縁が出ている間は「前」を出さない（前は白い三角で分かる。点滅に合わせて出し入れしない） */}
           {!hasEdges && (
-            <text x={CX} y={robot.headingY} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
+            <text x={radarHeadingPlace(coordList, rangeM).x} y={radarHeadingPlace(coordList, rangeM).y} textAnchor="middle" fontSize="11" fontWeight="700" fill={ROBOT_FILL} className="rv-heading-text" data-testid="radar-heading-text">
               {RADAR_HEADING}
             </text>
           )}
