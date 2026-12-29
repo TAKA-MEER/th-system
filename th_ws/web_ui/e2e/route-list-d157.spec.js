@@ -84,7 +84,7 @@ test('遅れて来た前の経路の地図を、今の経路の地図として�
   expect(await calls(page, '__thRoutePreviewCalls')).toEqual(['route_r', 'route_k'])
 })
 
-test('録り直した経路は取り直す', async ({ page }) => {
+test('作り直した経路は取り直す', async ({ page }) => {
   await open(page)
   await row(page, 'route_r').click()
   await expect(page.getByTestId('s14-route-map-image')).toHaveCount(1)
@@ -282,7 +282,7 @@ for (const [name, viewport] of [['横長', { width: 1280, height: 720 }], ['縦�
   }
 }
 
-test('S-13 の録り直しも同じ行で、押した行の経路を上書きする', async ({ page }) => {
+test('S-13 の作り直しも同じ行で、押した行の経路を上書きする', async ({ page }) => {
   await openWithRobot(page, 'S13', { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL' }, { routes: ROUTES })
   const rows = page.getByTestId('s13-route-row')
   await expect(rows.nth(1)).toContainText('廊下の往復')

@@ -77,7 +77,7 @@ export const CASES = [
   ['S-10', 'S10', { mode: 'FOLLOW', state: 'SELECT', ...T }, ONSITE, [], ['finish', 'look', 's10-distance', 's10-radar', 's10-range', 'jog-speed']],
   ['S-11', 'S11', { mode: 'MANUAL', state: 'PAUSE', ...T }, ONSITE, [], ['finish', 'brake', 's11-gauge', 's11-surround', 'jog-speed']],
   ['S-12 入口', 'S12', { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', ...T }, ROUTE, [], ['s12-new-start', 's12-reselect', 's10-radar', 's10-range']],
-  ['S-12 記録', 'S12', { mode: 'TEACH_FOLLOW', state: 'REC', ...T }, ROUTE, [], ['look', 'teach-save', 's12-map', 's10-radar', 's10-range']],
+  ['S-12 記録', 'S12', { mode: 'TEACH_FOLLOW', state: 'REC', ...T }, ROUTE, [], ['look', 'teach-save', 's10-distance', 's12-map', 's10-radar', 's10-range']],
   ['S-13 入口', 'S13', { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL', ...T }, ROUTE, [], ['s13-new-start', 's13-reselect']],
   ['S-13 記録', 'S13', { mode: 'TEACH_MANUAL', state: 'PAUSE', ...T }, ROUTE, [], ['finish', 'brake', 'teach-save', ...MAPKEYS]],
   ['S-14 入口', 'S14', { mode: 'REPLAY', state: 'ROUTE_SEL', ...T }, { ...ROUTE, __thTestRouteTrash: [{ id: 'gone', name: '消した経路', length_m: 1 }] }, [], ['s14-proceed', 's14-delete', 's14-undo']],

@@ -53,10 +53,10 @@ export const REJECT_REASONS = {
   // 1b-15 SG-B10: 自動ブレーキの切替は手動系（手動走行・教示（手動）・ジョグ中）だけ。
   // 自律系は無効化できない（Spec-safety.md §2.1）。
   auto_brake_locked: 'この状態では自動ブレーキを切り替えられません',
-  // 1b-7 SG-B11: 保存＝記録の確定。SAVED で「走行」・スティックを拒否した
+  // 1b-7 SG-B11: 保存＝経路の確定。SAVED で「走行」・スティックを拒否した
   // ときの理由キー（T-TEACH-05/-05J/-05M。Spec-modes.md SM-3.1.2-017/-018）。
   // S-13 が state.last_reject_reason から出す。
-  teach_saved_finalized: '保存済みのため記録を続けられません',
+  teach_saved_finalized: '保存済みのため経路の続きは作れません',
   // 2026-12-15（SM-3.1.2-154）: 保存の書き出し中に走行・スティックを操作した（T-TEACH-16）。
   teach_saving: '保存中です。終わるまでお待ちください',
   // D112（T-TEACH-11）: 「終了」の保存の確認待ちの間にスティックを操作した。

@@ -389,9 +389,7 @@ obstacleWarning(limiterStatus) -> { level: 'none'|'warn'|'stop', distance_m } | 
 | `obstacle-warning.test.js`（`node --test`） | `npm run test:unit` | `obstacleWarning()` の 3 分岐と未受信 |
 | `e2e/s11-stick-enters-run.spec.js` | `npx playwright test` | **T1-1。**スティックを触ると `PAUSE → RUN` |
 | `e2e/s11-lease-expiry-stops.spec.js` | 同上 | **T1-2。**送出を止めると `PAUSE` |
-| `e2e/s11-ops-card-stop-only.spec.js` | 同上 | **T1-4。**操作カードに「走行」「手動」が無い |
 | `e2e/s11-reachable-from-menu.spec.js` | 同上 | S-01 の「手動走行」を押すと S-11 が出る（**今回の目的そのもの**） |
-| `e2e/s11-stop-sends-ui-stop.spec.js` | 同上 | **§11 c6。**唯一のボタンが実際に `ui.stop` を送る |
 | `e2e/s01-no-scroll-768.spec.js` の対象に S-11 を追加 | 同上 | §9-2 |
 
 ### 8. Gazebo シナリオ

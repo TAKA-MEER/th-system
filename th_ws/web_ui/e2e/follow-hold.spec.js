@@ -84,11 +84,11 @@ for (const size of [{ name: '横長', width: 1280, height: 720 }, { name: '縦�
     await setTestState(page, TEACH)
     await expect(band(page)).toHaveCount(0, { timeout: 400 })
 
-    // 教示（追従）: 帯だけ。札は「記録中」のまま
-    await expect(pill(page)).toHaveText('記録中')
+    // 教示（追従）: 帯だけ。札は「経路を作成中」のまま
+    await expect(pill(page)).toHaveText('経路を作成中')
     await publish(page, 'obstacle')
     await expect(band(page)).toContainText('前に障害物があります')
-    await expect(pill(page)).toHaveText('記録中')
+    await expect(pill(page)).toHaveText('経路を作成中')
     expect(await bodyBoxes(page)).toEqual(before)
 
     // モードが変われば残さない（追従以外では出さない）

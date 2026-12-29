@@ -22,12 +22,15 @@ function reachable(el) {
 
 function measure(app, targets) {
   const rect = measureWith(app)
+  // ヘッダの下に隠れないよう、枠の上端は本文の中に収める（左上の操作バーのボタンは本文の上端から 6 px）
+  const top = rect(app.querySelector('#body') ?? app).y
   return targets.flatMap((key) => {
     const el = find(app, key)
     if (!el || !reachable(el)) return []
     const r = visibleRect(el, app, rect)
     if (r.w < 8 || r.h < 8) return []
-    return [{ key, left: Math.round(r.x - PAD), top: Math.round(r.y - PAD), width: Math.round(r.w + 2 * PAD), height: Math.round(r.h + 2 * PAD) }]
+    const y = Math.round(Math.max(top, r.y - PAD))
+    return [{ key, left: Math.round(r.x - PAD), top: y, width: Math.round(r.w + 2 * PAD), height: Math.round(r.y + r.h + PAD - y) }]
   })
 }
 
