@@ -49,7 +49,8 @@ SCREEN_STALE_MS = 60_000
 
 ROUTE_IDS = ('test_teach_finish_cancel', 'test_teach_finish_save', 'test_teach_finish_discard',
              'test_teach_elapsed_a', 'test_teach_elapsed_b',
-             'test_teach_untilted_orig', 'test_teach_untilted_next')
+             'test_teach_untilted_orig', 'test_teach_untilted_next',
+             'test_teach_after_estop', 'test_teach_after_carry')
 
 
 @pytest.mark.launch_test
@@ -129,6 +130,7 @@ class TestTeachFinishNode(unittest.TestCase):
         self.pub_event = self.node.create_publisher(StateEvent, '/system/event', 10)
         self.pub_odom = self.node.create_publisher(Odometry, '/odom', 10)
         self.pub_ui_estop = self.node.create_publisher(Bool, '/safety/estop_ui', 10)
+        self.pub_hw_estop = self.node.create_publisher(Bool, '/safety/estop_hw', 10)
         self.cli_trigger = self.node.create_client(UiTrigger, '/system/trigger')
         assert self.cli_trigger.wait_for_service(timeout_sec=10.0), \
             'state_manager が起動していない'
@@ -456,3 +458,24 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._trigger('ui.save').accepted
         assert self._wait_state('IDLE', 'NONE')
         assert os.path.exists(self._route_json(next_rid))
+
+    def test_f_recorded_route_survives_estop_and_carry(self):
+        """倒して記録したあと非常停止・手押しを挟んでも「未走行」に戻らない。戻った PAUSE の
+        「終了」は確認の窓を出し、記録は残って保存できる。"""
+        for rid, pub, mode, resume in (
+                (ROUTE_IDS[7], self.pub_ui_estop, 'ESTOP', 'ui.resume_yes'),
+                (ROUTE_IDS[8], self.pub_hw_estop, 'CARRY', 'ui.carry_resume')):
+            points = self._to_recording(rid)
+            pub.publish(Bool(data=True))
+            assert self._wait_state(mode, 'NONE'), f'{mode} に入らない'
+            pub.publish(Bool(data=False))
+            self._spin(0.5)
+            res = self._trigger(resume)
+            assert res.accepted, f'{mode} から戻れない: {res.reject_reason_key}'
+            assert self._wait_state('TEACH_MANUAL', 'PAUSE'), 'PAUSE へ戻らない'
+            self._finish_waits()
+            assert self._latest_points() >= points, f'{mode} を挟んで記録が消えた'
+            res = self._trigger('ui.save')
+            assert res.accepted, f'{mode} のあと保存できない: {res.reject_reason_key}'
+            assert self._wait_state('IDLE', 'NONE')
+            assert os.path.exists(self._route_json(rid)), f'{mode} のあと経路ファイルができない'
