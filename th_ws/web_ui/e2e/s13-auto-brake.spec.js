@@ -27,7 +27,7 @@ test('OFF -> ON sends the request without a confirmation', async ({ page }) => {
   await gotoScreenWithLimiter(page, 'S13',
     { mode: 'TEACH_MANUAL', state: 'ROUTE_SEL', zone: 'OUT', auto_brake: false }, LIMITER_PASS)
   await page.locator('#s13').waitFor()
-  await expect(page.getByTestId('s13-auto-brake')).toHaveText('OFF')
+  await expect(page.getByTestId('s13-auto-brake')).toHaveText('切')
 
   await page.getByTestId('s13-auto-brake-on').click()
   const calls = await flagCalls(page)
@@ -40,7 +40,7 @@ test('ON -> OFF: ロック2回＋「切」で送る', async ({ page }) => {
     { mode: 'TEACH_MANUAL', state: 'REC', zone: 'OUT', auto_brake: true }, LIMITER_PASS)
   await page.locator('#s13').waitFor()
   // REC では教示タブが初期表示。切替は走行タブにある。
-  await expect(page.getByTestId('s13-auto-brake')).toHaveText('ON')
+  await expect(page.getByTestId('s13-auto-brake')).toHaveText('入')
 
   await page.getByTestId('s13-auto-brake-toggle').click()
 
@@ -64,7 +64,7 @@ test('ON -> OFF: 黄のまま押さなければ戻る', async ({ page }) => {
   await page.waitForTimeout(3200)
   await expect(page.getByTestId('s13-auto-brake-toggle')).not.toContainText('もう一度押すと外す')
   expect(await flagCalls(page)).toEqual([])
-  await expect(page.getByTestId('s13-auto-brake')).toHaveText('ON')
+  await expect(page.getByTestId('s13-auto-brake')).toHaveText('入')
 })
 
 test('a request rejected by the vehicle shows the reason and the display stays', async ({ page }) => {
@@ -78,7 +78,7 @@ test('a request rejected by the vehicle shows the reason and the display stays',
   await page.locator('#s13').waitFor()
   await page.getByTestId('s13-auto-brake-on').click()
   await expect(page.getByTestId('s13-auto-brake-error')).toContainText('切り替えられません')
-  await expect(page.getByTestId('s13-auto-brake')).toHaveText('OFF')
+  await expect(page.getByTestId('s13-auto-brake')).toHaveText('切')
 })
 
 test('approach warning appears while OFF when the limiter reports it', async ({ page }) => {

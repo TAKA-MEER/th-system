@@ -21,7 +21,7 @@ import S40Calib from './screens/S40Calib.jsx'
 import S50Settings from './screens/S50Settings.jsx'
 import DriveTab from './screens/driveTab.jsx'
 import { useJogPanel } from './shell/jogPanel.js'
-import { SCREEN_NAMES, DRIVE_MANUAL, DRIVE_LEAVE } from './i18n/screens.js'
+import { SCREEN_NAMES, S01_GROUP_NAMES, DRIVE_MANUAL, DRIVE_LEAVE } from './i18n/screens.js'
 // 画面ルーティングの純ロジックは screens/screenRouting.js（ユニットテスト対象）。
 import {
   SCREEN_IDS, MODE_TO_SCREEN, resolveScreen, initialPassedConnect,
@@ -109,6 +109,8 @@ function Screens() {
   // 「速さとブレーキ」（run）、S-00 の「開発モードの設定」からだけ「開発モード」。
   // passedConnect の値では決めない（読み直すと false に戻るため）。
   const [settingsInitialTab, setSettingsInitialTab] = useState('run')
+  // D169: メニューの下の階層では、画面名をその階層の名前にする（S01Main が知らせる）
+  const [menuLevel, setMenuLevel] = useState('top')
   // モードが実画面（S-11/S-13/S-14）に対応したら設定は畳む（走行に入った・
   // フォルトで飛んだ 等）。INIT / IDLE は S-01 のままなので開いたままでよい。
   // resolveScreen 側も base !== 'S01' なら settingsOpen を無視するので二重の安全。
@@ -241,7 +243,7 @@ function Screens() {
     )
   }
   return (
-    <AppShell screenName={SCREEN_NAMES.S01} screenId={SCREEN_IDS.S01}>
+    <AppShell screenName={S01_GROUP_NAMES[menuLevel] ?? SCREEN_NAMES.S01} screenId={SCREEN_IDS.S01}>
       {/* onEnter は渡さない。ui.enter_mode が受理されれば FSM が
           モードを変え、その /system/state を見てここが画面を切り替える
           （「試験（当日）」= AT_HOME もこの経路）。onOpenSettings だけは
@@ -250,6 +252,7 @@ function Screens() {
       <S01Main
         onOpenSettings={() => { setSettingsInitialTab('run'); setSettingsOpen(true) }}
         onOpenConnect={() => setConnectOpen(true)}
+        onLevel={setMenuLevel}
       />
     </AppShell>
   )

@@ -178,7 +178,7 @@ test('D164: 速さとブレーキを同時に変えると両方に同じ理由�
   const setCalls = await openWithFakeRosbridge(page)
   await page.getByLabel(/中速/).fill('0.6')
   await page.getByLabel(/中速/).press('Tab')
-  await page.getByTestId('s50-brake-outdoor').selectOption('off')
+  await page.getByTestId('s50-brake-outdoor-off').click()
   await page.getByTestId('s50-run-reason-fit').click()
   await page.getByTestId('s50-save-run').click()
 

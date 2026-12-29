@@ -30,7 +30,7 @@ export const REJECT_REASONS = {
   route_not_found: '指定した経路が見つかりません',
   no_route_recorded: '教示済みの経路がありません',
   map_update_unavailable: '地図の書き足しは現在使えません（自己位置推定が地図を書き換えないため）',
-  map_update_off: '地図更新がOFFのため保存できません',
+  map_update_off: '地図の更新を切っているため保存できません',
   replay_at_end: '機体は向かう先の端にいます。進む向きを変えてください',
   device_not_connected: '必要な機器が接続されていません',
   link_not_ready: '必須機器の疎通が取れていません',

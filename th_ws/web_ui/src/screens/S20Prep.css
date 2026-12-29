@@ -89,7 +89,7 @@
 /* 操作バー（終了・保存・未保存・人検出・自動ブレーキ・？）は 1 段。縦長（960）は人検出の切│入を詰めて収める */
 #s20 .opbar .btn.save{min-width:84px}
 #s20 [data-pos="opbar"] > .pill.gap{visibility:hidden}
-#stage[data-orientation="portrait"] #s20 .tracker-sides{width:200px}
+#stage[data-orientation="portrait"] #s20 [data-testid="s20-person-detect"]{width:200px}
 /* ② 予約の停止│走行（§3.3.2）: 地はほかの画面の停止│走行と同じ（モックアップの .tg） */
 #s20 .stoprun.reserved{background:var(--inset)}
 /* 「未保存」の印（モックアップの .opbar .pill: 字 15・余白 3 10・丸・注意の黄の枠） */

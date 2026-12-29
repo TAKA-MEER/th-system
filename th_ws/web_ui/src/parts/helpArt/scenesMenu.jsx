@@ -36,11 +36,19 @@ const Slider = ({ y, from, to }) => (
   <><path d={`M205 ${y}H355`} stroke={SOFT} strokeWidth="9" strokeLinecap="round" /><A c="go" x={from - to}><circle cx={to} cy={y} r="14" fill={SEL} stroke={INK} strokeWidth="3" /></A></>
 )
 const Device = ({ x, name }) => <><Card x={x} y={72} w={76} h={60} /><T x={x + 38} y={110} s={20}>{name}</T></>
+// 「切│入」（D166）。沈んだ濃い側が選んでいる方。n 番目の間合いで「切」から「入」へ替わる
+const Side = ({ x, sel, children }) => (
+  <g>
+    {!sel && <rect x={x} y="-10" width="38" height="28" rx="4" fill={INK} />}
+    <rect x={x} y={sel ? -10 : -16} width="38" height="28" rx="4" fill={sel ? SEL : PAPER} stroke={INK} strokeWidth="3" />
+    <T x={x + 19} y={sel ? 11 : 5} s={20} fill={sel ? PAPER : INK}>{children}</T>
+  </g>
+)
+const Sides = ({ on }) => (
+  <><rect x="-46" y="-22" width="92" height="46" rx="7" fill={SOFT} /><Side x={-41} sel={!on}>切</Side><Side x={3} sel={on}>入</Side></>
+)
 const Switch = ({ x, y, n }) => (
-  <At x={x} y={y}>
-    <rect x="-34" y="-18" width="68" height="36" rx="18" fill={PAPER} stroke={INK} strokeWidth="3.5" /><circle cx="-16" r="11" fill={SOFT} stroke={INK} strokeWidth="3" />
-    {n && <A c={`s${n}`}><rect x="-34" y="-18" width="68" height="36" rx="18" fill={SEL} stroke={INK} strokeWidth="3.5" /><circle cx="16" r="11" fill={PAPER} stroke={INK} strokeWidth="3" /></A>}
-  </At>
+  <At x={x} y={y}><Sides on={false} />{n && <A c={`s${n}`}><Sides on /></A>}</At>
 )
 // LiDAR から見えない向き（機体の後ろの扇）
 const Fan = () => <path d="M0 0L-92 -46A103 103 0 0 0 -92 46Z" fill={MAP_COST} opacity=".7" />

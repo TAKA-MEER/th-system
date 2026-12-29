@@ -127,7 +127,7 @@ const CASES = [
     ['状態 MAPPING・未保存あり', st({ mode: 'PREP', state: 'MAPPING', tracker_enabled: true, unsaved: ['venue_map'] })],
     ['ラベルの長さ', set('__thSetTestOnsitePins', PINS_LONG)],
     // UIR-F3: 地図の下の帯の手順（順番決め・登録中）・方式の切り替え・押せない理由・登録の結果の文・未保存の印
-    ['方式 いまの姿勢で', click('s20-method-pose')],
+    ['方式 いまの姿勢', click('s20-method-pose')],
     ['押せない理由（予約）', reason('s20-stop-run-run-why', '[data-testid="s20-stop-run-run-reason"]')],
     ['帯 順番決め', click('s20-order-start')],
     ['帯 登録中', st({ mode: 'PREP', state: 'REGISTER', tracker_enabled: true, unsaved: ['venue_map'] })],

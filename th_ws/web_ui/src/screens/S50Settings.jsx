@@ -25,6 +25,7 @@ import { useSpeaker } from '../ros/useSpeaker.js'
 import { speakerCueLabel } from '../ros/speakerState.js'
 import FaultHistoryList from '../parts/FaultHistoryList.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
+import OnOffSwitch from '../parts/OnOffSwitch.jsx'
 import { ViewLayout } from '../shell/Layouts.jsx'
 import {
   DEV_ITEMS, devIgnoreParam, effectiveItems,
@@ -54,21 +55,20 @@ import {
   S50_SEC_SLAM, S50_SEC_PRESET, S50_PRESET_SAVE,
   S50_REASON_LABEL, S50_PRESET_NEXT_PREFIX,
   S50_PRESET_PERCENT,
-  S50_SEC_SPEAKER, S50_SPEAKER_ON, S50_SPEAKER_OFF, S50_SPEAKER_VOLUME, S50_SPEAKER_TEST,
+  S50_SEC_SPEAKER, S50_SPEAKER_VOLUME, S50_SPEAKER_TEST,
   S50_SPEAKER_MANUAL_CHIME,
   S50_SPEAKER_TEST_SENT, S50_SPEAKER_SEND_FAILED, S50_SPEAKER_NO_REPLY,
   S50_SPEAKER_PLAYING,
   S50_PRESET_ORDER_REASONS,
   S50_SEC_BRAKE, S50_BRAKE_OUTDOOR, S50_BRAKE_INDOOR,
-  S50_BRAKE_OFF, S50_BRAKE_ON,
   S50_SEC_CAMERA, S50_CAMERA_URL_LABEL, S50_CAMERA_BAD_URL,
   S50_BLIND_GOTO_CALIB,
   S50_FONT_TITLE, S50_FONT_NORMAL, S50_FONT_LARGE, S50_FONT_XLARGE,
-  S50_VOICE_TITLE, S50_VOICE_ON, S50_VOICE_OFF, S50_VOICE_TEST, S50_VOICE_TEST_OFF, S50_VOICE_UNAVAILABLE,
+  S50_VOICE_TITLE, S50_VOICE_TEST, S50_VOICE_TEST_OFF, S50_VOICE_UNAVAILABLE,
   S50_ORIENTATION_TITLE, S50_ORIENTATION_AUTO, S50_ORIENTATION_PORTRAIT,
   S50_ORIENTATION_LANDSCAPE,
-  S50_HELP_TITLE, S50_HELP_SHOW, S50_HELP_HIDE,
-  S50_DEV_TITLE, S50_DEV_ENABLE, S50_DEV_DISABLE,
+  S50_HELP_TITLE,
+  S50_DEV_TITLE,
   S50_DEV_ITEMS_TITLE, S50_DEV_ITEM_LINK, S50_DEV_ITEM_LIDAR_FAULT,
   S50_DEV_ITEM_SCAN_STOP, S50_DEV_ITEM_BATTERY, S50_DEV_ITEM_OPCHECK,
   S50_DEV_ITEM_AUTO_BRAKE,
@@ -117,10 +117,8 @@ const BRAKE_FIELDS = [
   { name: 'auto_brake_default_indoor', label: S50_BRAKE_INDOOR },
 ]
 const BRAKE_NAMES = BRAKE_FIELDS.map((f) => f.name)
-const BRAKE_OPTIONS = [
-  { value: 'off', label: S50_BRAKE_OFF },
-  { value: 'on', label: S50_BRAKE_ON },
-]
+// 保存する値（'on'／'off'）⇔「切│入」の値。読めていない間は null（どちらも選ばない）
+const brakeSide = (value) => (value === 'on' ? true : value === 'off' ? false : null)
 
 // S-21 の「カメラ」ボタンの開く先（Spec-onsite.md §7.2）。文字列で1つだけ。
 // /params/get で効き値を読み、/params/set で出どころ付きで保存する
@@ -385,9 +383,8 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
     }
   }
 
-  const applyBrake = (name) => (value) => {
-    if (value !== 'on' && value !== 'off') return
-    setBrakeDraft((prev) => ({ ...prev, [name]: value }))
+  const applyBrake = (name) => (on) => {
+    setBrakeDraft((prev) => ({ ...prev, [name]: on ? 'on' : 'off' }))
   }
 
   const cameraUrlBad = !isValidCameraUrl(cameraDraft.camera_ui_url)
@@ -454,35 +451,37 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
   const [devStatus, setDevStatus] = useState('')
   const devShown = devState ? devState.dev_mode : devLocal
   const devItemsShown = devState ? devState.ignore : devItemsLocal
-  const toggleDev = () => {
-    const next = !devShown
-    setDevLocal(next)
-    setDevMode(next)
+  // 機体の状態（/system/dev_mode）が届いている間はそれだけを出す。届いていない間も、押した側を
+  // 先に出さず、機体が受け取ってから変える（断られたら元の側のまま。D166）。
+  const chooseDev = (next) => {
     setDevStatus('')
-    setDevParam('dev_mode', next).catch(() => setDevStatus(S50_DEV_SEND_FAILED))
+    setDevParam('dev_mode', next).then(() => {
+      setDevLocal(next)
+      setDevMode(next)
+    }).catch(() => setDevStatus(S50_DEV_SEND_FAILED))
   }
-  const toggleDevItem = (item) => {
-    const next = !devItemsShown[item]
-    setDevItemsLocal((prev) => ({ ...prev, [item]: next }))
+  const chooseDevItem = (item) => (next) => {
     setDevStatus('')
-    setDevParam(devIgnoreParam(item), next).catch(() => setDevStatus(S50_DEV_SEND_FAILED))
+    setDevParam(devIgnoreParam(item), next)
+      .then(() => setDevItemsLocal((prev) => ({ ...prev, [item]: next })))
+      .catch(() => setDevStatus(S50_DEV_SEND_FAILED))
   }
 
   // ── 機体のスピーカー区画 (Spec-safety §11) ──
   const { cue: speakerCue, status: speakerStatus, setEnabled, setVolume, setManualChime, testChime } = useSpeaker(ros)
   const [speakerErr, setSpeakerErr] = useState('')
   const [speakerTestSent, setSpeakerTestSent] = useState(false)
-  const toggleSpeaker = () => {
+  const chooseSpeaker = (next) => {
     setSpeakerErr('')
-    setEnabled(!(speakerCue?.enabled ?? false)).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
+    setEnabled(next).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
   }
   const changeSpeakerVolume = (value) => {
     setSpeakerErr('')
     setVolume(value).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
   }
-  const toggleManualChime = () => {
+  const chooseManualChime = (next) => {
     setSpeakerErr('')
-    setManualChime(!(speakerCue?.manual_chime ?? true)).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
+    setManualChime(next).catch(() => setSpeakerErr(S50_SPEAKER_SEND_FAILED))
   }
   const sendSpeakerTest = () => {
     setSpeakerErr('')
@@ -556,26 +555,20 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
             ))}
           </div>
         </div>
-        <div>
-          <h3 style={{ marginBottom: 4 }}>{S50_SEC_BRAKE}</h3>
-          <div className="s50-grid">
-            {BRAKE_FIELDS.map((f) => (
-              <label className="s50-field" key={f.name}>
-                <span className="s50-field-label">{f.label}</span>
-                <select
-                  value={brakeDraft[f.name] ?? ''}
-                  disabled={!editable || loading || !(f.name in brakeDraft)}
-                  onChange={(e) => applyBrake(f.name)(e.target.value)}
-                  data-testid={`s50-brake-${f.name === BRAKE_NAMES[0] ? 'outdoor' : 'indoor'}`}
-                >
-                  {!(f.name in brakeDraft) && <option value="">—</option>}
-                  {BRAKE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
+        <div className="s50-brakes">
+          <h3>{S50_SEC_BRAKE}</h3>
+          {BRAKE_FIELDS.map((f) => (
+            <div className="s50-row" key={f.name}>
+              <span className="s50-name">{f.label}</span>
+              <OnOffSwitch
+                value={brakeSide(brakeDraft[f.name])}
+                disabled={!editable || loading || !(f.name in brakeDraft)}
+                onChange={applyBrake(f.name)}
+                label={`${S50_SEC_BRAKE} ${f.label}`}
+                testId={`s50-brake-${f.name === BRAKE_NAMES[0] ? 'outdoor' : 'indoor'}`}
+              />
+            </div>
+          ))}
         </div>
         <ReasonChoices
           label={S50_REASON_LABEL}
@@ -607,87 +600,62 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
       </div>
     )
   } else if (section === 'notify') {
+    // D171: 1 項目 1 行（左に名前、右に切り替え）。横長では送らずに全部見える
     body = (
-      <div className="grp">
-        <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_VOICE_TITLE}</h3>
-          {!soundAvailable && <p className="note" data-testid="s50-voice-unavailable">{S50_VOICE_UNAVAILABLE}</p>}
-          <div className="btnrow n3">
-            {[
-              [true, S50_VOICE_ON, 's50-voice-on'],
-              [false, S50_VOICE_OFF, 's50-voice-off'],
-            ].map(([value, label, testId]) => (
-              <button
-                key={testId}
-                type="button"
-                className={`btn ${voiceOn === value ? 'on' : ''}`}
-                onClick={() => chooseVoice(value)}
-                data-testid={testId}
-              >
-                {label}
-              </button>
-            ))}
-            <ReasonButton
-              disabled={!voiceOn || !soundAvailable}
-              reason={!soundAvailable ? S50_VOICE_UNAVAILABLE : !voiceOn ? S50_VOICE_TEST_OFF : null}
-              reasonTestId="s50-voice-test-reason"
-              onClick={testTabletSound}
-              data-testid="s50-voice-test"
-            >
-              {S50_VOICE_TEST}
-            </ReasonButton>
-          </div>
-        </div>
-        <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_SEC_SPEAKER}</h3>
-          <button
-            type="button"
-            className={`btn ${(speakerCue?.enabled ?? false) ? 'on' : ''}`}
-            onClick={toggleSpeaker}
-            data-testid="s50-speaker-toggle"
+      <div className="grp s50-rows">
+        <div className="s50-row">
+          <span className="s50-name">{S50_VOICE_TITLE}</span>
+          <OnOffSwitch value={voiceOn} onChange={chooseVoice} label={S50_VOICE_TITLE} testId="s50-voice" />
+          <ReasonButton
+            disabled={!voiceOn || !soundAvailable}
+            reason={!soundAvailable ? S50_VOICE_UNAVAILABLE : !voiceOn ? S50_VOICE_TEST_OFF : null}
+            reasonTestId="s50-voice-test-reason"
+            onClick={testTabletSound}
+            data-testid="s50-voice-test"
           >
-            {(speakerCue?.enabled ?? false) ? S50_SPEAKER_ON : S50_SPEAKER_OFF}
-          </button>
-          <label className="s50-field mt">
-            <span className="s50-field-label">
-              {S50_SPEAKER_VOLUME} ({speakerCue?.volume ?? '—'})
-            </span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value={speakerCue?.volume ?? 60}
-              onChange={(e) => changeSpeakerVolume(Number(e.target.value))}
-              data-testid="s50-speaker-volume"
+            {S50_VOICE_TEST}
+          </ReasonButton>
+        </div>
+        {!soundAvailable && <p className="note" data-testid="s50-voice-unavailable">{S50_VOICE_UNAVAILABLE}</p>}
+        <div className="s50-row">
+          <span className="s50-name">{S50_SEC_SPEAKER}</span>
+          <OnOffSwitch
+            value={speakerCue?.enabled ?? null}
+            onChange={chooseSpeaker}
+            label={S50_SEC_SPEAKER}
+            testId="s50-speaker-toggle"
+          />
+          <HelpTip helpKey="s50-speaker-test">
+            <button type="button" className="btn" onClick={sendSpeakerTest} data-testid="s50-speaker-test">
+              {S50_SPEAKER_TEST}
+            </button>
+          </HelpTip>
+        </div>
+        <div className="s50-row">
+          <span className="s50-name">{S50_SPEAKER_MANUAL_CHIME}</span>
+          <HelpTip helpKey="s50-speaker-manual-chime" flat>
+            <OnOffSwitch
+              value={speakerCue == null ? null : (speakerCue.manual_chime ?? true)}
+              onChange={chooseManualChime}
+              label={S50_SPEAKER_MANUAL_CHIME}
+              testId="s50-speaker-manual-chime"
             />
-          </label>
-          <div className="row" style={{ marginTop: 8 }}>
-            <HelpTip helpKey="s50-speaker-manual-chime">
-              <button
-                type="button"
-                className={`btn ${(speakerCue?.manual_chime ?? true) ? 'on' : ''}`}
-                onClick={toggleManualChime}
-                data-testid="s50-speaker-manual-chime"
-              >
-                {S50_SPEAKER_MANUAL_CHIME}
-              </button>
-            </HelpTip>
-          </div>
-          <div className="row" style={{ marginTop: 8 }}>
-            <HelpTip helpKey="s50-speaker-test">
-              <button
-                type="button"
-                className="btn"
-                onClick={sendSpeakerTest}
-                data-testid="s50-speaker-test"
-              >
-                {S50_SPEAKER_TEST}
-              </button>
-            </HelpTip>
-          </div>
-          {speakerTestSent && <p className="note" data-testid="s50-speaker-test-sent">{S50_SPEAKER_TEST_SENT}</p>}
-          {speakerErr && <p className="note" data-testid="s50-speaker-err">{speakerErr}</p>}
+          </HelpTip>
+        </div>
+        <label className="s50-row">
+          <span className="s50-name">{S50_SPEAKER_VOLUME}</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value={speakerCue?.volume ?? 60}
+            onChange={(e) => changeSpeakerVolume(Number(e.target.value))}
+            data-testid="s50-speaker-volume"
+          />
+          <span className="s50-value" data-testid="s50-speaker-volume-value">{speakerCue?.volume ?? '—'} %</span>
+        </label>
+        <div className="s50-notes">
           <p data-testid="s50-speaker-state">
             {speakerCue == null
               ? S50_LOAD_FAILED
@@ -696,71 +664,61 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
                 : `${S50_SPEAKER_PLAYING}: ${speakerCueLabel(speakerStatus?.cue ?? speakerCue.cue)}`
                   + (speakerStatus?.error ? ` (${speakerStatus.error})` : ''))}
           </p>
+          {speakerTestSent && <p className="note" data-testid="s50-speaker-test-sent">{S50_SPEAKER_TEST_SENT}</p>}
+          {speakerErr && <p className="note" data-testid="s50-speaker-err">{speakerErr}</p>}
         </div>
       </div>
     )
   } else if (section === 'screen') {
     body = (
-      <div className="grp">
-        <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_ORIENTATION_TITLE}</h3>
+      <div className="grp s50-rows">
+        <div className="s50-row">
+          <span className="s50-name">{S50_ORIENTATION_TITLE}</span>
           <HelpTip helpKey="s50-orientation" flat>
-          <div className="btnrow n3">
-            {[
-              [ORIENTATION_AUTO, S50_ORIENTATION_AUTO, 's50-orientation-auto'],
-              [ORIENTATION_PORTRAIT, S50_ORIENTATION_PORTRAIT, 's50-orientation-portrait'],
-              [ORIENTATION_LANDSCAPE, S50_ORIENTATION_LANDSCAPE, 's50-orientation-landscape'],
-            ].map(([value, label, testId]) => (
-              <button
-                key={testId}
-                type="button"
-                className={`btn ${orientation === value ? 'on' : ''}`}
-                onClick={() => chooseOrientation(value)}
-                data-testid={testId}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          </HelpTip>
-        </div>
-        <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_FONT_TITLE}</h3>
-          <HelpTip helpKey="s50-font" flat>
-          <div className="btnrow n3">
-            {FONT_OPTIONS.map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`btn ${fontScale === key ? 'on' : ''}`}
-                onClick={() => chooseFont(key)}
-                data-testid={`s50-font-${key}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          </HelpTip>
-        </div>
-        <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_HELP_TITLE}</h3>
-          <div className="btnrow n2">
-            {[
-              [true, S50_HELP_SHOW, 's50-help-on'],
-              [false, S50_HELP_HIDE, 's50-help-off'],
-            ].map(([value, label, testId]) => (
-              <HelpTip key={testId} helpKey="s50-help">
+            <div className="btnrow n3" role="group" aria-label={S50_ORIENTATION_TITLE}>
+              {[
+                [ORIENTATION_AUTO, S50_ORIENTATION_AUTO, 's50-orientation-auto'],
+                [ORIENTATION_PORTRAIT, S50_ORIENTATION_PORTRAIT, 's50-orientation-portrait'],
+                [ORIENTATION_LANDSCAPE, S50_ORIENTATION_LANDSCAPE, 's50-orientation-landscape'],
+              ].map(([value, label, testId]) => (
                 <button
+                  key={testId}
                   type="button"
-                  className={`btn ${helpOn === value ? 'on' : ''}`}
-                  onClick={() => chooseHelp(value)}
+                  className={`btn ${orientation === value ? 'on' : ''}`}
+                  aria-pressed={orientation === value}
+                  onClick={() => chooseOrientation(value)}
                   data-testid={testId}
                 >
                   {label}
                 </button>
-              </HelpTip>
-            ))}
-          </div>
+              ))}
+            </div>
+          </HelpTip>
+        </div>
+        <div className="s50-row">
+          <span className="s50-name">{S50_FONT_TITLE}</span>
+          <HelpTip helpKey="s50-font" flat>
+            <div className="btnrow n3" role="group" aria-label={S50_FONT_TITLE}>
+              {FONT_OPTIONS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`btn ${fontScale === key ? 'on' : ''}`}
+                  aria-pressed={fontScale === key}
+                  onClick={() => chooseFont(key)}
+                  data-testid={`s50-font-${key}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </HelpTip>
+        </div>
+        <div className="s50-row">
+          <span className="s50-name">{S50_HELP_TITLE}</span>
+          <HelpTip helpKey="s50-help" flat>
+            <OnOffSwitch value={helpOn} onChange={chooseHelp} label={S50_HELP_TITLE} testId="s50-help" />
+          </HelpTip>
         </div>
       </div>
     )
@@ -821,33 +779,27 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
     body = (
       <div className="grp">
         <div>
-          <h3 style={{ marginBottom: 8 }}>{S50_DEV_TITLE}</h3>
-          <HelpTip helpKey="s50-dev-toggle">
-            <button
-              type="button"
-              className={`btn wide ${devShown ? 'on' : ''}`}
-              onClick={toggleDev}
-              data-testid="s50-dev-toggle"
-            >
-              {devShown ? S50_DEV_DISABLE : S50_DEV_ENABLE}
-            </button>
-          </HelpTip>
+          <div className="s50-row">
+            <span className="s50-name">{S50_DEV_TITLE}</span>
+            <HelpTip helpKey="s50-dev-toggle" flat>
+              <OnOffSwitch value={!!devShown} onChange={chooseDev} label={S50_DEV_TITLE} testId="s50-dev-toggle" />
+            </HelpTip>
+          </div>
           {devStatus && <p className="note" data-testid="s50-dev-status">{devStatus}</p>}
         </div>
         <div>
           <h3 style={{ marginBottom: 8 }}>{S50_DEV_ITEMS_TITLE}</h3>
           <div className="s50-grid s50-dev-items">
             {DEV_ITEM_META.map(({ item, label }) => (
-              <button
-                key={item}
-                type="button"
-                className={`btn ${devItemsShown[item] ? 'on' : ''}`}
-                aria-pressed={!!devItemsShown[item]}
-                onClick={() => toggleDevItem(item)}
-                data-testid={`s50-dev-ignore-${item}`}
-              >
-                {label}
-              </button>
+              <div className="s50-row" key={item}>
+                <span className="s50-name">{label}</span>
+                <OnOffSwitch
+                  value={!!devItemsShown[item]}
+                  onChange={chooseDevItem(item)}
+                  label={label}
+                  testId={`s50-dev-ignore-${item}`}
+                />
+              </div>
             ))}
           </div>
           <p className="note" data-testid="s50-dev-no-gate">{S50_DEV_NO_GATE}</p>

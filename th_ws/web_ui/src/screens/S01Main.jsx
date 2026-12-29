@@ -20,7 +20,7 @@
 //               ボタンを出さず理由を出し、「停止する」は押せないままにする。
 // 「処理済み」は操作の応答ではなく、/shutdown/prepare を呼び直して一覧から
 // 消えたことで決める（機体側が正本。応答だけで済んだことにしない）。
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
@@ -48,7 +48,7 @@ import {
   IconBack,
 } from '../parts/icons.jsx'
 import {
-  S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_AUTO_NO_LINK, S01_TILE_SETTINGS, S01_TILE_SUB,
+  S01_GROUP_NAMES, S01_TILE_AUTO, S01_TILE_AUTO_NO_LINK, S01_TILE_SETTINGS, S01_TILE_SUB,
   S01_BACK, S01_AUTO_TITLE, S01_AUTO_NO, S01_AUTO_YES,
   S01_FINISH_ESCAPE,
   S01_NET_TITLE, S01_NET_WARN,
@@ -85,9 +85,6 @@ const MenuIcon = ({ k }) => (
   </svg>
 )
 const TILE_ICONS = Object.fromEntries(Object.keys(MENU_PATHS).map((k) => [k, <MenuIcon k={k} />]))
-const GROUP_ICON = { field: <MenuIcon k="field" />, drive: <MenuIcon k="drive" />, maint: <MenuIcon k="maint" /> }
-
-const GROUP_NAMES = { field: S01_TILE_FIELD, drive: S01_TILE_DRIVE, maint: S01_TILE_MAINT }
 
 const TILE_GC = {
   field: '#26a69a',
@@ -141,7 +138,8 @@ function parseUnsaved(message) {
   }
 }
 
-export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
+// onLevel: いまの階層（top／field／drive／maint）を知らせる。見出しはヘッダの画面名だけに出す（D169）。
+export default function S01Main({ onEnter, onOpenSettings, onOpenConnect, onLevel }) {
   const { state, stale, ros } = useSystemState()
   const routes = useRouteCatalog(ros)
   const { auto } = useAutoCheckStatus(ros)
@@ -158,6 +156,11 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   const confirmWindow = useConfirmWindow()
 
   const [lvl, setLvl] = useState('top')
+  // 描く前に知らせ、画面名とタイルが食い違う間を作らない。離れたら最上段に戻す
+  useLayoutEffect(() => {
+    onLevel?.(lvl)
+    return () => onLevel?.('top')
+  }, [lvl, onLevel])
   // null | { kind: 'reason', reasonKey } | { kind: 'shutdown' } | { kind: 'auto' }
   const [activeWindow, setActiveWindow] = useState(null)
 
@@ -392,7 +395,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     const isMode = tile.kind === 'mode'
     let name = ''
     let item = null
-    if (isGroup) name = GROUP_NAMES[tile.key]
+    if (isGroup) name = S01_GROUP_NAMES[tile.key]
     else if (tile.kind === 'auto') name = S01_TILE_AUTO
     else if (tile.kind === 'settings') name = S01_TILE_SETTINGS
     else if (isMode) {
@@ -488,8 +491,6 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   // theme.css が向きで選ぶ（描画のときに向きを読まない）
   const topTiles = (lvl === 'top' ? TOP_TILES : GROUP_TILES[lvl]).map((t) => renderTile(t, t.key))
 
-  const groupName = GROUP_NAMES[lvl]
-
   // §3.2「接続確認（S-00 の要約。押すと S-00 相当の詳細）」: モックアップ（§6.7）どおり操作バーの右に
   // 「接続確認」を置く（どの階層でも同じ場所）。平常のときは要約を出さない（§0 原則 10・D45）。
   // 未接続・自動判定の要確認・開発モードで消しているときだけ右列の上に 1 区画出す。
@@ -531,11 +532,6 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
       </div>
       <div className="content g-menu">
         <div className="mcol" data-pos="main">
-          {lvl !== 'top' && (
-            <div className="banner" style={{ '--gc': TILE_GC[lvl] }}>
-              <span className="banner-ic" aria-hidden="true">{GROUP_ICON[lvl]}</span>{groupName}
-            </div>
-          )}
           <div
             className="tiles"
             data-testid="s01-tiles"

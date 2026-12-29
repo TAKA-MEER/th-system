@@ -186,6 +186,8 @@ export const S01_TILE_AUTO = '自律測定'
 // D165: 測定機能と通信できない間、「自律測定」の名前の下に出す（Spec-webui.md §3.2）。
 export const S01_TILE_AUTO_NO_LINK = '測定機能とつながっていません'
 export const S01_TILE_SETTINGS = '設定'
+// 下の階層の見出し（ヘッダの画面名。D169）とタイルの名前
+export const S01_GROUP_NAMES = { field: S01_TILE_FIELD, drive: S01_TILE_DRIVE, maint: S01_TILE_MAINT }
 export const S01_BACK = '戻る'
 export const S01_CONNECT = '接続確認'
 export const S01_AUTO_TITLE = '自律動作を許可しますか'
@@ -275,29 +277,24 @@ export const STICK_RIGHT = '右'
 // driveTab kind='follow' の状況 (差し込み口は WP-UI-04 で埋める)。空カーソルの aria 用。
 export const FOLLOW_RADAR_SLOT = '対象選択'
 
+// 「切│入」の切り替え（parts/OnOffSwitch.jsx。D166）。文の中では「切る」「入れる」と書く。
+export const SWITCH_OFF = '切'
+export const SWITCH_ON = '入'
+
 // W-6 手動操作パネル (DetailedDesign-webui.md §6.3)。
 export const W6_TITLE = '手動'
 export const W6_CLOSE = '閉じる'
 // SG-C9 (W-6 分)。後方の死角は Spec-safety.md §2.3 の文言。自動ブレーキの状態は
 // ジョグ中に必ず出す（Spec-modes.md §8「無効化不可が外れることを試験員に隠さない」）。
 export const W6_AUTO_BRAKE_LABEL = '自動ブレーキ'
-export const W6_AUTO_BRAKE_ON = 'ON'
-export const W6_AUTO_BRAKE_OFF = 'OFF'
+export const W6_AUTO_BRAKE_ON = SWITCH_ON
+export const W6_AUTO_BRAKE_OFF = SWITCH_OFF
 export const W6_AUTO_BRAKE_UNKNOWN = '不明'
-// A-15: W-6 と自律系の画面の切替。2026-11-27 書き直し後は W-4 でなくロックの2回押し。
-export const AB_TO_OFF = 'OFF にする'
 // 手動系の操作バーの語（モックアップの .opbar .cap「自動ブレーキ」）
 export const AB_CAP = '自動ブレーキ'
 export const AB_LOCK_ON = '入' // 鍵の印。押してもすぐには外れない
 export const AB_LOCK_ARMED = 'もう一度押すと外す' // 黄。約3秒で戻る
-export const AB_LOCK_OPEN = '切│入' // ロックが外れた表示
-export const AB_LOCK_OFF = '切'
-export const AB_TO_ON = 'ON にする'
-export const AB_HINT_OFF = 'OFF のあいだは障害物に近づいても減速しません。画面の警告を見て操作してください'
-export const AB_CONFIRM_TITLE = '自動ブレーキを OFF にしますか'
-export const AB_CONFIRM_BODY = '障害物に近づいても自動で減速・停止しません。画面の警告を見て自分で止めてください。'
-export const AB_CONFIRM_YES = 'OFF にする'
-export const AB_CONFIRM_NO = 'やめる'
+export const AB_HINT_OFF = '切っている間は障害物に近づいても減速しません。画面の警告を見て操作してください'
 export const AB_DEV_CARD_TITLE = '自動ブレーキ（開発モード）'
 
 // 手動操作タブの「手動」ボタン (driveTab kind='manual' から W-6 を開く)。
@@ -316,18 +313,6 @@ export const S11_OBSTACLE_STOP = (d) => `前方 ${d} m に障害物（停止）`
 export const S11_OBSTACLE_PASS = '障害物なし'
 // 未受信のときの表示（"障害物なし" と出さない。安全側 DetailedDesign-wp3.md §6.2）
 export const S11_OBSTACLE_UNKNOWN = '障害物情報なし'
-export const S11_AUTO_BRAKE_LABEL = '自動ブレーキ'
-export const S11_AUTO_BRAKE_OFF = 'OFF'
-export const S11_AUTO_BRAKE_ON = 'ON'
-// 1b-15 SG-B10: 切替ボタンと ON→OFF の確認（W-4。Spec-webui.md §3.5）、OFF 中の接近警告。
-export const S11_AUTO_BRAKE_TO_OFF = 'OFF にする'
-export const S11_AUTO_BRAKE_TO_ON = 'ON にする'
-export const S11_AUTO_BRAKE_HINT_OFF = 'OFF のあいだは障害物に近づいても減速しません。画面の警告を見て操作してください'
-export const S11_AUTO_BRAKE_CONFIRM_TITLE = '自動ブレーキを OFF にしますか'
-export const S11_AUTO_BRAKE_CONFIRM_BODY = '障害物に近づいても自動で減速・停止しません。画面の警告を見て自分で止めてください。'
-export const S11_AUTO_BRAKE_CONFIRM_YES = 'OFF にする'
-export const S11_AUTO_BRAKE_CONFIRM_NO = 'やめる'
-export const S11_APPROACH_WARNING = '障害物に近づいています（自動ブレーキ OFF のため減速しません）'
 // 接近警告の距離は機体の外形（一番近い面）から（A-17）。d は m。
 // 機体のまわりの図の近い物（D137）
 export const S11_NEAR_CM = (d) => `${Math.round(d * 100)} cm`
@@ -502,12 +487,6 @@ export const S14_GLOBAL_REASON = '位置を探している間に使えます'
 // 無効にし、理由をこの文で示す（Spec-transit.md §4.2）。
 export const S14_NO_MAP_GUIDE =
   'この経路は地図の画像が無いため、始点の印に置いて再生してください。途中からの再開と「地図全体から探す」は使えません'
-// 1b-11 SG-B14: 地図の更新トグル（Spec-webui.md §3.7）。既定 OFF。
-// ON のときだけ操作カードに「保存」が出る（Spec-transit.md §0.1）。
-export const S14_MAP_UPDATE_TITLE = '地図の更新'
-export const S14_MAP_UPDATE_ON = 'ON（書き足し中）'
-export const S14_MAP_UPDATE_OFF = 'OFF'
-export const S14_MAP_UPDATE_NOTE = '地図の書き足しは現在使えません（自己位置推定が地図を書き換えないため）'
 
 // ---------------------------------------------------------------- 経路プレビュー（WS-3） ----
 // src/screens/RoutePreview.jsx の表示文字列。
@@ -532,17 +511,11 @@ export const S20_MAP_NO_POSE = '現在位置を取得中…'
 export const S20_SUBTAB_REGISTER = '登録'
 export const S20_SUBTAB_PINS = 'ピン'
 export const S20_REGISTER_TITLE = '登録'
-export const S20_REG_HOME = '人の位置で待機場所を登録'
-export const S20_REG_PANEL = '人の位置で地点を登録'
 // brief-onsite-register-fix REG-2: 機体姿勢での登録（/onsite/register_pin,
 // method=ROBOT_POSE）。2 点指示（人が立つ場所を指定）と違い、機体の現在位置・
 // 向きでその場で登録する。
-export const S20_REG_HOME_HERE = 'いまの姿勢で待機場所を登録'
-export const S20_REG_PANEL_HERE = 'いまの姿勢で地点を登録'
-export const S20_REG_HERE_NOTE =
-  '「待機場所/地点を登録」は 2 点指示（人が立つ場所）、「いまの姿勢で登録」は機体の現在位置で登録します'
 export const S20_REG_HERE_OK = (kind) =>
-  `${kind === 'HOME' ? '待機場所' : '地点'}を機体のいまの姿勢で登録しました`
+  `${kind === 'HOME' ? '待機場所' : '地点'}を、機体のいまの位置と向きに登録しました`
 // 失敗で機体の message が空のときの既定文言（失敗の知らせは自動で消えず残るため）。
 export const S20_REG_FAILED_DEFAULT = '登録できませんでした'
 // 地図をタップして登録（D152〜D154。Spec-onsite.md §3.7）。地図の下の帯の文とボタン。
@@ -608,7 +581,7 @@ export const S20_PIN_DELETE_ARMED = '本当に削除する'
 export const S20_PIN_CANCEL = 'やめる'
 // SG-B16 (1b-11): 同じ id・同じ名前のまま位置と向きを登録し直す
 // （Spec-onsite.md §2.3）。機体の現在姿勢（map 座標）で上書きする。
-export const S20_PIN_REREGISTER_MAPTAP = '地図タップで位置と向きを登録し直す'
+export const S20_PIN_REREGISTER_MAPTAP = '地図で指定して登録し直す'
 export const S20_PIN_REREGISTER_HERE = 'いまの機体位置で更新'
 export const S20_PIN_REREGISTER_NO_POSE = '機体の地図上の位置がまだ分かりません'
 export const S20_PIN_YAW = (deg) => `向き ${deg}°`
@@ -622,8 +595,6 @@ export const S20_STEP_HOME = '待機場所を登録'
 export const S20_STEP_PANEL = '地点を登録'
 export const S20_STEP_SAVE = '保存'
 export const S20_NEXT_SELECT_TARGET = '対象を選ぶ'
-export const S20_NEXT_REG_HOME = '人の位置で待機場所を登録'
-export const S20_NEXT_REG_PANEL = '人の位置で地点を登録'
 export const S20_NEXT_SAVE = '保存'
 // brief-onsite-ux2 F-6: 「地図作成開始」を押すまで地図を出さない表示ゲート。
 export const S20_MAP_GATE_MSG = '地図作成を開始してください'
@@ -639,9 +610,9 @@ export const S20_MAP_LOADING = '地図を読み込んでいます'   // D121: �
 export const S20_RETRY = 'もう一度'   // D121: 失敗したときの「もう一度」
 export const S20_RESET_FAIL = '初期化に失敗しました'
 // 画面の作り直し（Spec-webui.md §3.10）。タブ・次にやること・手順バーは無い。
-export const S20_METHOD_PERSON = '人の位置で'
-export const S20_METHOD_POSE = 'いまの姿勢で'
-export const S20_METHOD_TAP = '地図をタップして'
+export const S20_METHOD_PERSON = '人の位置'
+export const S20_METHOD_POSE = 'いまの姿勢'
+export const S20_METHOD_TAP = '地図で指定'
 export const S20_REG_HOME_SHORT = '待機場所を登録'
 export const S20_RETURN_HOME_SHORT = '待機場所に戻る'
 export const S20_REG_PANEL_SHORT = '地点を登録'
@@ -666,7 +637,7 @@ export const S20_PIN_CLOSE = '閉じる'
 export const S20_PIN_ORDER_POS = (i, total) => `順番 ${i} / ${total}`
 export const S20_PIN_PREV = '前へ'
 export const S20_PIN_NEXT = '後へ'
-export const S20_PIN_REREGISTER_PERSON = '人の位置で登録し直す'
+export const S20_PIN_REREGISTER_PERSON = '「人の位置」で登録し直す'
 // UIR-F3: 地図の下の帯の見出し（モックアップの .flow .stp）
 export const S20_KIND_HOME = '待機場所'
 // D150: 名前を付けていないピンの出し方（parts/pinName.js だけが使う）。番号が無ければ付けない。
@@ -694,7 +665,7 @@ export const S20_REASON_REG_MAP = '地図作成を始めてから登録できま
 export const S20_REASON_ORDER_PANELS = '地点を 2 件以上登録してから決められます'
 export const S20_REASON_FIRST = 'いちばん前です'
 export const S20_REASON_LAST = 'いちばん後ろです'
-export const S20_REASON_REREG_PERSON = '人の位置での登録し直しは機体に対応していません'
+export const S20_REASON_REREG_PERSON = '「人の位置」での登録し直しは機体に対応していません'
 
 // 対象選択レーダー（parts/RadarSelect.jsx。S-10 / S-12 で共用。Spec-webui.md §9.1）。
 // 「対象」と 0 人の文は、地図の上の人（S-20 / S-21。D155）でも使う。
@@ -710,6 +681,7 @@ export const RADAR_RANGE_ARIA = 'レーダーの表示範囲'
 
 // ---------------------------------------------------------------- 人検出の開始/停止
 // S-20/S-21。切り替えは左上の操作バー（parts/PersonDetectToggle.jsx）。
+export const TRACKER_CAP = '人検出'
 export const TRACKER_OFF = '人検出が止まっています'
 export const TRACKER_OFF_HOW = '左上の「人検出」を「入」にする'
 // 起動中（フラグは true だが候補がまだ出ない。DR-SPAAM の activate から最初の
@@ -788,9 +760,6 @@ export const S21_ATPANEL_TITLE = '到着'
 export const S21_CAMERA = 'カメラ'
 export const S21_CAMERA_NO_URL = 'カメラの場所が設定されていません（S-50 の「一般」で設定します）'
 export const S21_CAMERA_BAD_URL = 'カメラの場所は http:// または https:// で始めてください（S-50 の「一般」で直します）'
-export const S21_MAP_UPDATE = '地図の更新'
-export const S21_MAP_UPDATE_OFF = 'OFF'
-export const S21_MAP_UPDATE_NOTE = '地図の書き足しは現在使えません（自己位置推定が地図を書き換えないため）'
 // brief-onsite-ux UX-1: S-21 の手順バー（screens/onsiteSteps.js の id に対応）と
 // 「次にやること」ボタン（parts/StepBar.jsx / S21Test.jsx の next-action）。
 export const S21_STEP_OPEN = '会場地図を開く'
@@ -901,8 +870,6 @@ export const S50_WHEN_NEXT_BOOT = '次の起動から'
 export const S50_WHEN_MAP_RELOAD = '次に地図を読み直したときから'
 export const S50_WHEN_NOW = 'すぐ'
 export const S50_HELP_TITLE = 'ヘルプ表示'
-export const S50_HELP_SHOW = '出す'
-export const S50_HELP_HIDE = '出さない'
 export const S50_TAB_GENERAL = '一般'
 export const S50_TAB_DISPLAY = '表示'
 export const S50_TAB_DEV = '開発モード'
@@ -950,13 +917,11 @@ export const S50_PRESET_PERCENT = (pct, mps) => (mps == null ? `${pct} %` : `${p
 export const S50_PRESET_NEXT_PREFIX = '次の起動から'
 // 一般タブ: 機体のスピーカー（Spec-safety §11。周囲への報知。実行中に変えられる）
 export const S50_SEC_SPEAKER_TAB = 'スピーカー'
-export const S50_SEC_SPEAKER = '機体のスピーカー（周囲への報知）'
+export const S50_SEC_SPEAKER = '機体のスピーカー'
 export const S50_SPEAKER_NOTE =
   '自律で走っている間・塞がれ待ち・接近警告のときに機体から音が出ます。'
   + '変えた値は機体に残り、再起動後も維持します。'
-export const S50_SPEAKER_ON = 'スピーカー ON'
-export const S50_SPEAKER_OFF = 'スピーカー OFF'
-export const S50_SPEAKER_VOLUME = '音量'
+export const S50_SPEAKER_VOLUME = 'スピーカーの音量'
 export const S50_SPEAKER_MANUAL_CHIME = '手動でも鳴らす'
 export const S50_SPEAKER_TEST = '試しに鳴らす'
 export const S50_SPEAKER_TEST_SENT = '鳴らしました'
@@ -967,14 +932,8 @@ export const S50_SPEAKER_PLAYING = '再生中'
 // 再起動後も維持する（/params/set 経由。次の起動から効く）。
 export const S50_SEC_BRAKE_TAB = '自動ブレーキ'
 export const S50_SEC_BRAKE = '自動ブレーキの既定'
-export const S50_BRAKE_NOTE =
-  '場外の手動は既定 OFF（警告のみ）、場内は既定 ON（Spec-safety §2.1）。'
-  + '「保存」は走行中の値に触れません。次の起動から有効になります。'
-  + '自律系の無効化不可・ゾーン不明時の ON は変わりません（安全側）。'
 export const S50_BRAKE_OUTDOOR = '場外の手動'
 export const S50_BRAKE_INDOOR = '場内'
-export const S50_BRAKE_OFF = 'OFF'
-export const S50_BRAKE_ON = 'ON'
 // S-21 の「カメラ」ボタンの開く先（2026-11-20。/params/set 経由。次の起動から効く）。
 export const S50_SEC_CAMERA_TAB = 'カメラ'
 export const S50_SEC_CAMERA = 'カメラ機能の画面の場所'
@@ -998,13 +957,11 @@ export const S50_FONT_TITLE = '文字サイズ'
 export const S50_FONT_NORMAL = '標準'
 export const S50_FONT_LARGE = '大'
 export const S50_FONT_XLARGE = '特大'
-// SG-C14: 表示タブ（タブレットの音の出す／出さない・縦横の固定 3 択・コストマップ表示/非表示）。
+// SG-C14: 表示タブ（タブレットの音・縦横の固定 3 択・コストマップ表示/非表示）。
 // いずれもブラウザに記憶され、すぐ反映される（機体を動かさない表示だけの設定）。
 export const S50_VOICE_TITLE = 'タブレットの音'
-export const S50_VOICE_ON = '出す'
-export const S50_VOICE_OFF = '出さない'
 export const S50_VOICE_TEST = '試しに鳴らす'
-export const S50_VOICE_TEST_OFF = '「出す」にすると鳴らせます'
+export const S50_VOICE_TEST_OFF = '「入」にすると鳴らせます'
 export const S50_VOICE_UNAVAILABLE = 'この端末では音を出せません'
 export const S50_ORIENTATION_TITLE = '縦横の固定'
 export const S50_ORIENTATION_AUTO = '自動'
@@ -1015,25 +972,14 @@ export const S50_COSTMAP_SHOW = 'コストマップ表示'
 export const S50_COSTMAP_HIDE = 'コストマップ非表示'
 // 開発モードタブ
 export const S50_DEV_TITLE = '開発モード'
-export const S50_DEV_ENABLE = '開発モードを有効にする'
-export const S50_DEV_DISABLE = '開発モードを無効にする'
-export const S50_DEV_NOTE =
-  'ON にしただけでは通常運用と同じです。外したい項目を下で選んでください。'
-  + '状態の正本は機体側（/system/dev_mode）にあり、この画面はそれを表示します。'
 // 項目ごとの選択（WP-DEV-01B §2。一括トグルにしない）
-export const S50_DEV_ITEMS_TITLE = '無視する警告（項目ごと）'
+export const S50_DEV_ITEMS_TITLE = '無視する警告（「入」で無視する）'
 export const S50_DEV_ITEM_LINK = '機器未接続・通信不通'
-export const S50_DEV_ITEM_LINK_DESC = '起動時の機器確認を進める（INIT/CHECK→IDLE）'
 export const S50_DEV_ITEM_LIDAR_FAULT = 'LiDAR 切断のフォルト'
-export const S50_DEV_ITEM_LIDAR_FAULT_DESC = 'LIDAR_LOST を出さない（出ていれば解除する）'
 export const S50_DEV_ITEM_SCAN_STOP = 'LiDAR 無しの手動停止'
-export const S50_DEV_ITEM_SCAN_STOP_DESC =
-  'LiDAR が無くても手動走行と始業点検のモーター確認ができる。速度上限は通常と同じ。障害物は見えず自動では止まらないので注意。自律走行は止まったまま'
 export const S50_DEV_ITEM_BATTERY = 'バッテリー電圧低下'
 export const S50_DEV_ITEM_OPCHECK = '始業点検の総合 NG'
-export const S50_DEV_ITEM_OPCHECK_DESC =
-  '選ぶと起動時の自動点検の警告を出さなくなります（判定自体は止めません）'
-export const S50_DEV_ITEM_AUTO_BRAKE = '自律系・場内の自動ブレーキ OFF'
+export const S50_DEV_ITEM_AUTO_BRAKE = '自律系・場内でも自動ブレーキを切れるようにする'
 export const S50_DEV_NO_GATE =
   '※ バッテリーは選んでも今は何も起きません（止める側の仕組みが未実装のため。選択だけ記録されます）'
 // いま何を無視しているか（WP-DEV-01B §3）
