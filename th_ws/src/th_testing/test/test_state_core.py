@@ -1916,3 +1916,30 @@ def test_teach_manual_lease_and_preparing_rules(state_core_bundle):
         d = core.step("TEACH_MANUAL", state, "ui.save", _mk_ctx(teach_not_started=True))
         assert (d.accepted, d.reject_reason_key, d.rule_id) == (False, "teach_not_started", rule)
         assert core.step("TEACH_MANUAL", state, "ui.save", _mk_ctx()).accepted is True
+
+
+# ============================================================
+# SM-3.1.1-10: 教示（手動）で一度も倒していない「終了」は確認の窓を出さずに抜ける。
+# ============================================================
+@pytest.mark.rule("T-TEACH-07N")
+def test_teach_manual_finish_without_start_leaves_without_asking(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_MANUAL", "PAUSE", "ui.finish", _mk_ctx(teach_not_started=True))
+    assert d.accepted is True, d.reject_reason_key
+    assert d.rule_id == "T-TEACH-07N"
+    assert (d.to_mode, d.to_state) == ("IDLE", "NONE")
+    assert [e.name for e in d.effects] == ["discard_route", "clear_prev"]
+
+
+@pytest.mark.rule("T-TEACH-07N")
+@pytest.mark.parametrize("mode,state,not_started", [
+    ("TEACH_MANUAL", "PAUSE", False),   # 一度でも倒した
+    ("TEACH_MANUAL", "REC", False),
+    ("TEACH_FOLLOW", "PAUSE", True),    # 教示（追従）には掛けない
+])
+def test_teach_finish_still_asks_otherwise(state_core_bundle, mode, state, not_started):
+    core = state_core_bundle[0]
+    d = core.step(mode, state, "ui.finish", _mk_ctx(teach_not_started=not_started))
+    assert d.accepted is True and d.rule_id == "T-TEACH-07"
+    assert (d.to_mode, d.to_state) == (mode, "FINISH")
+    assert [e.name for e in d.effects] == ["ask_save_if_unsaved"]

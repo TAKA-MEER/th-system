@@ -208,7 +208,7 @@ function AppShellInner({ screenName, screenId, children }) {
   const savingExit = stateName === 'SAVING_EXIT'
   const { saveAsk, saveBusy, saveError, closeSaveAsk, saveYes: handleSaveYes, saveNo: handleSaveNo,
     saveCancel: handleSaveCancel } =
-    useSaveConfirm(ros, state?.unsaved, sendTrigger, finishPending, stampToMs(state?.since), savingExit, state)
+    useSaveConfirm(ros, state?.unsaved, sendTrigger, finishPending, stampToMs(state?.since), savingExit)
 
   // W-6 bottom edge floats above the estop release bar: --dock-h feeds
   // #jogWin's `bottom: calc(var(--dock-h, 0px) + 10px)` (theme.css, ported
