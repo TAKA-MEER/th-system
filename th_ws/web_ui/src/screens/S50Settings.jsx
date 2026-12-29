@@ -50,7 +50,7 @@ import { presetOrderError } from '../ros/presetOrder.js'
 import { manualSpeedMps, PRESET_SPEED_PARAMS } from '../parts/presetSpeed.js'
 import {
   S50_BACK, S50_GUARD,
-  S50_SAVE_YAML, S50_SAVING, S50_SAVED, S50_SAVE_FAILED, S50_LOAD_FAILED,
+  S50_SAVE_YAML, S50_SAVING, S50_SAVED, S50_SAVE_FAILED, S50_STATUS_PRESET, S50_STATUS_BRAKE, S50_LOAD_FAILED,
   S50_SEC_SLAM, S50_SEC_PRESET, S50_PRESET_SAVE,
   S50_REASON_LABEL, S50_PRESET_NEXT_PREFIX,
   S50_PRESET_PERCENT,
@@ -872,11 +872,17 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
   }
   const saveCfg = saveFor()
 
+  // 速さとブレーキの結果が同じなら 1 つ、違えばどちらの結果かを付けて 2 つ
+  const runStatus = status.preset && status.preset === status.brake
+    ? [['preset', status.preset]]
+    : [['preset', S50_STATUS_PRESET, status.preset], ['brake', S50_STATUS_BRAKE, status.brake]]
+      .filter(([, , text]) => text).map(([key, name, text]) => [key, `${name}: ${text}`])
+
   const foot = (
     <>
       {/* 保存の結果は「保存」の左（D164 の見本）。中身の上に出すと、下の「変えた理由」が押し出されて切れる */}
-      {section === 'run' && [['preset', status.preset], ['brake', status.brake]].map(([key, text]) => (
-        text && <p key={key} className="note" data-testid={`s50-status-${key}`}>{text}</p>
+      {section === 'run' && runStatus.map(([key, text]) => (
+        <p key={key} className="note" data-testid={`s50-status-${key}`}>{text}</p>
       ))}
       {!editable && section !== 'notify' && section !== 'screen' && section !== 'log' && section !== 'blind' && section !== 'dev' && (
         <p className="note" data-testid="s50-guard">{S50_GUARD}</p>

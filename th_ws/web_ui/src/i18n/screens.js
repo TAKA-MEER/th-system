@@ -925,6 +925,9 @@ export const S50_SAVE_YAML = 'YAML に保存'
 export const S50_SAVING = '保存中…'
 export const S50_SAVED = '保存しました'
 export const S50_SAVE_FAILED = '保存に失敗しました'
+// 速さとブレーキの保存の結果が食い違うとき、どちらの結果かを前に付ける（「保存」の左）。
+export const S50_STATUS_PRESET = '速さ'
+export const S50_STATUS_BRAKE = 'ブレーキ'
 export const S50_LOAD_FAILED = '現在値を取得できませんでした'
 // 一般タブ: 3 セクション見出し
 export const S50_SEC_FOLLOW = '軌跡追従（follow_planner_mapless）'
