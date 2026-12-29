@@ -1,0 +1,44 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>設定とメニューの見本（案29・31・32）</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#8a92a0;font-family:"Noto Sans JP","Yu Gothic UI",sans-serif;color:#161b22}
+nav{display:flex;gap:8px;justify-content:center;padding:10px;flex-wrap:wrap}nav button{border:0;border-radius:6px;padding:10px 16px;font:700 16px "Noto Sans JP","Yu Gothic UI",sans-serif;background:#c5cbd5;cursor:pointer}nav button.on{background:#161b22;color:#fff}nav .sp{width:24px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 12px}.cap{font-weight:700;color:#fff;font-size:18px;margin:0 0 4px}
+.fit{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden}.scr{width:1280px;height:720px;position:absolute;left:0;top:0;transform-origin:0 0;background:#f4f6fa}
+.hd{height:48px;background:#1f4f96;color:#fff;font:700 28px/48px "Noto Sans JP","Yu Gothic UI",sans-serif;padding-left:20px}.bar{height:86px;background:#cfd6e0;border-bottom:2px solid #1f4f96}
+.es{position:absolute;right:0;top:48px;width:345px;height:86px;background:#c62828;border:6px solid #ffd100;color:#fff;font:700 30px/74px "Noto Sans JP","Yu Gothic UI",sans-serif;text-align:center}
+.op{height:68px;border-bottom:1px solid #d5dae3;position:relative}.pill{position:absolute;top:6px;height:56px;border:1px solid #b9c1d0;background:#fff;border-radius:2px 28px 28px 2px;padding:0 17px;font:700 17px "Noto Sans JP","Yu Gothic UI",sans-serif;cursor:pointer}.q{position:absolute;right:14px;top:8px;width:52px;height:52px;border:2px solid #b9c1d0;border-radius:6px;background:#e4e8f0;font:700 28px/48px "Noto Sans JP","Yu Gothic UI",sans-serif;text-align:center}
+.t{position:absolute;border:1px solid #b9c1d0;border-radius:8px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:inherit;color:inherit;cursor:pointer;gap:6px}.t b{font-size:22px}.t small{font-size:16px;color:#4d5868}.t.big b{font-size:32px}.t.no{background:#eceff4;color:#7b8594;border-style:solid}.t.no small{color:#4d5868}
+.say{position:absolute;left:379px;top:560px;width:262px;background:#161b22;color:#fff;border-radius:8px;padding:10px 12px;font-size:16px;font-weight:700}
+.li{position:absolute;left:14px;top:214px;width:380px}.li button{display:block;width:100%;height:56px;margin-bottom:4px;border:1px solid #b9c1d0;border-radius:7px;background:#fff;text-align:left;padding-left:14px;font:700 20px "Noto Sans JP","Yu Gothic UI",sans-serif;color:inherit;cursor:pointer}.li button.on{background:#5a6675;color:#fff}
+.pn{position:absolute;left:408px;top:214px;width:858px;height:494px;border:1px solid #d5dae3;border-radius:8px;background:#fff;padding:14px 16px;overflow:hidden}.pn h2{margin:0 0 10px;font-size:24px}.pn h3{margin:12px 0 4px;font-size:18px}.body{height:350px;overflow:auto}.r{display:flex;gap:12px}.r label{flex:1;font-size:14px;color:#4d5868}
+.st{display:flex;margin-top:3px}.st button{width:52px;height:48px;border:2px solid #5a6675;background:#fff;font:700 22px "Noto Sans JP","Yu Gothic UI",sans-serif;cursor:pointer}.st span{flex:1;border:solid #b9c1d0;border-width:1px 0;text-align:center;font:700 20px/46px "Noto Sans JP","Yu Gothic UI",sans-serif;color:#161b22}.sg{display:flex;margin-top:3px}.sg i{flex:1;font-style:normal;text-align:center;border:1px solid #b9c1d0;font:700 18px/44px "Noto Sans JP","Yu Gothic UI",sans-serif;color:#161b22}.sg i.on{background:#5a6675;color:#fff}
+.body textarea{width:100%;height:60px;font-size:18px;border:1px solid #b9c1d0;border-radius:6px;background:#eef1f6;font-family:inherit}.ch{display:flex;gap:8px;flex-wrap:wrap}.ch button{height:48px;padding:0 16px;border:2px solid #b9c1d0;border-radius:24px;background:#fff;font:700 17px "Noto Sans JP","Yu Gothic UI",sans-serif;color:inherit;cursor:pointer}.ch button.on{background:#5a6675;border-color:#5a6675;color:#fff}.ch input{flex:1;min-width:200px;height:48px;font:17px "Noto Sans JP","Yu Gothic UI",sans-serif;padding:0 10px;border:2px solid #5a6675;border-radius:6px}
+.ft{position:absolute;right:16px;bottom:14px;display:flex;gap:10px;align-items:center}.ft span{border:1px solid #b9c1d0;border-radius:16px;padding:4px 10px;font-size:15px}.ft button{width:200px;height:62px;border:3px solid #5a6675;border-radius:5px;background:#fff;font:700 20px "Noto Sans JP","Yu Gothic UI",sans-serif;color:inherit;cursor:pointer}.ms{position:absolute;left:16px;bottom:30px;font-weight:700;font-size:17px;max-width:440px}.ms.bad{color:#b71c1c}
+.num{display:block;width:100%;height:38px;margin-top:3px;border:1px solid #b9c1d0;border-radius:6px;background:#fff;font-size:18px;padding:0 10px}.dev{font-size:18px;line-height:2.4}
+</style>
+<nav id="n"></nav><main><div><p class="cap">いま</p><div class="fit"><div class="scr" id="a"></div></div></div><div><p class="cap">案</p><div class="fit"><div class="scr" id="b"></div></div></div></main>
+<script>
+const SEC=['速さとブレーキ','再生の位置合わせ','知らせる','画面','つなぎ先','異常の履歴','LiDAR 死角','開発モード'],WHY=['遅すぎた','速すぎた','現場に合わせた','試している','元に戻した','ほか']
+const fresh=()=>({scr:'menu',sec:0,v:[30,60,100],why:null,txt:'',ms:'',bad:0,say:0});let link=false,S={a:fresh(),b:fresh()}
+const top_=(t,op)=>`<div class="hd">${t}</div><div class="bar"></div><div class="es">非常停止</div><div class="op">${op}<div class="q">？</div></div>`
+function menu(k){const s=S[k],no=k=='b'&&!link;return top_('メインメニュー','')+
+`<button class="t big" style="left:14px;top:214px;width:353px;height:494px;background:#e8f5f5"><b>試験場 ▸</b><small>試験準備・試験（当日）</small></button>
+<button class="t" style="left:379px;top:214px;width:262px;height:400px;background:#f4f3ea"><b>走行 ▸</b><small>追従・手動・教示・再生</small></button>
+<button class="t" style="left:653px;top:214px;width:261px;height:400px;background:#f7f2f1"><b>点検と校正 ▸</b><small>始業点検・校正</small></button>
+<button class="t ${no?'no':''}" style="left:379px;top:626px;width:262px;height:82px" data-k="${k}" data-do="am"><b>自律測定</b>${no?'<small>測定機能とつながっていません</small>':''}</button>
+<button class="t" style="left:653px;top:626px;width:261px;height:82px" data-k="${k}" data-do="set"><b>設定</b></button>`+(s.say?`<div class="say">${s.say}</div>`:'')}
+function sett(k){const s=S[k];let b;if(s.sec==7)b='<div class="dev">開発モード　切<br>（外す確認を選ぶ一覧）</div>';else if(s.sec)b='';else b=`<div class="body"><h3 style="margin-top:0">速度の段の割合</h3><div class="r">${['低速（%）','中速（%）','高速（%）'].map((n,i)=>`<label>${n}<input class="num" data-k="${k}" data-n="${i}" value="${s.v[i]}"></label>`).join('')}</div>
+<h3>自動ブレーキの既定</h3><div class="r"><label>場外の手動<select class="num"><option>入</option><option>切</option></select></label><label>場内<select class="num"><option>入</option><option>切</option></select></label></div>`+
+(k=='a'?`<h3 style="font-weight:400;font-size:15px">変えた理由（必須）</h3><textarea data-k="a">${s.txt}</textarea></div>`:`<h3>変えた理由</h3><div class="ch">${WHY.map((w,i)=>`<button class="${s.why===i?'on':''}" data-k="b" data-do="why" data-i="${i}">${w}</button>`).join('')}${s.why===5?`<input data-k="b" value="${s.txt}">`:''}</div></div>`)+
+`<div class="ms ${s.bad?'bad':''}">${s.ms}</div><div class="ft"><span>次の起動から</span><button data-k="${k}" data-do="save">保存</button></div>`
+return top_('設定',`<button class="pill" style="left:14px" data-k="${k}" data-do="back">戻る</button>`)+`<div class="li">${SEC.map((n,i)=>`<button class="${s.sec==i?'on':''}" data-k="${k}" data-do="sec" data-i="${i}">${n}</button>`).join('')}</div><div class="pn"><h2>${SEC[s.sec]}</h2>${b}</div>`}
+function draw(){for(const k of'ab')document.getElementById(k).innerHTML=S[k].scr=='menu'?menu(k):sett(k)
+n.innerHTML=[['menu','メニュー'],['set','読み直したあとに設定を開く'],['link','測定機能: '+(link?'つながっている':'つながっていない')],['re','はじめから']].map(([a,t])=>`<button data-do="${a}" data-nav=1>${t}</button>`).join('');fit()}
+function fit(){document.querySelectorAll('.scr').forEach(e=>e.style.transform=`scale(${e.parentNode.clientWidth/1280})`)}onresize=fit
+document.onclick=e=>{const t=e.target.closest('[data-do]');if(!t)return;const o=t.dataset.do;if(t.dataset.nav){if(o=='link')link=!link;else S={a:fresh(),b:fresh()};if(o=='set'){S.a.scr=S.b.scr='set';S.a.sec=7}S.a.say=S.b.say=0;return draw()}
+const k=t.dataset.k,s=S[k],i=+t.dataset.i;if(o=='set'){s.scr='set';s.sec=k=='a'?7:0;s.say=0}if(o=='back')s.scr='menu';if(o=='sec')s.sec=i;if(o=='v'){s.v[i]=Math.max(i?s.v[i-1]:5,Math.min(i<2?s.v[i+1]:100,s.v[i]+ +t.dataset.d));s.ms=''}if(o=='why')s.why=s.why===i?null:i
+if(o=='am')s.say=link?'（許可の窓が開く）':'測定機能と通信できません'
+if(o=='save'){s.bad=k=='a'&&!s.txt;s.ms=s.bad?'変えた理由を入れてください':'保存しました'}draw()}
+document.oninput=e=>{const d=e.target.dataset;if(d.n)S[d.k].v[d.n]=e.target.value;else if(d.k)S[d.k].txt=e.target.value}
+draw()
+</script></html>
