@@ -110,6 +110,9 @@ def _load_progress(path, logger):
 INTERRUPT_MODES = ('ESTOP', 'CARRY')
 NOT_IN_REGISTER_MESSAGE = '非常停止・手押しの間は登録できません。解除して戻ってから選んでください'
 ON_WALL_MESSAGE = '壁の上には登録できません。壁の無い所へ動かしてください'
+# SM-3.1.2-167: 作っていた地図を失っている間の登録・位置の登録し直し
+VENUE_LOST_MESSAGE = ('地図の作成が途切れたので登録できません。'
+                      '「終了」して入り直し、前回の続きから始めるか、新しく作ってください')
 
 
 def _dump_progress(path, data):
@@ -184,6 +187,9 @@ class PinRegistrar(Node):
         self._state = None               # 同じく state
         # 地図の世代が変わって捨てた 2 点指示を、FSM に断り切れていない（_flush_rejection）
         self._reject_owed = False
+        # SM-3.1.2-167: 作っていた会場地図を失っている（/map_session/status）。
+        # 失った地図に合わない位置が混ざるので、登録と位置の登録し直しを断る。
+        self._venue_map_lost = False
         # /onsite/two_point の押下は service コールバック上で受ける（再入）。
         # 直近の対象 (/person/status) を保持して押下時点で変換する。
         self._person = None              # 直近 PersonStatus
@@ -480,6 +486,8 @@ class PinRegistrar(Node):
             self._clear_pin_warning()
             self.get_logger().info(
                 f'begin_two_point 受付中開始 (kind={self._kind})')
+            if self._venue_map_lost and self._kind != 'SUMMON':
+                self._abort_two_point('地図を失っている')
         elif name == 'place_pin':
             self._place_pin_effect()
         elif name == 'reject_register':
@@ -492,6 +500,10 @@ class PinRegistrar(Node):
 
     # ── place_pin: 直近の (P1, yaw, kind) からピン生成・永続化 ──
     def _place_pin_effect(self):
+        # effect（place_pin）からも来る。失った後に届いたものは書かない。
+        if self._venue_map_lost:
+            self.get_logger().warn('place_pin: 地図を失っているのでピンを立てない')
+            return
         if self._p1 is None or self._yaw is None:
             self.get_logger().warn(
                 'place_pin: P1/yaw が未確定のためピン生成スキップ')
@@ -523,7 +535,22 @@ class PinRegistrar(Node):
         self._static_map = msg
 
     # ── WS-9AL: /map_session/status 受信 ──────────────────
+    def _on_venue_map_lost(self):
+        """作っていた地図を失った。登録の途中と判断待ちは、ピンを立てずにやめる。"""
+        pw = self._pending_warn
+        registering = (self._mode, self._state) == ('PREP', 'REGISTER')
+        if ((self._accepting and self._kind != 'SUMMON') or registering
+                or (pw is not None and pw['via'] == 'two_point')):
+            self._abort_two_point('地図を失った')
+        else:
+            self._drop_superseded_warning('地図を失った')
+
     def _on_map_session_status(self, msg: MapSessionStatus):
+        # venue_map_lost は slot に依らない値なので、slot を見る前に読む。
+        was_lost = self._venue_map_lost
+        self._venue_map_lost = bool(msg.venue_map_lost)
+        if self._venue_map_lost and not was_lost:
+            self._on_venue_map_lost()
         if msg.slot != 'VENUE':
             return
         with self._progress_lock:
@@ -652,8 +679,9 @@ class PinRegistrar(Node):
     def _flush_rejection(self):
         """非常停止・手押しの間は FSM が受けないので、REGISTER に戻るまで持っておく。"""
         if self._in_register():
-            self._emit_event('evt.register_rejected',
-                             json.dumps({'reason': 'map_changed'}))
+            args = ({'reason': 'venue_mapping_lost'} if self._venue_map_lost
+                    else {'reason': 'map_changed'})
+            self._emit_event('evt.register_rejected', json.dumps(args))
 
     def _drop_superseded_warning(self, why):
         """別の登録・登録し直しや割り込みで、判断待ちを捨てる。
@@ -685,6 +713,10 @@ class PinRegistrar(Node):
             response.message = NOT_IN_REGISTER_MESSAGE
             return response
         action = request.action
+        if self._venue_map_lost and action != 'cancel':
+            response.success = False
+            response.message = VENUE_LOST_MESSAGE
+            return response
         rereg = pw['via'] == 'reregister'
         if action == 'cancel':
             if pw['via'] == 'two_point':
@@ -772,6 +804,12 @@ class PinRegistrar(Node):
         purpose = request.purpose
         index = request.index
         response.yaw = 0.0
+
+        # 呼び寄せ（SUMMON）は登録ではないので断らない。
+        if self._venue_map_lost and self._kind != 'SUMMON':
+            response.accepted = False
+            response.reject_reason_key = 'venue_mapping_lost'
+            return response
 
         if not self._accepting:
             response.accepted = False
@@ -862,6 +900,10 @@ class PinRegistrar(Node):
     # ── /onsite/register_pin (RegisterPin) ────────────────
     def _on_register_pin(self, request, response):
         self._drop_superseded_warning('別の登録が始まった')
+        if self._venue_map_lost:
+            response.success = False
+            response.message = VENUE_LOST_MESSAGE
+            return response
         if request.method == 'PLANE':
             # WAIVER(demo): W-08 — 方式 B (LiDAR 平面登録) は未実装
             response.success = False
@@ -1007,6 +1049,10 @@ class PinRegistrar(Node):
                 # SG-B16: 同じ id のまま位置と向きを登録し直す（名前は維持。
                 # new_name が非空なら改名も同時に行う）。id は振り直さない。
                 if request.update_pose:
+                    if self._venue_map_lost:
+                        response.success = False
+                        response.message = VENUE_LOST_MESSAGE
+                        return response
                     return self._reregister(p, request, response)
                 # 改名。判断待ちの登録し直しが古い名前で上書きしないようにする
                 pw = self._pending_warn

@@ -12,6 +12,10 @@ test_replay_direction_node のものを使う。slam_toolbox のサービス・T
      再生中に落ちて 0.3 秒で起き直る → 非常停止 → 戻る → 再開も向きの変更も
      拒否され速度指令が出ない → 読み直しに失敗しても拒否のまま →
      経路を選び直すと走れる
+  a2. 位置を探している間に経路の地図を失っていれば、そこから経路を選び直せる
+     （失っていなければ拒否。SM-3.1.2-103）
+  c. 本物の pin_registrar: 2 点指示の登録の途中で落ちる → ピンを立てずに MAPPING
+     → 登録・登録し直しは拒否・pins.yaml は変わらない・改名はできる
   b. 会場地図を作っている最中に落ちる → 保存は画面からも効果からもサービスからも
      拒否され、保存してあるファイルが 1 バイトも変わらない → 続きから再開で
      保存できる → もう一度落ちても、破棄して作り直せば保存できる
@@ -34,22 +38,25 @@ import launch_ros.actions
 import launch_testing
 import launch_testing.actions
 
-from geometry_msgs.msg import TransformStamped, Twist
+from geometry_msgs.msg import Point, TransformStamped, Twist
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 from slam_toolbox.srv import DeserializePoseGraph, SaveMap, SerializePoseGraph
 from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool, Trigger
 from tf2_msgs.msg import TFMessage
-from th_system_msgs.msg import (MapSessionStatus, Pin, PinList, RouteList,
-                                RouteStatus, StateEffect, StateEvent,
-                                SystemState)
-from th_system_msgs.srv import OpenMapSession, UiTrigger
+from th_system_msgs.msg import (MapSessionStatus, PersonStatus, PersonTargets,
+                                Pin, PinList, RouteList, RouteStatus,
+                                StateEffect, StateEvent, SystemState)
+from th_system_msgs.srv import (EditPin, OpenMapSession, RegisterPin,
+                                TwoPointPress, UiTrigger)
 
 import test_estimator_crash_node as crash
 import test_replay_direction_node as world
 
 _VENUE = tempfile.mkdtemp(prefix='map_lost_venue_')
+# pin_registrar の置き場（試験 b が _VENUE の pins.yaml を自分で書くので分ける）
+_PINS = tempfile.mkdtemp(prefix='map_lost_pins_')
 _LATCHED = world._LATCHED
 
 for _id in ('dir-a',):
@@ -70,6 +77,10 @@ def generate_test_description():
                 'map_dir': world._ROUTES_DIR,
                 'venue_map_dir': _VENUE,
             }]),
+        launch_ros.actions.Node(
+            package='th_onsite', executable='pin_registrar.py',
+            name='pin_registrar', output='screen',
+            parameters=[gen('pin_registrar'), {'venue_dir': _PINS}]),
         launch_ros.actions.Node(
             package='th_state', executable='localization_health.py',
             name='localization_health', output='screen',
@@ -130,6 +141,7 @@ class TestMapLostNode(unittest.TestCase):
         cls.estimator.stop()
         rclpy.shutdown()
         shutil.rmtree(_VENUE, ignore_errors=True)
+        shutil.rmtree(_PINS, ignore_errors=True)
 
     def setUp(self):
         node = self.node = rclpy.create_node('test_map_lost')
@@ -186,6 +198,8 @@ class TestMapLostNode(unittest.TestCase):
         self._spin(1.0)
 
         def idle():
+            if self._state() and self._state()[0] == 'PREP':
+                self._trigger('ui.finish')   # 前の試験が試験準備の中で終わる
             if self._state() and self._state()[0] == 'INIT':
                 ev = StateEvent()
                 ev.event, ev.source_node = 'evt.link_ok', 'test'
@@ -496,3 +510,131 @@ class TestMapLostNode(unittest.TestCase):
         self._enter_prep()
         self._mapping()
         self._save_ok()
+
+    # ── a2. 位置を探している間の選び直し ──────────────────
+    def test_a2_reselect_while_localizing_after_map_lost(self):
+        self._until(lambda: self.catalog is not None
+                    and any(r.id == 'dir-a' for r in self.catalog.routes),
+                    10.0, 'catalog')
+        self._ok('ui.enter_mode', {'mode': 'REPLAY'})
+        self._until(lambda: self._state() == ('REPLAY', 'ROUTE_SEL'), 5.0,
+                    'ROUTE_SEL')
+        self._select()
+        # 失っていない LOCALIZE では選び直せない
+        self._until(lambda: self._state() == ('REPLAY', 'LOCALIZE'), 5.0,
+                    'LOCALIZE')
+        res = self._trigger('ui.route_select', {'id': 'dir-a'})
+        assert not res.accepted, '失っていないのに選び直せた'
+        self._ready()
+
+        self._crash()
+        self._until(lambda: self._session().route_map_lost, 3.0,
+                    'route_map_lost')
+        self._recover('REPLAY')
+        data = os.path.join(world._ROUTES_DIR, 'dir-a.data')
+        os.rename(data, data + '.away')
+        try:
+            self._select()
+            self._spin(8.0)
+            assert self._state() == ('REPLAY', 'LOCALIZE'), self._state()
+            assert self._session().route_map_lost
+        finally:
+            os.rename(data + '.away', data)
+
+        self._select()   # LOCALIZE のまま選び直す
+        self._until(lambda: not self._session().route_map_lost, 30.0,
+                    '読み直しで下りる')
+        self._ready()
+        assert self.status.current.id == 'dir-a', self.status
+        x = self.true[0]
+        self._ok('ui.run')
+        self._until(lambda: self.true[0] > x + 0.5, 30.0, '走れる')
+        self._ok('ui.stop')
+        self._until(lambda: self._state() == ('REPLAY', 'PAUSE'), 5.0, 'PAUSE')
+        self._ok('ui.finish')
+        self._until(lambda: self._state() == ('IDLE', 'NONE'), 5.0, 'IDLE')
+
+    # ── c. 試験準備の登録 ─────────────────────────────────
+    def _pins_file(self):
+        with open(os.path.join(_PINS, 'pins.yaml'), 'rb') as f:
+            return f.read()
+
+    def _person(self, x):
+        self.pub_targets.publish(PersonTargets(
+            candidates=[Point(x=x, y=0.0, z=0.0)], selected_index=0,
+            confidence=0.9, is_lost=False, lost_reason=''))
+        status = PersonStatus()
+        status.position.x, status.confidence = x, 0.9
+        self.pub_person.publish(status)
+
+    def test_c_prep_refuses_to_register_after_crash(self):
+        node = self.node
+        guides = []
+        node.create_subscription(
+            StateEffect, '/system/effect',
+            lambda m: guides.append(json.loads(m.args_json or '{}'))
+            if m.name == 'guide' else None, 10)
+        self.pub_targets = node.create_publisher(PersonTargets,
+                                                 '/person/targets', 1)
+        self.pub_person = node.create_publisher(PersonStatus,
+                                                '/person/status', 10)
+        register = node.create_client(RegisterPin, '/onsite/register_pin')
+        edit = node.create_client(EditPin, '/onsite/edit_pin')
+        two = node.create_client(TwoPointPress, '/onsite/two_point')
+
+        def reg(method, kind='PANEL'):
+            return self._call(register, RegisterPin.Request(
+                kind=kind, method=method, tap1_x=2.0, tap1_y=2.0,
+                tap2_x=3.0, tap2_y=2.0))
+
+        self._enter_prep()
+        self._mapping()
+        assert reg('ROBOT_POSE', 'HOME').success
+        res = reg('ROBOT_POSE')
+        assert res.success, res.message
+        panel = res.pin.id
+
+        node.create_timer(0.2, lambda: self._person(1.0))
+        self._spin(1.0)
+        self._ok('ui.register', {'kind': 'PANEL'})
+        self._until(lambda: self._state() == ('PREP', 'REGISTER'), 5.0,
+                    'REGISTER')
+        self._spin(0.5)
+        res = self._call(two, TwoPointPress.Request(purpose='PANEL', index=1))
+        assert res.accepted, res.reject_reason_key
+        before = self._pins_file()
+
+        self._crash()
+        self._until(lambda: self._session().venue_map_lost, 5.0,
+                    'venue_map_lost')
+        self._spin(2.0)
+        if self._state()[0] == 'ESTOP':
+            self._recover('PREP')
+        self._until(lambda: self._state() == ('PREP', 'MAPPING'), 8.0,
+                    'ピンを立てずに MAPPING')
+        assert any(g.get('key') == 'register_rejected'
+                   and g.get('detail') == 'venue_mapping_lost'
+                   for g in guides), guides
+
+        self._refused('ui.register', 'venue_mapping_lost', {'kind': 'PANEL'})
+        for method in ('ROBOT_POSE', 'MAP_TAP', 'TWO_POINT'):
+            assert not reg(method).success, method
+        res = self._call(two, TwoPointPress.Request(purpose='PANEL', index=2))
+        assert not res.accepted and \
+            res.reject_reason_key == 'venue_mapping_lost'
+        res = self._call(edit, EditPin.Request(
+            id=panel, update_pose=True, x=4.0, y=4.0))
+        assert not res.success, res.message
+        self._spin(1.0)
+        assert self._pins_file() == before, 'pins.yaml が変わった'
+
+        res = self._call(edit, EditPin.Request(id=panel, new_name='renamed'))
+        assert res.success, res.message
+        assert b'renamed' in self._pins_file()
+
+        self._ok('ui.finish')
+        self._until(lambda: self._state() == ('IDLE', 'NONE'), 5.0, 'IDLE')
+        old = self.estimator.proc
+        res = self._call(self.cli_discard, Trigger.Request())
+        assert res.success, res.message
+        self._until(lambda: self.estimator.proc is not old, 10.0, '起き直り')

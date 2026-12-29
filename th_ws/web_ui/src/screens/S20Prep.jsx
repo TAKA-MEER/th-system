@@ -284,7 +284,7 @@ export default function S20Prep() {
   const reregId = placing?.reregId ?? null
   const reregPin = reregId != null ? pins.find((p) => p.id === reregId) : null
   const regKindNow = reregPin ? reregPin.kind : registerKind
-  const isRegistering = isRegister || placing != null || poseRegistering
+  const isRegistering = (isRegister && !mapLost) || placing != null || poseRegistering
 
   // 仮のピン（D152〜D154）。壁の判定のしきい値は機体から読む
   const pinParams = usePinRegistrarParams(ros, method !== 'pose' || placing != null || isRegister)
@@ -295,11 +295,11 @@ export default function S20Prep() {
     () => (placePin ? clearanceState(routeMap, placePin.x, placePin.y, placePin.kind, pinParams).near : false),
     [placePin, routeMap, pinParams])
   // 登録できない状態になったら（非常停止・モードの変化・待機場所へ戻る・別の登録・
-  // 地図の開き直し・登録し直すピンの削除）、仮のピンを残さない
+  // 地図の開き直し・作っていた地図を失った・登録し直すピンの削除）、仮のピンを残さない
   const mapId = mapSession?.instance_id ?? ''
   const placeStale = placing != null && (
     (state?.mode != null && state.mode !== 'PREP') || returning || isRegister || !showMap
-    || (placing.mapId !== '' && placing.mapId !== mapId) || (reregId != null && !reregPin))
+    || mapLost || (placing.mapId !== '' && placing.mapId !== mapId) || (reregId != null && !reregPin))
   useEffect(() => {
     if (placeStale) endPlace()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -307,8 +307,10 @@ export default function S20Prep() {
 
   // 人の位置で登録（D155・D156）。人を選べるのは、方式が「人の位置で」の間と登録の途中
   const trackerEnabled = state?.tracker_enabled === true
+  // SM-3.1.2-167: 失ったら登録の途中も片付ける（機体はピンを立てずに MAPPING へ戻す）
+  const registering = isRegister && !mapLost
   const picking = showMap && !(state?.mode != null && state.mode !== 'PREP') && !returning && ordering == null
-    && (method === 'person' || isRegister)
+    && !mapLost && (method === 'person' || isRegister)
   const placingPerson = usePersonPlacing({
     registering: isRegister, picking, keepTarget: true, purpose: registerKind,
     targets: personTargets, status: personStatus, pose: routePose, mapId, params: pinParams,
@@ -662,9 +664,9 @@ export default function S20Prep() {
   const needsPick = placingPerson.people.length > 1 && !placingPerson.selected
   const regBusy = isRegister || pinWarn.active || placing != null
   // 待機場所へ戻る途中（RETURN）は登録を受けない（T-PREP-01 は MAPPING から。モックアップも押せない）
-  const regDisabled = disabledAll || regBusy || returning
+  const regDisabled = disabledAll || mapLost || regBusy || returning
     || (method === 'person' && (!trackerEnabled || needsPick))
-  const regReason = returning ? S20_REASON_REG_RETURNING : regBusy ? S20_REASON_REG_BUSY
+  const regReason = mapLost ? reasonLabel('venue_mapping_lost') : returning ? S20_REASON_REG_RETURNING : regBusy ? S20_REASON_REG_BUSY
     : (method === 'person' && !trackerEnabled) ? S20_REASON_REG_TRACKER
       : (method === 'person' && needsPick) ? S20_REASON_REG_TARGET
         : null
@@ -884,7 +886,7 @@ export default function S20Prep() {
             <ReasonButton
               className="sm btn-register wide"
               data-testid="s20-pin-reregister"
-              reason={S20_REASON_REREG_PERSON}
+              reason={mapLost ? reasonLabel('venue_mapping_lost') : S20_REASON_REREG_PERSON}
               reasonTestId="s20-pin-reregister-reason"
               disabled
             >
@@ -894,11 +896,12 @@ export default function S20Prep() {
           </HelpTip>
         ) : method === 'tap' ? (
           <HelpTip helpKey="s20-pin-reregister">
-            <button
-              type="button"
-              className="btn sm btn-register wide"
+            <ReasonButton
+              className="sm btn-register wide"
               data-testid="s20-pin-reregister-maptap"
-              disabled={disabledAll || isRegister || pinWarn.active}
+              reason={mapLost ? reasonLabel('venue_mapping_lost') : null}
+              reasonTestId="s20-pin-reregister-reason"
+              disabled={disabledAll || mapLost || isRegister || pinWarn.active}
               onClick={() => {
                 setHereMsg(null)
                 startPlace(selectedPin.kind, selectedPin)
@@ -907,21 +910,22 @@ export default function S20Prep() {
             >
               <IconPin />
               <span>{S20_PIN_REREGISTER_MAPTAP}</span>
-            </button>
+            </ReasonButton>
           </HelpTip>
         ) : (
           <HelpTip helpKey="s20-pin-reregister">
-            <button
-              type="button"
-              className="btn sm btn-register wide"
+            <ReasonButton
+              className="sm btn-register wide"
               data-testid="s20-pin-reregister"
-              disabled={disabledAll || !reregPose}
+              reason={mapLost ? reasonLabel('venue_mapping_lost') : null}
+              reasonTestId="s20-pin-reregister-reason"
+              disabled={disabledAll || mapLost || !reregPose}
               title={!reregPose ? S20_PIN_REREGISTER_NO_POSE : undefined}
               onClick={doPinReregister}
             >
               <IconPin />
               <span>{S20_PIN_REREGISTER_HERE}</span>
-            </button>
+            </ReasonButton>
           </HelpTip>
         )}
         {!reregPose && method === 'pose' && (
@@ -996,7 +1000,7 @@ export default function S20Prep() {
         </HelpTip>
       </div>
     )
-  } else if (isRegister) {
+  } else if (registering) {
     band = (
       <div className="s20-bandrow" data-testid="s20-wizard">
         <span className="stp">{S20_WIZ_STEP_KIND(kindLabel, placingPerson.step)}</span>
@@ -1119,8 +1123,8 @@ export default function S20Prep() {
               people={picking ? {
                 list: placingPerson.people, ghost: placingPerson.ghost, onSelect: placingPerson.select,
                 approach: isRegister || !personDone,
-              } : placingPerson.target ? { list: [placingPerson.target] } : null}
-              aimPin={placingPerson.aim ? {
+              } : !mapLost && placingPerson.target ? { list: [placingPerson.target] } : null}
+              aimPin={!mapLost && placingPerson.aim ? {
                 ...placingPerson.aim, ...aimMoved, dist: aimMoved ? 0 : placingPerson.aim.dist, kind: registerKind,
                 number: nextPinNumber(pins, registerKind, null),
               } : null}
