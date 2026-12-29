@@ -39,7 +39,7 @@ import ArmedButton from '../parts/ArmedButton.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import HelpButton from '../parts/HelpButton.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
-import { menuItems, TOP_TILES, GROUP_TILES, needsFinishEscape, AUTO_MEASURE_MODE } from './mainMenuItems.js'
+import { menuItems, TOP_TILES, GROUP_TILES, needsFinishEscape, measureBlockReason, AUTO_MEASURE_MODE } from './mainMenuItems.js'
 import attributes from '../generated/attributes.json'
 import modeEntry from '../generated/mode_entry.json'
 import { modeLabel } from '../i18n/modes.js'
@@ -48,7 +48,7 @@ import {
   IconBack,
 } from '../parts/icons.jsx'
 import {
-  S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_SETTINGS, S01_TILE_SUB,
+  S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_AUTO_NO_LINK, S01_TILE_SETTINGS, S01_TILE_SUB,
   S01_BACK, S01_AUTO_TITLE, S01_AUTO_NO, S01_AUTO_YES,
   S01_FINISH_ESCAPE,
   S01_NET_TITLE, S01_NET_WARN, S01_BATTERY_TITLE, S01_BATTERY_NA,
@@ -205,6 +205,9 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
   // but the link just went stale".
   const disabledAll = stale || mode == null || mode === 'INIT'
 
+  // D165: 「自律測定」に入れない理由。灰色にするのも、押して断るのもこの 1 つで決める。
+  const measureBlocked = measureBlockReason(measure, stale)
+
   const items = menuItems(state, modeEntry, attributes, {
     // 1b-11 SG-B13 / #44: 経路の本数は /route/catalog。一覧を受け取っていて 0 件の
     // ときだけ止める（未受信なら本数は分からないので止めず、押せば機体側が拒否する）。
@@ -272,13 +275,9 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
     } else if (tile.kind === 'settings') {
       if (onOpenSettings) onOpenSettings()
     } else if (tile.kind === 'auto') {
-      // 8-g P5a-ui: 「自律測定」の入口。通信できなければ W-4 を出さず理由を出す
-      // （/measure/status の link_ok。未受信は通信できない扱い）。
+      // 8-g P5a-ui: 「自律測定」の入口。測定機能と通信できない間（measureBlocked）は
+      // renderTile が ReasonButton で描き、理由の吹き出しだけを出すのでここへは来ない。
       setMeasureReasonKey(null)
-      if (!measure || measure.link_ok !== true) {
-        setMeasureReasonKey('measure_link_lost')
-        return
-      }
       setActiveWindow({ kind: 'auto' })
       confirmWindow.open()
     } else if (tile.kind === 'mode') {
@@ -415,17 +414,39 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
       : isMode ? TILE_GC[lvl]
       : null
     const tileStyle = { '--area-l': AREAS.landscape[key], '--area-p': AREAS.portrait[key], ...(gc ? { '--gc': gc } : {}) }
+    // D165: 測定機能と通信できない間は灰色にし、名前の下に添える。押すと吹き出しで理由を出し、
+    // 許可の窓は開かない。押せるボタンなので aria-disabled は付けない（添えた文が名前に入る）。
+    const noLink = tile.kind === 'auto' && measureBlocked != null
     const tileBody = (
       <>
         <span className="tile-ic" aria-hidden="true">{TILE_ICONS[tile.icon]}</span>
         <span className="nm">{name}{isGroup && <span className="ar">▸</span>}</span>
         {isGroup && <span className="sub">{S01_TILE_SUB[tile.key]}</span>}
+        {noLink && <span className="sub">{S01_TILE_AUTO_NO_LINK}</span>}
       </>
     )
     // #44: 一覧を受け取っていて 0 件なら、押す前に画面で止めて吹き出しで理由を出す
     // （送って中央の窓を出す往復をなくす）。未受信なら従来どおり送り、機体の拒否は窓で受ける。
     const replayNoRoute = isMode && tile.mode === 'REPLAY' && item != null && !item.enabled
       && !disabledAll && item.reasonKey === 'no_route_recorded' && routes.received === true && routes.length === 0
+    if (noLink && !disabledAll) {
+      return (
+        <HelpTip key={tile.key} helpKey={helpKey}>
+          <ReasonButton
+            className={`tile ${tile.size} nolink`}
+            wrapStyle={tileStyle}
+            disabled
+            aria-disabled={undefined}
+            reason={reasonLabel(measureBlocked) ?? UNKNOWN_REASON_LABEL}
+            reasonTestId="s01-measure-reason"
+            data-testid={testId}
+            data-tile-size={tile.size}
+          >
+            {tileBody}
+          </ReasonButton>
+        </HelpTip>
+      )
+    }
     if (replayNoRoute) {
       return (
         <HelpTip key={tile.key} helpKey={helpKey}>
@@ -449,7 +470,7 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
       <HelpTip key={tile.key} helpKey={helpKey}>
         <button
           type="button"
-          className={`tile ${tile.size} ${gc ? 'g' : ''} ${disabled ? 'dis' : ''}`}
+          className={`tile ${tile.size} ${gc ? 'g' : ''} ${disabled ? 'dis' : ''} ${noLink ? 'nolink' : ''}`}
           style={tileStyle}
           disabled={tile.kind === 'settings' ? undefined : (disabledAll ? disabledAll : undefined)}
           onClick={() => handleTile(tile)}

@@ -532,7 +532,6 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
       <div className="grp">
         <div>
           <h3 style={{ marginBottom: 4 }}>{S50_SEC_PRESET}</h3>
-          {status.preset && <p className="note" data-testid="s50-status-preset">{status.preset}</p>}
           {presetOrderReason && (
             <p className="note" data-testid="s50-preset-order">{presetOrderReason}</p>
           )}
@@ -559,7 +558,6 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
         </div>
         <div>
           <h3 style={{ marginBottom: 4 }}>{S50_SEC_BRAKE}</h3>
-          {status.brake && <p className="note" data-testid="s50-status-brake">{status.brake}</p>}
           <div className="s50-grid">
             {BRAKE_FIELDS.map((f) => (
               <label className="s50-field" key={f.name}>
@@ -876,6 +874,10 @@ export default function S50Settings({ onBack, initialTab = 'run' }) {
 
   const foot = (
     <>
+      {/* 保存の結果は「保存」の左（D164 の見本）。中身の上に出すと、下の「変えた理由」が押し出されて切れる */}
+      {section === 'run' && [['preset', status.preset], ['brake', status.brake]].map(([key, text]) => (
+        text && <p key={key} className="note" data-testid={`s50-status-${key}`}>{text}</p>
+      ))}
       {!editable && section !== 'notify' && section !== 'screen' && section !== 'log' && section !== 'blind' && section !== 'dev' && (
         <p className="note" data-testid="s50-guard">{S50_GUARD}</p>
       )}

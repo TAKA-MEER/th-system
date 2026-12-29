@@ -178,7 +178,7 @@ SHOTS = [
     S("s40-imu", "st('calib','imu1')", [(1, "#dev .pbody", "tl"), (2, "#dev .pfoot .fwd", "tr")], clip="#dev .pane", pad=0),
     S("s40-blind", "st('calib','blind')", [(1, "#dev .steps", "tl"), (2, "#dev .pbody", "tl"), (3, "#dev .pfoot .fwd", "tr")], clip="#dev .pane", pad=0),
     S("s40-hist", "st('calib','hist')", [(1, "#dev .b::この値に戻す", "r"), (2, "#dev .pfoot .fwd", "tr")], clip="#dev .pane", pad=0),
-    S("s50-run", "st('settings','run')", [(1, "#dev .lst.sec7", "tl"), (2, "#dev .pbody", "tl"), (3, "#dev .pfoot .when", "tl"), (4, "#dev .pfoot .b", "tr")]),
+    S("s50-run", "st('settings','run')", [(1, "#dev .lst.sec7", "tl"), (2, "#dev .pbody", "tl"), (3, "#dev .pfoot .when", "tl"), (4, "#dev .pfoot .b", "tr"), (5, "#dev .whys", "tl")]),
     S("s50-loc", "st('settings','loc')", [(1, "#dev .pfoot .when", "tl")], clip="#dev .pane", pad=0),
     S("s50-notify", "st('settings','notify')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
     S("s50-screen", "st('settings','screen')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),

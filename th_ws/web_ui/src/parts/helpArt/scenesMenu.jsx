@@ -174,7 +174,15 @@ export const MENU = {
   ),
 
   // ---- 設定 ----
-  settingSave: () => <><Card x={180} y={26} w={202} h={148} rx={8} /><Slider y={70} from={220} to={320} /><Slider y={130} from={330} to={250} /><Gear x={88} y={100} k={1.5} /><A c="s3"><Good x={130} y={58} /></A></>,
+  // 下の段は「変えた理由」の選択肢（1 つ選ぶと反転する。D164）
+  settingSave: () => (
+    <>
+      <Card x={180} y={26} w={202} h={148} rx={8} /><Slider y={60} from={220} to={320} /><Slider y={100} from={330} to={250} />
+      {[194, 256, 318].map((x) => <rect key={x} x={x} y={132} width="50" height="28" rx="14" fill={PAPER} stroke={INK} strokeWidth="3" />)}
+      <A c="s2"><rect x={256} y={132} width="50" height="28" rx="14" fill={SEL} stroke={INK} strokeWidth="3" /></A>
+      <Gear x={88} y={100} k={1.5} /><A c="s3"><Good x={130} y={58} /></A>
+    </>
+  ),
   settingsBack: () => <><Card x={24} y={40} w={148} h={120} /><Gear x={98} y={100} k={1.4} /><A c="s1"><Arrow x={184} y={100} w={44} /></A><A c="s2"><Tiles x={240} y={40} /></A></>,
   speedLevels: () => (
     <>

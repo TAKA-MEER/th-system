@@ -185,6 +185,8 @@ export const S01_TILE_SUB = {
   maint: '始業点検・校正',
 }
 export const S01_TILE_AUTO = '自律測定'
+// D165: 測定機能と通信できない間、「自律測定」の名前の下に出す（Spec-webui.md §3.2）。
+export const S01_TILE_AUTO_NO_LINK = '測定機能とつながっていません'
 export const S01_TILE_SETTINGS = '設定'
 export const S01_BACK = '戻る'
 export const S01_CONNECT = '接続確認'
