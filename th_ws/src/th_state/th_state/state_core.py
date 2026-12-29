@@ -107,6 +107,10 @@ REPLAY_MODE: str = "REPLAY"
 # T-TEACH-01 受理時の route_id を保持する）。
 TEACH_MODES = frozenset({"TEACH_FOLLOW", "TEACH_MANUAL"})
 
+# D162（SM-3.1.2-012・-015・-165）: 教示（手動）だけの扱い（記録の用意を待って
+# PAUSE から始める・手を離したら PAUSE）の参照点。
+TEACH_MANUAL_MODE: str = "TEACH_MANUAL"
+
 # DetailedDesign-state.md §4-1-1 末尾・§2 validate()⑥docstring — PAUSE を持たないモード。
 # PREP は 2026-09-10 に追加したが 2026-10-06 に除外（Spec-modes.md §3.0-② 追記。
 # RETURN（自動帰還）だけ PAUSE を持つ。地図作成＝常時ジョグの部分は prep_states で保つ）。
@@ -181,10 +185,16 @@ def is_manual_run(mode: str, state: str) -> bool:
     return mode == MANUAL_MODE and state == "RUN"
 
 
+def is_lease_run(mode: str, state: str) -> bool:
+    """リース満了で PAUSE に落とす走行状態か。手動走行の RUN（SM-3.1.2-011）と
+    教示（手動）の REC（D162・SM-3.1.2-165）。どちらもスティックを倒している間だけ。"""
+    return is_manual_run(mode, state) or (mode == TEACH_MANUAL_MODE and state == "REC")
+
+
 def manual_run_jog_lease_expired(mode: str, state: str, jog_active: bool,
                                  now_ms: int, last_jog_ms: Optional[int],
                                  jog_lease_ms: int) -> bool:
-    """MANUAL/RUN でリースが満了したか（SM-3.1.2-011・#43）。
+    """MANUAL/RUN・TEACH_MANUAL/REC でリースが満了したか（SM-3.1.2-011・-165・#43）。
 
     境界は既存のジョグ介入のリース満了と同じで `>= jog_lease_ms`。
     `jog_active` の間は呼び出し側の既存経路（C-01／C-02）が扱うので、ここでは流さない
@@ -192,7 +202,7 @@ def manual_run_jog_lease_expired(mode: str, state: str, jog_active: bool,
     """
     if jog_active or last_jog_ms is None:
         return False
-    return is_manual_run(mode, state) and now_ms - last_jog_ms >= jog_lease_ms
+    return is_lease_run(mode, state) and now_ms - last_jog_ms >= jog_lease_ms
 
 
 # 2026-10-22（SM-3.1.1-11・-14）— 押下前が BLOCKED／ALIGN のときも、走行中と同じく
@@ -444,6 +454,11 @@ class Context:
     # （確認できていないものを「空いている」と扱わない）。
     measure_free_forward_m: float = 0.0
     measure_free_backward_m: float = 0.0
+    # D162: 教示（手動）の記録の用意（地図のまっさら化など）が終わるまで True
+    # （SM-3.1.2-012）。この間はスティックを受け付けない。
+    teach_preparing: bool = False
+    # D162: 教示（手動）で一度も REC に入っていない（保存する経路が無い）。
+    teach_not_started: bool = False
     arg: Dict[str, Any] = field(default_factory=dict)
 
 

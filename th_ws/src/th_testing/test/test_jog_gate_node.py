@@ -172,6 +172,7 @@ class TestJogGateNode(unittest.TestCase):
         self._state = SystemState()
         self._state.mode = 'IDLE'
         self._state.state = 'NONE'
+        self._state.record_preparing = False
 
         # 探索（discovery）が済むまで待つ。ここで待たないと最初の数通が
         # 誰にも届かず、以降の判定が「送っていないから出ない」と区別できない。
@@ -291,6 +292,28 @@ class TestJogGateNode(unittest.TestCase):
         self.assertTrue(
             self._manual,
             'REC に戻したのに /cmd_vel_manual に 1 通も出ていない（#45）')
+
+    # ════════════════════════════════════════════════════════
+    # D162: 教示（手動）の記録の用意中（record_preparing）は通さない
+    # ════════════════════════════════════════════════════════
+    def test_teach_record_preparing_stops_jog(self):
+        raw = self._twist(0.5, 0.3)
+        self._state.mode = 'TEACH_MANUAL'
+        self._state.state = 'PAUSE'
+        self._state.record_preparing = True
+        self._pump(0.5, raw=raw)
+        self._manual.clear()
+        self._pump(1.0, raw=raw)
+        self.assertEqual(
+            len(self._manual), 0,
+            f'記録の用意中なのに /cmd_vel_manual に {len(self._manual)} 通出ている'
+            '（用意の前に機体が動くと経路に残らない。SM-3.1.2-012）')
+
+        self._state.record_preparing = False
+        self._pump(0.3, raw=raw)
+        self._manual.clear()
+        self._pump(0.8, raw=raw)
+        self.assertTrue(self._manual, '用意ができても /cmd_vel_manual に出ない')
 
     # ════════════════════════════════════════════════════════
     # W-07: 通す場面では比率に上限を掛けて転送する

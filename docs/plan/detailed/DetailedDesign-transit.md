@@ -330,8 +330,19 @@ QoS は reliable・depth 1。画面は `/follow/path` だけを描く（odom 姿
 | --- | --- |
 | sub | `/system/state` / `/odometry/filtered` / `/map` / `/esp32/imu_data` |
 | pub | `/route/status` / `/system/event` |
-| 記録する状態 | `REC` のみ（`PAUSE` 中は記録しない＝一時停止は経路に残らない） |
+| 記録する状態 | `REC`。教示（手動）は `REC` を抜けてから止まりきるまでも（下の表）。それ以外の `PAUSE` 中は記録しない |
 | 記録するもの | §3.3 |
+
+**教示（手動）の始まりと終わり**（`SM-3.1.2-012`・`-015`・`-165`。D162。教示（追従）には働かない）
+
+| 項目 | 内容 |
+| --- | --- |
+| 用意 | `start_record`（`prep_seq` つき）で地図の作り直しを待って記録を開き、`evt.record_ready` を出す（倒すまで 2 Hz で出し直す）。待つ間は `points=0`。待つ間に破棄されたら開かない |
+| 始点 | 最初の `resume_record` の時点の姿勢（それまでに手で押した分は入れない） |
+| 止まりきるまで | `TEACH_MANUAL` の `REC` から `PAUSE`・`SAVING`・`FINISH` へ抜けたら点を足し続ける。`/odom` の速度（車輪の実測）が `teach_stop_linear_mps`・`teach_stop_angular_rps` 未満のまま `teach_stop_settle_ms` 続くか、`teach_stop_tail_max_ms` で終える。`REC` に戻ればそのまま記録を続ける。非常停止・手押しへ抜けた分は足さない（今までどおり） |
+| 終端 | 区間の終わりに、最後の点から `sample_min_dist_m` の半分以上離れていれば止まった所を足す |
+| 保存 | 区間が終わってから書き出す（倒したまま「保存」でも、止まるまでの分が入る） |
+| 経過時間 | `REC` の間だけ（止まりきるまでの区間は数えない） |
 
 ### 3.3 記録される 3 つ
 

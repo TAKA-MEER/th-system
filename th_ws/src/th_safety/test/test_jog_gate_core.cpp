@@ -216,6 +216,17 @@ TEST(JogGateCore, TeachExcludedStatesBlocked) {
   }
 }
 
+// ── D162: 教示（手動）の記録の用意中は通さない ─────────────────
+TEST(JogGateCore, RecordPreparingBlocked) {
+  Attributes a = real_attributes();
+  const JogGateParams p = params(1.5);
+
+  JogGateStateView st = fresh_state("TEACH_MANUAL", "PAUSE");
+  EXPECT_TRUE(jog_passes(st, a, p));
+  st.record_preparing = true;
+  EXPECT_FALSE(jog_passes(st, a, p));
+}
+
 // ── #45: 除外表に無い組は今までどおり通す ─────────────────────
 TEST(JogGateCore, TeachPassThroughStatesPass) {
   Attributes a = real_attributes();

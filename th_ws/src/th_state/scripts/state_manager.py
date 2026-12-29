@@ -43,8 +43,9 @@ from th_state.depth_link_core import DepthLink
 from th_state.onsite_context import derive_person_ctx, derive_pin_kinds
 from th_state.state_core import (AT_HOME_MODE, AT_PANEL_MODE, AUTO_MEASURE_MODE, BOOT_MODE, CALIB_MODE, CARRY_MODE, ESTOP_MODE, IDLE_MODE,
                                    OPCHECK_MODE, PREP_MODE, Context, Decision, Effect,
-                                   ONSITE_NAV_MODES, REPLAY_MODE, StateCore, TEACH_MODES, is_autonomous_driving, is_driving,
-                                   is_manual_run, manual_run_jog_lease_expired)
+                                   ONSITE_NAV_MODES, REPLAY_MODE, StateCore, TEACH_MANUAL_MODE,
+                                   TEACH_MODES, is_autonomous_driving, is_driving,
+                                   is_lease_run, manual_run_jog_lease_expired)
 # brief-tracker-default-off §3.1: モード名の集合・判定は tracker_policy.py に
 # 集約して import する（このファイルにモード名リテラルを書かない。N-1）。
 from th_state.estop_release_fault import effective_fault_on_ui_release
@@ -398,6 +399,12 @@ class StateManager(Node):
         # 1b-7 SG-B3: TEACH で最後に選んだ経路（T-TEACH-01 の受理でラッチ。
         # ask_save／ask_save_if_unsaved に route_id として補完する）。
         self._teach_route = {}
+        # D162（SM-3.1.2-012）: 教示（手動）の記録の用意中（route_recorder の
+        # evt.record_ready を待つ）と、一度でも REC に入ったか。prep_seq は
+        # どの start_record への返事かを見分ける通番。
+        self._teach_preparing = False
+        self._teach_prep_seq = 0
+        self._teach_started = False
         # SM-3.1.2-164: 行き先の入れ替え・引き直しの通番と、最後に増やした時刻。
         self._goal_seq = 0
         self._goal_seq_ms = None
@@ -671,6 +678,8 @@ class StateManager(Node):
             # 1b-11 SG-B14: 経路を積んでおり、かつその経路に地図があるときだけ
             # 真（T-REPLAY-08 の map_update ガードの材料。条件の選び方は報告参照）。
             map_update_available=bool(self._route_loaded and self._route_has_map),
+            teach_preparing=self._teach_preparing,
+            teach_not_started=(self.mode == TEACH_MANUAL_MODE and not self._teach_started),
             now_ms=self._now_ms(),
             recoverable_fault_types=self._recoverable_fault_types(),
             estop_from_ui=self._estop_from_ui,
@@ -796,6 +805,21 @@ class StateManager(Node):
                     if e.name in ("change_goal", "replan") else e
                     for e in decision.effects))
 
+        # D162（SM-3.1.2-012）: 教示（手動）の経路選択。記録の用意が終わるまで
+        # スティックを受け付けない。start_record に通番を添え、route_recorder が
+        # 同じ通番の evt.record_ready を返す。
+        if (decision.accepted and event == "ui.route_select"
+                and decision.to_mode == TEACH_MANUAL_MODE):
+            self._teach_preparing = True
+            self._teach_started = False
+            self._teach_prep_seq += 1
+            decision = _dc_replace(
+                decision,
+                effects=tuple(
+                    _dc_replace(e, args={**(e.args or {}), "prep_seq": self._teach_prep_seq})
+                    if e.name == "start_record" else e
+                    for e in decision.effects))
+
         self._apply_effects(decision.effects, requester)
 
         self._last_reject_reason = "" if decision.accepted else decision.reject_reason_key
@@ -813,6 +837,13 @@ class StateManager(Node):
                        and _old_state == "ADJUST")
         _now_adjust = (self.mode in (AUTO_MEASURE_MODE, AT_PANEL_MODE, AT_HOME_MODE)
                        and self.state == "ADJUST")
+        # D162: 教示（手動）で一度でも REC に入ったら「保存する経路がある」。
+        # 教示を抜けたら（非常停止・手押しは戻るので除く）用意中の扱いを捨てる。
+        if self.mode == TEACH_MANUAL_MODE and self.state == "REC":
+            self._teach_started = True
+        if self.mode not in TEACH_MODES and self.mode not in (ESTOP_MODE, CARRY_MODE):
+            self._teach_preparing = False
+
         # 2026-12-15: 教示の保存中（書き出し中）の入り・出。SAVING→SAVING_EXIT は
         # 保存中のままなので計り直さない。モード名リテラルは書かない（N-1）。
         _save_states = ("SAVING", "SAVING_EXIT")
@@ -1229,6 +1260,13 @@ class StateManager(Node):
                 f"(source={msg.source_node}) が来た。名前空間の分離により無視する（§11-7）")
             return
         arg = self._parse_arg_json(msg.arg_json)
+        # D162: 教示（手動）の記録の用意ができた（遷移表には流さない）。通番が
+        # 違うもの（前の教示への返事）は捨てる。非常停止中に届いても受ける。
+        if msg.event == "evt.record_ready":
+            if self._teach_preparing and arg.get("prep_seq") == self._teach_prep_seq:
+                self._teach_preparing = False
+                self._publish_state()
+            return
         # SM-3.1.2-164: 前の行き先の塞がれた／空いたが、入れ替えのあとに届いた
         # ものは捨てる（新しい移動を止めない）。通番の無いもの（0 扱い）は入れ替えを
         # まだ受け取っていない venue_navigator。期限は venue 側の起動し直しで
@@ -1610,15 +1648,17 @@ class StateManager(Node):
                 # リースが切れたのに遷移で下ろされなかったときは、ここで下ろす。
                 if self._jog_active:
                     self._eff_set_jog({'on': False}, "")
-        elif is_manual_run(self.mode, self.state):
-            # #43（SM-3.1.2-011）: MANUAL/RUN では jog_active が立たないため、
-            # 上の介入側の経路だけでは満了が一度も出なかった。MANUAL/RUN に限って
+        elif is_lease_run(self.mode, self.state):
+            # #43（SM-3.1.2-011）・D162（-165）: MANUAL/RUN と TEACH_MANUAL/REC では
+            # jog_active が立たないため、上の介入側の経路だけでは満了が出ない。
+            # この 2 つに限って
             # リース値を読み、未設定の起動構成を他モードで落とさない。
             if manual_run_jog_lease_expired(
                     self.mode, self.state, self._jog_active, now,
                     self._last_jog_ms,
                     self.get_parameter('jog_lease_ms').value):
-                # RUN の間だけ流し、T-MANUAL-02 で PAUSE へ移す。jog_active は立てない。
+                # 走行状態の間だけ流し、T-MANUAL-02／T-TEACH-02L で PAUSE へ移す。
+                # jog_active は立てない。
                 self._process("sys.jog_lease_expired", {}, "")
 
         # 8-g P3（§6.4）: ADJUST の締め切り。measure_adjuster が落ちても
@@ -1705,6 +1745,7 @@ class StateManager(Node):
         msg.map_update = self._flags["map_update"]
         msg.unsaved = list(self._unsaved)
         msg.pause_reason = self._pause_reason
+        msg.record_preparing = self._teach_preparing and self.mode == TEACH_MANUAL_MODE
         # 8-g P5c（§6.6）: 測定機能の上限は /measure/command_state と同じ値
         msg.measure_v_cap_mps = self._measure_v_cap_mps
         msg.measure_w_cap_radps = self._measure_w_cap_radps

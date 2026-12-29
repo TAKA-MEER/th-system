@@ -41,7 +41,10 @@ def _teach_jog_reject_pairs():
         rows = yaml.safe_load(f)
     pairs = set()
     for row in rows:
-        if not row.get("reject"):
+        # D162: 記録の用意中の拒否（-03MX）は状態でなく
+        # /system/state.record_preparing で塞ぐ（gtest RecordPreparingBlocked と
+        # test_teach_lease_node.py が縛る）。状態の組の表には入れない。
+        if not row.get("reject") or row.get("guard") == "teach_preparing":
             continue
         if "ui.jog.hold" not in _as_list(row.get("event")):
             continue

@@ -42,3 +42,7 @@ float32 measure_v_cap_mps
 float32 measure_w_cap_radps
 float32 measure_a_cap_mps2
 float32 measure_alpha_cap_radps2
+# D162（SM-3.1.2-012）: 教示（手動）の記録の用意（地図のまっさら化など）が終わる
+# までの間だけ true。この間はスティックを受け付けない（jog_gate が指令を通さない）。
+# 末尾に追加（既存フィールドの順序は変えない）
+bool record_preparing

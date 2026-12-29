@@ -40,7 +40,7 @@ from th_system_msgs.msg import StateEffect, StateEvent, SystemState, RouteStatus
 from th_system_msgs.srv import UiTrigger
 
 
-JOG_LEASE_MS = 300
+JOG_LEASE_MS = 600_000   # REC の間に満了させない（満了は test_teach_lease_node.py）
 LINK_WAIT_TIMEOUT_MS = 60_000
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
@@ -60,6 +60,8 @@ def generate_test_description():
             'link_wait_timeout_ms': LINK_WAIT_TIMEOUT_MS,
             'ui_active_window_s': UI_ACTIVE_WINDOW_S,
             'screen_stale_ms': SCREEN_STALE_MS,
+            # 止まりきるまで待つぶん保存が SAVING に残る（D162）。締め切りは生成 yaml の代わり。
+            'teach_save_timeout_ms': 60_000,
         }],
         output='screen',
     )
@@ -143,7 +145,8 @@ class TestTeachFinishNode(unittest.TestCase):
     # ── ヘルパー ──────────────────────────────────────────
     # True の間は、待つ間も止まったままの /odom を流す（odom が途切れると
     # 記録が途切れとして凍結され、一時停止などの操作を受け付けなくなる）。
-    _hold_still = False
+    # D162: 保存は車輪の実測で止まりきるのを待つので、実機と同じく /odom を流し続ける。
+    _hold_still = True
 
     def _spin(self, duration: float = 0.2):
         deadline = time.time() + duration
@@ -206,11 +209,24 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
         res = self._trigger('ui.route_select', {'new': True, 'id': route_id})
         assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
-        assert self._wait_state('TEACH_MANUAL', 'REC')
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._tilt()
         self._feed_odom(20)
         points = self._latest_points()
         assert points >= 5, f'記録中に点が増えない: {points}'
         return points
+
+    def _tilt(self, mode: str = 'TEACH_MANUAL'):
+        """教示（手動）は PAUSE で始まる（D162・SM-3.1.2-012）。用意ができるのを
+        待ってスティックを倒し、REC にする。"""
+        deadline = time.time() + 30.0
+        while time.time() < deadline:
+            res = self._trigger('ui.jog.hold')
+            if res.accepted:
+                break
+            assert res.reject_reason_key == 'teach_preparing', res.reject_reason_key
+            self._spin(0.2)
+        assert self._wait_state(mode, 'REC'), 'スティックで REC に入らない'
 
     def _finish_waits(self):
         """「終了」で IDLE へ移らず FINISH で止まり、W-4 を出す effect が出ること。"""
@@ -235,7 +251,11 @@ class TestTeachFinishNode(unittest.TestCase):
         rid = ROUTE_IDS[0]
         points = self._to_recording(rid)
         self._finish_waits()
-        # 待っている間は記録を積まない（止めたまま保持）。
+        # 待っている間は記録を積まない（止めたまま保持）。止まりきるまでの区間
+        #（D162・SM-3.1.2-165）が終わってから動かす。
+        for _ in range(20):
+            self.pub_odom.publish(_odom_msg(self._x))
+            self._spin(0.05)
         self._feed_odom(10)
         assert self._latest_points() == points, 'FINISH 中に点が増えた'
         assert not os.path.exists(self._route_json(rid)), 'まだ保存していないのに .json がある'
@@ -275,7 +295,6 @@ class TestTeachFinishNode(unittest.TestCase):
     def test_d_elapsed_counts_only_recording(self):
         """#54: elapsed_sec は REC の間だけ進む（PAUSE・FINISH では止まり、
         再開で続きから数え、新しい記録は 0 から）。壁時計の経過を載せると赤くなる。"""
-        self._hold_still = True
         self._to_recording(ROUTE_IDS[3])
         e1 = self._latest_elapsed()
         assert e1 > 0.3, f'REC 中なのに経過時間が進んでいない: {e1}'
@@ -337,7 +356,8 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
         res = self._trigger('ui.route_select', {'new': True, 'id': ROUTE_IDS[4]})
         assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
-        assert self._wait_state('TEACH_MANUAL', 'REC')
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._tilt()
         e_new = self._latest_elapsed()
         assert e_new < 1.0, f'新しい記録が 0 からでない: {e_new}'
         # 破棄して IDLE へ戻す（次の試験・後片付け）。

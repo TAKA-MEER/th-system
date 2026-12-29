@@ -298,7 +298,7 @@ def derive_limits(screens, now_ms, p):
 
 | ファイル | フィールド | 備考 |
 | --- | --- | --- |
-| **`SystemState.msg`** | `Header header` / `string mode` / `string state` / `string prev_mode` / `string prev_state` / `string zone`（`IN`/`OUT`/`NA`） / `bool jog_active` / `bool estop_ui` / `bool estop_hw` / `bool estop_from_ui`（UI ボタン起因の ESTOP か。重大フォルト起因と区別。`SM-3.1.1-11`。`demo-teach-replay` で追加） / `bool tracker_enabled` / `bool auto_brake` / `bool working` / `bool map_update` / `string[] unsaved` / `builtin_interfaces/Time since` / `string last_event` / `string last_reject_reason` / `string speed_limit`（registry のパラメータ名 or `stop`） / `string pause_reason`（`""` / `fault` / `jog` / `presence_lost`。`PAUSE` に入った理由。`PAUSE` を抜けたら `""`。1b-1 SG-A12） / `bool leash_present`（リードデバイスの存在。`evt.leash_present/absent` でラッチ。1b-11 SG-B13） / `float32 measure_v_cap_mps` / `float32 measure_w_cap_radps` / `float32 measure_a_cap_mps2` / `float32 measure_alpha_cap_radps2`（測定機能の速度・加速度の上限。0 は指定なし。8-g P5c・末尾に追加） | **状態の唯一の発行元。**`prev_*` は `ESTOP` / `CARRY` の復帰先ラッチ。`speed_limit` は**画面由来（§4.1 の `derive_limits()`）とモード由来（`attributes.yaml`。`AT_PANEL` × `jog_active` の `v_jog_panel` 特例を含む）を `state_manager` が合成した結果**を運ぶ（**末尾に追加**。`N-13`で新設・`N-15`でモード由来との合成に拡張。`WP-MSG-01` の `M3` は既存 msg への変更を `severity` 1 件に限定しているが、`FaultStatus.msg` への `Header` 追加（`WP-SAFE-01`）と同種の例外——消費者（`obstacle_limiter`）が実在し、追加しないと `WP-SAFE-03` が成立しない） |
+| **`SystemState.msg`** | `Header header` / `string mode` / `string state` / `string prev_mode` / `string prev_state` / `string zone`（`IN`/`OUT`/`NA`） / `bool jog_active` / `bool estop_ui` / `bool estop_hw` / `bool estop_from_ui`（UI ボタン起因の ESTOP か。重大フォルト起因と区別。`SM-3.1.1-11`。`demo-teach-replay` で追加） / `bool tracker_enabled` / `bool auto_brake` / `bool working` / `bool map_update` / `string[] unsaved` / `builtin_interfaces/Time since` / `string last_event` / `string last_reject_reason` / `string speed_limit`（registry のパラメータ名 or `stop`） / `string pause_reason`（`""` / `fault` / `jog` / `presence_lost`。`PAUSE` に入った理由。`PAUSE` を抜けたら `""`。1b-1 SG-A12） / `bool leash_present`（リードデバイスの存在。`evt.leash_present/absent` でラッチ。1b-11 SG-B13） / `float32 measure_v_cap_mps` / `float32 measure_w_cap_radps` / `float32 measure_a_cap_mps2` / `float32 measure_alpha_cap_radps2`（測定機能の速度・加速度の上限。0 は指定なし。8-g P5c・末尾に追加） / `bool record_preparing`（教示（手動）の記録の用意中。この間 `jog_gate` は指令を通さない。`SM-3.1.2-012`・末尾に追加） | **状態の唯一の発行元。**`prev_*` は `ESTOP` / `CARRY` の復帰先ラッチ。`speed_limit` は**画面由来（§4.1 の `derive_limits()`）とモード由来（`attributes.yaml`。`AT_PANEL` × `jog_active` の `v_jog_panel` 特例を含む）を `state_manager` が合成した結果**を運ぶ（**末尾に追加**。`N-13`で新設・`N-15`でモード由来との合成に拡張。`WP-MSG-01` の `M3` は既存 msg への変更を `severity` 1 件に限定しているが、`FaultStatus.msg` への `Header` 追加（`WP-SAFE-01`）と同種の例外——消費者（`obstacle_limiter`）が実在し、追加しないと `WP-SAFE-03` が成立しない） |
 | **`StateEvent.msg`** | `Header header` / `string event`（`evt.*` のみ） / `string source_node` / `string arg_json` | 挙動ノード → `th_state` |
 | **`StateEffect.msg`** | `Header header` / `string name`（effect 名） / `string dest`（宛先ノード名。不明なら `unknown`） / `string args_json` | `th_state` → 挙動ノード（`route_recorder` / `replay_runner` 等）。`state_core` の effect を外へ配送する。**`demo-teach-replay` で新設** |
 | **`ActiveScreen.msg`** | `Header header` / `string screen_id` / `string client_id` / `bool interacting` / **`builtin_interfaces/Time last_input`** | UI → `th_state`。**`header.stamp` は 2 Hz の定期発行時刻であって「最後の操作時刻」ではない。**`last_input` が無いと、画面を開いているだけの端末が永久に「使用中」になる |
@@ -714,6 +714,9 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | `sample_period_ms` | ms | (b)。教示の記録周期（`route_recorder`。W-03） |
 | `sample_min_dist_m` | m | (b)。教示の記録間隔（距離。W-03） |
 | `sample_min_yaw_rad` | rad | (b)。教示の記録間隔（角度。W-03） |
+| **`teach_stop_tail_max_ms`** | ms | (b)。教示（手動）で `REC` を抜けてから点を足し続ける区間の上限（`SM-3.1.2-165`。止まらない・実測が届かないとき）。`consumers: [route_recorder]` |
+| **`teach_stop_settle_ms`** | ms | (b)。`/odom` の実測が止まりのままこの時間続いたら区間を終える |
+| **`teach_stop_linear_mps`** ／ **`teach_stop_angular_rps`** | m/s ／ rad/s | (b)。これ未満を止まりとみなす |
 | `status_period_ms` | ms | (b)。`route_recorder` / `replay_runner` の状態配信周期（W-03） |
 | `autosave_period_ms` | ms | (b)。教示の自動保存間隔（W-03） |
 | `preview_max_points` | — | (b)。教示プレビューの最大点数（W-03） |
@@ -878,6 +881,7 @@ safety_monitor ──► /safety/fault_lock (lock 254) ────────�
 | **`evt.adjust_done`** | **`measure_adjuster`**（`ADJUST` の動きが終わった。`arg_json` に `command_id`。8-g P3。§6.4） |
 | **`evt.adjust_failed`** | **`measure_adjuster`**（進まないと分かったとき。`arg_json` に `command_id`・`reason`。8-g P3。§6.4） |
 | **`sys.adjust_timeout`** | **`state_manager`**（`ADJUST` が `adjust_timeout_ms` を超えたときにタイマで生成。8-g P3。§6.4） |
+| **`evt.record_ready`** | `route_recorder`（教示（手動）の記録の用意ができた。`arg_json` は `{"prep_seq"}`。倒すまで 2 Hz で出し直す。**遷移表には流さず** `state_manager` が `record_preparing` を下ろす。`SM-3.1.2-012`） |
 | `evt.record_broken` | `route_recorder`（記録の連続性が切れた → `IDLE` へ） |
 | **`evt.route_saved`** ／ **`evt.route_saved_no_map`** ／ **`evt.route_save_failed`** | `route_recorder`（教示の保存の書き出しの結果。`_no_map` は経路は保存できたが地図の画像が揃わない。`_failed` は `arg_json` に `reason`。`SAVING*` の間は出し直す） |
 | **`sys.teach_save_timeout`** | `state_manager`（`SAVING*` が `teach_save_timeout_ms` を超えたときにタイマで生成） |

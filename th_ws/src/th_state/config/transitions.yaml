@@ -1154,6 +1154,8 @@
   effects: []
   spec_ref: SM-3.1.2-011
   override_common: false
+# D162（SM-3.1.2-012）: 教示（手動）は記録の用意をして PAUSE で待ち、最初に
+# スティックを倒したとき（-03M）に REC に入る。
 - id: T-TEACH-01
   layer: 10
   mode: TEACH_MANUAL
@@ -1161,7 +1163,7 @@
   event: ui.route_select
   guard: route_arg_valid
   to_mode: '='
-  to_state: REC
+  to_state: PAUSE
   effects:
   - name: start_record
     args:
@@ -1209,6 +1211,18 @@
   to_state: PAUSE
   effects: []
   spec_ref: SM-3.1.2-013
+# D162（SM-3.1.2-165）: 教示（手動）は手を離したら（通信が途絶えたら）一時停止。
+# 手動走行（SM-3.1.2-011）と同じ。終点は確定しない。
+- id: T-TEACH-02L
+  layer: 10
+  mode: TEACH_MANUAL
+  state: REC
+  event: sys.jog_lease_expired
+  guard: null
+  to_mode: '='
+  to_state: PAUSE
+  effects: []
+  spec_ref: SM-3.1.2-165
 # T-TEACH-03X: 見失い等で対象なしのまま「再開する」は拒否（-03 より先）。
 - id: T-TEACH-03X
   layer: 10
@@ -1238,6 +1252,21 @@
   - name: resume_record
     args: {}
   spec_ref: SM-3.1.2-014
+# T-TEACH-03MX: 記録の用意が終わる前のスティックは拒否（-03M より先）。機体は
+# 動かさない（jog_gate も /system/state.record_preparing で塞ぐ）。
+- id: T-TEACH-03MX
+  layer: 10
+  mode: TEACH_MANUAL
+  state: PAUSE
+  event: ui.jog.hold
+  guard: teach_preparing
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-015
+  override_common: true
+  reject: true
+  reject_reason_key: teach_preparing
 - id: T-TEACH-03M
   layer: 10
   mode: TEACH_MANUAL
@@ -1253,6 +1282,19 @@
     args: {}
   spec_ref: SM-3.1.2-015
   override_common: true
+# T-TEACH-04X: 教示（手動）で一度も倒していないときの「保存」は拒否（-04 より先）。
+- id: T-TEACH-04X
+  layer: 10
+  mode: TEACH_MANUAL
+  state: PAUSE
+  event: ui.save
+  guard: teach_not_started
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-016
+  reject: true
+  reject_reason_key: teach_not_started
 - id: T-TEACH-04
   layer: 10
   mode:
@@ -1373,6 +1415,19 @@
     args: {}
   spec_ref: SM-3.1.1-10
   override_common: true
+# T-TEACH-08X: 一度も倒していないときの「保存して終了」も拒否（-08 より先）。
+- id: T-TEACH-08X
+  layer: 10
+  mode: TEACH_MANUAL
+  state: FINISH
+  event: ui.save
+  guard: teach_not_started
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-153
+  reject: true
+  reject_reason_key: teach_not_started
 - id: T-TEACH-08
   layer: 10
   mode:

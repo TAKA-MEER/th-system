@@ -1594,9 +1594,9 @@ def test_teach_finish_estop_resume_goes_pause(state_core_bundle, mode):
 @pytest.mark.rule("T-TEACH-01F")
 def test_teach_route_select_requires_target_for_follow(state_core_bundle):
     core = state_core_bundle[0]
-    # TEACH_MANUAL は従来どおり対象なしでも REC（T-TEACH-01）。
+    # TEACH_MANUAL は対象なしで受け、最初に倒すまで PAUSE（T-TEACH-01・SM-3.1.2-012）。
     d = core.step("TEACH_MANUAL", "ROUTE_SEL", "ui.route_select", _mk_ctx(arg={"new": True}))
-    assert d.accepted is True and d.rule_id == "T-TEACH-01" and d.to_state == "REC"
+    assert d.accepted is True and d.rule_id == "T-TEACH-01" and d.to_state == "PAUSE"
     # TEACH_FOLLOW は対象ありのときだけ REC（T-TEACH-01F、ROUTE_SEL／CONFIRM から）。
     for state in ("ROUTE_SEL", "CONFIRM"):
         d = core.step("TEACH_FOLLOW", state, "ui.route_select",
@@ -1891,3 +1891,28 @@ def test_prep_return_home_allowed_with_map(state_core_bundle):
                   _mk_ctx(pin_kinds=("HOME",), venue_unloaded=False))
     assert d.accepted is True
     assert (d.to_mode, d.to_state) == ("PREP", "RETURN")
+
+
+# ============================================================
+# D162: 教示（手動）の用意の間・倒す前の拒否とリース満了（SM-3.1.2-012・-015・-165）。
+# ============================================================
+@pytest.mark.rule("T-TEACH-02L")
+@pytest.mark.rule("T-TEACH-03MX")
+@pytest.mark.rule("T-TEACH-04X")
+@pytest.mark.rule("T-TEACH-08X")
+def test_teach_manual_lease_and_preparing_rules(state_core_bundle):
+    core = state_core_bundle[0]
+    d = core.step("TEACH_MANUAL", "REC", "sys.jog_lease_expired", _mk_ctx())
+    assert (d.accepted, d.to_state, d.rule_id) == (True, "PAUSE", "T-TEACH-02L")
+    assert core.step("TEACH_FOLLOW", "REC", "sys.jog_lease_expired",
+                     _mk_ctx()).accepted is False
+
+    d = core.step("TEACH_MANUAL", "PAUSE", "ui.jog.hold", _mk_ctx(teach_preparing=True))
+    assert (d.accepted, d.reject_reason_key) == (False, "teach_preparing")
+    d = core.step("TEACH_MANUAL", "PAUSE", "ui.jog.hold", _mk_ctx())
+    assert (d.accepted, d.to_state) == (True, "REC")
+
+    for state, rule in (("PAUSE", "T-TEACH-04X"), ("FINISH", "T-TEACH-08X")):
+        d = core.step("TEACH_MANUAL", state, "ui.save", _mk_ctx(teach_not_started=True))
+        assert (d.accepted, d.reject_reason_key, d.rule_id) == (False, "teach_not_started", rule)
+        assert core.step("TEACH_MANUAL", state, "ui.save", _mk_ctx()).accepted is True

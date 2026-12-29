@@ -70,6 +70,7 @@ def generate_test_description():
             'link_wait_timeout_ms': 120_000,
             'screen_stale_ms': 120_000,
             'teach_save_timeout_ms': SAVE_TIMEOUT_MS,
+            'jog_lease_ms': 600_000,   # REC の間に満了させない
         }],
         output='screen')
     return launch.LaunchDescription([
@@ -128,6 +129,15 @@ class TestTeachSaveTimeoutNode(unittest.TestCase):
                 return True
         return False
 
+    def _start_record_args(self, n0):
+        end = time.time() + 5.0
+        while time.time() < end:
+            self._spin(0.05)
+            for e in self._effects[n0:]:
+                if e.name == 'start_record':
+                    return json.loads(e.args_json)
+        self.fail('start_record の effect が届かない')
+
     def _to_rec(self, rid):
         self._spin(1.0)
         if not self._states or self._states[-1].mode == 'INIT':
@@ -149,7 +159,18 @@ class TestTeachSaveTimeoutNode(unittest.TestCase):
         assert self._wait('IDLE', 'NONE'), self._cur()
         assert self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'}).accepted
         assert self._wait('TEACH_MANUAL', 'ROUTE_SEL')
+        n = len(self._effects)
         assert self._trigger('ui.route_select', {'new': True, 'id': rid}).accepted
+        assert self._wait('TEACH_MANUAL', 'PAUSE')
+        # route_recorder は起動しないので「記録の用意ができた」を試験が返す（D162）。
+        args = self._start_record_args(n)
+        ev = StateEvent()
+        ev.event = 'evt.record_ready'
+        ev.source_node = 'test'
+        ev.arg_json = json.dumps({'prep_seq': args['prep_seq']})
+        self.pub_event.publish(ev)
+        self._spin(0.5)
+        assert self._trigger('ui.jog.hold').accepted
         assert self._wait('TEACH_MANUAL', 'REC')
 
     def test_a_saving_times_out_to_pause_with_guide(self):

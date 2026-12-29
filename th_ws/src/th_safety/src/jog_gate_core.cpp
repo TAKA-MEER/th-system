@@ -42,6 +42,12 @@ bool jog_passes(const JogGateStateView& st, const Attributes& attrs,
   if (st.mode == "SUMMON" && st.state == "WAIT_CLEAR") {
     return false;
   }
+  // 除外: 教示（手動）の記録の用意中（D162・SM-3.1.2-012）。用意の前に機体が
+  // 動くと経路に残らない区間ができる（obstacle_limiter の速度上限「停止」は
+  // 旋回を止めないので、ここで指令そのものを通さない）。
+  if (st.record_preparing) {
+    return false;
+  }
   // 除外表（TEACH_* の保存待ち・保存済み・終了確認待ち。#45）:
   // 状態機械は ui.jog.hold を拒否するが、速度指令は /cmd_vel_manual_raw から
   // 直接ここへ来るため、機体側でも塞ぐ。塞ぐときは従来どおり沈黙する（J-1）。

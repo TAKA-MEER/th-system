@@ -1160,6 +1160,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_teach_save_wait_node
     test/test_teach_save_wait_node.py
     TIMEOUT 240)
+  # D162: 教示（手動）の手を離したら一時停止・止まりきるまでの記録・用意の間の拒否。
+  # state_manager＋route_recorder＋replay_runner と車輪の代役。rclpy 要＝ホスト除外
+  ament_add_pytest_test(test_teach_lease_node
+    test/test_teach_lease_node.py
+    TIMEOUT 240)
   # 2026-12-15（WP-TRANSIT-04）: 教示（追従）TEACH_FOLLOW の一連の流れ。
   # 本物の state_manager＋follow_runner＋route_recorder＋twist_mux＋
   # obstacle_limiter と /map_session/open の代役（reset の遅延）・TF。

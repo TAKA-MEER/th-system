@@ -59,7 +59,7 @@ def _points_to_path(points, frame_id='odom', stamp=None):
 
 from th_planning.odom_source import pick_odom_source
 from th_planning.route_record_core import (
-    RecordingClock, RouteRecorderCore, RouteRecordParams, autosave_path,
+    RecordingClock, RouteRecorderCore, RouteRecordParams, StopTail, autosave_path,
     _safe_id, decimate_polyline, finalize_route_file, finalized_path,
     plan_route_delete,
     list_finalized_route_files, next_generation, owns_route_status, polyline_length,
@@ -142,6 +142,12 @@ class RouteRecorder(Node):
         #   （手押し・TF の飛び。registry 暫定値 0.5）。
         self.declare_parameter('route_gap_timeout_ms', 3000)
         self.declare_parameter('route_jump_m', 0.5)
+        # D162（SM-3.1.2-165）: 教示（手動）で REC を抜けた後、止まりきるまで点を
+        # 足す区間（registry.yaml 駆動。既定値は起動単体のフォールバック）。
+        self.declare_parameter('teach_stop_tail_max_ms', 3000)
+        self.declare_parameter('teach_stop_settle_ms', 300)
+        self.declare_parameter('teach_stop_linear_mps', 0.02)
+        self.declare_parameter('teach_stop_angular_rps', 0.05)
         self._routes_dir = self.get_parameter('routes_dir').value
         sample_ms = self.get_parameter('sample_period_ms').value
         status_ms = self.get_parameter('status_period_ms').value
@@ -203,6 +209,20 @@ class RouteRecorder(Node):
         self._broken = False
         self._odom_resync = False
 
+        # D162: 教示（手動）の記録か（start_record に prep_seq があるか）、
+        # まだ一度も倒していないか、止まりきるまで記録する区間。
+        self._manual_prep_seq: "int | None" = None
+        self._awaiting_first_rec = False
+        self._tail = StopTail(
+            int(self.get_parameter('teach_stop_tail_max_ms').value),
+            int(self.get_parameter('teach_stop_settle_ms').value),
+            float(self.get_parameter('teach_stop_linear_mps').value),
+            float(self.get_parameter('teach_stop_angular_rps').value),
+            self._odom_stale_ms)
+        # start_record は地図の作り直しを待つ。その間に破棄・次の開始が来たら
+        # 通番が進み、古い方は記録を開かない。
+        self._start_gen = 0
+
         # 2026-12-15（SM-3.1.2-151〜-155）: 保存の書き出し中フラグと最後の結果。
         # finalize_route は地図の保存で最長 30 秒ほどかかる。その間 _saving を立て、
         # 点の追加・破棄・二重の保存・.wip の自動保存・連続性切れの判定を止め、
@@ -211,6 +231,9 @@ class RouteRecorder(Node):
         # 非常停止中に終わった場合の保険）。_save_lock は _saving と add_pose を
         # 原子的にするための短いロック（書き出し自体はロックの外）。
         self._saving = False
+        # 書き出し中（点の追加を止める）。_saving は保存の受け付けから立つが、
+        # 止まりきるまでは点を足し続ける（D162）。
+        self._writing = False
         self._save_lock = threading.Lock()
         self._last_save_result: "tuple[str, dict] | None" = None
 
@@ -514,12 +537,10 @@ class RouteRecorder(Node):
     def _on_effect(self, msg: StateEffect):
         name = msg.name
         if name == 'start_record':
+            self._start_gen += 1
+            gen = self._start_gen
             self._await_save_done()
-            self._await_map_reset()
             args = json.loads(msg.args_json or '{}')
-            route_id = args.get('route_id') or ''
-            if not route_id:
-                route_id = time.strftime('route_%Y%m%d_%H%M%S')
             if self._recorder is not None:
                 # 1b-7 SG-B1: 前の記録が閉じないまま新しい教示が始まった
                 #（メニューへ抜けて放棄した等）。前の点列は捨てる（.wip は残り、
@@ -527,6 +548,16 @@ class RouteRecorder(Node):
                 self.get_logger().warn(
                     f'記録中のまま新しい教示が始まったため前の記録を捨てる: '
                     f'route_id={self._route_id} ({self._recorder.point_count} 点)')
+                # D162: 用意の間は points=0（画面が「用意中」と分かる）。
+                self._close_recording()
+                self._saved = False
+            self._await_map_reset()
+            if gen != self._start_gen:
+                self.get_logger().info('用意の間に取りやめになったので記録を始めない')
+                return
+            route_id = args.get('route_id') or ''
+            if not route_id:
+                route_id = time.strftime('route_%Y%m%d_%H%M%S')
             self._route_id = route_id
             self._name = args.get('name') or route_id
             params = RouteRecordParams(
@@ -564,14 +595,21 @@ class RouteRecorder(Node):
             self._rec_clock.begin(self._now_ms())
             self.get_logger().info(
                 f'記録開始: route_id={self._route_id} frame={self._frame_id}')
+            self._manual_prep_seq = args.get('prep_seq')
+            self._awaiting_first_rec = self._manual_prep_seq is not None
+            if self._awaiting_first_rec:
+                self._publish_record_ready()
         elif name == 'resume_record':
             if self._recorder is None:
                 self.get_logger().warn('resume_record を受けたが記録中でない（無視）')
                 return
             self._recorder.resume()
+            if self._awaiting_first_rec:
+                self._start_at_first_rec()
         elif name == 'finalize_route':
             self._handle_finalize_route()
         elif name == 'discard_route':
+            self._start_gen += 1   # 用意の途中の start_record も取りやめる
             # 1b-7 SG-B3: W-4「いいえ」（破棄）。開いている記録をファイルに書かず
             # 捨てる。同名の既存 .json（あれば）・.prev には触らない。途中経過
             # .wip は消す（捨てた記録の残骸を残さない）。
@@ -610,6 +648,8 @@ class RouteRecorder(Node):
                 self.get_logger().warn('finalize_route を受けたが記録中でない')
                 result = ('evt.route_save_failed', {'reason': 'no_record'})
             else:
+                self._await_stop_tail()
+                self._writing = True
                 try:
                     # WS-9H: 旧版退避(.prev)・原子的書き込み・途中経過(.wip)の後始末を
                     # finalize_route_file が一括で担う（EXCEPTION-LEDGER W-04 を CLOSED に）。
@@ -645,11 +685,62 @@ class RouteRecorder(Node):
             if result is None:   # 想定外（BaseException）でも FSM を待たせない
                 result = ('evt.route_save_failed', {'reason': 'internal_error'})
             self._last_save_result = result
+            self._writing = False
             self._saving = False
         # 教示系のモードにいるときだけ出す（IDLE の W-4「保存」や ESTOP 中は FSM に行が無く
         # 拒否の理由が残るだけ。ESTOP 中に終わった分は _status_timer の出し直しが届ける）。
         if owns_route_status(self._mode, recorder=True):
             self._publish_save_result(*result)
+
+    # ── 教示（手動）の始まりと終わり（D162） ──────────────────
+    def _publish_record_ready(self):
+        """記録の用意ができた（state_manager がスティックを受け付け始める）。"""
+        msg = StateEvent()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.event = 'evt.record_ready'
+        msg.source_node = 'route_recorder'
+        msg.arg_json = json.dumps({'prep_seq': self._manual_prep_seq})
+        self._pub_event.publish(msg)
+
+    def _start_at_first_rec(self):
+        """最初にスティックを倒した所を経路の始点にする（SM-3.1.2-012・-015）。
+
+        用意ができてから倒すまでに手で押して動かした分は経路に入れない。
+        記録の座標系は start_record で決めたまま変えない。
+        """
+        self._awaiting_first_rec = False
+        pose = self._record_frame_pose()
+        if pose is None:
+            return
+        with self._save_lock:
+            if self._recorder is None or self._broken:
+                return
+            self._recorder.start(*pose)
+            self._last_pose = pose
+            self._last_pose_ms = self._now_ms()
+
+    def _record_frame_pose(self):
+        """記録フレームの現在姿勢（無ければ None）。"""
+        if self._frame_id == self._map_frame:
+            return self._map_pose()
+        # WS-9D: EKF 出力が新鮮ならそれ、古ければ生 odom にフォールバック。
+        return self._odom_pose()
+
+    def _await_stop_tail(self):
+        """教示（手動）の保存は、止まりきるまで記録してから書き出す（D162）。
+
+        倒したまま「保存」を押すと、状態の通知より effect が先に届くことが
+        あるのでここでも区間を始める。区間はサンプルタイマが終わらせる。
+        """
+        if (self._manual_prep_seq is None or self._awaiting_first_rec
+                or self._broken):
+            return
+        with self._save_lock:
+            if (self._mode, self._state) == ('TEACH_MANUAL', 'REC'):
+                self._tail.begin(self._now_ms())
+        deadline = time.monotonic() + self._tail.max_ms / 1000.0 + 1.0
+        while self._tail.active and time.monotonic() < deadline:
+            time.sleep(0.05)
 
     def _publish_save_result(self, event: str, arg: dict):
         msg = StateEvent()
@@ -676,8 +767,21 @@ class RouteRecorder(Node):
             # WP-TRANSIT-04: 「向く」をやめて TEACH_FOLLOW/CONFIRM から経路選択に
             # 戻っただけでは地図を作り直さない（戻るたびにまっさらな地図にしない）。
             and not (self._mode == 'TEACH_FOLLOW' and self._state == 'CONFIRM'))
-        self._mode = msg.mode
-        self._state = msg.state
+        # D162: 教示（手動）の REC を抜けたら、止まりきるまで記録する。
+        # REC に戻ったら区間は要らない（そのまま記録が続く）。状態と区間は
+        # まとめて書き換える（_await_stop_tail が食い違いを読まないように）。
+        with self._save_lock:
+            was_manual_rec = (self._mode, self._state) == ('TEACH_MANUAL', 'REC')
+            self._mode = msg.mode
+            self._state = msg.state
+            if msg.mode != 'TEACH_MANUAL':
+                # 非常停止・手押しの間の扱いは今までどおり（積まない）。
+                self._tail.cancel()
+            elif msg.state == 'REC':
+                if not self._saving:
+                    self._tail.cancel()
+            elif was_manual_rec and self._recorder is not None and not self._broken:
+                self._tail.begin(self._now_ms())
         # #54: 数えるのは教示系の REC の間だけ（PAUSE・FINISH・保存中・
         # 非常停止などは止まる）。effect と状態のどちらが先でも数える。
         self._rec_clock.set_counting(
@@ -849,6 +953,9 @@ class RouteRecorder(Node):
         戻って続きから記録する）。
         """
         self._recorder = None
+        self._manual_prep_seq = None
+        self._awaiting_first_rec = False
+        self._tail.cancel()
         self._rec_clock.close(self._now_ms())
         self._broken = False
         self._reset_autosave_state()
@@ -870,7 +977,12 @@ class RouteRecorder(Node):
     def _on_odom(self, msg: Odometry):
         p = msg.pose.pose.position
         self._pose = (p.x, p.y, _yaw_from_quat(msg.pose.pose.orientation))
-        self._raw_sample = (self._pose, self._now_ms())
+        now_ms = self._now_ms()
+        self._raw_sample = (self._pose, now_ms)
+        # D162: 止まったかは車輪の実測（/odom の速度）で判断する。
+        with self._save_lock:
+            self._tail.on_speed(msg.twist.twist.linear.x,
+                                msg.twist.twist.angular.z, now_ms)
 
     def _on_odom_filtered(self, msg: Odometry):
         p = msg.pose.pose.position
@@ -910,25 +1022,26 @@ class RouteRecorder(Node):
 
     def _sample_timer(self):
         # 記録が開いている間は FSM の状態によらず連続性を見る（ESTOP・手押し・
-        # PAUSE 中の移動も掴む）。点の追加は REC の間だけ（PAUSE 中は積まない）。
-        if self._recorder is None or self._saving:
+        # PAUSE 中の移動も掴む）。点の追加は REC の間と、教示（手動）で REC を
+        # 抜けてから止まりきるまで（D162）。
+        if self._recorder is None or self._writing:
             return   # 書き出し中は点の追加も連続性の判定も止める
         # 記録フレームに合わせて pose を取る。map フレーム記録中に TF が
         # 一時的に切れたらそのサンプルは飛ばす（フレームを混ぜない）。
-        if self._frame_id == self._map_frame:
-            pose = self._map_pose()
-        else:
-            # WS-9D: EKF 出力が新鮮ならそれ、古ければ生 odom にフォールバック。
-            pose = self._odom_pose()
+        pose = self._record_frame_pose()
         self._update_continuity(pose, self._now_ms())
         # 1b-7 SG-B18: 連続性が切れたら点の追加を凍結する（切れ目以降の点を
         # 混ぜない。切れ目までの点列は保存・破棄の判断に残す）。
-        if pose is None or self._state != 'REC' or self._broken:
-            return
         with self._save_lock:
-            if self._saving or self._recorder is None:
+            if self._writing or self._recorder is None:
                 return
-            self._recorder.add_pose(*pose)
+            if self._broken:
+                self._tail.cancel()
+                return
+            if pose is not None and (self._state == 'REC' or self._tail.active):
+                self._recorder.add_pose(*pose)
+            if self._tail.poll(self._now_ms()) and pose is not None:
+                self._recorder.add_end(*pose)
 
     def _update_continuity(self, pose, now_ms):
         """自己位置の連続性を更新し、切れたら evt.record_broken を出す（SG-B18）。
@@ -1046,6 +1159,10 @@ class RouteRecorder(Node):
         if (self._broken and self._recorder is not None and not self._saving
                 and owns_route_status(self._mode, recorder=True)):
             self._publish_record_broken()
+        # D162: 用意ができた知らせは、倒すまで出し直す（取りこぼし対策）。
+        if (self._awaiting_first_rec and self._recorder is not None
+                and self._mode == 'TEACH_MANUAL' and self._state == 'PAUSE'):
+            self._publish_record_ready()
         # 保存の結果の出し直し（SM-3.1.2-151〜-155）。FSM が SAVING／SAVING_EXIT の間だけ。
         # 書き出し中は出さない。取りこぼしや、非常停止・手押しの間に終わった分を、
         # 戻ってきた SAVING* で届ける。

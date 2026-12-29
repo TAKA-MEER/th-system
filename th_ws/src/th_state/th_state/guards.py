@@ -562,6 +562,14 @@ def _target_confident(mode, state, ctx) -> bool:
     return ctx.target_selected and ctx.target_confident
 
 
+def _teach_preparing(mode, state, ctx) -> bool:
+    return ctx.teach_preparing
+
+
+def _teach_not_started(mode, state, ctx) -> bool:
+    return ctx.teach_not_started
+
+
 def _route_arg_valid(mode, state, ctx) -> bool:
     if ctx.arg.get("new") is True:
         return True
@@ -688,6 +696,8 @@ GUARDS: Dict[str, Callable] = {
     "target_not_selected": _target_not_selected,
     "target_confident": _target_confident,
     "route_arg_valid": _route_arg_valid,
+    "teach_preparing": _teach_preparing,
+    "teach_not_started": _teach_not_started,
     "route_exists": _route_exists,
     "enter_replay_no_route": _enter_replay_no_route,
     "route_loaded": _route_loaded,
@@ -736,7 +746,7 @@ GUARDS: Dict[str, Callable] = {
     "depth_loss_stops_mode": _depth_loss_stops_mode,
 }
 
-assert len(GUARDS) == 85, len(GUARDS)
+assert len(GUARDS) == 87, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

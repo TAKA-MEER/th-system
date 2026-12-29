@@ -86,6 +86,7 @@ public:
                 state_.stamp_sec = now().seconds();
                 state_.mode = msg->mode;
                 state_.state = msg->state;
+                state_.record_preparing = msg->record_preparing;
             });
 
         // 入力駆動。/cmd_vel_manual_raw を受けたときだけ判定して、通すとき
@@ -123,6 +124,7 @@ private:
         st.received = state_.received;
         st.mode = state_.mode;
         st.state = state_.state;
+        st.record_preparing = state_.record_preparing;
         st.state_age_sec = state_.received
             ? (now().seconds() - state_.stamp_sec) : 0.0;
 
@@ -156,6 +158,7 @@ private:
         double stamp_sec = 0.0;
         std::string mode;
         std::string state;
+        bool record_preparing = false;
     } state_;
 
     // ── Publishers / Subscribers ──────────────────────────
