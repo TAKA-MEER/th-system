@@ -19,6 +19,10 @@ route_recorder は use_map_frame=True にして /map_session/open を用意し�
 入口の地図の作り直しが「接続できない」で 2 秒かかる分が、記録の用意の時間になる
 （記録は odom の座標系になる）。
 
+用意の途中の取りやめと取り違えも見る: 用意の途中で破棄した start_record は記録を
+開かない。前の教示の通番の evt.record_ready では用意中が解けない。非常停止中に
+届いた正しい通番の返事は受ける。
+
 rclpy 要＝ホスト除外（CLAUDE.md の ROS 試験一覧に載せる）。
 """
 import json
@@ -40,9 +44,10 @@ from geometry_msgs.msg import Quaternion, Twist
 from nav_msgs.msg import Odometry
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
                        QoSReliabilityPolicy)
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 
-from th_system_msgs.msg import (RouteList, RouteStatus, StateEvent, SystemState)
+from th_system_msgs.msg import (RouteList, RouteStatus, StateEffect, StateEvent,
+                                SystemState)
 from th_system_msgs.srv import UiTrigger
 
 _ROUTES_DIR = tempfile.mkdtemp(prefix='teach_lease_routes_')
@@ -124,6 +129,11 @@ class TestTeachLeaseNode(unittest.TestCase):
                                       self._catalogs.append, _LATCHED)
         self.node.create_subscription(Twist, '/cmd_vel_behavior', self._on_cmd, 10)
         self.pub_event = self.node.create_publisher(StateEvent, '/system/event', 10)
+        self._events = []
+        self._effects = []
+        self.node.create_subscription(StateEvent, '/system/event', self._events.append, 50)
+        self.node.create_subscription(StateEffect, '/system/effect', self._effects.append, 50)
+        self.pub_estop = self.node.create_publisher(Bool, '/safety/estop_ui', 10)
         self.pub_odom = self.node.create_publisher(Odometry, '/odom', 10)
         self.pub_jog = self.node.create_publisher(String, '/ui/jog_lease', 10)
         self.node.create_timer(0.05, self._tick)
@@ -234,6 +244,41 @@ class TestTeachLeaseNode(unittest.TestCase):
         self._wait_until(lambda: self._v == 0.0, 6.0, '停止')
         self._spin(0.8)
 
+    # ── 用意の通番 ──
+    def _prep_seqs(self):
+        """start_record に添えられた通番（出た順）。"""
+        return [json.loads(e.args_json)['prep_seq'] for e in self._effects
+                if e.name == 'start_record']
+
+    def _ready_seqs(self):
+        """/system/event に出た evt.record_ready の通番。"""
+        return [json.loads(e.arg_json)['prep_seq'] for e in self._events
+                if e.event == 'evt.record_ready']
+
+    def _publish_ready(self, seq):
+        ev = StateEvent()
+        ev.event = 'evt.record_ready'
+        ev.source_node = 'test'
+        ev.arg_json = json.dumps({'prep_seq': seq})
+        self.pub_event.publish(ev)
+
+    def _discard_while_preparing(self):
+        """用意の途中で破棄する。待っていた start_record は記録を開かない。"""
+        assert self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'}).accepted
+        assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
+        assert self._trigger('ui.route_select',
+                             {'new': True, 'id': _ROUTE_ID + '_discarded'}).accepted
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        assert self._trigger('ui.finish').accepted
+        assert self._wait_state('TEACH_MANUAL', 'FINISH')
+        self.assertTrue(self._states[-1].record_preparing, '試験の前提: まだ用意中')
+        assert self._trigger('ui.discard').accepted
+        assert self._wait_state('IDLE', 'NONE')
+        self._spin(4.0)   # 地図の作り直し（2 秒）が終わるまで
+        self.assertEqual(len(self._prep_seqs()), 1)
+        self.assertNotIn(self._prep_seqs()[0], self._ready_seqs(),
+                         '破棄した教示の記録を開いた')
+
     # ── 本体 ──────────────────────────────────────────────
     def test_teach_by_stick(self):
         self._spin(1.0)
@@ -243,6 +288,8 @@ class TestTeachLeaseNode(unittest.TestCase):
         ev.source_node = 'test'
         self.pub_event.publish(ev)
         assert self._wait_state('IDLE', 'NONE')
+
+        self._discard_while_preparing()
 
         # ── 1. 用意の間と、倒す前 ──────────────────────
         assert self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'}).accepted
@@ -255,6 +302,29 @@ class TestTeachLeaseNode(unittest.TestCase):
         self.assertFalse(res.accepted, '用意の前のスティックを受けた')
         self.assertEqual(res.reject_reason_key, 'teach_preparing')
         self.assertEqual(self._cur(), ('TEACH_MANUAL', 'PAUSE'))
+
+        # 前の教示への返事（通番違い）では用意中が解けない
+        old_seq, seq = self._prep_seqs()
+        self.assertNotEqual(old_seq, seq)
+        self._publish_ready(old_seq)
+        self._spin(0.3)
+        self.assertTrue(self._states[-1].record_preparing, '通番違いの返事で用意中が解けた')
+        self.assertNotIn(seq, self._ready_seqs(), '試験の前提: 本物の返事はまだ')
+
+        # 本物の返事が非常停止中に届いても受ける。戻った最初の状態で用意中が解けている
+        #（route_recorder の出し直しを待たない）。
+        self.pub_estop.publish(Bool(data=True))
+        assert self._wait_state('ESTOP', 'NONE'), '非常停止に入らない'
+        self._wait_until(lambda: seq in self._ready_seqs(), 15.0, '非常停止中の用意の返事')
+        self._spin(0.5)
+        self.pub_estop.publish(Bool(data=False))
+        self._spin(0.5)
+        mark = len(self._states)
+        res = self._trigger('ui.resume_yes')
+        self.assertTrue(res.accepted, res.reject_reason_key)
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        first = next(m for m in self._states[mark:] if m.mode == 'TEACH_MANUAL')
+        self.assertFalse(first.record_preparing, '非常停止中に届いた返事を捨てた')
 
         self._wait_until(lambda: not self._states[-1].record_preparing, 30.0, '用意の完了')
         st = self._status()
