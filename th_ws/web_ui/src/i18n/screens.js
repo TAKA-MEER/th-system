@@ -951,8 +951,7 @@ export const S50_PRESET_NOTE =
   + '低速≦中速≦高速でなければ保存できません（高速の上限は 100%）。'
 // いつ効くかは横の印（「次の起動から」など。P6）が言うので、ボタンは「保存」だけ（モックアップ）
 export const S50_PRESET_SAVE = '保存'
-export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
-export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
+export const S50_REASON_LABEL = '変えた理由'
 // 速度の段の割合の下に添える（D131）。速さが求められないときは % だけ
 export const S50_PRESET_PERCENT = (pct, mps) => (mps == null ? `${pct} %` : `${pct} %（手動走行で約 ${mps} m/s）`)
 export const S50_PRESET_NEXT_PREFIX = '次の起動から'

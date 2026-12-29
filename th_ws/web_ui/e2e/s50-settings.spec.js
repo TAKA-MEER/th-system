@@ -145,20 +145,26 @@ test('速度プリセット区画は効き値と次回反映の差を出し、�
   await expect(page.getByTestId('s50-preset-pending')).toContainText('次の起動から 中速')
   await expect(page.getByTestId('s50-preset-pending')).not.toContainText('speed_preset_mid')
 
-  // 理由なしでは送らない。
-  await page.getByTestId('s50-save-run').click()
-  await expect(page.getByTestId('s50-status-preset')).toContainText('理由')
-  expect(await paramsSetCalls(page)).toHaveLength(0)
-
-  await page.getByTestId('s50-preset-reason').fill('現場で低速を詰める')
+  // D164: 選ばなくても保存でき、理由は「選択なし」で届く。
   await page.getByLabel(/中速/).fill('0.65')
   await page.getByLabel(/中速/).press('Tab')
   await page.getByTestId('s50-save-run').click()
+  await expect.poll(async () => (await paramsSetCalls(page)).length).toBeGreaterThan(0)
   const calls = await paramsSetCalls(page)
-  expect(calls.length).toBeGreaterThan(0)
   expect(calls[0].setBy).toBe('web_ui')
-  expect(calls[0].reason).toBe('現場で低速を詰める')
+  expect(calls[0].reason).toBe('選択なし')
   expect(calls[0].values).toEqual({ speed_preset_mid: 0.65 })
+
+  // 選択肢を選ぶと、その語が理由として届く。
+  await page.getByLabel(/中速/).fill('0.7')
+  await page.getByLabel(/中速/).press('Tab')
+  await page.getByTestId('s50-run-reason-fit').click()
+  await page.getByTestId('s50-save-run').click()
+  await expect.poll(async () => (await paramsSetCalls(page)).length).toBeGreaterThan(1)
+  const second = (await paramsSetCalls(page))[1]
+  expect(second.setBy).toBe('web_ui')
+  expect(second.reason).toBe('現場に合わせた')
+  expect(second.values).toEqual({ speed_preset_mid: 0.7 })
 })
 
 // 既往の不具合: pending（0.45）がある状態で effective（0.55）へ戻して保存すると、
@@ -180,7 +186,7 @@ test('pending がある状態で effective の値へ戻すと /params/set がそ
 
   await page.getByLabel(/中速/).fill('0.55')
   await page.getByLabel(/中速/).press('Tab')
-  await page.getByTestId('s50-preset-reason').fill('0.45 にした保存を取り消す')
+  await page.getByTestId('s50-run-reason-reverted').click()
   await page.getByTestId('s50-save-run').click()
   const calls = await paramsSetCalls(page)
   expect(calls.some((c) => c.values?.speed_preset_mid === 0.55 && Object.keys(c.values).length === 1),
@@ -253,7 +259,7 @@ test('カメラの開く先区画は http(s) だけ /params/set で保存でき�
   expect(await paramsSetCalls(page)).toHaveLength(0)
 
   await page.getByTestId('s50-camera-url').fill('http://192.168.5.10/cam')
-  await page.getByTestId('s50-camera-reason').fill('DHCP が変わった')
+  await page.getByTestId('s50-link-reason-addr').click()
   await expect(page.getByTestId('s50-save-camera')).toBeEnabled()
   await page.getByTestId('s50-save-camera').click()
   const calls = await paramsSetCalls(page)
@@ -302,14 +308,14 @@ test('保存済みで未反映の自動ブレーキ・カメラを、いま効�
   await page.getByTestId('s01-open-settings').click()
   await expect(page.getByTestId('s50-brake-outdoor')).toHaveValue('on')
   await page.getByTestId('s50-brake-outdoor').selectOption('off')
-  await page.getByTestId('s50-preset-reason').fill('元に戻す')
+  await page.getByTestId('s50-run-reason-reverted').click()
   await page.getByTestId('s50-save-run').click()
   await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values))
     .toEqual([{ auto_brake_default_outdoor: 'off' }])
 
   await page.getByTestId('s50-sec-link').click()
   await page.getByTestId('s50-camera-url').fill('http://192.168.5.129/')
-  await page.getByTestId('s50-camera-reason').fill('元に戻す')
+  await page.getByTestId('s50-link-reason-addr').click()
   await page.getByTestId('s50-save-camera').click()
   await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values).at(-1))
     .toEqual({ camera_ui_url: 'http://192.168.5.129/' })

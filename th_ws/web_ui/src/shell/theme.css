@@ -631,6 +631,9 @@ table.lst td.r{text-align:right}
   padding:8px 9px;font:inherit;font-variant-numeric:tabular-nums;width:100%;
 }
 .s50-field input:disabled{opacity:.45}
+/* D164: 変えた理由の選択肢。折り返して並べる（見た目は仮） */
+.s50-reasons{display:flex;flex-wrap:wrap;gap:5px}
+.s50-reasons .btn{min-height:40px;min-width:0;padding:4px 10px}
 
 /* ---------- operation bar (screen-local: finish / tabs / status pill) ----------
    DetailedDesign-webui.md §4: fixed top-left of the body, "finish" lives
