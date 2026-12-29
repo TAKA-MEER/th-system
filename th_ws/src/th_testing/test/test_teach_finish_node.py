@@ -40,7 +40,7 @@ from th_system_msgs.msg import StateEffect, StateEvent, SystemState, RouteStatus
 from th_system_msgs.srv import UiTrigger
 
 
-JOG_LEASE_MS = 300
+JOG_LEASE_MS = 600_000   # REC の間に満了させない（満了は test_teach_lease_node.py）
 LINK_WAIT_TIMEOUT_MS = 60_000
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
@@ -206,11 +206,24 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
         res = self._trigger('ui.route_select', {'new': True, 'id': route_id})
         assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
-        assert self._wait_state('TEACH_MANUAL', 'REC')
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._tilt()
         self._feed_odom(20)
         points = self._latest_points()
         assert points >= 5, f'記録中に点が増えない: {points}'
         return points
+
+    def _tilt(self, mode: str = 'TEACH_MANUAL'):
+        """教示（手動）は PAUSE で始まる（D162・SM-3.1.2-012）。用意ができるのを
+        待ってスティックを倒し、REC にする。"""
+        deadline = time.time() + 30.0
+        while time.time() < deadline:
+            res = self._trigger('ui.jog.hold')
+            if res.accepted:
+                break
+            assert res.reject_reason_key == 'teach_preparing', res.reject_reason_key
+            self._spin(0.2)
+        assert self._wait_state(mode, 'REC'), 'スティックで REC に入らない'
 
     def _finish_waits(self):
         """「終了」で IDLE へ移らず FINISH で止まり、W-4 を出す effect が出ること。"""
@@ -235,7 +248,11 @@ class TestTeachFinishNode(unittest.TestCase):
         rid = ROUTE_IDS[0]
         points = self._to_recording(rid)
         self._finish_waits()
-        # 待っている間は記録を積まない（止めたまま保持）。
+        # 待っている間は記録を積まない（止めたまま保持）。止まりきるまでの区間
+        #（D162・SM-3.1.2-165）が終わってから動かす。
+        for _ in range(20):
+            self.pub_odom.publish(_odom_msg(self._x))
+            self._spin(0.05)
         self._feed_odom(10)
         assert self._latest_points() == points, 'FINISH 中に点が増えた'
         assert not os.path.exists(self._route_json(rid)), 'まだ保存していないのに .json がある'
@@ -337,7 +354,8 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
         res = self._trigger('ui.route_select', {'new': True, 'id': ROUTE_IDS[4]})
         assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
-        assert self._wait_state('TEACH_MANUAL', 'REC')
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._tilt()
         e_new = self._latest_elapsed()
         assert e_new < 1.0, f'新しい記録が 0 からでない: {e_new}'
         # 破棄して IDLE へ戻す（次の試験・後片付け）。

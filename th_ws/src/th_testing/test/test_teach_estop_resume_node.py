@@ -33,7 +33,7 @@ from th_system_msgs.msg import StateEffect, StateEvent, SystemState, RouteStatus
 from th_system_msgs.srv import UiTrigger
 
 
-JOG_LEASE_MS = 300
+JOG_LEASE_MS = 600_000   # REC の間に満了させない（満了は test_teach_lease_node.py）
 LINK_WAIT_TIMEOUT_MS = 60_000
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
@@ -146,6 +146,18 @@ class TestTeachEstopResumeNode(unittest.TestCase):
         rclpy.spin_until_future_complete(self.node, future, timeout_sec=3.0)
         return future.result()
 
+    def _tilt(self, mode: str = 'TEACH_MANUAL'):
+        """教示（手動）は PAUSE で始まる（D162・SM-3.1.2-012）。用意ができるのを
+        待ってスティックを倒し、REC にする。"""
+        deadline = time.time() + 30.0
+        while time.time() < deadline:
+            res = self._trigger('ui.jog.hold')
+            if res.accepted:
+                break
+            assert res.reject_reason_key == 'teach_preparing', res.reject_reason_key
+            self._spin(0.2)
+        assert self._wait_state(mode, 'REC'), 'スティックで REC に入らない'
+
     def _publish_event(self, event: str):
         msg = StateEvent()
         msg.event = event
@@ -191,7 +203,8 @@ class TestTeachEstopResumeNode(unittest.TestCase):
         assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
         res = self._trigger('ui.route_select', {'new': True, 'id': ROUTE_ID})
         assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
-        assert self._wait_state('TEACH_MANUAL', 'REC')
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._tilt()
 
         # 走らせて点を積む（記録中の証拠）。
         self._feed_odom(20)

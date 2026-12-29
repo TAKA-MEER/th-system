@@ -1474,6 +1474,42 @@
   spec_ref: "DetailedDesign-names.md §7.3 / DetailedDesign-measure.md §6.4"
   note: "ADJUST の締め切り（8-g P3）。3.5 rad の旋回を向き合わせの速さ（下限 0.40 rad/s）で回すと約 9 秒かかるため、それを十分に超える 20 秒にした（measure_adjuster が落ちても ADJUST に閉じ込められない。詳細設計 §6.4）"
 
+- name: teach_stop_angular_rps
+  unit: rad/s
+  class: b
+  status: given
+  value: 0.05
+  consumers: [route_recorder]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-modes.md SM-3.1.2-165"
+  note: "教示（手動）で REC を抜けた後、止まったとみなす旋回の速さ（/odom の実測）。暫定値（スピーカーの「動いている」と同じ）"
+
+- name: teach_stop_linear_mps
+  unit: m/s
+  class: b
+  status: given
+  value: 0.02
+  consumers: [route_recorder]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-modes.md SM-3.1.2-165"
+  note: "同じく並進の速さ。暫定値"
+
+- name: teach_stop_settle_ms
+  unit: ms
+  class: b
+  status: given
+  value: 300
+  consumers: [route_recorder]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-modes.md SM-3.1.2-165"
+  note: "止まりの実測がこの間続いたら、記録を足す区間を終える。暫定値"
+
+- name: teach_stop_tail_max_ms
+  unit: ms
+  class: b
+  status: given
+  value: 3000
+  consumers: [route_recorder]
+  spec_ref: "DetailedDesign-names.md §7.3 / Spec-modes.md SM-3.1.2-165"
+  note: "止まらない・実測が届かないときの区間の上限（SM-3.1.2-165）。teach_save_timeout_ms より十分短くする。暫定値"
+
 - name: teach_save_timeout_ms
   unit: ms
   class: b

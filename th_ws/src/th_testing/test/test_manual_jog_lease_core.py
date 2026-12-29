@@ -35,11 +35,17 @@ def test_manual_run_before_boundary_does_not_expire():
     ("IDLE", "NONE"),
     ("FOLLOW", "RUN"),
     ("REPLAY", "RUN"),
-    ("TEACH_MANUAL", "REC"),
+    ("TEACH_MANUAL", "PAUSE"),
+    ("TEACH_FOLLOW", "REC"),
     ("ESTOP", "NONE"),
 ])
 def test_other_mode_or_state_does_not_expire(mode, state):
     assert _expired(mode=mode, state=state) is False
+
+
+def test_teach_manual_rec_expires():
+    # D162・SM-3.1.2-165: 教示（手動）の REC も手を離したら一時停止。
+    assert _expired(mode="TEACH_MANUAL", state="REC") is True
 
 
 def test_jog_active_is_not_double_reported():

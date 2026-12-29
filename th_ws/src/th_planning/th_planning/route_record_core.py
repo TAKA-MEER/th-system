@@ -453,6 +453,63 @@ class RecordingClock:
 
 
 # ──────────────────────────────────────────────────────────────────
+# 手を離した後、止まりきるまで記録する区間（D162・SM-3.1.2-165）
+# ──────────────────────────────────────────────────────────────────
+class StopTail:
+    """REC を抜けた後も点を足し続ける区間の終わりを決める。時刻は引数。
+
+    - 車輪の実測（オドメトリの速度）が止まりのまま settle_ms 続いたら終わる。
+      途中で stale_ms より長く途切れたら数え直す。
+    - 止まらない・実測が届かないときは max_ms で終わる。
+    """
+
+    def __init__(self, max_ms: int, settle_ms: int, linear_eps: float,
+                 angular_eps: float, stale_ms: int):
+        self.max_ms = max_ms
+        self.settle_ms = settle_ms
+        self.linear_eps = linear_eps
+        self.angular_eps = angular_eps
+        self.stale_ms = stale_ms
+        self.cancel()
+
+    def begin(self, now_ms: int) -> None:
+        """区間を始める。すでに始まっていれば何もしない（上限を延ばさない）。"""
+        if self.active:
+            return
+        self.active = True
+        self._start_ms = now_ms
+
+    def cancel(self) -> None:
+        self.active = False
+        self._start_ms = 0
+        self._still_since_ms = None
+        self._last_ms = None
+
+    def on_speed(self, linear: float, angular: float, now_ms: int) -> None:
+        if not self.active:
+            return
+        if self._last_ms is not None and now_ms - self._last_ms > self.stale_ms:
+            self._still_since_ms = None
+        self._last_ms = now_ms
+        if abs(linear) >= self.linear_eps or abs(angular) >= self.angular_eps:
+            self._still_since_ms = None
+        elif self._still_since_ms is None:
+            self._still_since_ms = now_ms
+
+    def poll(self, now_ms: int) -> bool:
+        """この呼び出しで区間が終わったら True（以後 active は False）。"""
+        if not self.active:
+            return False
+        stopped = (self._still_since_ms is not None
+                   and now_ms - self._still_since_ms >= self.settle_ms
+                   and now_ms - self._last_ms <= self.stale_ms)
+        if not stopped and now_ms - self._start_ms < self.max_ms:
+            return False
+        self.cancel()
+        return True
+
+
+# ──────────────────────────────────────────────────────────────────
 # 記録状態マシン
 # ──────────────────────────────────────────────────────────────────
 class RouteRecorderCore:
@@ -492,6 +549,20 @@ class RouteRecorderCore:
             self._points.append((x, y, yaw))
             return True
         return False
+
+    def add_end(self, x: float, y: float, yaw: float) -> bool:
+        """止まった所を終端に足す（D162）。間引きの半分より離れていれば足す。
+
+        間引き（sample_min_dist_m）のままだと、離して止まった所と経路の端が
+        最大でその距離だけずれる。
+        """
+        if not self._points:
+            return self.add_pose(x, y, yaw)
+        last_x, last_y, _ = self._points[-1]
+        if math.hypot(x - last_x, y - last_y) < self.params.sample_min_dist_m * 0.5:
+            return False
+        self._points.append((x, y, yaw))
+        return True
 
     @property
     def recorded_m(self) -> float:

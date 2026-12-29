@@ -55,7 +55,10 @@ SPEC_FANOUT = {
     # 2026-12-15 教示の保存の書き出し: T-TEACH-08 は SM-3.1.1-10 から SM-3.1.2-153 へ移した
     # （-10 は 8 行）。-152 は T-TEACH-14／-14X、-153 は -08／-13／-13N／-15、
     # -154 は T-TEACH-16／-17 の各複数行。
-    "SM-3.1.2-152": 2, "SM-3.1.2-153": 4, "SM-3.1.2-154": 2,
+    "SM-3.1.2-152": 2, "SM-3.1.2-153": 5, "SM-3.1.2-154": 2,
+    # D162: -015 = T-TEACH-03M・-03MX（用意中の拒否）、-016 = -04X（未走行の拒否）・
+    # -04。-153 に -08X（未走行の「保存して終了」の拒否）を足して 5 行。
+    "SM-3.1.2-015": 2, "SM-3.1.2-016": 2,
     # WP-TRANSIT-04: -012 = T-TEACH-01（手動）・-01FX（対象なし拒否）・-01F、
     # -014 = -03X（対象なし拒否）・-03、-156 = -20・-21、-157 = -22・-23、
     # -158 = -24・-24P・-25・-26、-159 = -27・-27C・-28。
@@ -222,6 +225,8 @@ _STATIC_GUARD_OVERRIDES = {
     "target_not_selected": {"target_selected": False},
     "target_confident": {"target_selected": True, "target_confident": True},
     "route_arg_valid": {"arg": {"new": True}},
+    "teach_preparing": {"teach_preparing": True},
+    "teach_not_started": {"teach_not_started": True},
     "route_exists": {"route_ids": ("R1",), "arg": {"id": "R1"}},
     "route_loaded": {"route_loaded": True},
     "route_at_end": {"route_at_end": True},
