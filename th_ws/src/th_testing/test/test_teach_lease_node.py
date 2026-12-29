@@ -109,6 +109,7 @@ class TestTeachLeaseNode(unittest.TestCase):
         self._w = 0.0
         self._held = False
         self._released_at = None
+        self._frozen = False        # True の間は指令で動かない（試験が姿勢を置く）
         self._replay_cmd = None     # 再生の指令で動かす間は (v, w)
         self._trace = [(0.0, 0.0)]  # 実際に通った所
         self._last_tick = None
@@ -139,7 +140,9 @@ class TestTeachLeaseNode(unittest.TestCase):
         now = time.monotonic()
         dt = 0.0 if self._last_tick is None else min(now - self._last_tick, 0.1)
         self._last_tick = now
-        if self._replay_cmd is not None:
+        if self._frozen:
+            self._v = self._w = 0.0
+        elif self._replay_cmd is not None:
             self._v, self._w = self._replay_cmd
         elif self._held:
             self._v = SPEED
@@ -283,6 +286,16 @@ class TestTeachLeaseNode(unittest.TestCase):
                 '倒しても REC に入らない'
             self._spin(seconds)
 
+        # 間引き（0.10 m）より短い 0.08 m だけ動いて止まる。止まった所は
+        # 終端として経路に足される（SM-3.1.2-165）。
+        self._frozen = True
+        pulse(0.3)
+        self._pose[0] += 0.08
+        self._spin(0.4)
+        self._rest()
+        self._frozen = False
+        nudged = tuple(self._pose[:2])
+
         pulse(1.2)
         self._release()
         assert self._wait_state('TEACH_MANUAL', 'PAUSE', 3.0), '離しても PAUSE にならない'
@@ -336,6 +349,8 @@ class TestTeachLeaseNode(unittest.TestCase):
                         f'終点が止まった所でない: {pts[-1]} {end}')
         self.assertLess(min(math.dist(p, stopped) for p in pts), 0.06,
                         '離して止まった所が経路に無い（止まりきるまでを残していない）')
+        self.assertLess(min(math.dist(p, nudged) for p in pts), 0.01,
+                        '短く動いて止まった所が経路に足されていない')
         for a, b in zip(pts, pts[1:]):
             d = math.dist(a, b)
             self.assertGreater(d, 0.035, f'重複した点: {a} {b}')
