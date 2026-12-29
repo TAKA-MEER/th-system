@@ -67,7 +67,7 @@ test('S-50: 割合の下に手動走行の実際の速さ（効き値から）�
   await expect(note(page, 'low')).toHaveText('')
   await low.fill('0.4')
   await low.blur()
-  await page.getByTestId('s50-preset-reason').fill('試し')
+  await page.getByTestId('s50-run-reason-testing').click()
   await page.getByTestId('s50-save-run').click()
   await expect.poll(async () => (await paramsSetCalls(page))[0]?.values).toEqual({ speed_preset_low: 0.4 })
 })

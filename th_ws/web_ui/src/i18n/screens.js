@@ -185,6 +185,8 @@ export const S01_TILE_SUB = {
   maint: '始業点検・校正',
 }
 export const S01_TILE_AUTO = '自律測定'
+// D165: 測定機能と通信できない間、「自律測定」の名前の下に出す（Spec-webui.md §3.2）。
+export const S01_TILE_AUTO_NO_LINK = '測定機能とつながっていません'
 export const S01_TILE_SETTINGS = '設定'
 export const S01_BACK = '戻る'
 export const S01_CONNECT = '接続確認'
@@ -923,6 +925,9 @@ export const S50_SAVE_YAML = 'YAML に保存'
 export const S50_SAVING = '保存中…'
 export const S50_SAVED = '保存しました'
 export const S50_SAVE_FAILED = '保存に失敗しました'
+// 速さとブレーキの保存の結果が食い違うとき、どちらの結果かを前に付ける（「保存」の左）。
+export const S50_STATUS_PRESET = '速さ'
+export const S50_STATUS_BRAKE = 'ブレーキ'
 export const S50_LOAD_FAILED = '現在値を取得できませんでした'
 // 一般タブ: 3 セクション見出し
 export const S50_SEC_FOLLOW = '軌跡追従（follow_planner_mapless）'
@@ -951,8 +956,7 @@ export const S50_PRESET_NOTE =
   + '低速≦中速≦高速でなければ保存できません（高速の上限は 100%）。'
 // いつ効くかは横の印（「次の起動から」など。P6）が言うので、ボタンは「保存」だけ（モックアップ）
 export const S50_PRESET_SAVE = '保存'
-export const S50_PRESET_REASON_LABEL = '変えた理由（必須）'
-export const S50_PRESET_REASON_NEED = '変えた理由を入れてください'
+export const S50_REASON_LABEL = '変えた理由'
 // 速度の段の割合の下に添える（D131）。速さが求められないときは % だけ
 export const S50_PRESET_PERCENT = (pct, mps) => (mps == null ? `${pct} %` : `${pct} %（手動走行で約 ${mps} m/s）`)
 export const S50_PRESET_NEXT_PREFIX = '次の起動から'

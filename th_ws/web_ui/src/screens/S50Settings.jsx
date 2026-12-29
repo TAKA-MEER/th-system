@@ -33,6 +33,11 @@ import { readFontScale, applyFontScale } from '../parts/fontScale.js'
 import { readVoiceMaster, applyVoiceMaster } from '../parts/voiceMaster.js'
 import { canPlayTabletSound, tabletSoundSettingChanged, testTabletSound } from '../shell/tabletSound.js'
 import ReasonButton from '../parts/ReasonButton.jsx'
+import ReasonChoices from '../parts/ReasonChoices.jsx'
+import {
+  SETTINGS_REASON_CHOICES, EMPTY_SETTINGS_REASON,
+  toggleSettingsReason, buildSettingsReason,
+} from './settingsReason.js'
 import {
   readStageOrientation, writeStageOrientation,
   ORIENTATION_AUTO, ORIENTATION_LANDSCAPE, ORIENTATION_PORTRAIT,
@@ -45,9 +50,9 @@ import { presetOrderError } from '../ros/presetOrder.js'
 import { manualSpeedMps, PRESET_SPEED_PARAMS } from '../parts/presetSpeed.js'
 import {
   S50_BACK, S50_GUARD,
-  S50_SAVE_YAML, S50_SAVING, S50_SAVED, S50_SAVE_FAILED, S50_LOAD_FAILED,
+  S50_SAVE_YAML, S50_SAVING, S50_SAVED, S50_SAVE_FAILED, S50_STATUS_PRESET, S50_STATUS_BRAKE, S50_LOAD_FAILED,
   S50_SEC_SLAM, S50_SEC_PRESET, S50_PRESET_SAVE,
-  S50_PRESET_REASON_LABEL, S50_PRESET_REASON_NEED, S50_PRESET_NEXT_PREFIX,
+  S50_REASON_LABEL, S50_PRESET_NEXT_PREFIX,
   S50_PRESET_PERCENT,
   S50_SEC_SPEAKER, S50_SPEAKER_ON, S50_SPEAKER_OFF, S50_SPEAKER_VOLUME, S50_SPEAKER_TEST,
   S50_SPEAKER_MANUAL_CHIME,
@@ -211,9 +216,9 @@ const WHEN = {
   dev: S50_WHEN_NOW,
 }
 
-// initialTab: S-00（疎通確認）から開いたときは 'dev'。INIT では一般タブの
-// 読み込み（config_manager）が通らないため、開発モードの区分から始める。
-export default function S50Settings({ onBack, initialTab = 'general' }) {
+// initialTab: 設定を開いた起点で決まる初期区分（D163）。メインメニューからは
+// 'run'（速さとブレーキ）、S-00 の「開発モードの設定」からだけ 'dev'。
+export default function S50Settings({ onBack, initialTab = 'run' }) {
   const { ros, state, stale } = useSystemState()
   const { getTunableParams, applyTunableParam, saveTunableParams } = useTunableParams(ros)
   // SG-B8: 速度プリセット区画（/params/get・/params/set。次の起動から効く）。
@@ -228,7 +233,7 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   // 拒否されるようになったため外す（以前は IDLE/MANUAL だった）。
   const editable = mapOrParamOpAllowed(state, stale)
 
-  const [section, setSection] = useState(initialTab === 'dev' ? 'dev' : initialTab === 'general' ? 'run' : 'run')
+  const [section, setSection] = useState(initialTab === 'dev' ? 'dev' : 'run')
   const [status, setStatus] = useState({})
   const [loading, setLoading] = useState(false)
   const [blindRanges, setBlindRanges] = useState(null)
@@ -238,19 +243,19 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   const [presetEff, setPresetEff] = useState({})
   const [presetPending, setPresetPending] = useState({})
   const [presetDraft, setPresetDraft] = useState({})
-  const [presetReason, setPresetReason] = useState('')
+  // D164: 変えた理由は選択肢（run は速さとブレーキ共通の 1 つ、link はカメラ）。
+  const [runReason, setRunReason] = useState(EMPTY_SETTINGS_REASON)
   // D131: 割合の下に添える実際の速さの元（手動走行の上限の効き値）
   const [speedLimits, setSpeedLimits] = useState({})
   // ── SG-C14: 自動ブレーキ既定（preset と同じ /params 経路）──
   const [brakeEff, setBrakeEff] = useState({})
   const [brakePending, setBrakePending] = useState({})
   const [brakeDraft, setBrakeDraft] = useState({})
-  const [brakeReason, setBrakeReason] = useState('')
   // ── S-21 の「カメラ」ボタンの開く先区画（同じ /params 経路）──
   const [cameraEff, setCameraEff] = useState({})
   const [cameraPending, setCameraPending] = useState({})
   const [cameraDraft, setCameraDraft] = useState({})
-  const [cameraReason, setCameraReason] = useState('')
+  const [cameraReason, setCameraReason] = useState(EMPTY_SETTINGS_REASON)
 
   const reload = useCallback(() => {
     setLoading(true)
@@ -342,25 +347,39 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
     return { ok: !!res?.success, message: res?.message }
   }
 
+  const toggleRunReason = (choice) => {
+    setRunReason((prev) => toggleSettingsReason(prev, choice))
+  }
+  const changeRunReasonOther = (text) => {
+    setRunReason((prev) => ({ ...prev, other: text }))
+  }
+  const toggleCameraReason = (choice) => {
+    setCameraReason((prev) => toggleSettingsReason(prev, choice))
+  }
+  const changeCameraReasonOther = (text) => {
+    setCameraReason((prev) => ({ ...prev, other: text }))
+  }
+
   const saveRun = async () => {
     if (presetOrderReason) {
       setStatus((s) => ({ ...s, preset: presetOrderReason }))
       return
     }
-    if (!presetReason) {
-      setStatus((s) => ({ ...s, preset: S50_PRESET_REASON_NEED }))
-      return
-    }
+    // 速さとブレーキは 1 つの理由。両方を変えたときも同じ理由を付ける。
+    const reason = buildSettingsReason(runReason)
     setStatus((s) => ({ ...s, preset: S50_SAVING, brake: S50_SAVING }))
     try {
-      const pRes = await saveParamsSet(PRESET_NAMES, presetDraft, presetEff, presetPending, presetReason)
-      const bRes = await saveParamsSet(BRAKE_NAMES, brakeDraft, brakeEff, brakePending, brakeReason || presetReason)
+      const pRes = await saveParamsSet(PRESET_NAMES, presetDraft, presetEff, presetPending, reason)
+      const bRes = await saveParamsSet(BRAKE_NAMES, brakeDraft, brakeEff, brakePending, reason)
       setStatus((s) => ({
         ...s,
         preset: pRes.ok ? S50_SAVED : `${S50_SAVE_FAILED}: ${pRes.message ?? ''}`,
         brake: bRes.ok ? S50_SAVED : `${S50_SAVE_FAILED}: ${bRes.message ?? ''}`,
       }))
-      if (pRes.ok && bRes.ok) reload()
+      if (pRes.ok && bRes.ok) {
+        setRunReason(EMPTY_SETTINGS_REASON)
+        reload()
+      }
     } catch (e) {
       setStatus((s) => ({ ...s, preset: `${S50_SAVE_FAILED}: ${e.message ?? e}` }))
     }
@@ -380,20 +399,19 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
       setStatus((s) => ({ ...s, camera: S50_CAMERA_BAD_URL }))
       return
     }
-    if (!cameraReason) {
-      setStatus((s) => ({ ...s, camera: S50_PRESET_REASON_NEED }))
-      return
-    }
+    const reason = buildSettingsReason(cameraReason)
     setStatus((s) => ({ ...s, camera: S50_SAVING }))
     const values = saveChanges(CAMERA_NAMES, cameraDraft, cameraEff, cameraPending)
     if (Object.keys(values).length === 0) {
       setStatus((s) => ({ ...s, camera: S50_SAVED }))
+      setCameraReason(EMPTY_SETTINGS_REASON)
       return
     }
-    setParams(values, 'web_ui', cameraReason)
+    setParams(values, 'web_ui', reason)
       .then((res) => {
         if (res?.success) {
           setStatus((s) => ({ ...s, camera: S50_SAVED }))
+          setCameraReason(EMPTY_SETTINGS_REASON)
           reload()
         } else {
           setStatus((s) => ({ ...s, camera: `${S50_SAVE_FAILED}: ${res?.message ?? ''}` }))
@@ -514,7 +532,6 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
       <div className="grp">
         <div>
           <h3 style={{ marginBottom: 4 }}>{S50_SEC_PRESET}</h3>
-          {status.preset && <p className="note" data-testid="s50-status-preset">{status.preset}</p>}
           {presetOrderReason && (
             <p className="note" data-testid="s50-preset-order">{presetOrderReason}</p>
           )}
@@ -541,7 +558,6 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
         </div>
         <div>
           <h3 style={{ marginBottom: 4 }}>{S50_SEC_BRAKE}</h3>
-          {status.brake && <p className="note" data-testid="s50-status-brake">{status.brake}</p>}
           <div className="s50-grid">
             {BRAKE_FIELDS.map((f) => (
               <label className="s50-field" key={f.name}>
@@ -561,16 +577,15 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
             ))}
           </div>
         </div>
-        <label className="s50-field">
-          <span className="s50-field-label">{S50_PRESET_REASON_LABEL}</span>
-          <input
-            type="text"
-            value={presetReason}
-            disabled={!editable || loading}
-            onChange={(e) => setPresetReason(e.target.value)}
-            data-testid="s50-preset-reason"
-          />
-        </label>
+        <ReasonChoices
+          label={S50_REASON_LABEL}
+          choices={SETTINGS_REASON_CHOICES.run}
+          value={runReason}
+          disabled={!editable || loading}
+          testIdPrefix="s50-run-reason"
+          onToggle={toggleRunReason}
+          onOtherChange={changeRunReasonOther}
+        />
       </div>
     )
   } else if (section === 'loc') {
@@ -764,16 +779,15 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
             data-testid="s50-camera-url"
           />
         </label>
-        <label className="s50-field">
-          <span className="s50-field-label">{S50_PRESET_REASON_LABEL}</span>
-          <input
-            type="text"
-            value={cameraReason}
-            disabled={!editable || loading}
-            onChange={(e) => setCameraReason(e.target.value)}
-            data-testid="s50-camera-reason"
-          />
-        </label>
+        <ReasonChoices
+          label={S50_REASON_LABEL}
+          choices={SETTINGS_REASON_CHOICES.link}
+          value={cameraReason}
+          disabled={!editable || loading}
+          testIdPrefix="s50-link-reason"
+          onToggle={toggleCameraReason}
+          onOtherChange={changeCameraReasonOther}
+        />
       </div>
     )
   } else if (section === 'log') {
@@ -858,8 +872,18 @@ export default function S50Settings({ onBack, initialTab = 'general' }) {
   }
   const saveCfg = saveFor()
 
+  // 速さとブレーキの結果が同じなら 1 つ、違えばどちらの結果かを付けて 2 つ
+  const runStatus = status.preset && status.preset === status.brake
+    ? [['preset', status.preset]]
+    : [['preset', S50_STATUS_PRESET, status.preset], ['brake', S50_STATUS_BRAKE, status.brake]]
+      .filter(([, , text]) => text).map(([key, name, text]) => [key, `${name}: ${text}`])
+
   const foot = (
     <>
+      {/* 保存の結果は「保存」の左（D164 の見本）。中身の上に出すと、下の「変えた理由」が押し出されて切れる */}
+      {section === 'run' && runStatus.map(([key, text]) => (
+        <p key={key} className="note" data-testid={`s50-status-${key}`}>{text}</p>
+      ))}
       {!editable && section !== 'notify' && section !== 'screen' && section !== 'log' && section !== 'blind' && section !== 'dev' && (
         <p className="note" data-testid="s50-guard">{S50_GUARD}</p>
       )}

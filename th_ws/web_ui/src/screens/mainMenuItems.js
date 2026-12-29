@@ -125,6 +125,14 @@ export function menuItems(systemState, modeEntry, attributes, preconds = {}) {
   })
 }
 
+// 「自律測定」に入れない理由（Spec-webui.md §3.2・D165）。入れるなら null。
+// タイルの見た目（灰色と名前の下の文）と、押したときに断るかは、どちらもこの値で決める。
+// measure は /measure/status の最新（未受信は null）、stale は画面と機体の通信が切れているか。
+// 切れている間は最後に受けた link_ok が残っていても信じない。
+export function measureBlockReason(measure, stale) {
+  return !stale && measure?.link_ok === true ? null : 'measure_link_lost'
+}
+
 // 画面の無いモード（MODE_TO_SCREEN に載らないモード）で S-01 が表示されているとき、
 // ui.finish で IDLE に戻す導線を出すべきかを返す。IDLE / INIT / null では出さない
 // （出す意味が無く、押し間違いで無駄な trigger を投げるだけになる）。

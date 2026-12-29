@@ -631,6 +631,11 @@ table.lst td.r{text-align:right}
   padding:8px 9px;font:inherit;font-variant-numeric:tabular-nums;width:100%;
 }
 .s50-field input:disabled{opacity:.45}
+/* D164: 変えた理由の選択肢。丸い札を並べ、選んだものを反転する（高さはほかのボタンと同じ 56）。
+   「ほか」の文字の欄は同じ段の残りに置く（横長・特大で段が増えて切れないように） */
+.s50-reasons{display:flex;flex-wrap:wrap;gap:6px}
+.s50-reasons .btn{min-width:56px;padding:0 11px;border-width:2px;border-radius:28px;font-size:17px;font-weight:700;box-shadow:none}
+.s50-reasons input{flex:1 1 0;min-width:150px;width:auto;min-height:56px;border:2px solid var(--sel-bg);background:var(--panel);font-size:17px}
 
 /* ---------- operation bar (screen-local: finish / tabs / status pill) ----------
    DetailedDesign-webui.md §4: fixed top-left of the body, "finish" lives
@@ -1339,6 +1344,13 @@ table.lst td.r{text-align:right}
 #s01 .tile{background:color-mix(in srgb,var(--gc,var(--panel)) 10%,var(--panel))}
 #s01 .tile.g .tile-ic{color:var(--gc)}
 #s01 .tile.dis{opacity:.38;cursor:not-allowed;border-style:dashed}
+/* D165: 測定機能とつながっていない「自律測定」。灰色にし、印と名前の下に理由を添える。
+   黄・赤にはしない。半透明にせず文を読めるようにする。タイルの大きさは格子が決めるので変わらない */
+#s01 .tile.nolink{background:var(--inset);border-style:solid;opacity:1;cursor:not-allowed;box-shadow:none;
+  flex-wrap:wrap;align-content:center;gap:2px 10px;padding:4px 6px}
+#s01 .tile.nolink .tile-ic,#s01 .tile.nolink .nm{color:#7d8592}
+#s01 .tile.nolink .tile-ic svg{width:30px;height:30px}
+#s01 .tile.nolink .sub{flex:0 0 100%;font-weight:400;padding:0;line-height:1.3;white-space:nowrap}
 #s01 .side{width:340px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0}
 #stage[data-orientation="portrait"] #s01 .side{width:auto;display:grid;grid-template-columns:1fr 1fr}
 #stage[data-orientation="portrait"] #s01 .side .full{grid-column:1/-1}
@@ -1412,7 +1424,13 @@ table.lst td.r{text-align:right}
 #s50 .pbody{flex:1;min-height:0;overflow:auto}
 #s50 .pfoot .btn{min-width:200px;min-height:64px;font-size:20px}
 #s50 .when{font-size:15px;color:var(--mut);padding:4px 10px;border:1px solid var(--bd-hi);border-radius:999px;white-space:nowrap}
-#s50 .grp{display:flex;flex-direction:column;gap:16px}
+#s50 .grp{display:flex;flex-direction:column;gap:8px}
+/* 横長・特大で「次の起動から」の行が出ても「変えた理由」まで入るように詰める */
+#s50 .grp h3{line-height:1.2}
+#s50 .s50-field > h3{font-size:calc(var(--fs) * 1.17);margin:0}
+#s50 .pane{gap:6px}
+#s50 .phd{min-height:40px}
+#s50 .pfoot .note{margin:0;padding:4px 8px;line-height:1.2}
 #s50 .gr{display:flex;align-items:center;gap:12px;min-height:56px}
 #s50 .gr > span{flex:1;min-width:0}
 #s50 .mseg{display:inline-flex;border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}

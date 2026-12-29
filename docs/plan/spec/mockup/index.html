@@ -372,6 +372,20 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .theme-light .help p{color:var(--tx)}
 .theme-light .banner{color:var(--tx) !important}
 .theme-light .tile.dis,.theme-light .tile{box-shadow:0 1px 2px #0000000f}
+/* D165: 測定機能とつながっていない「自律測定」。黄・赤にせず灰色にする。大きさは変えない */
+#dev .tile.g.nolink{background:var(--inset);cursor:not-allowed;box-shadow:none;flex-wrap:wrap;align-content:center;gap:2px 10px;padding:4px 6px}
+.tile.nolink > span,.tile.nolink .nm{color:#7d8592}
+.tile.s.nolink svg{width:30px;height:30px}
+.tile.nolink .sub{flex:0 0 100%;margin:0;line-height:1.3;white-space:nowrap}
+/* D164: 変えた理由の選択肢 */
+.whys{display:flex;flex-wrap:wrap;gap:6px}
+#dev .whys .b{min-width:56px;padding:0 11px;border-width:2px;border-radius:28px;font-size:17px;font-weight:700;box-shadow:none}
+#dev .whys .b.on{background:var(--sel-bg);border-color:var(--sel-bg);color:var(--sel-tx)}
+#dev .whys .inp{flex:1 1 0;min-width:150px;width:auto;font-size:17px;border-color:var(--sel-bg,#5b6675)}
+.whyt{font-size:18px;font-weight:800;margin-bottom:4px}
+.grp.tight{gap:6px;padding-bottom:0}
+.grp.tight .gr{min-height:48px}
+.grp.tight .gr .b,.grp.tight .gr .mseg > div{min-height:46px}
 
 /* §6.3 色: 1 色 1 意味。青＝機体が進むこと（出発・再開のボタン・機体・経路・行き先）／赤＝止める操作だけ／
    橙＝人が見るべき注意だけ／緑＝正常だけ／選んでいるもの＝明るい反転 */
@@ -796,7 +810,7 @@ const ic = (k, extra='') => `<svg viewBox="0 0 24 24" fill="none" stroke="curren
 const S = {
   scr:'menu', ori:'L',
   tracker:true,   // 人検出（試験準備・試験で共有。左上の操作バーのトグル）
-  menu:{lvl:'top', trackerOff:false, noRoute:false},
+  menu:{lvl:'top', trackerOff:false, noRoute:false, noMeas:false},
   wt:{v:'new'}, sz:{v:'new'}, pal:{v:'new', pause:'neutral'},   // 2026-11-17 に決定（D33〜D37）。'old' で 11-16 の版
   af:{v:'pulse'}, dbg:{v:'none'}, theme:{v:'light'}, col:{v:'jis'},   // 画面の地（§6.8・案。2026-11-17 の意見）   // 自律走行中の枠（§6.5・案）／表示の不具合の試し（D39）
   font:{v:'sys'}, shape:{v:'role'}, map:{rot:0, view:'2d', wall:'wall', col:'now', pal:'prop', cost:'ins', pts:'dark', costOn:true, leg:false, follow:false}, trk:{w:'io'},
@@ -1158,7 +1172,10 @@ const GROUPS = {
     {k:'check', name:'始業点検', icon:'check', size:'l', L:'1/1/2/2', P:'1/1/2/2'},
     {k:'calib', name:'校正', icon:'calib', size:'', L:'1/2/2/3', P:'2/1/3/2'}]},
 }
-function tileHTML({act, icon, name, sub, color, size, area, why, dis}){
+function tileHTML({act, icon, name, sub, color, size, area, why, dis, noLink}){
+  // D165: 測定機能とつながっていない「自律測定」。灰色にし、名前の下に添える（▸ は付けない）
+  if (noLink) return `<div class="tile g ${size} nolink" data-btn data-dis data-act="" data-why="${why}" style="grid-area:${area};--gc:var(--panel)">
+    <span>${ic(icon)}</span><div class="nm">${name}</div><div class="sub">${noLink}</div></div>`
   return `<div class="tile g ${size} ${dis?'dis':''}" data-btn ${dis?'data-dis':''} data-act="${dis?'':act}" ${dis&&why?`data-why="${why}"`:''} style="grid-area:${area};border-left-color:${color||'var(--bd-hi)'};--gc:${color||'var(--panel)'}">
     <span style="color:${color||'var(--tx)'}">${ic(icon)}</span><div><div class="nm">${name}${sub?'<span class="ar">▸</span>':''}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div>`
 }
@@ -1173,7 +1190,8 @@ function menuView(){
   let left, tiles
   if (lvl==='top'){
     tiles = TOP_TILES.map(t=>tileHTML({...t, color: t.g ? GROUPS[t.g].color : '', area:t[o],
-      why: t.g==='drive' && m.trackerOff ? '追従は人検出が止まっています' : ''})).join('')
+      why: t.g==='drive' && m.trackerOff ? '追従は人検出が止まっています' : '',
+      ...(t.act==='autoask' && m.noMeas ? {noLink:'測定機能とつながっていません', why:'測定機能と通信できません（生存確認が届いていません）'} : {})})).join('')
     left = `<div class="tiles" style="grid-template-columns:${lay.cols};grid-template-rows:${lay.rows}">${tiles}</div>`
   } else {
     const g=GROUPS[lvl]
@@ -1546,6 +1564,7 @@ const NOTES = {
     opts:[
       {q:'人検出が止まっている', k:['menu','trackerOff'], v:[[false,'動いている'],[true,'止まっている']], why:'一番上の「走行」と下の階層の追従系に理由が出る'},
       {q:'経路の本数', k:['menu','noRoute'], v:[[false,'あり'],[true,'0 本']], why:'教示再生が理由付きで押せなくなる'},
+      {q:'測定機能', k:['menu','noMeas'], v:[[false,'つながっている'],[true,'つながっていない']], why:'「自律測定」が灰色になり、名前の下に「測定機能とつながっていません」と出る。押すと理由が出て、許可の窓は開かない（D165）'},
     ],
     look:['大きさの順位（どれを大きくするか）が使い方に合っているか','一番上と下の階層を行き来して、どこにいるか迷わないか'],
   },
@@ -1758,7 +1777,7 @@ Object.assign(S, {
   replay:{sub:'select', route:'C2', dir:'fwd', speed:'mid', devab:false, gone:[]},
   check:{sub:'list', sel:'motor', pushed:false, released:false, motorDone:{}, rep:{}},
   calib:{sub:'list', quit:'やめる', quitAt:'foot', commit:false},
-  settings:{sub:'run', voice:true, spk:true, spkManual:true, vol:60, ori:'auto', font:'normal', cost:true, dev:false, devItems:{link:true}},
+  settings:{sub:'run', voice:true, spk:true, spkManual:true, vol:60, ori:'auto', font:'normal', cost:true, dev:false, devItems:{link:true}, why:{run:null, link:null}},
   auto:{sub:'wait', stop:true},
   rec:{col:'neutral'},   // D70: 「記録中」は D37 に合わせる（中立の札＋丸の印）
   // 自動ブレーキ（D68・D73）: どの画面の切り替えも ON の間はロック。外すには 2 回押す（ON→OFF の確認を兼ねる）。
@@ -2238,15 +2257,18 @@ function settingsView(){
   const row=(l,c)=>`<div class="gr"><span>${l}</span>${c}</div>`
   // いつ効くか（P6）は区分ごとに 1 つ。効き方の違う設定を同じ区分に混ぜない（G3 の B5）
   const when = {run:'次の起動から', loc:'次に地図を読み直したときから', notify:'すぐ', screen:'すぐ', link:'次の起動から', dev:'すぐ'}[s]
+  // D164: 変えた理由は選択肢から 1 回押して選ぶ。もう一度押すと外れる。「ほか」のときだけ文字の欄。選ばなくても保存できる
+  const reasons = {run:['遅すぎた','速すぎた','現場に合わせた','試している','元に戻した','ほか'], link:['アドレスが変わった','機器を替えた','試している','ほか']}[s]
+  const whys = reasons ? `<div><div class="whyt">変えた理由</div><div class="whys">${reasons.map(n=>btn('setWhy',n,{id:n,cls:g.why[s]===n?'on':''})).join('')}${g.why[s]==='ほか'?'<input class="inp" aria-label="変えた理由（ほかの内容）">':''}</div></div>` : ''
   let body=''
-  if (s==='run') body = `<div class="grp">${row('低速',stp('30 %')+'<span>30 %（手動走行で約 0.17 m/s）</span>')}${row('中速',stp('60 %')+'<span>60 %（手動走行で約 0.33 m/s）</span>')}${row('高速',stp('100 %')+'<span>100 %（手動走行で約 0.55 m/s）</span>')}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}</div>`
+  if (s==='run') body = `<div class="grp tight">${row('低速',stp('30 %')+'<span>30 %（手動走行で約 0.17 m/s）</span>')}${row('中速',stp('60 %')+'<span>60 %（手動走行で約 0.33 m/s）</span>')}${row('高速',stp('100 %')+'<span>100 %（手動走行で約 0.55 m/s）</span>')}${row('場外の自動ブレーキ',seg('toast',[['切','切'],['入','入']],'入'))}${whys}</div>`
   if (s==='loc') body = `<div class="grp">${row('探す範囲',stp('5 m'))}${row('補正の間隔',stp('1.0 秒'))}${row('受け入れる確度',stp('0.70'))}</div>`
   if (s==='notify') body = `<div class="grp">${row('タブレットの音',seg('voice',[['on','出す'],['off','出さない']],g.voice?'on':'off')+btn('toast:タブレットの音を試しに鳴らす','試しに鳴らす'))}${row('機体のスピーカー',seg('spk',[['on','鳴らす'],['off','鳴らさない']],g.spk?'on':'off'))}
       ${row('手動でも鳴らす',seg('spkManual',[['on','鳴らす'],['off','鳴らさない']],g.spkManual===false?'off':'on'))}
       ${row('音量',stp(g.vol+' %')+btn('toast:機体のスピーカーで試しに鳴らす','試しに鳴らす'))}</div>`
   if (s==='screen') body = `<div class="grp">${row('縦横',seg('ori',[['auto','自動'],['p','縦'],['l','横']],g.ori))}${row('文字',seg('font2',[['normal','ふつう'],['large','大'],['xl','特大']],g.font))}
       ${row('コストマップ',seg('cost',[['on','出す'],['off','出さない']],g.cost?'on':'off'))}${row('ヘルプ表示',seg('helpSet',[['on','出す'],['off','出さない']],S.help.on?'on':'off'))}</div>`
-  if (s==='link') body = `<div class="grp">${row('カメラの画面',`<input class="inp" style="width:380px" value="http://192.168.5.23/" aria-label="カメラのアドレス">`)}</div>`
+  if (s==='link') body = `<div class="grp">${row('カメラの画面',`<input class="inp" style="width:380px" value="http://192.168.5.23/" aria-label="カメラのアドレス">`)}${whys}</div>`
   if (s==='log') body = `<ol class="fh-rows">${[['11/16 14:02','LiDAR 切断','0.4 秒','試験　移動中','回復','一時停止'],['11/16 13:40','走行制御MCU（ESP32）切断','続いている','手動走行','回復','一時停止'],['11/16 11:12','非常停止（画面）','44 秒','試験準備','回復','一時停止'],['11/13 19:52','走行制御MCU（ESP32）切断','20 秒','教示（手動）','回復','一時停止'],['11/13 19:52','LiDAR 切断','39 秒','教示（手動）','回復','一時停止'],['11/12 10:05','人検出の途絶','3 秒','試験　呼び寄せ','回復','一時停止']].map(r=>`<li class="fh-row"><div class="fh-l1"><span class="fh-time">${r[0]}</span><b>${r[1]}</b><span class="fh-dur">${r[2]}</span></div><div class="fh-l2"><span>${r[3]}</span><span>${r[4]}</span><span>${r[5]}</span></div></li>`).join('')}</ol>`
   if (s==='blind') body = `<div class="fig">${surroundSVG({blind:'fig'}).replace('class="map"','')}</div><div class="row" style="display:flex">${btn('toast:校正（S-40）の LiDAR 死角へ','校正で変える')}</div>`
   if (s==='dev') body = `<div class="grp">${row('開発モード',seg('devOn',[['off','切'],['on','入']],g.dev?'on':'off'))}</div>
@@ -2400,6 +2422,7 @@ function extAct(a, id){
     switch(a){
       case 'exitSettings': toMenu('top'); break
       case 'secSel': g.sub=id; break
+      case 'setWhy': g.why[g.sub] = g.why[g.sub]===id ? null : id; break
       case 'voice': g.voice=id==='on'; break
       case 'spk': g.spk=id==='on'; break
       case 'spkManual': g.spkManual=id==='on'; break
@@ -2409,7 +2432,7 @@ function extAct(a, id){
       case 'helpSet': S.help.on=id==='on'; break
       case 'devOn': g.dev=id==='on'; break
       case 'devItem': g.devItems[id]=!g.devItems[id]; break
-      case 'setSave': toast('保存した'); break
+      case 'setSave': toast(g.why[g.sub]===null ? '保存した（理由は「選択なし」）' : '保存した'); g.why[g.sub]=null; break
     }
     return true }
   if (S.scr==='auto'){ const t=S.auto
@@ -2424,7 +2447,7 @@ function extAct(a, id){
 }
 
 /* ---------- 説明欄 ---------- */
-NOTES.menu.changed.push('<b>2026-11-23 全画面への展開</b>: 下の階層のタイルから各画面へ入れる。「運用の終了」（未保存の一覧・保存／破棄（二段階）・止める）と「自律測定」の許可の窓を足した（状態の「運用の終了（窓）」「自律測定の許可（窓）」）')
+NOTES.menu.changed.push('<b>2026-11-23 全画面への展開</b>: 下の階層のタイルから各画面へ入れる。「運用の終了」（未保存の一覧・保存／破棄（二段階）・止める）と「自律測定」の許可の窓を足した（状態の「運用の終了（窓）」「自律測定の許可（窓）」）','<b>2026-12-29</b>: 測定機能とつながっていない間は「自律測定」を灰色にし、名前の下に「測定機能とつながっていません」と出す（下の「測定機能」で切り替え。D165）')
 Object.assign(NOTES, {
   connect:{changed:['<b>型: 見る・変える</b>。表を<b>つながりの図</b>にした。つながらない機器から先の線が灰の点線になり、どこで切れたかを位置で読む（G1）','必須の機器は大きい印、任意（カメラ）は小さい印。だめでも運用に入れる','総合の文「運用に入れます」を消した。「メインメニューへ」が押せることで分かる（押せないときは理由）','再起動の表示をヘッダの札へ（D21）'],
     look:['「LiDAR が来ない」で、何を直せばよいかが図と 1 行で分かるか','図にすると機器の並びが変わるたびに描き直しが要る（未決 9）'], opts:[]},
@@ -2446,7 +2469,7 @@ Object.assign(NOTES, {
     look:['「中断」の語と置き場所（未決 6）を切り替えて比べる'],
     opts:[{q:'取りやめの語（未決 6）', k:['calib','quit'], v:[['やめる','やめる（案）'],['中断','中断（spec）']], why:'S-21 の「中断」（行き先の取り消し）と同じ語が別の意味になる（R2 (b)）'},
       {q:'取りやめの置き場所（未決 6）', k:['calib','quitAt'], v:[['foot','下端の左（案）'],['top','左上（spec §3.14）']], why:'左上は全画面で「終了／戻る」の場所。spec どおりだと校正の途中だけ左上の意味が変わる'}]},
-  settings:{changed:['<b>タブ 4 枚＋一般の中の 7 枚を、1 列の区分 8 つにした</b>','保存の横に<b>いつ効くか</b>の印（すぐ／次の起動から／次に地図を読み直したときから。P6）。注記の文を消す。<b>効き方の違う設定は区分を分けた</b>（速さとブレーキ＝次の起動から／再生の位置合わせ＝次に地図を読み直したときから）','ヘルプ表示（D19）の切り替えを「画面」に置いた（ここで切ると案の画面のヘルプも止まる）','カメラの開く先（main で追加）を「つなぎ先」に','開発モードを入れるとヘッダの色が変わる（D44）'],
+  settings:{changed:['<b>タブ 4 枚＋一般の中の 7 枚を、1 列の区分 8 つにした</b>','保存の横に<b>いつ効くか</b>の印（すぐ／次の起動から／次に地図を読み直したときから。P6）。注記の文を消す。<b>効き方の違う設定は区分を分けた</b>（速さとブレーキ＝次の起動から／再生の位置合わせ＝次に地図を読み直したときから）','ヘルプ表示（D19）の切り替えを「画面」に置いた（ここで切ると案の画面のヘルプも止まる）','カメラの開く先（main で追加）を「つなぎ先」に','開発モードを入れるとヘッダの色が変わる（D44）','<b>2026-12-29</b>: 「変えた理由」を文字の入力から選択肢にした。1 回押して選び、もう一度押すと外れる。「ほか」のときだけ文字の欄が出る。選ばなくても保存できる（D164）'],
     look:['区分ごとに効き方が違うこと（G3 の B5）。変えた効き目をその場で確かめられない'], opts:[]},
   auto:{changed:['走らせる型の最小。右列 ③ に「測定機能の画面へ」を幅いっぱい（この画面でいちばん押すもの）','「自律測定を終了」を、ほかの画面の「終了」と同じ左上に（押すと「腕を格納しましたか」）','手動は W-6（触れたら一時停止）'],
     look:['「停止する」を置くか（未決 7）'],
@@ -2551,7 +2574,7 @@ document.addEventListener('click', e=>{
     closeHelp() }
   // 薄いボタンを押したら、そのボタンの理由を出す（D16。区切りは空白。「—」は「一」と紛れる）
   const dz=e.target.closest('#dev [data-why]')
-  if (dz && dz.dataset.why && dz.matches('.dis,.off')){
+  if (dz && dz.dataset.why && dz.matches('.dis,.off,.nolink')){
     if (S.scr==='day' && S.day.sel){ S.day.sel=null; render() }
     return S.sz.v==='new' ? whyAt(dz, '押せません　'+dz.dataset.why) : toast('押せません　'+dz.dataset.why)
   }

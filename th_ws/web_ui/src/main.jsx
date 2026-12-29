@@ -105,6 +105,10 @@ function Screens() {
   const [connectOpen, setConnectOpen] = useState(() => TEST_SCREEN === 'S00' && !TEST_REOPEN)
   // WS-9X: S-50 設定を開いているか（S-01 のサブ画面。ローカル state）。
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // D163: 設定を開いた起点で最初の区分を決める。メインメニューからはいつも
+  // 「速さとブレーキ」（run）、S-00 の「開発モードの設定」からだけ「開発モード」。
+  // passedConnect の値では決めない（読み直すと false に戻るため）。
+  const [settingsInitialTab, setSettingsInitialTab] = useState('run')
   // モードが実画面（S-11/S-13/S-14）に対応したら設定は畳む（走行に入った・
   // フォルトで飛んだ 等）。INIT / IDLE は S-01 のままなので開いたままでよい。
   // resolveScreen 側も base !== 'S01' なら settingsOpen を無視するので二重の安全。
@@ -135,7 +139,7 @@ function Screens() {
           // S-00 から開発モード設定へ入ったら S-00 を開いたままにする（仕様 §5）:
           // link を外して IDLE へ進んでも「戻る」で S-00 に戻り、
           // 「メインメニュー画面へ」で S-01 へ進む。
-          onOpenSettings={() => { setConnectOpen(true); setSettingsOpen(true) }}
+          onOpenSettings={() => { setConnectOpen(true); setSettingsInitialTab('dev'); setSettingsOpen(true) }}
         />
       </AppShell>
     )
@@ -231,7 +235,7 @@ function Screens() {
       <AppShell screenName={SCREEN_NAMES.S50} screenId={SCREEN_IDS.S50}>
         <S50Settings
           onBack={() => setSettingsOpen(false)}
-          initialTab={passedConnect ? 'general' : 'dev'}
+          initialTab={settingsInitialTab}
         />
       </AppShell>
     )
@@ -244,7 +248,7 @@ function Screens() {
           S-50（S-01 のサブ画面）を開くローカル state。
           onOpenConnect は要約カードの「詳細を見る」→ S-00 相当へ戻る。 */}
       <S01Main
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => { setSettingsInitialTab('run'); setSettingsOpen(true) }}
         onOpenConnect={() => setConnectOpen(true)}
       />
     </AppShell>
