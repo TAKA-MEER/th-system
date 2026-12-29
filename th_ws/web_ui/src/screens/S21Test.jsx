@@ -773,8 +773,8 @@ export default function S21Test({ onExit }) {
           reasonTestId="reason-s21-dest-next-panel"
           onClick={() => handleNextPanel(nextD)}
         >
-          <span>
-            {nextIsHome ? S21_DEST_NEXT_DEST : S21_DEST_NEXT_PANEL}
+          <span data-has-name={nextPin && nextPanelOk ? 'true' : 'false'}>
+            <span className="next-word">{nextIsHome ? S21_DEST_NEXT_DEST : S21_DEST_NEXT_PANEL}</span>
             <small data-testid="s21-next-panel-name">{nextPin && nextPanelOk ? (nextIsHome ? S21_DEST_LAST_HOME : `${pinName(nextPin, pins)} へ`) : '\u00a0'}</small>
           </span>
         </ReasonButton>

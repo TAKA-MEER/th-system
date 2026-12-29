@@ -255,8 +255,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .opbar .cap{font-size:14px;color:var(--mut);margin-left:14px;font-weight:700}
 .tile.g{border-left-width:6px}
 .side{width:340px;flex:none;display:flex;flex-direction:column;gap:12px}
-.portrait .side{width:auto;display:grid;grid-template-columns:1fr 1fr}
-.portrait .side .full{grid-column:1/-1}
+.portrait .side{width:auto}
 .banner{display:flex;align-items:center;gap:12px;padding:0 14px;height:58px;font-size:22px;font-weight:800;border-radius:10px;margin-bottom:12px}
 .banner svg{width:34px;height:34px}
 .mcol{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -1213,7 +1212,6 @@ function menuView(){
   const side = `<div class="side">
     ${S.wt.v==='new' ? '' : `<div class="sec full"><h3>接続確認</h3><div class="kv"><i></i>機体・機体の通信装置・走行制御MCU と通信できています</div>
       <div style="margin-top:10px">${btn('toast:接続確認の詳細（S-00 相当）','詳細',{cls:'exit'})}</div></div>`}
-    <div class="sec"><h3>バッテリー</h3><div style="font-size:22px;font-weight:800">82 %</div></div>
     <div class="sec full"><h3>運用の終了</h3><div class="kv">未保存のデータ<span class="cnt">4 件</span></div>
       <button class="b halt" data-btn data-act="shutdown">制御系を停止する</button>
       ${S.menu.sd?.phase==='done' ? `<div class="kv" style="margin-top:8px"><i></i>停止が完了しました。電源を切って構いません。もう一度使うときは、PCで起動し直してください</div>` : ''}</div></div>`
@@ -1259,7 +1257,8 @@ function dayView(){
   const whyHome = whyDest
   const whySummon = choose && !S.tracker ? '人検出を動かすと呼び寄せできます（左上）' : whyDest
   const whyAbort = '取り消す行き先がありません（移動中・一時停止中・呼び寄せの位置指定中に押せます）'
-  // 「次の地点」に行き先の名前（D14）。名前が無い状態でも 2 行ぶんの高さを保つ（R2）
+  // 「次の地点」に行き先の名前（D14）。名前が出ていない間は「次の地点」の字をボタンの中央に置く（D171）。
+  // ボタンの高さは名前の有無で変えない（R2）
   const nextId = s==='panel' ? S.order[1] : S.order[0]
   // 右列の先頭は「どこへ・あとどれだけ」（状態はヘッダの札 D21。D34）
   const WH = { unloaded:['',''], blocked:[`${destPin?.name??''} へ`,'残り 4.2 m'], working:[`${pinById(S.order[0]).name} に到着`,''], waitclear:['呼び寄せの位置',''], home:[d.robot==='home'?'待機場所':'途中で停止',''],
@@ -1268,7 +1267,7 @@ function dayView(){
   // 走らせる型（D108。2026-11-29）: ① どこへ ② 停止│走行 ②の下に「手動」「中断」（D99）③ 行き先・到着。
   // ボタンは全状態で同じ 9 個・同じ位置（R2）。行き先・到着は ④ の場所（地図で埋まるのでスティックは置かない。§3.3）に置く
   const ops = `<div class="row">${btn('jog','手動',{dis:!E.manual,help:'jog'})}${btn('abort',AB,{dis:!E.abort,why:whyAbort,cls:'interrupt'+(AB.length>4?' f16':''),help:'abort'})}</div>`
-  const dests = `<h3>行き先</h3>${btn('goNext', `次の地点<small>${choose ? pinById(nextId).name+' へ' : '&nbsp;'}</small>`, {dis:!E.next, why:whyDest, cls:'two go next'+(E.next?' adv':''), help:'next'})}
+  const dests = `<h3>行き先</h3>${btn('goNext', `次の地点${choose ? `<small>${pinById(nextId).name} へ</small>` : ''}`, {dis:!E.next, why:whyDest, cls:'two go next'+(E.next?' adv':''), help:'next'})}
       <div class="row">${btn('goHome','待機場所',{dis:!E.home,why:whyHome,cls:'go',help:'home'})}${btn('summon','呼び寄せ',{dis:!E.summon,why:whySummon,cls:'go',help:'summon'})}</div>
     <h3>到着</h3><div class="row">${s==='working' ? btn('unstop','停止を解く',{help:'unstop'}) : btn('measure','測定機能へ',{dis:!E.measure,why:whyPanel,help:'measure'})}${btn('toast:カメラ機能の画面を開く（状態は変えない）','カメラ',{dis:!E.cam,why:whyPanel,help:'cam'})}</div>`
   return drvView({title:'試験', zone:true, state:DAY_STATE[s]||'',
