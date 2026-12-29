@@ -101,8 +101,11 @@ export default function S14Replay({ onFinish }) {
 
   const [selectedId, setSelectedId] = useState(null)
   const [localizeStuck, setLocalizeStuck] = useState(false)
-  // 一時停止中だけ、選択カードをもう一度出す（「経路を選び直す」。T-REPLAY-11）。
+  // 一時停止中・再生前と、経路の地図を失った位置探し中だけ、選択カードをもう一度出す
+  // （「経路を選び直す」。T-REPLAY-11・-11L）。
   const [reselecting, setReselecting] = useState(false)
+  // 位置探し中の選び直しは状態名が変わらないので、待ち時間を数え直すために数える。
+  const [localizeSeq, setLocalizeSeq] = useState(0)
   const [speedRatio, setSpeedRatio] = useState(REPLAY_SPEED_RATIOS.mid)
   useReplaySpeedPublisher(ros, speedRatio)
   const { deleteRoute, restoreRoute } = useRouteDelete()
@@ -121,10 +124,13 @@ export default function S14Replay({ onFinish }) {
   routeStatusRef.current = routeStatus
   const empty = routes.length === 0
   const selecting = stateName === 'ROUTE_SEL' || reselecting
+  // SM-3.1.2-103: 位置を探している間は、経路の地図を失っているときだけ選び直せる。
+  const canReselect = stateName === 'PAUSE' || stateName === 'READY'
+    || (stateName === 'LOCALIZE' && mapLost)
 
   useEffect(() => {
-    if (stateName !== 'PAUSE' && stateName !== 'READY') setReselecting(false)
-  }, [stateName])
+    if (!canReselect) setReselecting(false)
+  }, [canReselect])
 
   // 選んだ経路は id で持ち、いまの一覧から引く。地図・「この経路で進む」・「削除」は必ずこの
   // selected を使う（並びが変わっても、別の経路に効かない）。一覧から消えた経路は選んでいない扱い。
@@ -183,7 +189,7 @@ export default function S14Replay({ onFinish }) {
     setLocalizeStuck(false)
     const t = setTimeout(() => setLocalizeStuck(true), LOCALIZE_TIMEOUT_MS)
     return () => clearTimeout(t)
-  }, [stateName])
+  }, [stateName, localizeSeq])
 
   // D130・§4.0: 右列の手動以外の操作（停止・再生・向き・探し直し・経路の選び直し）を
   // 押したら W-6 を閉じる（S21Test の fire() と同じ）。速度の段・自動ブレーキ・地図では閉じない。
@@ -204,7 +210,11 @@ export default function S14Replay({ onFinish }) {
   async function handleProceed() {
     if (!selected) return
     setEditMsg(null)
-    await fire('ui.route_select', { id: selected.id })
+    const res = await fire('ui.route_select', { id: selected.id })
+    if (res?.accepted && stateName === 'LOCALIZE') {
+      setReselecting(false)
+      setLocalizeSeq((n) => n + 1)
+    }
   }
 
   function pick(id) {
@@ -609,10 +619,10 @@ export default function S14Replay({ onFinish }) {
       <HelpTip helpKey="s14-reselect">
         <ReasonButton
           // 次に押す所（§3.7）。ゆっくりした明滅は theme.css の決まり（動きを減らす設定では止まる）
-          className={`wide${mapLost && (stateName === 'PAUSE' || stateName === 'READY') && !reselecting ? ' blink-slow' : ''}`}
+          className={`wide${mapLost && canReselect && !reselecting ? ' blink-slow' : ''}`}
           data-testid="s14-reselect"
-          disabled={disabledAll || (stateName !== 'PAUSE' && stateName !== 'READY') || reselecting}
-          reason={(stateName !== 'PAUSE' && stateName !== 'READY') ? S14_RESELECT_REASON : null}
+          disabled={disabledAll || !canReselect || reselecting}
+          reason={!canReselect ? S14_RESELECT_REASON : null}
           reasonTestId="s14-reselect-reason"
           onClick={() => { jogPanel.close(); setReselecting(true) }}
         >

@@ -1980,6 +1980,21 @@
     args:
       route_id: $arg.id
   spec_ref: SM-3.1.2-103
+# 位置を探している間に経路の地図を失ったら、そこからも選び直せる（SM-3.1.2-103）。
+# 失っていない LOCALIZE では行が無いのと同じ（拒否）。
+- id: T-REPLAY-11L
+  layer: 10
+  mode: REPLAY
+  state: LOCALIZE
+  event: ui.route_select
+  guard: route_exists_map_lost
+  to_mode: '='
+  to_state: LOCALIZE
+  effects:
+  - name: load_route
+    args:
+      route_id: $arg.id
+  spec_ref: SM-3.1.2-103
 # T-REPLAY-15〜-17: D130 向き（始点へ／終点へ）の切り替え。arg は {reverse: bool}。
 # -16（SM-3.1.2-163）は「まだ走り始めておらず端にいると判定」の READY で、機体が
 # いる側の端へ向かう向きを選んだとき。位置を反対の端で探し直す（向きだけ替えない）。
@@ -2093,6 +2108,20 @@
   mode: PREP
   state: PAUSE
   event: ui.resume_yes
+  guard: venue_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-167
+  reject: true
+  reject_reason_key: venue_mapping_lost
+  override_common: true
+# 地図を失っている間は登録も断る（失った地図に合わない位置が残るため）。
+- id: T-VML-register
+  layer: 10
+  mode: PREP
+  state: '*'
+  event: ui.register
   guard: venue_map_lost
   to_mode: null
   to_state: null

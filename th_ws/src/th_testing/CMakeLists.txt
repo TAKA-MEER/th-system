@@ -917,7 +917,12 @@ if(BUILD_TESTING)
   # （本物の slam_control〜replay_runner と推定の代役。launch_testing。ROS2・numpy 要）
   ament_add_pytest_test(test_map_lost_node
     test/test_map_lost_node.py
-    TIMEOUT 400)
+    TIMEOUT 600)
+  # SM-3.1.2-103・-167: 失っている間の pin_registrar の断りと、位置探し中の選び直し
+  # （ノードのクラスを同じプロセスで作る。rclpy 要）
+  ament_add_pytest_test(test_map_lost_inproc
+    test/test_map_lost_inproc.py
+    TIMEOUT 120)
   # 計画的な再起動の保留の Docker launch テスト（O-e3 §完了条件3。
   # 知らせ無しで検知・通知中は保留・上限超過で故障・publisher 死亡でも超過で故障）
   # 推定が落ちてすぐ起き直った場合（Spec-safety §3.5.0 D）。本物の slam_control・

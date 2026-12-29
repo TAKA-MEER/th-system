@@ -428,6 +428,9 @@ class ReplayRunner(Node):
     def _on_effect(self, msg: StateEffect):
         name = msg.name
         if name == 'load_route':
+            # 位置を探している間にも選び直せる（SM-3.1.2-103）。前の経路の探索・
+            # TF 待ちは、新しい経路が読めなくても、ここで先に捨てる。
+            self._cancel_localize()
             args = json.loads(msg.args_json or '{}')
             route_id = args.get('route_id')
             # D130: reverse が無ければ、機体のいる側から決める（経路を開いた
@@ -560,7 +563,13 @@ class ReplayRunner(Node):
                     # 地図を読み直す（deserialize。自己位置が地図の最初のノード＝経路の
                     # 始点に一致する）。成功したときだけ evt.localize_done へ進める。
                     # 失敗したら LOCALIZE から進まない（error ログのみ）。
+                    gen = self._search_gen
                     err = self._reload_map(route_id)
+                    if gen != self._search_gen:
+                        # 読み直している間に、別の経路が選ばれた（手放した）。
+                        self.get_logger().info(
+                            f'load_route: id={route_id} の読み直しの結果は捨てる')
+                        return
                     if err is None:
                         self._localize_pending = True
                         self._localize_deadline = (
@@ -655,6 +664,17 @@ class ReplayRunner(Node):
             f'開いていた経路を手放した（{released_id}）: ROUTE_SEL へ戻る')
         # 次の周期 publish（500ms）を待たず、空の status をすぐ出す。
         self._status_timer()
+
+    def _cancel_localize(self):
+        """進行中の位置探しを無効にする（探索スレッド・TF 待ち・読み直しの続き）。"""
+        self._search_gen += 1
+        with self._search_lock:
+            self._search_result = None
+        if self._localizing:
+            self._set_localizing(False)
+        self._localize_pending = False
+        self._localize_pending_arg = '{}'
+        self._last_best = {}
 
     def _on_map_session(self, msg: MapSessionStatus):
         self._route_map_lost = bool(msg.route_map_lost)

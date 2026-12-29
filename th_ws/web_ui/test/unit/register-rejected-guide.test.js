@@ -87,3 +87,8 @@ test('effect の振り分け: 理由なし（detail が null／無し）でも g
     args_json: JSON.stringify({ key: 'register_rejected', detail: 'no_map_tf' }) })
   assert.equal(r.detail, 'no_map_tf')
 })
+
+test('地図を失って打ち切った登録は、キーのままでなく保存と同じ理由が出る', () => {
+  assert.equal(guideText('register_rejected', 'venue_mapping_lost'),
+    `${GUIDES.register_rejected}（${REJECT_REASONS.venue_mapping_lost}）`)
+})

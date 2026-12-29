@@ -36,7 +36,8 @@ def test_route_reselect_is_never_refused(state, state_core_bundle):
 
 @pytest.mark.parametrize("state,event", [
     ("MAPPING", "ui.save"), ("PAUSE", "ui.save"), ("SAVED", "ui.save"),
-    ("MAPPING", "ui.return_home"), ("PAUSE", "ui.resume_yes")])
+    ("MAPPING", "ui.return_home"), ("PAUSE", "ui.resume_yes"),
+    ("MAPPING", "ui.register")])
 def test_prep_refused_while_venue_map_lost(state, event, state_core_bundle):
     d = state_core_bundle[0].step("PREP", state, event, _with(venue_map_lost=True))
     _assert_refused(d, "PREP", state, "venue_mapping_lost")
@@ -58,3 +59,27 @@ def test_the_other_flag_does_not_refuse(state_core_bundle):
     assert d.accepted is True
     d = core.step("REPLAY", "PAUSE", "ui.run", _with(venue_map_lost=True))
     assert d.reject_reason_key != "replay_map_lost"
+
+
+def _select_ctx(lost, route_id="R1"):
+    return dataclasses.replace(_with(route_map_lost=lost), route_ids=("R1",),
+                               arg={"id": route_id})
+
+
+def test_reselect_while_localizing_only_when_route_map_lost(state_core_bundle):
+    """SM-3.1.2-103: LOCALIZE の選び直しは、経路の地図を失っている間だけ。"""
+    core = state_core_bundle[0]
+    d = core.step("REPLAY", "LOCALIZE", "ui.route_select", _select_ctx(True))
+    assert d.accepted is True
+    assert (d.to_mode, d.to_state) == ("REPLAY", "LOCALIZE")
+    assert [(e.name, e.args["route_id"]) for e in d.effects] == [("load_route", "R1")]
+    d = core.step("REPLAY", "LOCALIZE", "ui.route_select", _select_ctx(False))
+    assert d.accepted is False
+    assert d.effects == ()
+
+
+def test_reselect_while_localizing_needs_an_existing_route(state_core_bundle):
+    d = state_core_bundle[0].step("REPLAY", "LOCALIZE", "ui.route_select",
+                                  _select_ctx(True, "nothing"))
+    assert d.accepted is False
+    assert d.effects == ()

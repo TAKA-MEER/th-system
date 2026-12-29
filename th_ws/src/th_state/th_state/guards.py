@@ -399,6 +399,11 @@ def _route_map_lost(mode, state, ctx) -> bool:
     return ctx.route_map_lost
 
 
+def _route_exists_map_lost(mode, state, ctx) -> bool:
+    """位置を探している間の選び直し（SM-3.1.2-103）。"""
+    return _route_map_lost(mode, state, ctx) and _route_exists(mode, state, ctx)
+
+
 def _venue_map_lost(mode, state, ctx) -> bool:
     """SM-3.1.2-167。作っていた会場地図を失っている。"""
     return ctx.venue_map_lost
@@ -689,6 +694,7 @@ GUARDS: Dict[str, Callable] = {
     "venue_unloaded": _venue_unloaded,
     "route_map_lost": _route_map_lost,
     "venue_map_lost": _venue_map_lost,
+    "route_exists_map_lost": _route_exists_map_lost,
     "venue_unloaded_nav_goto": _venue_unloaded_nav_goto,
     "recoverable_fault_active": _recoverable_fault_active,
     "candidate_exists": _candidate_exists,
@@ -746,7 +752,7 @@ GUARDS: Dict[str, Callable] = {
     "depth_loss_stops_mode": _depth_loss_stops_mode,
 }
 
-assert len(GUARDS) == 87, len(GUARDS)
+assert len(GUARDS) == 88, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

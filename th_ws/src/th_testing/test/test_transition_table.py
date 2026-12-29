@@ -94,8 +94,10 @@ SPEC_FANOUT = {
     # SM-3.1.2-119: 会場地図を持たない間の拒否。行き先（T-VUL-goto）と再開（T-VUL-run）の 2 行。
     "SM-3.1.2-119": 4,
     # SM-3.1.2-166・-167: 地図を失っている間の拒否。経路（再生と再開・地図全体・向き）
-    # と試験準備（保存・待機場所・再開）の 3 行ずつ。
-    "SM-3.1.2-166": 3, "SM-3.1.2-167": 3,
+    # と試験準備（保存・待機場所・再開・登録）。
+    # SM-3.1.2-103: 選び直しは PAUSE・READY と、地図を失った LOCALIZE の 2 行。
+    "SM-3.1.2-103": 2,
+    "SM-3.1.2-166": 3, "SM-3.1.2-167": 4,
     # SM-3.1.2-143（2026-11-12 A-12②）: SUMMON/POINT はジョグで PAUSE に落とさない。
     # ジョグ開始（T-SUM-18）とリース満了（T-SUM-19）の 2 行。
     "SM-3.1.2-143": 2,
@@ -240,6 +242,8 @@ _STATIC_GUARD_OVERRIDES = {
     "venue_unloaded": {"venue_unloaded": True},
     "route_map_lost": {"route_map_lost": True},
     "venue_map_lost": {"venue_map_lost": True},
+    "route_exists_map_lost": {"route_map_lost": True, "route_ids": ("R1",),
+                              "arg": {"id": "R1"}},
     "venue_unloaded_nav_goto": {"venue_unloaded": True, "arg": {"kind": "PANEL"}},
     "home_pin_exists": {"pin_kinds": ("HOME",)},
     "map_update": {"flags": {"map_update": True}, "map_update_available": True},
