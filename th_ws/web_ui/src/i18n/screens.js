@@ -288,8 +288,6 @@ export const W6_AUTO_BRAKE_UNKNOWN = '不明'
 export const AB_TO_OFF = 'OFF にする'
 // 手動系の操作バーの語（モックアップの .opbar .cap「自動ブレーキ」）
 export const AB_CAP = '自動ブレーキ'
-// 手動系の「停止する」（1 つだけ）を止まっている間に押したときの理由（§3.3.3）
-export const STOPONE_DENY = '止まっています'
 export const AB_LOCK_ON = '入' // 鍵の印。押してもすぐには外れない
 export const AB_LOCK_ARMED = 'もう一度押すと外す' // 黄。約3秒で戻る
 export const AB_LOCK_OPEN = '切│入' // ロックが外れた表示
@@ -357,14 +355,16 @@ export const S11_SLOWING = '減速中'
 
 // ---------------------------------------------------------------- S-10（追従走行）・S-12（教示（追従））----
 // Spec-webui.md §3.4・§3.6。型「走らせる」。主表示は対象選択レーダー
-// （RadarSelect）。右列 ① S-10 は対象までの距離、S-12 は記録の量。
+// （RadarSelect）。右列 ① 対象までの距離。
 // ② 停止│走行 ③ 向く（薄い緑の別ボタン。ui.confirm）④ スティック常設。
 export const S10_DISTANCE_LABEL = '対象まで'
 export const S10_NO_TARGET = '対象を選んでいません'
 export const S10_DIST = (m) => `${m.toFixed(1)} m`
 // レーダーの左上の見出し（モックアップの .radar .cap）。対象を選んでいる間は番号と信頼度
 export const S10_RADAR_CAP = (n, conf) => (conf == null ? `対象: ${n} 番` : `対象: ${n} 番（信頼度 ${conf}%）`)
-export const S12_REC_LABEL = '記録'
+// 教示の保存（左上の操作バー。D160・D161）。押すと続きを作れないので、終わることを語で示す
+export const TEACH_SAVE_LABEL = 'ここを終点にして保存'
+export const TEACH_AMOUNT_LABEL = '経路'
 export const S12_REC_M = (m) => `${Number(m).toFixed(1)} m`
 export const S12_REC_TIME = (sec) => { const t = Math.max(0, Math.round(Number(sec))); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
 export const S12_MAP_CAPTION = '地図と経路'
@@ -404,6 +404,8 @@ export const ROUTE_LEN = (m) => `${Number(m).toFixed(1)} m`
 export const S13_RECORDING = '記録中'
 export const S13_PAUSED = '一時停止中'
 export const S13_PAUSE_HINT = 'スティックを操作すると続きから記録します'
+// 経路を選んだあと、まだ一度も倒していない間（SM-3.1.2-012。D162）
+export const S13_START_HINT = 'スティックを倒すと、経路を作り始めます'
 export const S13_SAVED = '保存しました'
 export const S13_SAVE_FAILED = '保存されていません'
 // A-21: 経路（posegraph/JSON）は保存できたが地図の画像（pgm/yaml）を残せなかった。

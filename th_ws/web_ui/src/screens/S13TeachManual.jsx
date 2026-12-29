@@ -1,12 +1,13 @@
 // screens/S13TeachManual.jsx — S-13, 教示（手動）(Spec-webui.md §3.4・§3.6)。
 //
 // 型「走らせる」（RunLayout）。主表示＝作成中の地図と経路（OnsiteMap。機体を中心に
-// 追う。入口は主表示の中央のカード）。右列 ① 記録の量 ②「停止する」だけ
-// ③「保存」 ④ 速度のスライダ＋スティック＋速度の段。タブは使わない。
+// 追う。入口は主表示の中央のカード）。左上＝終了・「ここを終点にして保存」と経路の量（D160）・
+// 自動ブレーキ。右列は ④ 速度のスライダ＋スティック＋速度の段だけで、①〜③ は空白のまま高さを
+// 残す（「停止する」は置かない。手を離せば止まる。D162）。タブは使わない。
 // 計器とガイド線は S-13 に入れない。終了で未保存があれば W-4（シェル側）。
 //
-// FSM: TEACH_MANUAL: ROUTE_SEL --ui.route_select--> REC、REC --ui.stop--> PAUSE、
-// PAUSE --スティック--> REC、REC/PAUSE --ui.save--> SAVING --> SAVED、* --ui.finish--> IDLE
+// FSM: TEACH_MANUAL: ROUTE_SEL --ui.route_select--> PAUSE（倒すまで待つ）、
+// PAUSE --スティック--> REC、REC --手を離す（リース満了）--> PAUSE、REC/PAUSE --ui.save--> SAVING --> SAVED、* --ui.finish--> IDLE
 // （SAVING 中の終了は SAVING_EXIT で書き出しを待ってから IDLE。SM-3.1.2-153）
 import { useState, useEffect } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
@@ -20,19 +21,19 @@ import { canToggleAutoBrake, showApproachWarning, approachDistance, approachIsAr
 import { useLimiterStatus } from '../ros/useLimiterStatus.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
-import ReasonButton from '../parts/ReasonButton.jsx'
+import TeachSave from '../parts/TeachSave.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import RouteEntryCard from '../parts/RouteEntryCard.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
-import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
+import { JOG_HEADING, AB_CAP } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import { recordStart } from './recordStart.js'
 import attributes from '../generated/attributes.json'
 import {
   S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
-  S12_REC_LABEL, S12_REC_M, S12_REC_TIME, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
+  S13_START_HINT, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
   S11_APPROACH_WARN, S11_APPROACH_WARN_AROUND,
 } from '../i18n/screens.js'
 import { OP_LABELS } from '../i18n/states.js'
@@ -105,6 +106,10 @@ export default function S13TeachManual({ onFinish }) {
 
   const st = routeStatus
   const saved = st?.saved === true
+  // 経路を選んだあと、まだ一度も倒していない（SM-3.1.2-012。選ぶと PAUSE で待つ）。
+  // 時間も見る: その場で回っただけなら距離は 0 のままだが、もう作り始めている。
+  // 量が届いていない間は決めつけず、保存は機体に任せる。
+  const notStarted = paused && st?.recorded_m === 0 && st?.elapsed_sec === 0
   const mapSaveWarning = mapSaveWarningVisible(st)
   const rejectKey = state?.last_reject_reason ?? ''
 
@@ -137,6 +142,14 @@ export default function S13TeachManual({ onFinish }) {
                 <span>{OP_LABELS.finish}</span>
               </button>
             </HelpTip>
+            <TeachSave
+              prefix="s13"
+              status={st}
+              selecting={selecting}
+              disabled={disabledAll || !(recording || paused) || notStarted}
+              reason={savingState ? S12_SAVE_DENY_SAVING : (savedState ? S12_SAVE_DENY_SAVED : S12_SAVE_DENY_EMPTY)}
+              onSave={() => sendTrigger('ui.save')}
+            />
             <span className="cap">{AB_CAP}</span>
             <HelpTip helpKey="brake">
               <AutoBrakeLockToggle brake={brake} canToggle={canToggle} prefix="s13" mode={state?.mode} stateName={stateName} />
@@ -157,9 +170,10 @@ export default function S13TeachManual({ onFinish }) {
               testId="s13-map"
             />
             {/* 近い障害物（モックアップの .nearlab）・保存の結果・拒否の理由: 主表示の上端の中央 */}
-            {(approachText || savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
+            {(approachText || notStarted || savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
               <div className="drv-notes">
                 {approachText && <span className="nearlab" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
+                {notStarted && <span className="note hint" data-testid="s13-start-hint">{S13_START_HINT}</span>}
                 {savingState && (
                   <span className="note" data-testid="s13-saving">{S12_SAVING}</span>
                 )}
@@ -177,47 +191,9 @@ export default function S13TeachManual({ onFinish }) {
             {entry}
           </div>
         )}
-        where={selecting ? null : (
-          <span className="drv-rec" data-testid="s13-record-amount">
-            {/* 記録の量は距離と時間を 1 行で（S-12 と同じ。点数は出さない） */}
-            <span>{S12_REC_LABEL}</span>
-            <b data-testid="s13-record-amount-value">
-              {st?.recorded_m != null ? S12_REC_M(st.recorded_m) + '　' + (st?.elapsed_sec != null ? S12_REC_TIME(st.elapsed_sec) : '--') : '--'}
-            </b>
-          </span>
-        )}
-        toggle={(
-          // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（REC）間だけ押せる。
-          // 走行の契機はスティックだけ（Spec-webui §3.4）。止める操作なのでヘルプは付けない（§3.3.6）
-          <div className="stopone-wrap" data-testid="s13-stop-run">
-            <ReasonButton
-              className="stopone"
-              data-testid="s13-stop-run-stop"
-              disabled={disabledAll || stateName !== 'REC'}
-              reason={STOPONE_DENY}
-              reasonTestId="s13-stop-reason"
-              onClick={() => sendTrigger('ui.stop')}
-            >
-              <span>停止する</span>
-            </ReasonButton>
-          </div>
-        )}
-        ops={(
-          <div className="row s13-ops">
-            <HelpTip helpKey="teach-save">
-              <ReasonButton
-                className="btn save wide"
-                data-testid="s13-save"
-                reason={savingState ? S12_SAVE_DENY_SAVING : (savedState ? S12_SAVE_DENY_SAVED : S12_SAVE_DENY_EMPTY)}
-                reasonTestId="s13-save-reason"
-                disabled={disabledAll || !(recording || paused)}
-                onClick={() => sendTrigger('ui.save')}
-              >
-                <span>{OP_LABELS.save}</span>
-              </ReasonButton>
-            </HelpTip>
-          </div>
-        )}
+        where={<div aria-hidden="true" />}
+        toggle={<div className="toggle-gap" aria-hidden="true" />}
+        ops={<div aria-hidden="true" />}
         jog={(
           <>
             <h3>{JOG_HEADING}</h3>

@@ -187,8 +187,7 @@ test.describe('指', () => {
   })
 
   for (const [screen, mode, state, id] of [
-    ['S11', 'MANUAL', 'RUN', 's11-stop-run-stop'],
-    ['S13', 'TEACH_MANUAL', 'REC', 's13-stop-run-stop'],
+    ['S12', 'TEACH_FOLLOW', 'REC', 's12-stop-run-stop'],
     ['S10', 'FOLLOW', 'RUN', 's10-stop-run-stop'],
   ]) {
     test(`${screen} の「停止する」は長押ししても出ず、必ず 1 回送る`, async ({ page }) => {

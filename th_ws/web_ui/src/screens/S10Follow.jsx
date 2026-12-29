@@ -24,10 +24,11 @@ import FollowRadar from '../parts/FollowRadar.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
+import TargetDistance from '../parts/TargetDistance.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { JOG_HEADING } from '../i18n/screens.js'
 import {
-  S10_DISTANCE_LABEL, S10_NO_TARGET, S10_DIST, S10_RADAR_CAP,
+  S10_NO_TARGET, S10_RADAR_CAP,
   S10_RUN_DENY_TARGET, S10_RUN_DENY_FACE,
   S10_FACE_DENY_RUNNING, S10_FACE_DENY_FACED, S10_FACE_DENY_STOPPED,
 } from '../i18n/screens.js'
@@ -56,12 +57,6 @@ export default function S10Follow({ onFinish }) {
     targets: personTargets, sendTrigger,
     selectable: state?.mode === 'FOLLOW' && stateName === 'SELECT',
   })
-
-  // 対象までの距離（機体からの直線距離。候補は base_link 相対）。
-  // 機体から届かない値は作らず、未選択なら「対象を選んでいません」。
-  const dist = hasTarget
-    ? Math.hypot(selected?.x ?? 0, selected?.y ?? 0)
-    : null
 
   async function handleFinish() {
     try {
@@ -133,20 +128,7 @@ export default function S10Follow({ onFinish }) {
             </div>
           </div>
         )}
-        where={(
-          <HelpTip helpKey="s10-distance">
-            <span className="s10-where" data-testid="s10-distance">
-              {dist != null && Number.isFinite(dist) ? (
-                <>
-                  <span>{S10_DISTANCE_LABEL}</span>
-                  <b data-testid="s10-distance-value">{S10_DIST(dist)}</b>
-                </>
-              ) : (
-                <span className="warn" data-testid="s10-no-target">{S10_NO_TARGET}</span>
-              )}
-            </span>
-          </HelpTip>
-        )}
+        where={<TargetDistance prefix="s10" target={selected} />}
         toggle={(
           <StopRunToggle
             testId="s10-stop-run"

@@ -18,7 +18,7 @@
 .radar-full .card { position: absolute; inset: 0; display: flex; margin: 0; padding: 0; border: 0; background: transparent; }
 .radar-full svg.radar { width: 100%; height: auto; flex: 1 1 0; max-height: none; min-height: 0; border: 0; border-radius: 0; background: transparent; }
 /* ① 対象まで: 語は左、値は右（.g-drv .where の span は伸びる）。未選択は注意の黄の字 */
-:is(#s10) .where > .help-wrap { flex: 1; min-width: 0; display: flex; }
+:is(#s10, #s12) .where > .help-wrap { flex: 1; min-width: 0; display: flex; }
 .s10-where { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .s10-where .warn { color: var(--warn-tx); }
 
@@ -27,9 +27,6 @@
 #s10 .btn.look:not(:disabled):not(.dis), #s12 .btn.look:not(:disabled):not(.dis) {
   background: color-mix(in srgb, var(--ok) 18%, var(--panel)); border: 1px solid var(--ok); color: var(--tx); font-weight: 600;
 }
-.s12-ops { display: flex; gap: 8px; }
-.s12-ops > * { flex: 1 1 0; min-width: 0; }
-.s12-ops .btn { width: 100%; min-height: 56px; }
 
 /* S-12 主表示: レーダーが区画いっぱい。作成中の地図と経路は左下に枠つきで小さく重ねる
  * （押すと大小を入れ替え）。入口（経路選択）は主表示の中央のカード。 */
@@ -73,7 +70,7 @@
 #stage[data-orientation="portrait"] .s12-main:has(> .s12-entry) > .drv-entry { flex: 0 1 54%; min-height: 0; }
 
 #s10 [data-pos="ops"] .reason-wrap, #s12 [data-pos="ops"] .reason-wrap { display: block; width: 100%; }
-#s10 [data-pos="ops"] > *, #s12 .s12-ops > * { display: block; }
+#s10 [data-pos="ops"] > *, #s12 [data-pos="ops"] > * { display: block; }
 
 /* 画面の幅いっぱい（共通の .screen の最大幅 1100 を外す。モックアップの .content と同じ） */
 #s10.screen, #s12.screen { max-width: none; margin: 0; }

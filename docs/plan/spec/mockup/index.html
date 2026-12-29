@@ -540,9 +540,13 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .portrait .content.g-drv{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
 .portrait .g-drv .rcol{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 .portrait .g-drv .rjog{height:330px}
-.g-drv .b.stopone{width:100%;min-height:68px;font-size:23px;font-weight:800}
-.g-drv .b.stopone:not(.dis){background:#b3261e;border-color:#b3261e;color:#fff}
-.col-jis .g-drv .b.stopone:not(.dis){background:var(--stop);border-color:var(--stop)}
+/* 手動系（S-11・S-13）の ② は空白。停止│走行と同じ高さを残し、スティックを動かさない（D162） */
+.g-drv .tgap{height:68px}
+/* 教示の保存と経路の量（操作バーの「終了」のすぐ右。D160）: 1 つの枠。ボタンの左端は S-20 の「保存」と同じ */
+.tsave{flex:none;display:flex;align-items:center;margin-left:-4px;padding:3px;padding-left:4px;border-radius:6px;background:#e2e6ed}
+.tsave .b{min-width:222px;min-height:56px;padding:0 14px;font-size:18px;white-space:nowrap}
+.tsave .amt{display:flex;align-items:baseline;gap:12px;padding:0 12px;white-space:nowrap;font-size:19px;font-weight:800}
+.tsave .amt b{min-width:152px;font-weight:800}
 .b.big{min-height:72px;font-size:21px;width:100%}
 .mkline{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;white-space:nowrap}
 .where .mkline{flex:1}
@@ -1404,13 +1408,15 @@ function prepView(){
   if (!band) band = `${mseg}${btn('regHome','待機場所を登録',{dis:regDis,why:regWhy})}${btn('regPanel','地点を登録',{dis:regDis,why:regWhy})}`
   if (s!=='entry' && s!=='entry_loading') mainInner += `<div class="flow reg${bandCls}" data-pos="band">${band}</div>`
 
-  // 右列（走らせる型 §3.3）: ① ピンの件数 ② 停止│走行（予約）③ 保存・待機場所に戻る ④ 手動（常設。場内なので高速は出さない）
+  // 右列（走らせる型 §3.3）: ① ピンの件数 ② 停止│走行（予約）③ 待機場所に戻る ④ 手動（常設。場内なので高速は出さない）
   const where = `<span>${({reg:'待機場所を登録',return:'待機場所へ'})[s]||'&nbsp;'}</span><b>ピン ${p.pins} 件</b>`
   const toggle = tog(stop, run, {note: runNote, big:true, help:'toggle'})
-  const ops = `<div class="row">${btn('toast:地図とピンを保存した','保存',{cls:'save',dis:!mapping,why:'地図作成中に保存できます',help:'save'})}${btn('goHome','待機場所に戻る',{cls:'go',dis:!mapping,why:'地図作成中に押せます'})}</div>`
+  // 保存は左上の操作バーの「終了」のすぐ右（D160）。「未保存」の印を添える
+  const save = btn('toast:地図とピンを保存した','保存',{cls:'save',dis:!mapping,why:'地図作成中に保存できます',help:'save'})
+  const ops = `<div class="row">${btn('goHome','待機場所に戻る',{cls:'go',dis:!mapping,why:'地図作成中に押せます'})}</div>`
   const unsaved = (s!=='entry' && s!=='entry_loading') ? '<span class="pill">未保存</span>' : ''
   return drvView({title:'試験準備', zone:true, state:PREP_STATE[s]||'',
-    opbar: exitBtn() + trackerBar(s!=='reg') + brakeCtl('prep') + unsaved,
+    opbar: exitBtn() + save + unsaved + trackerBar(s!=='reg') + brakeCtl('prep'),
     main: mainInner, where, toggle, ops, jog:`<h3>手動</h3>${jogKit(false)}`})
 }
 
@@ -1952,9 +1958,10 @@ function followView(){
   const runLabel = s==='paused' ? '再開' : '走行'
   const toggle = f.conf==='a' ? tog3(E.stop, E.look, E.run, runLabel, !T&&s==='ready') : tog(E.stop, E.run, {runLabel, note:'対象を選んでから', big:true, help:'toggle'})
   const lookBtn = f.conf==='b' ? btn('look','向く',{cls:'look'+((s==='ready'&&!T)?' blink':''),dis:E.look!=='en',why:s==='run'?'走っています':'対象を選んでから',help:'look'}) : ''
-  const saveBtn = T ? btn('save','保存',{dis:!(s==='paused'),why:s==='run'?'止めてから保存します':'記録がまだありません',help:'save'}) : ''
-  const ops = (lookBtn||saveBtn) ? `<div class="row">${lookBtn}${saveBtn}</div>` : ''
-  const where = s==='entry' ? '' : T ? `<span>記録</span><b>${s==='pick'||s==='ready'?'0.0 m　0:00':'12.4 m　1:32'}</b>` : (S.target==null ? `<span style="color:var(--warn-tx)">対象を選んでいません</span>` : `<span>対象まで</span><b>1.8 m</b>`)
+  const ops = lookBtn ? `<div class="row">${lookBtn}</div>` : ''
+  const made = s==='run' || s==='paused'
+  const save = T ? teachSave(!made, '記録がまだありません', made?'12.4 m　1:32':'0.0 m　0:00') : ''
+  const where = (S.target==null ? `<span style="color:var(--warn-tx)">対象を選んでいません</span>` : `<span>対象まで</span><b>1.8 m</b>`)
   let main = radarSVG(true, false, s==='run').replace('class="radar big"','class="radar big full"')
   if (T && s!=='entry') main += `<div class="minimap" data-act="toast:押すと地図とレーダーの大きさを入れ替える（案）"><span class="cap">地図と経路</span>${mapSVG({robot:C(150,90,-90), path:[C(175,176),C(172,120),C(150,90)], pins:[], scan:false, costmap:false, kit:false})}</div>`
   if (s==='entry') main += `<div class="center"><div class="card wide" data-mc="entry-card">
@@ -1963,8 +1970,13 @@ function followView(){
       <div class="rtl" data-mc="entry-list">${reRecs()}</div></div></div>`
   const st = {entry:'', pick:'対象選択中', ready:'', run:T?'記録中':'追従中', paused:'一時停止中'}[s]
   const stCls = T && s==='run' ? ' rec-'+S.rec.col : s==='run' ? ' run' : undefined
-  return drvView({title: T?'教示（追従）':'追従走行', state:st, stCls, opbar:exitBtn(), main, where, toggle, ops,
+  return drvView({title: T?'教示（追従）':'追従走行', state:st, stCls, opbar:exitBtn() + save, main, where, toggle, ops,
     jog:`<h3>手動</h3>${jogKit(true)}`})
+}
+
+// 教示の「ここを終点にして保存」と経路の量（S-12・S-13。D160）
+function teachSave(dis, why, amount){
+  return `<div class="tsave">${btn('save','ここを終点にして保存',{cls:'save',dis,why,help:'teachsave'})}<span class="amt"><span>経路</span><b>${amount}</b></span></div>`
 }
 
 // 録り直す（既存の経路の上書き）は二段階: 1 回目で黄にして「もう一度押すと上書き」、2 回目で記録を始める
@@ -2038,9 +2050,8 @@ function manualView(){
   if ((m.sub==='entry'||m.sub==='saved') && !T) m.sub='idle'
   const s=m.sub
   const moving = ['drive','back','spin','near'].includes(s)
-  const stop = btn('stop','停止する',{cls:'stopone',dis:!moving,why:'止まっています',help:'toggle'})
-  const ops = T ? `<div class="row">${btn('save','保存',{dis:moving||s==='saved'||s==='entry',why:moving?'スティックを離してから保存します':s==='saved'?'保存しました':'記録がまだありません',help:'save'})}</div>` : ''
-  const where = T && s!=='entry' ? `<span>記録</span><b>${s==='idle'?'3.2 m　0:41':'8.6 m　1:55'}</b>` : ''
+  // 「停止する」は置かない（手を離せば止まる。D162）。右列の ①〜③ は空白のまま
+  const save = T ? teachSave(s==='saved'||s==='entry', s==='saved'?'保存しました':'記録がまだありません', s==='entry'?'0.0 m　0:00':s==='idle'?'3.2 m　0:41':'8.6 m　1:55') : ''
   let main
   if (T && s!=='entry') main = mapSVG({robot:C(160,110,-60), path:[C(175,176),C(172,140),C(160,110)], partial:true, pins:[], scan:true}) + (s==='near'?`<div class="nearlab">前方 12 cm</div>`:'')
   else main = surroundSVG({near:s==='near', blind:m.blind, moving, motion: moving ? {v:(TELEM[s]||TELEM.idle).act, w:(TELEM[s]||TELEM.idle).w, blocked:s==='near'} : null}) + (T ? '' : telemHTML(s))   // 計器は手動走行だけ（D81）
@@ -2048,11 +2059,11 @@ function manualView(){
       <div class="rt fwd" data-mc="entry-new" data-act="startRec"><span>新しい経路を記録する</span><small>名前　経路 4</small></div>
       <div class="rthd">録り直す</div>
       <div class="rtl" data-mc="entry-list">${reRecs()}</div></div></div>`
-  const st = {entry:'', idle:T?'記録中':'', drive:T?'記録中':'走行中', back:T?'記録中':'走行中', spin:T?'記録中':'走行中', near:T?'記録中':'走行中', paused:'一時停止中', saved:'保存済み'}[s]
-  const stCls = T && (s==='idle'||moving) ? ' rec-'+S.rec.col : moving ? ' run' : undefined
+  const st = {entry:'', idle:T?'一時停止中':'', drive:T?'記録中':'走行中', back:T?'記録中':'走行中', spin:T?'記録中':'走行中', near:T?'記録中':'走行中', paused:'一時停止中', saved:'保存済み'}[s]
+  const stCls = T && moving ? ' rec-'+S.rec.col : moving ? ' run' : undefined
   return drvView({title: T?'教示（手動）':'手動走行', state:st, stCls,
-    opbar: exitBtn() + brakeCtl('manual'),
-    main, where, toggle:stop, ops, jog:`<h3>手動</h3>${jogKit(true)}`})
+    opbar: exitBtn() + save + brakeCtl('manual'),
+    main, toggle:'<div class="tgap"></div>', jog:`<h3>手動</h3>${jogKit(true)}`})
 }
 
 /* ---------- S-14 教示再生（型: 走らせる） ---------- */
@@ -2430,9 +2441,9 @@ Object.assign(NOTES, {
     look:['「LiDAR が来ない」で、何を直せばよいかが図と 1 行で分かるか','図にすると機器の並びが変わるたびに描き直しが要る（未決 9）'], opts:[]},
   follow:{changed:['<b>2026-12-17（#40・#54）</b>: S-10「向く」は押せる間だけゆっくり明滅し、向いている間は札「向いている」。S-12（教示）の「向く」は明滅しない。記録の経過時間は記録中だけ数え、一時停止では止まって再開で続きから数える（新しい記録は 0 から）','<b>いまの実装に画面が無い</b>（S-10・S-12 の jsx が無い）。走らせる型で初めて作る','主表示はレーダー。候補を押して選ぶ（S-20・S-21 と同じ）','右列 ① は対象までの距離（S-12 は記録の量）、② は停止│走行、③ は S-12 だけ保存、④ は手動（常設）','S-12 は入口のカードで経路を選び、選ぶと記録が始まる（SM-3.1.2-012）。地図はレーダーの左下に小さく'],
     look:['「確認」（向くだけ）の置き方 a〜c を比べる（未決 5）','「記録中」は中立の札＋丸の印（D70）'],
-    opts:[{q:'画面', k:['follow','teach'], v:[[false,'S-10 追従走行'],[true,'S-12 教示（追従）']], why:'S-12 は S-10 に「保存」と記録の量を足しただけ（Spec-webui.md §3.4）'},
+    opts:[{q:'画面', k:['follow','teach'], v:[[false,'S-10 追従走行'],[true,'S-12 教示（追従）']], why:'S-12 は S-10 の左上に「ここを終点にして保存」と経路の量を足しただけ（Spec-webui.md §3.4・§3.6。D160）'},
       {q:'「確認」の置き方（未決 5）', k:['follow','conf'], v:[['a','a 3 面のトグル'],['b','b 別のボタン（決定 D90。少し動くので薄い緑）'],['c','c 置かない']], why:'spec の操作カードは 停止／確認／走行。D33 のトグルは 2 面。c は機体の仕様を改める（G3）'}]},
-  manual:{changed:['機体の絵の前（後退なら後ろ）に<b>進む向きのガイド線</b>（車のバックカメラにならう。機体の幅の 2 本の線をいまの速さと回転から予想した進路に沿って 1.5 m、0.5 m ごとに横線。その場で回すときは弧の矢印。自動ブレーキが効くと黄）','<b>手動走行だけ</b>、主表示の右に計器（速さ・直近 5 秒・回転・左右の車輪の目標と実速度・モーター出力・エンコーダ。D81）。出力とエンコーダはいま機体から届いていない（premises §7 B8）','主表示を<b>機体のまわりの図</b>にした（LiDAR の点・機体の外形・減速が始まる距離の点線の輪）。近い点は橙で、向きと距離を出す。いまの文字だけの「障害物」区画を置き換える（G1）','右列 ② は「停止する」だけ（走り出すのはスティック）。トグルと同じ位置・高さ','自動ブレーキは左上の切り替え。ON の間はロック（2 回押して外す。D68・D73）。切れている間はヘッダの下段に「自動ブレーキなし」が点滅（D74）。既定は ON（D75）','S-13 は地図と経路を主表示にし、右列 ① に記録の量・③ に保存'],
+  manual:{changed:['<b>2026-12-29（D160・D162）</b>: 手動走行・教示（手動）から「停止する」をなくした（手を離せば止まる。空いた所は空白で、スティックの位置は追従系と同じ）。教示の「保存」は右列から左上の「終了」のすぐ右へ移し、「ここを終点にして保存」と経路の量を 1 つの枠にした','機体の絵の前（後退なら後ろ）に<b>進む向きのガイド線</b>（車のバックカメラにならう。機体の幅の 2 本の線をいまの速さと回転から予想した進路に沿って 1.5 m、0.5 m ごとに横線。その場で回すときは弧の矢印。自動ブレーキが効くと黄）','<b>手動走行だけ</b>、主表示の右に計器（速さ・直近 5 秒・回転・左右の車輪の目標と実速度・モーター出力・エンコーダ。D81）。出力とエンコーダはいま機体から届いていない（premises §7 B8）','主表示を<b>機体のまわりの図</b>にした（LiDAR の点・機体の外形・減速が始まる距離の点線の輪）。近い点は橙で、向きと距離を出す。いまの文字だけの「障害物」区画を置き換える（G1）','右列 ② は「停止する」だけ（走り出すのはスティック）。トグルと同じ位置・高さ','自動ブレーキは左上の切り替え。ON の間はロック（2 回押して外す。D68・D73）。切れている間はヘッダの下段に「自動ブレーキなし」が点滅（D74）。既定は ON（D75）','S-13 は地図と経路を主表示にし、右列 ① に記録の量・③ に保存'],
     look:['死角は 4 本の柱だけを図に細い灰の扇形で描く。「後方は死角があります」の文は出さない（D69）','「記録中」は中立の札＋丸の印（D70）','スティックを右列の残り全部に広げた大きさ'],
     opts:[{q:'画面', k:['manual','teach'], v:[[false,'S-11 手動走行'],[true,'S-13 教示（手動）']], why:''},{q:'計器の位置（S-11）', k:['manual','tpos'], v:[['left','左（横長は決定 D82。縦長も左に並べる案）'],['right','右（11-26 の最初の版。縦長は下）']], why:'横長は計器を左・まわりの図を右に決めた（D82）。縦長は図の左右の余白が大きかったので、横長と同じく左右に並べ、車輪のゲージを縦に伸ばして計器の高さを埋める案'},
       ]},
@@ -2456,6 +2467,7 @@ Object.assign(HELP, {
   brake:['自動ブレーキ','障害物に近づくと自動で減速・停止します。「切」にすると減速せず、近づいたことだけを知らせます。'],
   look:['向く','対象の方へ向きを変えます。移動はしません。'],
   save:['保存','記録した経路を確定します。保存のあとは記録を続けません。'],
+  teachsave:['ここを終点にして保存','記録した経路を確定します。保存のあとは記録を続けません。'],
   global:['地図全体から探す','地図の全体から機体の位置を探し直します。'],
   speed:['再生速度','再生の速さを変えます。走っている間も変えられます。'],
   reselect:['経路を選び直す','再生する経路を選び直します。'],

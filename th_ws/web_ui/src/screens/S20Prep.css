@@ -82,13 +82,15 @@
 #s20 .s20-place-nums input{width:68px;min-height:36px;padding:0 4px;box-sizing:border-box;font:inherit;font-size:16px}
 
 /* ---- 右列 ---- */
-/* ③ 保存・待機場所に戻る（1 行に 2 つ） */
-#s20 .s20-ops > .help-wrap{flex:1 1 0;min-width:0;display:flex}
-#s20 .s20-ops > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}
-#s20 .s20-ops .btn{flex:1;width:100%;min-height:56px}
-#s20 .rcol .btn.save{background:var(--panel);border:1px solid var(--bd-hi);color:var(--tx);font-weight:600}
-#s20 .rcol .btn.save.dis,#s20 .rcol .btn.save:disabled{background:transparent;border-color:var(--bd);color:#7d8592}
+/* ③ 待機場所に戻る（幅いっぱい） */
+#s20 .rrow > .help-wrap,#s20 .rrow > .help-wrap > .reason-wrap{display:flex;min-width:0}
+#s20 .rrow > .help-wrap > .reason-wrap{flex:1}
+#s20 .rrow .btn{flex:1;min-height:56px}
+/* 操作バー（終了・保存・未保存・人検出・自動ブレーキ・？）は 1 段。縦長（960）は人検出の切│入を詰めて収める */
+#s20 .opbar .btn.save{min-width:84px}
+#s20 [data-pos="opbar"] > .pill.gap{visibility:hidden}
+#stage[data-orientation="portrait"] #s20 .tracker-sides{width:200px}
 /* ② 予約の停止│走行（§3.3.2）: 地はほかの画面の停止│走行と同じ（モックアップの .tg） */
 #s20 .stoprun.reserved{background:var(--inset)}
 /* 「未保存」の印（モックアップの .opbar .pill: 字 15・余白 3 10・丸・注意の黄の枠） */
-#s20 [data-pos="opbar"] > .pill{margin:0;padding:3px 10px;font-size:15px;font-weight:400;line-height:normal;border:1px solid var(--warn);border-radius:999px;background:transparent;color:var(--warn-tx)}
+#s20 [data-pos="opbar"] > .pill{flex:none;white-space:nowrap;margin:0;padding:3px 10px;font-size:15px;font-weight:400;line-height:normal;border:1px solid var(--warn);border-radius:999px;background:transparent;color:var(--warn-tx)}

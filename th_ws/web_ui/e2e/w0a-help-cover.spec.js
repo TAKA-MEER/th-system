@@ -25,14 +25,14 @@ const openS13 = (page, state) => open(page, 'S13', 'TEACH_MANUAL', state)
 // 出るはずの時間を過ぎるまで進める
 const wait = (page) => page.clock.runFor(2500)
 
-test('S-13: 停止する→保存が 1 回ずつで届く（吹き出しに覆われない）', async ({ page }) => {
-  await openS13(page, 'REC')
-  await moveTo(page, page.getByTestId('s13-stop-run-stop'))
+test('S-12: 停止する→保存が 1 回ずつで届く（吹き出しに覆われない）', async ({ page }) => {
+  await open(page, 'S12', 'TEACH_FOLLOW', 'REC')
+  await moveTo(page, page.getByTestId('s12-stop-run-stop'))
   await wait(page)
   await press(page)
   await setTestState(page, { state: 'PAUSE' })
   await wait(page)
-  await moveTo(page, page.getByTestId('s13-save'))
+  await moveTo(page, page.getByTestId('s12-save'))
   await press(page)
   await expect.poll(() => count(page, 'ui.save')).toBe(1)
   expect(await count(page, 'ui.stop')).toBe(1)
@@ -154,8 +154,8 @@ test('重ねている間にボタンが disabled になっても、外したら�
 })
 
 for (const [screen, mode, state, id] of [
-  ['S11', 'MANUAL', 'RUN', 's11-stop-run-stop'],
-  ['S13', 'TEACH_MANUAL', 'REC', 's13-stop-run-stop'],
+  ['S10', 'FOLLOW', 'RUN', 's10-stop-run-stop'],
+  ['S12', 'TEACH_FOLLOW', 'REC', 's12-stop-run-stop'],
 ]) {
   test(`${screen} の「停止する」には、重ねても出ない`, async ({ page }) => {
     await open(page, screen, mode, state)
@@ -240,8 +240,8 @@ test.describe('タッチ', () => {
   })
 
   for (const [screen, mode, state, id] of [
-    ['S11', 'MANUAL', 'RUN', 's11-stop-run-stop'],
-    ['S13', 'TEACH_MANUAL', 'REC', 's13-stop-run-stop'],
+    ['S10', 'FOLLOW', 'RUN', 's10-stop-run-stop'],
+    ['S12', 'TEACH_FOLLOW', 'REC', 's12-stop-run-stop'],
   ]) {
     test(`${screen} の「停止する」は長押ししても出ない`, async ({ page }) => {
       await open(page, screen, mode, state)

@@ -2,7 +2,8 @@
 //
 // 型「走らせる」（RunLayout）。主表示＝対象選択レーダー＋作成中の地図と
 // 経路（OnsiteMap 小さく。押すと大小を入れ替え。入口は中央のカード）。
-// 右列 ① 記録の量 ② 停止│走行 ③ 向く・保存 ④ スティック常設。
+// 左上＝終了・「ここを終点にして保存」と経路の量（D160）。
+// 右列 ① 対象までの距離 ② 停止│走行 ③ 向く ④ スティック常設（S-10 と同じ）。
 // 記録中の札はヘッダ（記録中。中立の札＋丸の印。STATE_NAMES の REC）。
 //
 // FSM（th_state/config/transitions.yaml）:
@@ -27,6 +28,8 @@ import { RunLayout } from '../shell/Layouts.jsx'
 import FollowRadar from '../parts/FollowRadar.jsx'
 import StopRunToggle from '../parts/StopRunToggle.jsx'
 import ReasonButton from '../parts/ReasonButton.jsx'
+import TargetDistance from '../parts/TargetDistance.jsx'
+import TeachSave from '../parts/TeachSave.jsx'
 import OnsiteMap from '../parts/OnsiteMap.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
 import RouteEntryCard from '../parts/RouteEntryCard.jsx'
@@ -37,7 +40,7 @@ import { mapSaveWarningVisible } from './routeMapWarning.js'
 import { recordStart } from './recordStart.js'
 import { S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING } from '../i18n/screens.js'
 import {
-  S12_MAP_CAPTION, S12_MAP_SWAP, S12_RUN_DENY_ROUTE, S12_REC_M, S12_REC_TIME, S12_REC_LABEL,
+  S12_MAP_CAPTION, S12_MAP_SWAP, S12_RUN_DENY_ROUTE,
   S10_RUN_DENY_TARGET, S10_FACE_DENY_RUNNING, S10_FACE_DENY_FACED, S12_SAVE_DENY_EMPTY, S12_SAVE_DENY_SAVED, S12_SAVE_DENY_SAVING, S12_SAVING,
   S10_NO_TARGET, S10_RADAR_CAP,
 } from '../i18n/screens.js'
@@ -82,7 +85,8 @@ export default function S12TeachFollow({ onFinish }) {
 
   const candidates = personTargets?.candidates ?? []
   const selectedIndex = personTargets?.selected_index ?? -1
-  const hasTarget = (candidates[selectedIndex] ?? null) != null
+  const target = candidates[selectedIndex] ?? null
+  const hasTarget = target != null
 
   // 機体が対象の選び直しを受ける状態（transitions.yaml の T-TEACH の select_target）
   const radarSelect = useRadarSelect({
@@ -165,17 +169,27 @@ export default function S12TeachFollow({ onFinish }) {
     <div id="s12" className="screen">
       <RunLayout
         opbar={(
-          <HelpTip helpKey="finish">
-            <button
-              type="button"
-              className="btn exit"
-              data-testid="s12-finish"
-              disabled={disabledAll}
-              onClick={handleFinish}
-            >
-              <span>{OP_LABELS.finish}</span>
-            </button>
-          </HelpTip>
+          <>
+            <HelpTip helpKey="finish">
+              <button
+                type="button"
+                className="btn exit"
+                data-testid="s12-finish"
+                disabled={disabledAll}
+                onClick={handleFinish}
+              >
+                <span>{OP_LABELS.finish}</span>
+              </button>
+            </HelpTip>
+            <TeachSave
+              prefix="s12"
+              status={st}
+              selecting={entryVisible}
+              disabled={disabledAll || !(stateName === 'REC' || pausedLike)}
+              reason={savingState ? S12_SAVE_DENY_SAVING : (savedState ? S12_SAVE_DENY_SAVED : (entryVisible ? S12_SAVE_DENY_EMPTY : null))}
+              onSave={() => sendTrigger('ui.save')}
+            />
+          </>
         )}
         main={(
           <div className="s12-main">
@@ -204,7 +218,7 @@ export default function S12TeachFollow({ onFinish }) {
             </div>
             {/* モックアップでは入口では小地図を出さない。地図は経路選択で作り直すため。 */}
             {!entryVisible && mapPanel}
-            {/* 保存の結果・拒否の理由は主表示の上端の中央に重ねる（右列 ① は記録の量だけ） */}
+            {/* 保存の結果・拒否の理由は主表示の上端の中央に重ねる */}
             {(savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
               <div className="drv-notes">
                 {savingState && (
@@ -224,15 +238,7 @@ export default function S12TeachFollow({ onFinish }) {
             {entry}
           </div>
         )}
-        where={entryVisible ? null : (
-          <span className="drv-rec" data-testid="s12-record-amount">
-            {/* 記録の量は距離と時間を 1 行で（「12.4 m　1:32」。点数・開始時の向きは出さない） */}
-            <span>{S12_REC_LABEL}</span>
-            <b data-testid="s12-record-amount-value">
-              {st?.recorded_m != null ? S12_REC_M(st.recorded_m) + '　' + (st?.elapsed_sec != null ? S12_REC_TIME(st.elapsed_sec) : '--') : '--'}
-            </b>
-          </span>
-        )}
+        where={<TargetDistance prefix="s12" target={target} />}
         toggle={(
           <StopRunToggle
             testId="s12-stop-run"
@@ -245,40 +251,26 @@ export default function S12TeachFollow({ onFinish }) {
           />
         )}
         ops={(
-          <div className="row s12-ops">
-            <HelpTip helpKey="look">
-              <ReasonButton
-                className="look wide"
-                data-testid="s12-face"
-                disabled={disabledAll || !(hasTarget && (selecting || paused))}
-                reason={
-                  savingState
-                    ? S12_SAVE_DENY_SAVING
-                    : stateName === 'REC'
-                    ? S10_FACE_DENY_RUNNING
-                    : (confirming || stateName === 'CONFIRM_PAUSE')
-                    ? S10_FACE_DENY_FACED
-                    : (!hasTarget ? S10_RUN_DENY_TARGET : null)
-                }
-                reasonTestId="s12-face-reason"
-                onClick={() => sendTrigger('ui.confirm')}
-              >
-                <span>向く</span>
-              </ReasonButton>
-            </HelpTip>
-            <HelpTip helpKey="teach-save">
-              <ReasonButton
-                className="btn save wide"
-                data-testid="s12-save"
-                disabled={disabledAll || !(stateName === 'REC' || pausedLike)}
-                reason={savingState ? S12_SAVE_DENY_SAVING : (savedState ? S12_SAVE_DENY_SAVED : (entryVisible ? S12_SAVE_DENY_EMPTY : null))}
-                reasonTestId="s12-save-reason"
-                onClick={() => sendTrigger('ui.save')}
-              >
-                <span>{OP_LABELS.save}</span>
-              </ReasonButton>
-            </HelpTip>
-          </div>
+          <HelpTip helpKey="look">
+            <ReasonButton
+              className="look wide"
+              data-testid="s12-face"
+              disabled={disabledAll || !(hasTarget && (selecting || paused))}
+              reason={
+                savingState
+                  ? S12_SAVE_DENY_SAVING
+                  : stateName === 'REC'
+                  ? S10_FACE_DENY_RUNNING
+                  : (confirming || stateName === 'CONFIRM_PAUSE')
+                  ? S10_FACE_DENY_FACED
+                  : (!hasTarget ? S10_RUN_DENY_TARGET : null)
+              }
+              reasonTestId="s12-face-reason"
+              onClick={() => sendTrigger('ui.confirm')}
+            >
+              <span>向く</span>
+            </ReasonButton>
+          </HelpTip>
         )}
         jog={(
           <>
