@@ -51,7 +51,7 @@ import {
   S01_TILE_FIELD, S01_TILE_DRIVE, S01_TILE_MAINT, S01_TILE_AUTO, S01_TILE_SETTINGS, S01_TILE_SUB,
   S01_BACK, S01_AUTO_TITLE, S01_AUTO_NO, S01_AUTO_YES,
   S01_FINISH_ESCAPE,
-  S01_NET_TITLE, S01_NET_WARN, S01_BATTERY_TITLE, S01_BATTERY_NA,
+  S01_NET_TITLE, S01_NET_WARN,
   S01_NET_SUPPRESSED, S01_NET_OPEN, S01_NET_LINK_DOWN, S00_ITEMS,
   WIN_REASON_TITLE, WIN_REASON_OK,
   SHUTDOWN_TITLE, SHUTDOWN_UNSAVED_LABEL, SHUTDOWN_NONE, SHUTDOWN_BUTTON,
@@ -528,12 +528,6 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
           </div>
         </div>
         <div className="side" data-pos="ops">
-          {/* バッテリー（モックアップの区画）。機体から値が届かないので「—」（Spec-webui §0・brief「届かない値」） */}
-          <div className="sec" data-testid="s01-battery">
-            <h3>{S01_BATTERY_TITLE}</h3>
-            <div className="big">{S01_BATTERY_NA}</div>
-          </div>
-
           <div className="sec full" data-testid="s01-shutdown-card">
             <h3>{SHUTDOWN_TITLE}</h3>
             {shutdownPhase === 'done' ? (
@@ -562,8 +556,9 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
               </>
             )}
           </div>
-          {/* 異常のときだけ出る区画は右列の下に足す（出入りしても上のボタンを動かさない） */}
-          {netNotice && (
+          {/* 異常のときだけ出る区画。出ない間も同じ高さの空きを置いて、出入りで上のボタンを動かさない
+              （縦長は列が下にあるので、空きを置かないと全体が伸びて運用の終了が動く） */}
+          {netNotice ? (
             <div className="sec net" data-testid="s01-net-summary">
               <h3>{S01_NET_TITLE}</h3>
               {/* 1 行だけ（未接続 ＞ 自動判定の要確認 ＞ 開発モードで消している） */}
@@ -577,6 +572,11 @@ export default function S01Main({ onEnter, onOpenSettings, onOpenConnect }) {
               ) : (
                 <div className="kv">{S01_NET_SUPPRESSED}</div>
               )}
+            </div>
+          ) : (
+            <div className="sec net net-blank" aria-hidden="true">
+              <h3>&nbsp;</h3>
+              <div className="kv">&nbsp;</div>
             </div>
           )}
 

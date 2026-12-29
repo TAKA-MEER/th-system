@@ -170,8 +170,6 @@ export const S01_NET_WARN = '始業点検の自動判定に要確認がありま
 export const S01_NET_SUPPRESSED = '自動判定の警告を開発モードで消しています'
 // モックアップ（操作バーの右）。押すと S-00 相当の詳細
 export const S01_NET_OPEN = '接続確認'
-export const S01_BATTERY_TITLE = 'バッテリー'
-export const S01_BATTERY_NA = '—'
 export const S01_NET_LINK_DOWN = '未接続: '
 
 // 運用の終了 (DetailedDesign-webui.md §8.3 / Spec-webui.md §3.2.1).
