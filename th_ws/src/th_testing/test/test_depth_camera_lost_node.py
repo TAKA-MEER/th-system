@@ -12,6 +12,7 @@ import pytest
 import rclpy
 from ament_index_python.packages import get_package_prefix
 from rclpy.executors import SingleThreadedExecutor
+from rclpy.parameter import Parameter
 from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy)
 from std_msgs.msg import String
 from th_system_msgs.msg import StateEffect, StateEvent, SystemState
@@ -130,6 +131,8 @@ def test_4_return_does_not_start_driving_and_arms_again(b):
 
 
 def test_5_manual_driving_is_not_stopped(b):
+    # 教示（手動）の REC はリース満了で PAUSE に落ちる（SM-3.1.2-165）。ここは映像の話。
+    b.sm.set_parameters([Parameter('jog_lease_ms', value=600_000)])
     b.sm.mode, b.sm.state = 'TEACH_MANUAL', 'REC'
     b.spin(4.5, camera=True)
     assert b.link[-1]['depth_camera']['state'] == 'ok'

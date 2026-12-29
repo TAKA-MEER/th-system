@@ -60,6 +60,8 @@ def generate_test_description():
             'link_wait_timeout_ms': LINK_WAIT_TIMEOUT_MS,
             'ui_active_window_s': UI_ACTIVE_WINDOW_S,
             'screen_stale_ms': SCREEN_STALE_MS,
+            # 止まりきるまで待つぶん保存が SAVING に残る（D162）。締め切りは生成 yaml の代わり。
+            'teach_save_timeout_ms': 60_000,
         }],
         output='screen',
     )
@@ -143,7 +145,8 @@ class TestTeachFinishNode(unittest.TestCase):
     # ── ヘルパー ──────────────────────────────────────────
     # True の間は、待つ間も止まったままの /odom を流す（odom が途切れると
     # 記録が途切れとして凍結され、一時停止などの操作を受け付けなくなる）。
-    _hold_still = False
+    # D162: 保存は車輪の実測で止まりきるのを待つので、実機と同じく /odom を流し続ける。
+    _hold_still = True
 
     def _spin(self, duration: float = 0.2):
         deadline = time.time() + duration
@@ -292,7 +295,6 @@ class TestTeachFinishNode(unittest.TestCase):
     def test_d_elapsed_counts_only_recording(self):
         """#54: elapsed_sec は REC の間だけ進む（PAUSE・FINISH では止まり、
         再開で続きから数え、新しい記録は 0 から）。壁時計の経過を載せると赤くなる。"""
-        self._hold_still = True
         self._to_recording(ROUTE_IDS[3])
         e1 = self._latest_elapsed()
         assert e1 > 0.3, f'REC 中なのに経過時間が進んでいない: {e1}'

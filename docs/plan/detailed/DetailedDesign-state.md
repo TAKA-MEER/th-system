@@ -480,14 +480,24 @@ class StateCore:
 
 これが無いと、拒否された瞬間からリースが延びなくなり `jog_lease_ms` 後に必ず停止する。
 `TEACH_MANUAL` の `REC` も同じ（**`T-TEACH-03M`** に `REC` 発の自己ループを含める）。
+リース満了の見張りは `MANUAL/RUN` と `TEACH_MANUAL/REC`（`state_core.is_lease_run`）。
+
+**教示（手動）の記録の用意**（`SM-3.1.2-012`）: `T-TEACH-01` で `state_manager` が `record_preparing` を立て、
+`route_recorder` の `evt.record_ready`（同じ `prep_seq`）で下ろす。この事象は遷移表に流さない。
+立っている間は `T-TEACH-03MX` が拒否し、`jog_gate` が指令を通さない（速度上限 `stop` は旋回を止めないため）。
+`teach_not_started` は「`TEACH_MANUAL` で一度も `REC` に入っていない」。
 
 #### `TEACH_FOLLOW` ／ `TEACH_MANUAL`
 
 | id | mode | state | event | guard | to_state | effects |
 | --- | --- | --- | --- | --- | --- | --- |
-| `T-TEACH-01` | `TEACH_MANUAL` | `ROUTE_SEL` | `ui.route_select` | `route_arg_valid` | `REC` | `start_record` |
+| `T-TEACH-01` | `TEACH_MANUAL` | `ROUTE_SEL` | `ui.route_select` | `route_arg_valid` | **`PAUSE`** | `start_record`（`prep_seq` を添える。`SM-3.1.2-012`） |
 | **`T-TEACH-01FX`** | `TEACH_FOLLOW` | `ROUTE_SEL` ／ `CONFIRM` | `ui.route_select` | `target_not_selected` | **拒否**（`no_target_selected`。`-01F` より先） | — |
 | **`T-TEACH-01F`** | `TEACH_FOLLOW` | `ROUTE_SEL` ／ `CONFIRM` | `ui.route_select` | `route_arg_valid` | `REC` | `start_record` |
+| **`T-TEACH-02L`** | `TEACH_MANUAL` | `REC` | `sys.jog_lease_expired` | — | `PAUSE` | — （手を離した／通信途絶。`SM-3.1.2-165`） |
+| **`T-TEACH-03MX`** | `TEACH_MANUAL` | `PAUSE` | `ui.jog.hold` | `teach_preparing` | **拒否**（`teach_preparing`。`-03M` より先） | — |
+| **`T-TEACH-04X`** | `TEACH_MANUAL` | `PAUSE` | `ui.save` | `teach_not_started` | **拒否**（`teach_not_started`。`-04` より先） | — |
+| **`T-TEACH-08X`** | `TEACH_MANUAL` | `FINISH` | `ui.save` | `teach_not_started` | **拒否**（`teach_not_started`。`-08` より先） | — |
 | `T-TEACH-02` | 両方 | `REC` | `ui.stop` | — | `PAUSE` | — （**終点を確定しない**） |
 | **`T-TEACH-03X`** | `TEACH_FOLLOW` | `PAUSE` ／ `CONFIRM_PAUSE` | `ui.run` | `target_not_selected` | **拒否**（`no_target_selected`。`-03` より先） | — |
 | `T-TEACH-03` | `TEACH_FOLLOW` | `PAUSE` ／ `CONFIRM_PAUSE` | `ui.run` | — | `REC` | `resume_record`（一時停止は記録に残さない） |

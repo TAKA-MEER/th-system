@@ -249,3 +249,63 @@ def test_pose_jump_ignores_yaw_and_missing_baseline():
     assert pose_jump_broken(None, (9.0, 9.0, 0.0), 0.5) is False
     assert pose_jump_broken((0.0, 0.0, 0.0), None, 0.5) is False
 
+
+
+# ── D162: 止まりきるまでの区間と終端（SM-3.1.2-165）──────────
+def _tail():
+    from route_record_core import StopTail
+    return StopTail(max_ms=3000, settle_ms=300, linear_eps=0.02,
+                    angular_eps=0.05, stale_ms=500)
+
+
+def _run(tail, samples):
+    """samples: (時刻ms, v, w)。区間が終わった時刻を返す（終わらなければ None）。"""
+    for now, v, w in samples:
+        tail.on_speed(v, w, now)
+        if tail.poll(now):
+            return now
+    return None
+
+
+def test_stop_tail_ends_after_settled_still():
+    t = _tail()
+    t.begin(0)
+    samples = [(ms, 0.2, 0.0) for ms in range(0, 1000, 100)]
+    samples += [(ms, 0.0, 0.0) for ms in range(1000, 2000, 100)]
+    assert _run(t, samples) == 1300
+    assert t.active is False
+
+
+@pytest.mark.parametrize('v,w', [(0.03, 0.0), (-0.03, 0.0), (0.0, 0.1), (0.0, -0.1)])
+def test_stop_tail_keeps_going_while_moving_until_the_cap(v, w):
+    t = _tail()
+    t.begin(0)
+    assert _run(t, [(ms, v, w) for ms in range(0, 5000, 100)]) == 3000
+
+
+def test_stop_tail_restarts_the_count_after_a_gap_and_without_samples():
+    t = _tail()
+    t.begin(0)
+    assert _run(t, [(0, 0.0, 0.0), (900, 0.0, 0.0), (1000, 0.0, 0.0),
+                    (1100, 0.0, 0.0), (1200, 0.0, 0.0)]) == 1200
+    t.begin(0)
+    assert t.poll(2999) is False
+    assert t.poll(3000) is True
+
+
+def test_stop_tail_begin_twice_does_not_extend_and_cancel_ends():
+    t = _tail()
+    t.begin(0)
+    t.begin(2000)
+    assert t.poll(3000) is True
+    t.begin(0)
+    t.cancel()
+    assert t.active is False and t.poll(9999) is False
+
+
+def test_add_end_adds_only_past_half_the_sample_distance():
+    r = RouteRecorderCore(RouteRecordParams(sample_min_dist_m=0.10))
+    r.start(0.0, 0.0, 0.0)
+    assert r.add_end(0.04, 0.0, 0.0) is False
+    assert r.add_end(0.06, 0.0, 0.0) is True
+    assert r.points[-1] == (0.06, 0.0, 0.0)
