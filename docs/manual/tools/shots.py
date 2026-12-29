@@ -185,7 +185,7 @@ SHOTS = [
     S("s50-link", "st('settings','link')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
     S("s50-log", "st('settings','log')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
     S("s50-blind", "st('settings','blind')", [(1, "#dev .pbody", "tl")], clip="#dev .pane", pad=0),
-    S("s50-dev", "st('settings','dev')", [(1, "#dev .mseg", "tl"), (2, "#dev .chk", "tl")], clip="#dev .pane", pad=0),
+    S("s50-dev", "st('settings','dev')", [(1, "#dev .pbody .tg", "tl"), (2, "#dev .pbody .devitems", "tl")], clip="#dev .pane", pad=0),
 
     # ---------------- 6 異常・非常停止 ----------------
     S("estop", "st('replay','run'); ab('estop')", [

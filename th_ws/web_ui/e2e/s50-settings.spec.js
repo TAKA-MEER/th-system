@@ -233,8 +233,8 @@ test('自動ブレーキ既定は /params/set で保存する（速さとブレ�
   await page.getByTestId('s01-open-settings').click()
   await expect(page.locator('#s50')).toBeVisible()
 
-  await expect(page.getByTestId('s50-brake-outdoor')).toHaveValue('off')
-  await expect(page.getByTestId('s50-brake-indoor')).toHaveValue('on')
+  await expect(page.getByTestId('s50-brake-outdoor-off')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('s50-brake-indoor-on')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('s50-sec-run')).toContainText('速さとブレーキ')
 })
 
@@ -271,7 +271,7 @@ test('画面の区分で音声・縦横・文字・ヘルプを変えると記�
   await openS50(page)
   await page.getByTestId('s50-sec-notify').click()
 
-  await expect(page.getByTestId('s50-voice-on')).toHaveClass(/on/)
+  await expect(page.getByTestId('s50-voice-on')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('s50-voice-off').click()
   expect(await page.evaluate(() => window.localStorage.getItem('th.voiceMaster'))).toBe('0')
   await page.getByTestId('s50-voice-on').click()
@@ -306,8 +306,8 @@ test('保存済みで未反映の自動ブレーキ・カメラを、いま効�
     set: { success: true, message: 'OK' },
   })
   await page.getByTestId('s01-open-settings').click()
-  await expect(page.getByTestId('s50-brake-outdoor')).toHaveValue('on')
-  await page.getByTestId('s50-brake-outdoor').selectOption('off')
+  await expect(page.getByTestId('s50-brake-outdoor-on')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('s50-brake-outdoor-off').click()
   await page.getByTestId('s50-run-reason-reverted').click()
   await page.getByTestId('s50-save-run').click()
   await expect.poll(async () => (await paramsSetCalls(page)).map((c) => c.values))

@@ -231,7 +231,7 @@ async function openNotify(page) {
   await page.getByTestId('s50-sec-notify').click()
 }
 
-test('「出さない」で鳴っている音・振動・繰り返しがすぐ止まる。「出す」に戻すと残る赤が鳴る', async ({ page }) => {
+test('「切」で鳴っている音・振動・繰り返しがすぐ止まる。「入」に戻すと残る赤が鳴る', async ({ page }) => {
   await fakeDevice(page)
   await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: true })
   await openNotify(page)
@@ -248,7 +248,7 @@ test('「出さない」で鳴っている音・振動・繰り返しがすぐ�
   await expect.poll(() => tones(page)).toBe('RRRR')
 })
 
-test('「出さない」は端末に残り、開き直しても鳴らず振動もしない', async ({ page }) => {
+test('「切」は端末に残り、開き直しても鳴らず振動もしない', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('th.voiceMaster', '0'))
   await openManual(page)
   await touch(page)
@@ -259,7 +259,7 @@ test('「出さない」は端末に残り、開き直しても鳴らず振動�
   expect(await vib(page)).toEqual([])
 })
 
-test('「試しに鳴らす」は 赤 → 黄 → 白 の順。「出さない」では押せず理由を出す', async ({ page }) => {
+test('「試しに鳴らす」は 赤 → 黄 → 白 の順。「切」では押せず理由を出す', async ({ page }) => {
   await fakeDevice(page)
   await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: true })
   await openNotify(page)
@@ -271,12 +271,12 @@ test('「試しに鳴らす」は 赤 → 黄 → 白 の順。「出さない�
   const btn = page.getByTestId('s50-voice-test')
   await expect(btn).toHaveAttribute('aria-disabled', 'true')
   await btn.click({ force: true })
-  await expect(page.getByTestId('s50-voice-test-reason')).toContainText('「出す」にすると鳴らせます')
+  await expect(page.getByTestId('s50-voice-test-reason')).toContainText('「入」にすると鳴らせます')
   await run(page, 5000)
   expect(await tones(page)).toBe('RRYWw')
 })
 
-test('試しの途中で「出さない」にしたら、残りは鳴らさない', async ({ page }) => {
+test('試しの途中で「切」にしたら、残りは鳴らさない', async ({ page }) => {
   await fakeDevice(page)
   await gotoScreen(page, 'S01', { mode: 'IDLE', tracker_enabled: true })
   await openNotify(page)

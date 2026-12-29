@@ -156,7 +156,7 @@
   <figure class="shot full" data-shot="hdr-fault"><figcaption>異常があるとき（下段の「状態の帯」に赤で出る）</figcaption></figure><ol class="legend one" data-shot="hdr-fault">
     <li data-n="1"><b>状態の帯</b>起きていることを全部並べる（正常のときは何も出ない）。「何が起きたか＋次にすること」。赤の×＝故障・切断、黄の!＝注意（障害物・対象の見失い・自動ブレーキなしなど）、白＝終わったこと・待てばよいこと。詳しい対処は異常の窓に出る。</li>
   </ol>
-  <div class="box"><b>タブレットの音</b>　帯に出たものは音（対応する端末は振動も）でも知らせる。赤＝低い音 2 回を無くなるまで 10 秒ごと、黄＝高めの音 1 回、終わった（✓）＝上がる音 1 回。画面に 1 回触れるまでは鳴らない。止めるのは設定の「知らせる」→「出さない」。</div>
+  <div class="box"><b>タブレットの音</b>　帯に出たものは音（対応する端末は振動も）でも知らせる。赤＝低い音 2 回を無くなるまで 10 秒ごと、黄＝高めの音 1 回、終わった（✓）＝上がる音 1 回。画面に 1 回触れるまでは鳴らない。止めるのは設定の「知らせる」→「タブレットの音」を「切」。</div>
   <figure class="shot full" data-shot="hdr-estop"><figcaption>非常停止中（札も変わる）</figcaption></figure><ol class="legend one" data-shot="hdr-estop">
     <li data-n="1"><b>異常・非常停止の表示</b>画面の非常停止か機体のボタンか。</li>
     <li data-n="2"><b>状態の札</b>「非常停止中」。</li>
@@ -192,7 +192,7 @@
   </ol><p>押せない理由が出たら、故障ではなく「まだその操作をしてよい状態ではない」ということです。理由を読んで直します。</p></div>
   </div>
   <p><b>色の意味</b>：緑＝機体が動く（走行する・再開する・再生する・行き先にする・「走らせる」）／薄い緑＝少しだけ動く（「向く」）／黒＝止める／黄＝注意・異常・中断／白・灰・黒＝中立（押しても機体が動かないボタンは塗らず、太い縁で強める）／赤に黄の地＝非常停止だけ／赤（黄の地なし）＝故障・切断（異常の窓の枠と ×、接続確認と点検の ×）。結果の印は ✓正常・!要確認・×だめ（赤の地）・—まだ。</p>
-  <div class="box tip"><b>ヘルプ表示</b>ボタンにカーソルを 2 秒重ねる（PC）か、2 秒長押しする（タブレット）と、そのボタンの説明が絵つきで出ます。止める操作・非常停止・地図そのものには出ません。設定の「画面」で出す・出さないを切り替えられます。試験準備では、右上の「？」で手順の案内が始まります。</div>
+  <div class="box tip"><b>ヘルプ表示</b>ボタンにカーソルを 2 秒重ねる（PC）か、2 秒長押しする（タブレット）と、そのボタンの説明が絵つきで出ます。止める操作・非常停止・地図そのものには出ません。設定の「画面」の「ヘルプ表示」で切れます。試験準備では、右上の「？」で手順の案内が始まります。</div>
   <div class="ref push">詳しくは：使い方.md §3-1「画面の見方」</div>
 </section>
 
@@ -264,7 +264,7 @@
     <li data-n="2"><b>試験</b>当日、地点へ移動する。</li>
   </ol></div>
   </div>
-  <div class="box mock"><b>実機との違い</b>バッテリーの区画は出ません（バッテリーの検知は未実装）。接続に異常があるときだけ、右列に「ネットワーク接続確認」の区画が出ます。</div>
+  <div class="box mock"><b>実機との違い</b>接続に異常があるときだけ、右列に「ネットワーク接続確認」の区画が出ます。</div>
   <div class="ref push">詳しくは：使い方.md §3「画面と操作」</div>
 </section>
 
@@ -344,21 +344,21 @@
 <section class="sheet">
   <div class="run"><span><b>3. 試験場の外を走る</b></span><span>使い方（図解）</span></div>
   <h2 id="c3-2">自動ブレーキのロック <span class="chip ">S-11・S-13 ほか</span></h2>
-  <p class="lead">障害物に近づいたとき、自動で減速・停止する働きです。<b>既定は ON</b>（場外の手動も）。切り替えには<b>ロック</b>がかかっています。</p>
+  <p class="lead">障害物に近づいたとき、自動で減速・停止する働きです。<b>既定は「入」</b>（場外の手動も）。切り替えには<b>ロック</b>がかかっています。</p>
   <figure class="shot full" data-shot="brake-lock"><figcaption>① 既定：鍵の「入」。ロックがかかっている</figcaption></figure><ol class="legend one" data-shot="brake-lock">
     <li data-n="1"><b>入（ロック）</b>押してもすぐには外れない。</li>
   </ol><figure class="shot full" data-shot="brake-armed"><figcaption>② 1 回押した：黄の「もう一度押すと外す」（約 3 秒で元に戻る）</figcaption></figure><ol class="legend one" data-shot="brake-armed">
     <li data-n="1"><b>もう一度押すと外す</b>もう一度押すとロックが外れる。</li>
-  </ol><figure class="shot full" data-shot="brake-unlocked"><figcaption>③ 外れた：「切│入」。「切」を押すと OFF（確認の窓は出ない）</figcaption></figure><ol class="legend one" data-shot="brake-unlocked">
-    <li data-n="1"><b>切│入</b>「切」で OFF。OFF のあいだ「入」はすぐ押せる。</li>
+  </ol><figure class="shot full" data-shot="brake-unlocked"><figcaption>③ 外れた：「切│入」。「切」を押すと切れる（確認の窓は出ない）</figcaption></figure><ol class="legend one" data-shot="brake-unlocked">
+    <li data-n="1"><b>切│入</b>選んでいる側が濃く沈む。切っている間は「入」をすぐ押せる。</li>
   </ol>
   <table class="t"><tr><th style="width:24%">項目</th><th>内容</th></tr>
-    <tr><td>OFF のあいだ</td><td>ヘッダに<b>「自動ブレーキなし」</b>が点滅。障害物に近づいても減速しない。近い物は機体の縁の点滅と距離（cm）で出る（ON のときと同じ）。<b>警告を見たら自分で止める</b></td></tr>
-    <tr><td>OFF でも変わらないもの</td><td>非常停止、異常による停止、速度上限、後退速度の制限、LiDAR や機体との通信が途絶したときの停止</td></tr>
+    <tr><td>切っている間</td><td>ヘッダに<b>「自動ブレーキなし」</b>が点滅。障害物に近づいても減速しない。近い物は機体の縁の点滅と距離（cm）で出る（入っているときと同じ）。<b>警告を見たら自分で止める</b></td></tr>
+    <tr><td>切っても変わらないもの</td><td>非常停止、異常による停止、速度上限、後退速度の制限、LiDAR や機体との通信が途絶したときの停止</td></tr>
     <tr><td>ロックがかかり直すとき</td><td>「入」に戻したとき・状態が変わったとき・画面を閉じたとき</td></tr>
     <tr><td>切り替えられる画面</td><td>手動走行・教示（手動）・試験準備（左上に常設）と、手動操作パネルを開いている間（教示再生・試験（当日）・自律測定。パネルの上段）。追従・再生などの自律走行では切り替えられない</td></tr>
   </table>
-  <div class="box warn"><b>OFF にするときは</b>周囲に人や物が無いことを確かめ、いつでも止められる位置で操作してください。</div>
+  <div class="box warn"><b>切るときは</b>周囲に人や物が無いことを確かめ、いつでも止められる位置で操作してください。</div>
   <div class="ref push">詳しくは：使い方.md §3-2「自動ブレーキ」</div>
 </section>
 
@@ -550,8 +550,8 @@
   <h2>試験準備② 地図を作る <span class="chip ">S-20</span></h2>
   <figure class="shot full" data-shot="s20-mapping" data-alt="地図作成中の試験準備"></figure>
   <ol class="legend" data-shot="s20-mapping">
-    <li data-n="1"><b>左上の操作バー</b>終了／保存（未保存の印つき）／人検出 切│入（入のときだけ明るい）／自動ブレーキ（鍵。いつでも OFF にできる）。</li>
-    <li data-n="2"><b>主表示</b>作成中の地図・ピン・機体・いまのスキャン。「人の位置で」のときは候補の人が番号の丸で地図の上に出る（押して選ぶ。見えている範囲の外の人は端の三角）。</li>
+    <li data-n="1"><b>左上の操作バー</b>終了／保存（未保存の印つき）／人検出 切│入（選んでいる側が濃く沈む）／自動ブレーキ（鍵。いつでも切れる）。</li>
+    <li data-n="2"><b>主表示</b>作成中の地図・ピン・機体・いまのスキャン。「人の位置」のときは候補の人が番号の丸で地図の上に出る（押して選ぶ。見えている範囲の外の人は端の三角）。</li>
     <li data-n="3"><b>地図の道具</b>左へ回す・右へ回す（地図の向きを 15° ずつ。表示だけ。回した向きは会場地図と一緒に機体へ保存される）・順番を決める。</li>
     <li data-n="4"><b>① ピン N 件</b></li>
     <li data-n="5"><b>② 停止│走行</b>予約。ふだんは押せない。待機場所へ戻る途中だけ「停止する」が押せる。</li>
@@ -559,7 +559,7 @@
     <li data-n="7"><b>④ 手動</b>スティックを常設（場内なので「高速」は出ない）。</li>
   </ol>
   <ul class="dots">
-    <li><b>人検出は既定で止まっています。</b>人の位置での登録・呼び寄せの前に、左上の「人検出」を「入」にします（最初の検出まで数秒。その間、地図の下の帯に「起動中」）。</li>
+    <li><b>人検出は既定で止まっています。</b>「人の位置」での登録・呼び寄せの前に、左上の「人検出」を「入」にします（最初の検出まで数秒。その間、地図の下の帯に「起動中」）。</li>
     <li>機体は右列のスティックで動かして地図を作ります。</li>
     <li>地図の下の登録の帯は次のページ。</li>
   </ul>
@@ -572,19 +572,19 @@
   <h2>試験準備③ ピンを登録する <span class="chip ">S-20</span></h2>
   <p class="lead">登録は、地図の下の帯で行います。先に<b>方式</b>を選び、次に「待機場所を登録」か「地点を登録」を押します。</p>
   <figure class="shot full" data-shot="s20-register"><figcaption>登録の帯</figcaption></figure><ol class="legend one" data-shot="s20-register">
-    <li data-n="1"><b>方式</b>人の位置で／いまの姿勢で／地図をタップして。入ったときは「いまの姿勢で」。</li>
+    <li data-n="1"><b>方式</b>人の位置／いまの姿勢／地図で指定。入ったときは「いまの姿勢」。</li>
     <li data-n="2"><b>待機場所を登録</b>待機場所のピンを作る（1 つ）。</li>
     <li data-n="3"><b>地点を登録</b>地点のピンを作る。</li>
   </ol>
-  <figure class="shot full" data-shot="s20-reg2"><figcaption>人の位置で登録（2 点指示）の手順の帯</figcaption></figure><ol class="legend one" data-shot="s20-reg2">
+  <figure class="shot full" data-shot="s20-reg2"><figcaption>「人の位置」で登録（2 点指示）の手順の帯</figcaption></figure><ol class="legend one" data-shot="s20-reg2">
     <li data-n="1"><b>手順</b>「待機場所 1/2」。①登録したい場所に立つ、②機体を向けたい方へ一歩進む。①のあとに残る青い仮のピンの向きが、そのまま登録される。</li>
     <li data-n="2"><b>ここを記録／この向きで記録</b>①と②で押す。②は一歩分離れるまで押せない（押すと理由）。</li>
     <li data-n="3"><b>やめる</b>登録をやめて地図作成へ戻る。ピンは立てず、記録した①は捨てる（登録し直すときは①から）。</li>
   </ol>
   <table class="t"><tr><th style="width:24%">方式</th><th>内容</th></tr>
-    <tr><td>人の位置で</td><td>地図の上の試験員の丸を押して選び、①②の 2 点で位置と向きを与える。人検出が止まっていると押せない（押すと理由）</td></tr>
-    <tr><td>いまの姿勢で</td><td>機体を登録したい場所・向きへ動かしてから押す。機体の現在位置・向きがそのまま登録される。人検出が不安定なときはこちら</td></tr>
-    <tr><td>地図をタップして</td><td>地図を押して仮のピンを置く。ピンをつまんで動かし、丸をつまんで向きを合わせ、「この位置で登録」を押す</td></tr>
+    <tr><td>人の位置</td><td>地図の上の試験員の丸を押して選び、①②の 2 点で位置と向きを与える。人検出が止まっていると押せない（押すと理由）</td></tr>
+    <tr><td>いまの姿勢</td><td>機体を登録したい場所・向きへ動かしてから押す。機体の現在位置・向きがそのまま登録される。人検出が不安定なときはこちら</td></tr>
+    <tr><td>地図で指定</td><td>地図を押して仮のピンを置く。ピンをつまんで動かし、丸をつまんで向きを合わせ、「この位置で登録」を押す</td></tr>
   </table>
   <div class="ref push">詳しくは：使い方.md §3-4b「試験準備（S-20）」手順 3</div>
 </section>
@@ -601,14 +601,14 @@
   </ol></div>
   </div>
   <div class="cols">
-    <div><figure class="shot" data-shot="s20-tap"><figcaption>地図をタップして登録（仮のピン）</figcaption></figure><ol class="legend one" data-shot="s20-tap">
+    <div><figure class="shot" data-shot="s20-tap"><figcaption>「地図で指定」で登録（仮のピン）</figcaption></figure><ol class="legend one" data-shot="s20-tap">
     <li data-n="1"><b>仮のピン</b>青いピンをつまむと動き、丸をつまむと回る。点線は機体の大きさ（壁に近いと黄）。「この位置で登録」で登録、「やめる」で消える。</li>
   </ol></div>
     <div><figure class="shot" data-shot="s20-wall"><figcaption>壁に近いとき</figcaption></figure><ol class="legend one" data-shot="s20-wall">
     <li data-n="1"><b>警告の帯</b>「このまま登録」「壁から離して登録」「やめる」。推奨距離は地点のピンが 0.81 m、待機場所のピンが 0.45 m。「壁から離して登録」は後ろへ少しずつ下がって推奨距離に達した最初の位置を探します（最大 1 m）。壁から離したピンが点線で重なる。下がっても壁から離れない向きでは「壁から離して登録」と点線は出ず、向きか位置を変えるよう案内が出ます。登録の結果の知らせは地図の上端の中央に出て道具や窓と重ならず、長い文は折り返して全部見えます。</li>
   </ol></div>
   </div>
-  <div class="box mock"><b>実機との違い</b>吹き出しの「選んでいる方式で登録し直す」は、<b>人の位置での登録し直しは実機ではまだ押せません</b>（理由「人の位置での登録し直しは機体に対応していません」）。ピンの一覧画面はありません。</div>
+  <div class="box mock"><b>実機との違い</b>吹き出しの「選んでいる方式で登録し直す」は、<b>「人の位置」での登録し直しは実機ではまだ押せません</b>（理由「「人の位置」での登録し直しは機体に対応していません」）。ピンの一覧画面はありません。</div>
   <div class="ref push">詳しくは：使い方.md §3-4b「試験準備（S-20）」手順 3〜5</div>
 </section>
 
@@ -892,7 +892,7 @@
   <figure class="shot full" data-shot="s50-run" data-alt="設定の速さとブレーキ"></figure>
   <ol class="legend" data-shot="s50-run">
     <li data-n="1"><b>区分の一覧</b>速さとブレーキ・再生の位置合わせ・知らせる・画面・つなぎ先・異常の履歴・LiDAR 死角・開発モード。</li>
-    <li data-n="2"><b>中身</b>速度の段の割合（低速≦中速≦高速。欄の下に手動走行での実際の速さ）・自動ブレーキの既定（場外・場内とも既定は ON）。</li>
+    <li data-n="2"><b>中身</b>速度の段の割合（低速≦中速≦高速。欄の下に手動走行での実際の速さ）・自動ブレーキの既定（切│入。場外・場内とも既定は「入」）。</li>
     <li data-n="3"><b>いつ効くか</b>「すぐ」「次の起動から」「次に地図を読み直したときから」。</li>
     <li data-n="4"><b>保存</b>変えた理由を選ばなくても保存できる。</li>
     <li data-n="5"><b>変えた理由</b>選択肢から 1 つ押す（もう一度押すと外れる）。「ほか」のときだけ文字の欄が出る。</li>
@@ -912,12 +912,12 @@
     <li data-n="1"><b>次に地図を読み直したときから</b>保存しても走行中の値は変わらない。</li>
   </ol></div>
     <div><figure class="shot" data-shot="s50-notify"><figcaption>知らせる</figcaption></figure><ol class="legend one" data-shot="s50-notify">
-    <li data-n="1"><b>変えた瞬間に効く</b>機体のスピーカーの ON/OFF・音量は押したときに効く（走行中でも）。「知らせる」「画面」「開発モード」には「保存」が無い。</li>
+    <li data-n="1"><b>変えた瞬間に効く</b>機体のスピーカーの 切│入・音量は押したときに効く（走行中でも）。「知らせる」「画面」「開発モード」には「保存」が無い。</li>
   </ol></div>
   </div>
   <div class="cols">
     <div><figure class="shot" data-shot="s50-screen"><figcaption>画面</figcaption></figure><ol class="legend one" data-shot="s50-screen">
-    <li data-n="1"><b>画面の設定</b>縦横の固定・文字の大きさ・ヘルプ表示の出す・出さない（端末ごと。切っても「？」は残る）。</li>
+    <li data-n="1"><b>画面の設定</b>縦横の固定・文字の大きさ・ヘルプ表示の 切│入（端末ごと。切っても「？」は残る）。</li>
   </ol></div>
     <div><figure class="shot" data-shot="s50-link"><figcaption>つなぎ先</figcaption></figure><ol class="legend one" data-shot="s50-link">
     <li data-n="1"><b>カメラ機能の画面の場所</b>試験（当日）の「カメラ」が開く先。http:// か https:// で始まるものだけ。</li>
@@ -939,10 +939,10 @@
   <h2>設定 開発モード <span class="chip ">S-50</span></h2>
   <figure class="shot full" data-shot="s50-dev" data-alt="設定の開発モード"></figure>
   <ol class="legend" data-shot="s50-dev">
-    <li data-n="1"><b>開発モードの切│入</b>入にすると、ヘッダの帯の色が変わる。</li>
+    <li data-n="1"><b>開発モードの切│入</b>入れると、ヘッダの帯の色が変わる。</li>
     <li data-n="2"><b>外す項目</b>疎通確認・LiDAR 切断のフォルト・/scan 途絶で止める・起動時の自動点検・自律系の自動ブレーキ。選んだ項目だけが外れる（入にしただけでは何も外れない）。</li>
   </ol>
-  <div class="box danger"><b>試験では使いません</b>開発者が検証に使うもので、機器が揃っていなくても起動確認を通せてしまいます。ヘッダの色が変わっている間は通常の運用状態ではありません。意図せず入になっていたら切にしてください。</div>
+  <div class="box danger"><b>試験では使いません</b>開発者が検証に使うもので、機器が揃っていなくても起動確認を通せてしまいます。ヘッダの色が変わっている間は通常の運用状態ではありません。意図せず「入」になっていたら「切」にしてください。</div>
   <div class="ref push">詳しくは：使い方.md §3-6「設定」</div>
 </section>
 

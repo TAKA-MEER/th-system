@@ -186,11 +186,11 @@ test('SG-C9: W-6 に自動ブレーキの状態が出る（後方の死角の文
   const w6 = page.locator('#jogWin.show')
   // 現構成では後方に死角が無い（2026-11-23 ユーザー確認）ので「後方は死角があります」を出さない
   await expect(w6.getByText('後方は死角があります')).toHaveCount(0)
-  await expect(w6.getByTestId('w6-auto-brake')).toHaveText('自動ブレーキ：ON')
+  await expect(w6.getByTestId('w6-auto-brake')).toHaveText('自動ブレーキ：入')
 
   // 機体の /system/state.auto_brake に従う（ジョグ中に OFF になれば OFF と出す）
   await setTestState(page, { auto_brake: false })
-  await expect(w6.getByTestId('w6-auto-brake')).toHaveText('自動ブレーキ：OFF')
+  await expect(w6.getByTestId('w6-auto-brake')).toHaveText('自動ブレーキ：切')
   await expect(w6.getByTestId('w6-auto-brake')).toHaveAttribute('data-state', 'off')
 
   // 未受信は ON とも OFF とも言わない

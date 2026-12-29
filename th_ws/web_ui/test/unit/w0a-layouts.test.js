@@ -11,8 +11,8 @@ test('レイアウトは data-pos で位置を固定する（状態で動かさ�
   assert.ok(!src.includes('role="tab"'), 'タブは使わない')
 })
 
-test('人検出トグルは入のときだけ点く（JSX 内の条件）', () => {
+test('人検出トグルは「切│入」の共通部品で、値は機体の状態だけから渡す（D166）', () => {
   const src = readFileSync(new URL('../../src/parts/PersonDetectToggle.jsx', import.meta.url), 'utf8')
-  assert.ok(src.includes('labelOff') && src.includes('labelOn'))
-  assert.ok(src.includes('aria-pressed'))
+  assert.match(src, /<OnOffSwitch value=\{!!enabled\} disabled=\{!canToggle\} onChange=\{onToggle\}/)
+  assert.ok(!src.includes('useState'), '押した側を自分で覚えない')
 })

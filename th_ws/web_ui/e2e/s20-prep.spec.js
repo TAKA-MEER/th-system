@@ -134,7 +134,7 @@ test('終了は ui.finish が 1 回だけ送られる', async ({ page }) => {
 test('待機場所/配電盤の登録は ui.register の kind を送る', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { mappingActive: true, pins: PINS, targets: TARGETS })
   await page.locator('#s20').waitFor()
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢」なので「人の位置」を選ぶ
 
   await page.locator('[data-testid="s20-reg-home"]').click()
   let reg = (await triggers(page)).filter((c) => c.trigger === 'ui.register')
@@ -155,7 +155,7 @@ test('2 点指示ウィザードは REGISTER のときだけ出て、index 1→2
   })
   await page.locator('#s20').waitFor()
   await feedTargets(page, TARGETS)
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢」なので「人の位置」を選ぶ
   await expect(page.locator('[data-testid="s20-wizard"]')).not.toBeVisible()
 
   // 配電盤を選んでから REGISTER へ（purpose が PANEL になることを見る）。
@@ -649,7 +649,7 @@ test('停止│走行は予約で押せない見た目（走行も停止も送�
 
   // 「人の位置で」を選ぶと、候補が地図の上に出る（D155）
   await feedTargets(page, TARGETS)
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢」なので「人の位置」を選ぶ
   await expect(page.locator('[data-testid="s20-map-person-0"]')).toBeVisible()
   await page.locator('[data-testid="s20-map-person-1"]').click()
   const sel = (await triggers(page)).find((c) => c.trigger === 'ui.select_target')
@@ -660,7 +660,7 @@ test('停止│走行は予約で押せない見た目（走行も停止も送�
 test('人が 0 人のときと見失ったときの表示', async ({ page }) => {
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: TARGETS, mappingActive: true })
   await page.locator('#s20').waitFor()
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢」なので「人の位置」を選ぶ
 
   await feedTargets(page, { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' })
   await expect(page.locator('[data-testid="s20-person-line"]')).toHaveText('試験員が検出されていません')
@@ -686,7 +686,7 @@ test('見失った状態でも候補をタップして選び直せる', async ({
   await gotoScreenWithOnsite(page, 'S20', PREP, { pins: PINS, targets: { ...TARGETS, is_lost: true }, mappingActive: true })
   await page.locator('#s20').waitFor()
   await feedTargets(page, { ...TARGETS, is_lost: true })
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢」なので「人の位置」を選ぶ
 
   await expect(page.locator('[data-testid="s20-map-person-1"]')).toBeVisible()
 
@@ -1350,7 +1350,7 @@ test('人の位置での登録し直しは機体に対応していない（押�
   })
   await page.locator('#s20').waitFor()
   // 方式は入ったとき「いまの姿勢で」（D115）。人の位置でを選ぶ。
-  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢で」なので人の位置でを選ぶ
+  await page.locator('[data-testid="s20-method-person"]').click() // D115: 入ったときは「いまの姿勢」なので「人の位置」を選ぶ
   await page.locator('[data-testid="s20-map-pin-p1"]').click()
   const btn = page.locator('[data-testid="s20-pin-reregister"]')
   await expect(btn).toBeDisabled()

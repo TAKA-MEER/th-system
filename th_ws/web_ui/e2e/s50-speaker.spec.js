@@ -19,11 +19,11 @@ async function openSpeakerSection(page, speaker = SPEAKER) {
   await expect(page.getByTestId('s50-speaker-toggle')).toBeVisible()
 }
 
-test('スピーカー区画: ON/OFF が set_parameters を呼ぶ', async ({ page }) => {
+test('スピーカー区画: 切・入が set_parameters を呼ぶ', async ({ page }) => {
   await openSpeakerSection(page)
-  await expect(page.getByTestId('s50-speaker-toggle')).toHaveText('スピーカー ON')
+  await expect(page.getByTestId('s50-speaker-toggle-on')).toHaveAttribute('aria-pressed', 'true')
 
-  await page.getByTestId('s50-speaker-toggle').click()
+  await page.getByTestId('s50-speaker-toggle-off').click()
   const calls = await speakerParamCalls(page)
   assertHas(calls, { node: 'speaker_announcer', name: 'speaker_enabled', value: false })
 })
@@ -47,17 +47,19 @@ test('スピーカー区画: 試し鳴らしボタンが test_chime を送る', 
 
 test('スピーカー区画:「手動でも鳴らす」が set_parameters を呼ぶ（D116）', async ({ page }) => {
   await openSpeakerSection(page)
-  const btn = page.getByTestId('s50-speaker-manual-chime')
-  await expect(btn).toHaveText('手動でも鳴らす')
-  await expect(btn).toHaveClass(/on/)
-  await btn.click()
+  const on = page.getByTestId('s50-speaker-manual-chime-on')
+  const off = page.getByTestId('s50-speaker-manual-chime-off')
+  await expect(page.getByRole('group', { name: '手動でも鳴らす' })).toBeVisible()
+  await expect(on).toHaveAttribute('aria-pressed', 'true')
+  await off.click()
   const calls = await speakerParamCalls(page)
   assertHas(calls, { node: 'speaker_announcer', name: 'manual_chime_enabled', value: false })
-  await expect(btn).not.toHaveClass(/on/)
-  await btn.click()
+  await expect(on).toHaveAttribute('aria-pressed', 'false')
+  await expect(off).toHaveAttribute('aria-pressed', 'true')
+  await on.click()
   const calls2 = await speakerParamCalls(page)
   assertHas(calls2, { node: 'speaker_announcer', name: 'manual_chime_enabled', value: true })
-  await expect(btn).toHaveClass(/on/)
+  await expect(on).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('スピーカー区画: 機体の値を表示する（D116）', async ({ page }) => {
@@ -65,7 +67,8 @@ test('スピーカー区画: 機体の値を表示する（D116）', async ({ pa
     cue: { cue: 'drive', enabled: true, volume: 60, manual_chime: false, test: false, rpi_ok: true },
     status: { cue: 'drive', volume: 60, error: '' },
   })
-  await expect(page.getByTestId('s50-speaker-manual-chime')).not.toHaveClass(/on/)
+  await expect(page.getByTestId('s50-speaker-manual-chime-off')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('s50-speaker-manual-chime-on')).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('スピーカー区画: 応答なしを表示する', async ({ page }) => {

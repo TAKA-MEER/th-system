@@ -361,10 +361,6 @@ table{border-collapse:collapse;width:100%}
   #s50 .s50-dev > .card:nth-child(2){grid-column:2;grid-row:1 / span 2}
   #s50 .s50-dev > .s50-dev-stack{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:10px}
   #s50 .s50-dev-stack > .card{margin-bottom:0}
-  #s50 .s50-dev-items{grid-template-columns:1fr;gap:6px}
-  #s50 .s50-dev-items > div{display:grid;grid-template-columns:212px 1fr;gap:8px;align-items:center}
-  #s50 .s50-dev-items .btn{padding-top:8px;padding-bottom:8px}
-  #s50 .s50-dev-items > div > .note{margin:0}
 }
 
 /* ---------- generic pieces ---------- */
@@ -1076,25 +1072,27 @@ table.lst td.r{text-align:right}
 .btn.tool{border-radius:4px}
 .btn.exit{border-radius:4px 999px 999px 4px}
 .btn.icon-only{min-width:56px;padding:0 12px;justify-content:center}
-/* 人検出トグル（§3.5）: 入のときだけ明るく点ける。 */
-/* 人検出 切│入（parts/PersonDetectToggle.jsx。モックアップの .opbar .cap ＋ .tg.sm）: 語 16/700・切│入 260×60・枠 2・角 4。
-   入のときは「入」を選んだ色、切のときは「切」を明るい灰（D35）。押せる側は地の灰 */
+/* 人検出の語（parts/PersonDetectToggle.jsx。モックアップの .opbar .cap） */
 .tracker-cap{margin-left:14px;font-size:16px;font-weight:700;color:var(--mut);white-space:nowrap}
-.tracker-sides{display:inline-flex;flex:none;width:260px;min-height:60px;box-sizing:border-box;border:2px solid var(--bd-hi);border-radius:4px;
-  overflow:hidden;background:var(--inset);box-shadow:0 1px 3px #0000001f}
-.tracker-side{flex:1 1 0;min-width:0;margin:0;border:0;border-radius:0;display:flex;align-items:center;justify-content:center;
-  font:inherit;font-size:17px;font-weight:800;background:var(--ctrl);color:var(--tx);box-shadow:none}
-.tracker-side + .tracker-side{border-left:2px solid var(--bd-hi)}
-.tracker-side.off.on{background:var(--ctrl-hi);color:var(--tx)}
-.tracker-side.onside.on{background:var(--sel-bg);color:var(--sel-tx)}
-.tracker-side:disabled:not(.on){background:transparent;color:var(--dim)}
+/* 「切│入」の切り替え（parts/OnOffSwitch.jsx。§3.3.7・D166。見本 docs/plan/spec/img/onoff-switch.html）。
+   選んでいる側＝濃く押し込まれた面、反対側＝浮いた面。動くのは中の面だけで、押す所（枠いっぱい）は動かない。
+   押している間は沈むだけで、選んだ色にはしない（色は機体の状態が変わってから） */
+.onoff{display:inline-flex;flex:none;gap:6px;width:260px;height:64px;box-sizing:border-box;padding:0 5px;border-radius:9px;background:#c6cdd9;box-shadow:inset 0 1px 3px #0004;vertical-align:middle}
+.onoff-side{flex:1 1 0;min-width:0;height:64px;margin:0;padding:5px 0 0;border:0;display:block}
+.onoff-face{display:flex;align-items:center;justify-content:center;height:48px;box-sizing:border-box;border:2px solid #5a6675;border-radius:6px;background:#fff;color:#161b22;
+  font-size:18px;font-weight:800;line-height:1;box-shadow:0 5px 0 #7d8899;transition:transform .1s,box-shadow .1s,background .1s}
+.onoff-side.sel .onoff-face,.onoff-side:active:not(:disabled) .onoff-face{transform:translateY(5px);box-shadow:inset 0 4px 6px #0008}
+.onoff-side.sel .onoff-face{background:#4e5a69;border-color:#38424f;color:#fff}
+.onoff-side:focus-visible{outline:none}
+.onoff-side:focus-visible .onoff-face{outline:3px solid #161b22;outline-offset:1px}
+/* 押せない間: 両側とも浮かせず灰色。選んでいる側は濃いまま残す */
+.onoff-side:disabled{cursor:not-allowed}
+.onoff-side:disabled .onoff-face{background:#dde2ea;border-color:#b0b8c6;color:#7b8594;transform:translateY(5px);box-shadow:none}
+.onoff-side.sel:disabled .onoff-face{background:#8d97a6;border-color:#7b8594;color:#fff}
+@media (prefers-reduced-motion:reduce){.onoff-face{transition:none}}
 /* 自動ブレーキのロック（§3.5）: 鍵印の「入」。1回目で黄の「もう一度押すと外す」。 */
 .lockb{display:inline-flex;align-items:center;gap:8px;min-height:56px}
 .lockb.armed{background:var(--jis-y);border-color:var(--tx);color:var(--tx)}
-/* 自動ブレーキの「切│入」切り替え（ロックが外れた後）。今の側は選ばれた見た目。 */
-.brake-sides{display:inline-flex;border:2px solid var(--tx);border-radius:4px;overflow:hidden;min-height:56px;vertical-align:middle}
-.brake-side{border:none;border-radius:0;min-width:72px}
-.brake-side.cur{background:var(--ctrl-hi);font-weight:800}
 
 /* 横長の S-40 LiDAR 死角: 図（420px 四方）を縦に積むと右列のカードが本文を 213px 超える。
    図を左、説明・一覧・ボタンを右に並べる（図は 270px まで。扇形の指定には足りる）。 */
@@ -1313,10 +1311,6 @@ table.lst td.r{text-align:right}
 .content.g-menu{display:flex;gap:12px}
 #stage[data-orientation="portrait"] .content.g-menu{flex-direction:column}
 #s01 .mcol{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
-#s01 .banner{display:flex;align-items:center;gap:12px;padding:0 14px;height:58px;flex:none;font-size:22px;font-weight:800;border-radius:8px;margin-bottom:12px;
-  background:color-mix(in srgb,var(--gc) 16%,transparent);color:var(--tx)}
-#s01 .banner-ic{display:flex;color:var(--gc)}
-#s01 .banner-ic svg{width:34px;height:34px}
 #s01 .tiles{flex:1;display:grid;gap:12px;min-height:0;grid-template-columns:var(--cols-l);grid-template-rows:var(--rows-l)}
 #stage[data-orientation="portrait"] #s01 .tiles{grid-template-columns:var(--cols-p);grid-template-rows:var(--rows-p)}
 #s01 .tiles > .help-wrap{display:contents}
@@ -1428,6 +1422,29 @@ table.lst td.r{text-align:right}
 #s50 .pane{gap:6px}
 #s50 .phd{min-height:40px}
 #s50 .pfoot .note{margin:0;padding:4px 8px;line-height:1.2}
+/* 1 項目 1 行（D171）: 左に名前、右に切り替え。名前の幅はそろえる */
+#s50 .s50-row{display:flex;align-items:center;gap:12px;min-height:64px;min-width:0}
+#s50 .s50-name{flex:1 1 0;min-width:0;font-size:calc(var(--fs) * 1.1);font-weight:700;line-height:1.25}
+#s50 .s50-row .btn{min-height:56px}
+#s50 .s50-rows{gap:10px}
+#s50 .s50-rows .s50-name{flex:0 0 calc(var(--fs) * 11)}
+#s50 .s50-rows .btnrow{flex:1 1 0;min-width:0}
+#s50 .s50-row input[type=range]{flex:1 1 0;min-width:0;max-width:420px;min-height:56px}
+#s50 .s50-value{flex:none;min-width:4.5em;font-size:calc(var(--fs) * 1.1);font-weight:700;font-variant-numeric:tabular-nums}
+#s50 .s50-notes{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#s50 .s50-notes .note{margin:0}
+#s50 .s50-grid .onoff{width:200px}
+/* 自動ブレーキの既定: 名前のすぐ右に切り替え。横長・特大でも、理由の欄まで送らずに見えるよう 56 に詰める */
+#s50 .s50-brakes{display:flex;flex-wrap:wrap;gap:0 24px;align-items:center}
+#s50 .s50-brakes h3{margin:0}
+#stage[data-orientation="portrait"] #s50 .s50-brakes{flex-direction:column;align-items:flex-start;gap:8px}
+#stage[data-orientation="portrait"] #s50 .s50-brakes .s50-name{width:calc(var(--fs) * 7)}
+#s50 .s50-brakes .s50-row{min-height:56px}
+#s50 .s50-brakes .s50-name{flex:none}
+#s50 .s50-brakes .onoff{width:180px}
+#s50 .s50-brakes .onoff,#s50 .s50-brakes .onoff-side{height:56px}
+#s50 .s50-brakes .onoff-face{height:41px}
+#s50 .s50-dev-items{grid-template-columns:1fr 1fr;gap:4px 24px}
 #s50 .gr{display:flex;align-items:center;gap:12px;min-height:56px}
 #s50 .gr > span{flex:1;min-width:0}
 #s50 .mseg{display:inline-flex;border:1px solid var(--bd-hi);border-radius:8px;overflow:hidden}

@@ -15,8 +15,8 @@ test('レイアウト部品は画面内で data-pos づきに並ぶ（DOM が状
 
 test('人検出トグルは入のときだけ明るく点く', async ({ page }) => {
   // ハーネスは enabled=false で表示するだけ（実機の状態が正本）。
-  // 入（on）は .on が付き、切（off）が選ばれている方にだけ .on が付く。
+  // 選んでいる側だけが aria-pressed（D166 の「切│入」）。
   await gotoWithState(page, { mode: 'IDLE', state: 'NONE' })
-  await expect(page.getByTestId('harness-tracker-on')).not.toHaveClass(/ on$/)
-  await expect(page.getByTestId('harness-tracker-off')).toHaveClass(/on/)
+  await expect(page.getByTestId('harness-tracker-on')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('harness-tracker-off')).toHaveAttribute('aria-pressed', 'true')
 })
