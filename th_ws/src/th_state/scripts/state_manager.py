@@ -377,6 +377,9 @@ class StateManager(Node):
         self._pin_kinds: tuple = ()
         # SM-3.1.2-119: /map_session/status（VENUE）の mode。未受信は ""（塞がない）。
         self._venue_mode = ""
+        # SM-3.1.2-166・-167: 同じ status の「地図を失った」（未受信は偽）。
+        self._route_map_lost = False
+        self._venue_map_lost = False
         # WP-MAINT-01: OPCHECK で現在実行中の項目名（T-OPC-01 が受理されたときに
         # ui.check_item の引数から設定し、OPCHECK を抜けるか LIST に戻ったら空に戻す。
         # ctx.check_result は前回値を引きずらないよう _build_context() が
@@ -648,6 +651,8 @@ class StateManager(Node):
             route_robot_end=self._route_robot_end,
             pin_kinds=self._pin_kinds,
             venue_unloaded=(self._venue_mode == "UNLOADED"),
+            route_map_lost=self._route_map_lost,
+            venue_map_lost=self._venue_map_lost,
             measure_link_ok=link_ok,
             measure_link_reason=link_reason,
             measure_reentry_required=self._measure_reentry_required,
@@ -1346,6 +1351,8 @@ class StateManager(Node):
         # SM-3.1.2-119: 会場地図を持たないか（VENUE の mode）。未受信の間は ""。
         if str(msg.slot) == "VENUE":
             self._venue_mode = str(msg.mode)
+            self._route_map_lost = bool(msg.route_map_lost)
+            self._venue_map_lost = bool(msg.venue_map_lost)
         # 8-g P5b: いまの地図の世代（meas.goal の map 照合）。
         self._measure_map_instance_id = str(msg.instance_id)
 

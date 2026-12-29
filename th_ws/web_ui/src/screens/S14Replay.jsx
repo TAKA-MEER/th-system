@@ -19,6 +19,8 @@
 //           * --ui.finish--> IDLE（終了）
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
+import { useMapSessionStatus } from '../ros/useMapSessionStatus.js'
+import { reasonLabel } from '../i18n/reasons.js'
 import { useSlamOpenStage } from '../ros/useSlamOpenStage.js'
 import { useTrigger } from '../ros/useTrigger.js'
 import { useRouteCatalog } from '../ros/useRouteCatalog.js'
@@ -55,7 +57,7 @@ import {
   S14_DIR_REASON_RUN, S14_DIR_REASON_SEARCHING, S14_DIR_REASON_UNDECIDED, S14_PROCEED, S14_PROCEED_NO_ROUTE, S14_PROCEED_NO_SELECT,
   S14_POSE_PAUSE, S14_POSE_PAUSE_RESUMABLE,
   S14_GLOBAL_BUTTON, S14_NO_MAP_GUIDE,
-  S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON,
+  S14_RESELECT, S14_RESELECT_REASON, S14_SELECT_REASON, S14_GLOBAL_REASON, S14_DIR_REASON_MAP_LOST,
   S14_END, S14_START_LABEL,
   S14_DELETE, S14_DELETE_FAILED, S14_DELETED_NAME, S14_DELETED, S14_UNDO, S14_UNDO_FAILED,
   S14_MAP_LOADING, S14_LOADING_CHIP, S14_QUALITY_SEARCHING, S14_POSE_LOCALIZE_TIMEOUT,
@@ -84,6 +86,8 @@ const QUALITY_MARK = {
 export default function S14Replay({ onFinish }) {
   const { ros, state, stale } = useSystemState()
   const openStage = useSlamOpenStage(ros)
+  // SM-3.1.2-166: 推定が落ちて経路の地図を失った（機体の値）。読み直せたら下りる。
+  const mapLost = useMapSessionStatus(ros)?.route_map_lost === true
   const sendTrigger = useTrigger()
   const routes = useRouteCatalog(ros)
   const routeStatus = useRouteStatus(ros)
@@ -519,13 +523,14 @@ export default function S14Replay({ onFinish }) {
   const runLabel = stateName === 'PAUSE' && !arrived ? TOGGLE_RESUME : TOGGLE_REPLAY
   const stopEnabled = !disabledAll && stateName === 'RUN'
   // D130: 着いたあとも反対向きが選ばれていれば再生できる（押せないのは向かう先の端にいるときだけ）
-  const runEnabled = !disabledAll && !selecting && !atEndView.atEnd
+  const runEnabled = !disabledAll && !selecting && !atEndView.atEnd && !mapLost
     && (stateName === 'READY' || stateName === 'PAUSE') && runGate.enabled
   // 向かう先の端にいる理由は地図の上の帯で示す。吹き出しを出すとトグルが高くなって
   // 下の列が動くので、ここでは出さない。
   const runDenyReason = selecting
     ? S14_SELECT_REASON
-    : (stateName === 'LOCALIZE' && !runGate.enabled ? runGate.reason : null)
+    : (mapLost ? reasonLabel('replay_map_lost')
+      : (stateName === 'LOCALIZE' && !runGate.enabled ? runGate.reason : null))
   const toggle = (
     <StopRunToggle
       stopLabel="停止する"
@@ -538,16 +543,17 @@ export default function S14Replay({ onFinish }) {
     />
   )
 
-  const globalDisabled = disabledAll || stateName !== 'LOCALIZE'
+  const globalDisabled = disabledAll || mapLost || stateName !== 'LOCALIZE'
     || qualityView.level === 'searching' || noMap || loadingOnly
-  const globalReason = stateName !== 'LOCALIZE'
-    ? S14_GLOBAL_REASON
-    : (noMap ? S14_NO_MAP_GUIDE
-      : (qualityView.level === 'searching' ? S14_QUALITY_SEARCHING : (loadingOnly ? S14_MAP_LOADING : null)))
+  const globalReason = mapLost ? reasonLabel('replay_map_lost')
+    : (stateName !== 'LOCALIZE'
+      ? S14_GLOBAL_REASON
+      : (noMap ? S14_NO_MAP_GUIDE
+        : (qualityView.level === 'searching' ? S14_QUALITY_SEARCHING : (loadingOnly ? S14_MAP_LOADING : null))))
   // D130: 進む向き。選択は機体の値を映す（決まるまではどちらも選ばない）。
   const dirDecided = routeStatus?.direction_decided === true
     && typeof routeStatus?.reverse === 'boolean' && !selecting
-  const dirReason = stateName === 'RUN' ? S14_DIR_REASON_RUN
+  const dirReason = mapLost ? S14_DIR_REASON_MAP_LOST : stateName === 'RUN' ? S14_DIR_REASON_RUN
     : (stateName === 'LOCALIZE' ? S14_DIR_REASON_SEARCHING
       : (!dirDecided || (stateName !== 'READY' && stateName !== 'PAUSE')
         ? S14_DIR_REASON_UNDECIDED : null))
@@ -602,7 +608,8 @@ export default function S14Replay({ onFinish }) {
       </HelpTip>
       <HelpTip helpKey="s14-reselect">
         <ReasonButton
-          className="wide"
+          // 次に押す所（§3.7）。ゆっくりした明滅は theme.css の決まり（動きを減らす設定では止まる）
+          className={`wide${mapLost && (stateName === 'PAUSE' || stateName === 'READY') && !reselecting ? ' blink-slow' : ''}`}
           data-testid="s14-reselect"
           disabled={disabledAll || (stateName !== 'PAUSE' && stateName !== 'READY') || reselecting}
           reason={(stateName !== 'PAUSE' && stateName !== 'READY') ? S14_RESELECT_REASON : null}

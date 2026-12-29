@@ -164,6 +164,8 @@ ESTIMATOR_WATCH_PERIOD_SEC  = 0.25   # Spec-safety §3.5.0 D: 推定のプロセ
 ESTIMATOR_UNSEEN_SCAN_SEC   = 1.0    # まだ一度も推定を見ていない間の /proc 全走査の間隔
 CRASHED_WHILE_OPENING = ('地図を開いている間に slam_toolbox が落ちました。'
                          'もう一度開いてください')
+VENUE_MAP_LOST_ERROR = ('地図の作成が途切れました。この地図は保存できません。'
+                        '会場地図を開き直すか、地図を破棄して作り直してください')
 
 import array
 import json
@@ -315,6 +317,15 @@ class SlamControl(Node):
         # 開き直さずに続けてよいかの判定に使う（経路の地図に書き足して会場地図へ
         # 保存しないため）。
         self._graph_replaced = False
+        # 「失った」ことの持ち主（SM-3.1.2-166・-167）。推定が計画なしに落ちたときに
+        # 立て、/map_session/status に載せて state_manager（拒否）・replay_runner・
+        # 画面が同じ値を見る。
+        #   _route_map_lost … 開いていた経路の地図。経路の読み直しの成功で下ろす。
+        #   _venue_map_lost … 作っていた会場地図。開き直すか、破棄して作り直すまで。
+        #   _venue_building … いま載っているグラフが「作っている会場地図」か。
+        self._route_map_lost = False
+        self._venue_map_lost = False
+        self._venue_building = False
         # WS-9L: /map_session/open の保存先ディレクトリ。経路 JSON と同じ場所
         # (routes_dir) でよい。serialize_map は <name>.posegraph / <name>.data を
         # 作るが、/route/catalog は .json しか拾わないため一覧は汚れない。
@@ -703,6 +714,11 @@ class SlamControl(Node):
         読み直しの間もここは走る）。
         """
         self.get_logger().warn('slam_toolbox の再起動を検知しました。状態を再適用します')
+        # 何を失ったか。破棄は先に印を下ろしてから来るので、ここでは立たない。
+        if self._open_route_base:
+            self._route_map_lost = True
+        if self._venue_building:
+            self._venue_map_lost = True
         # WS-9AL: まっさらな地図作成が始まるので、生存世代を切り替える。
         self._instance_id = self._new_instance_id()
         self._venue_dirty = False   # 1b-6 SG-B6: まっさらな地図。未保存の中身は無い
@@ -812,6 +828,18 @@ class SlamControl(Node):
         return None
 
     # ── 地図作成 開始/停止 ──────────────────────────────────
+    def _on_venue_mapping_started(self) -> None:
+        """画面から会場地図の作成を始めた（set_mapping／toggle）。"""
+        self._venue_building = True
+        # ピンが 1 つも無ければ、前の地図と突き合わせる物が無い＝作り直し。
+        # ピンがあるあいだは、失った印を残す（続きから再開・破棄で下ろす）。
+        if self._venue_pin_count == 0:
+            self._venue_map_lost = False
+        if not self._venue_map_lost:
+            self._venue_dirty = True   # 1b-6 SG-B6: 画面から地図作成を始めた＝未保存
+        self._venue_loaded = False   # 作成中は読み込んだ地図ではない
+        self._publish_venue_status()
+
     def _cb_toggle(self, request, response):
         rejected = self._reject_if_mode_disallows(response)
         if rejected:
@@ -822,9 +850,8 @@ class SlamControl(Node):
         with self._lock:
             err = self._apply_mapping(not self._mapping_active)
             if err is None and self._mapping_active:
-                self._venue_dirty = True   # 1b-6 SG-B6: 画面から地図作成を始めた＝未保存
-                self._venue_loaded = False   # 作成中は読み込んだ地図ではない
                 self._publish_anchor('unloaded')
+                self._on_venue_mapping_started()
         return self._finish(response, err,
                             f'地図作成を{"開始" if self._mapping_active else "停止"}しました')
 
@@ -838,9 +865,8 @@ class SlamControl(Node):
         with self._lock:
             err = self._apply_mapping(request.data)
             if err is None and self._mapping_active:
-                self._venue_dirty = True   # 1b-6 SG-B6: 画面から地図作成を始めた＝未保存
-                self._venue_loaded = False   # 作成中は読み込んだ地図ではない
                 self._publish_anchor('unloaded')
+                self._on_venue_mapping_started()
         return self._finish(response, err,
                             f'地図作成を{"開始" if self._mapping_active else "停止"}しました')
 
@@ -948,6 +974,8 @@ class SlamControl(Node):
         msg.dirty = self._venue_dirty
         msg.instance_id = self._instance_id
         msg.view_rotation_deg = float(self._venue_view_rotation_deg)
+        msg.route_map_lost = self._route_map_lost
+        msg.venue_map_lost = self._venue_map_lost
         self._pub_venue_status.publish(msg)
 
     def _on_venue_view_rotation(self, msg: Float32):
@@ -1087,6 +1115,7 @@ class SlamControl(Node):
                 saved = self._handle_map_save(response, base, keep_previous=True)
                 if saved.success:
                     self._open_route_base = base
+                    self._venue_building = False
                     self._venue_loaded = False   # 最後に開いた／保存した地図は経路
                     self._publish_venue_status()
                 return saved
@@ -1132,6 +1161,8 @@ class SlamControl(Node):
                             self._publish_venue_map_info()
                         self._venue_loaded = True
                         self._graph_replaced = False
+                        self._venue_map_lost = False   # 会場地図を開き直した
+                        self._venue_building = False
                         # D118: 読み直した会場地図に保存済みの向きを読み直す
                         # （別の PC で回した向きもここで反映される）。
                         self._venue_view_rotation_deg = read_venue_view_rotation(base)
@@ -1151,8 +1182,14 @@ class SlamControl(Node):
             if reloaded.success:
                 with self._watch_lock:
                     if self._crashed_since(mark):
+                        # 開いている間に落ちた＝この経路の地図も載っていない。
+                        self._route_map_lost = True
+                        self._publish_venue_status()
                         return self._finish(response, CRASHED_WHILE_OPENING, '')
                     self._open_route_base = base
+                    self._route_map_lost = False   # 経路の地図を読み直した
+                    self._venue_building = False
+                    self._publish_venue_status()
             return reloaded
 
     def _handle_venue_resume(self, response, base: str, request):
@@ -1199,6 +1236,8 @@ class SlamControl(Node):
                 self._graph_replaced = False
             self._venue_dirty = True   # 終了のときに保存の確認を出す
             self._venue_loaded = False   # 作成中は読み込んだ地図ではない
+            self._venue_map_lost = False   # 前の地図を開き直して続ける
+            self._venue_building = True
             self._open_route_base = ''
             self._venue_view_rotation_deg = read_venue_view_rotation(base)
             self._publish_anchor('unloaded')
@@ -1252,6 +1291,10 @@ class SlamControl(Node):
         非再入 threading.Lock。ここで取り直すと _cb_map_session_open 経由で
         デッドロックする）。
         """
+        # 見張りの周期より前の落ちを、書く直前に数える（SM-3.1.2-167）。
+        self._watch_estimator()
+        if self._venue_map_lost:
+            return VENUE_MAP_LOST_ERROR
         base = os.path.join(self._venue_map_dir, 'map')
         err = self._serialize(base)
         if err is None:
@@ -1296,7 +1339,9 @@ class SlamControl(Node):
             if err:
                 self._report(f'NG: commit_venue_map 失敗 ({err})')
                 self.get_logger().warn(f'commit_venue_map 失敗: {err}')
-                self._emit_event('evt.venue_map_save_failed', err)
+                # 失ったことは画面の帯が出し続ける。「保存に失敗」は重ねない。
+                if err != VENUE_MAP_LOST_ERROR:
+                    self._emit_event('evt.venue_map_save_failed', err)
             else:
                 self._report('OK: commit_venue_map (venue/map をシリアライズ)')
                 self.get_logger().info('commit_venue_map OK: venue/map をシリアライズ')
@@ -1717,6 +1762,7 @@ class SlamControl(Node):
         **呼び出し側が self._lock を保持していること。** エラーの文字列（または None）。
         """
         self._reload_in_progress = True
+        self._venue_building = False   # 会場地図を作っているのではなくなる
         self._sync_estimator_restarting()
         self._set_open_stage('restarting')
         try:
@@ -1786,6 +1832,12 @@ class SlamControl(Node):
             self._venue_dirty = False   # 1b-6 SG-B6: 捨てた＝未保存は残らない
             self._venue_loaded = False
             self._graph_replaced = True
+            # 破棄は計画した操作。先に下ろして「失った」にしない。作っていた地図の
+            # 失った印も、捨てたので解ける。
+            self._open_route_base = ''
+            self._venue_building = False
+            self._venue_map_lost = False
+            self._publish_venue_status()
             self._publish_anchor('unloaded')
             # _handle_map_reload と違い、ここは respawn を待たない。再起動の検知と
             # モード再適用は _check_slam_restart() に任せる（従来どおり即返す）。

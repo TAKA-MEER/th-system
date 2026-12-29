@@ -378,6 +378,22 @@ slam_toolbox ─(/map を /map_live へ remap)→ map_freezer ─→ /map ─→
 | 読み直しの最中の落ち | 読み直し（会場・経路・「続きから再開」）を失敗にする。開いたことにせず、書き足しの保存先にもしない |
 | 試験 | `test_estimator_crash_node.py`（ROS2 要） |
 
+**地図を失った印**（SM-3.1.2-166・-167）。持ち主は `slam_control`。`/map_session/status` の `route_map_lost`・`venue_map_lost` に載せ、`state_manager`・`replay_runner`・画面は同じ値を読む。受信前は「失っていない」、途絶の判定はしない（`venue_unloaded` と同じ）。`slam_control` 自身が起動し直すと消える。
+
+| 印 | 立つ | 下りる |
+| --- | --- | --- |
+| `route_map_lost` | 経路地図を開いている（書き足し保存先がある）間の計画しない作り直し。経路地図の読み直し中の落ち | 経路地図の読み直しの成功。地図の破棄では変えない |
+| `venue_map_lost` | 会場地図の作成中（画面から開始・「続きから再開」のあと。保存しても作成中）の計画しない作り直し | 「続きから再開」の成功・会場地図を開き直す・地図の破棄（「新しい試験日」を含む）・ピンが 1 つも無いときの地図作成の開始 |
+
+| 受け手 | 立っている間 |
+| --- | --- |
+| `slam_control` | 会場地図を保存しない（書く直前に落ちを数え直す。画面・effect・サービスのどの経路でも）。effect の拒否では `evt.venue_map_save_failed` を出さない（帯と二重になる） |
+| `state_manager` | `REPLAY` の `ui.run`・`ui.resume_yes`・`ui.localize_global`・`ui.replay_direction` は `replay_map_lost`（`T-RML-*`）。`PREP` の `ui.save`・`ui.return_home`・`ui.resume_yes` は `venue_mapping_lost`（`T-VML-*`） |
+| `replay_runner` | 走行中でも速度を出さない（経路の座標が地図のとき） |
+| 画面 | S-14 は理由と「経路を選び直す」の明滅、S-20 は帯と理由。S-20 に入った時点で立っていれば入口のカードから始める |
+
+試験: `test_map_lost_node.py`・`test_replay_direction_node.py`（ROS2 要）、`e2e/map-lost.spec.js`。
+
 #### 3.7.3.1 追加が必要な遷移行（**4 行。無いと段 B が成立しない**）
 
 **`map_update` を ON にしても、書き足した地図を確定する遷移が無かった。**

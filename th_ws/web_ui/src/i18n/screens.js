@@ -500,6 +500,8 @@ export const S14_START_LABEL = '始点'
 // 経路を選び直す（§3.7。一時停止中だけ。T-REPLAY-11）。押せない間の理由も出す。
 export const S14_RESELECT = '経路を選び直す'
 export const S14_RESELECT_REASON = '再生の前か一時停止中に選び直せます'
+// SM-3.1.2-166: 経路の地図を失っている間の「進む向き」の一言（幅が狭いので短い形）。
+export const S14_DIR_REASON_MAP_LOST = '経路を選び直してください'
 // 向かう先の端にもういるとき（#52・D130）。END＝終点へ向かう向きで終点にいる
 export const S14_AT_END_FWD = '機体は終点にいます'
 export const S14_AT_END_REV = '機体は始点にいます'

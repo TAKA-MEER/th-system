@@ -1702,6 +1702,56 @@
       key: target_lost
   spec_ref: SM-3.1.2-159
   override_common: true
+# SM-3.1.2-166（2026-12-29）: 自己位置推定が落ちて経路の地図を失っている間は、
+# 再生を始めない・再開しない・地図全体から探さない・向きを変えない（反対の端の
+# 探し直しは地図の読み直しになるため）。経路の選び直し・手動・終了は塞がない。
+# override_common で C-04（ui.resume_yes）より先に拾う。
+- id: T-RML-run
+  layer: 10
+  mode: REPLAY
+  state:
+  - READY
+  - PAUSE
+  - SAVED
+  event:
+  - ui.run
+  - ui.resume_yes
+  guard: route_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-166
+  reject: true
+  reject_reason_key: replay_map_lost
+  override_common: true
+- id: T-RML-global
+  layer: 10
+  mode: REPLAY
+  state: LOCALIZE
+  event: ui.localize_global
+  guard: route_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-166
+  reject: true
+  reject_reason_key: replay_map_lost
+  override_common: true
+- id: T-RML-direction
+  layer: 10
+  mode: REPLAY
+  state:
+  - READY
+  - PAUSE
+  event: ui.replay_direction
+  guard: route_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-166
+  reject: true
+  reject_reason_key: replay_map_lost
+  override_common: true
 - id: T-REPLAY-01
   layer: 10
   mode: REPLAY
@@ -1954,6 +2004,48 @@
   to_state: ROUTE_SEL
   effects: []
   spec_ref: SM-3.1.2-160
+# SM-3.1.2-167（2026-12-29）: 地図を作っている間に自己位置推定が落ちたら、
+# 会場地図を開き直すか破棄して作り直すまで、保存しない・待機場所へ戻らない。
+# slam_control も書く直前に断る。override_common で T-PREP-16 より先に拾う。
+- id: T-VML-save
+  layer: 10
+  mode: PREP
+  state: '*'
+  event: ui.save
+  guard: venue_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-167
+  reject: true
+  reject_reason_key: venue_mapping_lost
+  override_common: true
+- id: T-VML-return
+  layer: 10
+  mode: PREP
+  state: MAPPING
+  event: ui.return_home
+  guard: venue_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-167
+  reject: true
+  reject_reason_key: venue_mapping_lost
+  override_common: true
+- id: T-VML-resume
+  layer: 10
+  mode: PREP
+  state: PAUSE
+  event: ui.resume_yes
+  guard: venue_map_lost
+  to_mode: null
+  to_state: null
+  effects: []
+  spec_ref: SM-3.1.2-167
+  reject: true
+  reject_reason_key: venue_mapping_lost
+  override_common: true
 - id: T-PREP-01
   layer: 10
   mode: PREP
