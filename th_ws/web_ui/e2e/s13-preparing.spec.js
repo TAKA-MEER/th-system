@@ -5,7 +5,6 @@ import { ONSITE } from './helpPlaceCases.js'
 
 const PREPARING = '地図を用意しています。少し待ってください'
 const READY = 'スティックを倒すと、経路を作り始めます'
-const NOT_STARTED = 'まだ経路を作っていません。スティックを倒して走らせてください'
 const BASE = { mode: 'TEACH_MANUAL', state: 'PAUSE', zone: 'NA', auto_brake: true, since: { sec: 1000, nanosec: 0 } }
 const amount = (recorded_m, elapsed_sec) => ({ recorded_m, elapsed_sec, points: recorded_m ? 80 : 0, saved: false })
 const SIZES = [['横長', { width: 1280, height: 720 }], ['縦長', { width: 960, height: 1280 }]]
@@ -19,7 +18,7 @@ async function open(page, state, { status = amount(0, 0), font = 'normal', size 
     window.__thTestScreen = 'S13'
     window.__thTestMappingActive = true
     window.__thTestRouteStatus = st
-    window.__thTestTrigger = { 'ui.save': { accepted: true }, 'ui.finish_cancel': { accepted: true } }
+    window.__thTestTrigger = { 'ui.save': { accepted: true }, 'ui.finish': { accepted: true }, 'ui.finish_cancel': { accepted: true } }
   }, { s: { ...BASE, ...state }, st: status, f: font, seeds: ONSITE })
   await page.goto('/')
   await page.locator('.g-drv').waitFor()
@@ -87,45 +86,42 @@ test('用意中に倒し続けて何度断られても、窓も知らせも増�
   }
 })
 
+// SM-3.1.1-10: 一度も倒していない「終了」は、機体が確認の窓（FINISH）を出さずに IDLE へ抜ける。
+// 画面はそれに従うだけで、前の経路の量が残っていても自分で窓を出さない。
+for (const [label, state, status] of [
+  ['量が 0', {}, amount(0, 0)],
+  ['用意中で前の経路の量が残っている', { record_preparing: true }, amount(8.6, 115)],
+  ['前の経路の量が残っている', {}, amount(8.6, 115)],
+]) {
+  test(`倒さずに「終了」（${label}）: 窓を出さずにメインメニューへ戻る`, async ({ page }) => {
+    await open(page, state, { status })
+    await page.getByTestId('s13-finish').click()
+    await expect.poll(() => calls(page)).toContain('ui.finish')
+    await setState(page, { mode: 'IDLE', state: 'NONE', record_preparing: false, since: { sec: 1001, nanosec: 0 } })
+    await expect(page.locator('#app')).toHaveAttribute('data-screen', 'S-01')
+    await expect(page.locator('#overlay .win.show')).toHaveCount(0)
+    await expect(page.getByTestId('w4-save-ask')).toHaveCount(0)
+  })
+}
+
 for (const [name, size] of SIZES) {
   for (const font of ['normal', 'xlarge']) {
-    test(`${name}・${font}: 一度も倒していない「終了」の窓は、保存して終了を押せず理由を出す`, async ({ page }) => {
-      await open(page, { state: 'FINISH' }, { size, font })
+    test(`${name}・${font}: 倒したあとの「終了」の窓は 3 つのボタンで、保存して終了を押せる`, async ({ page }) => {
+      await open(page, { state: 'REC' }, { size, font, status: amount(0, 3.5) })
+      await page.getByTestId('s13-finish').click()
+      await expect.poll(() => calls(page)).toContain('ui.finish')
+      await setState(page, { state: 'FINISH', since: { sec: 1001, nanosec: 0 } })
+      await expect(page.getByTestId('w4-save-cancel')).toHaveText('やめる')
+      await expect(page.getByRole('button', { name: '破棄して終了' })).toBeVisible()
       const yes = page.getByTestId('w4-save-yes')
       await expect(yes).toHaveText('保存して終了')
-      await expect(yes).toHaveAttribute('aria-disabled', 'true')
-      await yes.click({ force: true })
-      const bubble = page.getByTestId('w4-save-reason')
-      await expect(bubble).toBeVisible()
-      await expect(bubble).toContainText(NOT_STARTED)
-      expect(await bubble.evaluate((el) => {
-        const r = el.getBoundingClientRect()
-        el.style.pointerEvents = 'auto'  // 吹き出しは普段押下を通すので、重なりを測る間だけ受けさせる
-        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-        return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5
-          && el.scrollWidth <= el.clientWidth + 1 && el.contains(top)
-      }), '理由がはみ出すか、窓の下に隠れる').toBe(true)
-      expect(await calls(page)).not.toContain('ui.save')
-      await expect(page.getByTestId('w4-save-error')).toHaveCount(0)
-      // ほかの 2 つは押せる
-      await page.getByTestId('w4-save-cancel').click()
-      expect(await calls(page)).toContain('ui.finish_cancel')
+      await expect(yes).toBeEnabled()
+      await expect(yes).not.toHaveAttribute('aria-disabled', 'true')
+      await yes.click()
+      await expect.poll(() => calls(page)).toContain('ui.save')
     })
   }
 }
-
-test('用意中の「終了」も、保存して終了を押せない', async ({ page }) => {
-  await open(page, { state: 'FINISH', record_preparing: true }, { status: null })
-  await expect(page.getByTestId('w4-save-yes')).toHaveAttribute('aria-disabled', 'true')
-})
-
-test('経路を作ったあとの「終了」は、保存して終了を押せる', async ({ page }) => {
-  await open(page, { state: 'FINISH' }, { status: amount(0, 3.5) })
-  const yes = page.getByTestId('w4-save-yes')
-  await expect(yes).not.toHaveAttribute('aria-disabled', 'true')
-  await yes.click()
-  expect(await calls(page)).toContain('ui.save')
-})
 
 test('教示（追従）の「終了」の窓は変えない', async ({ page }) => {
   await open(page, { mode: 'TEACH_FOLLOW', state: 'FINISH' })

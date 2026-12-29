@@ -6,6 +6,8 @@ D112（SM-3.1.1-10）の launch_testing（state_manager＋route_recorder の本�
   やめる（ui.finish_cancel）→ PAUSE。記録は残り、続きの保存でファイルになる
   保存して終了（ui.save）  → IDLE。経路ファイルができる
   破棄して終了（ui.discard）→ IDLE。経路ファイルができない
+ただし教示（手動）で一度も倒していなければ、FINISH を通らず（確認の窓を出さず）IDLE へ
+抜ける。「作り直す」で選んだ元の経路は変わらない。
 旧挙動（ui.finish で先に IDLE）に戻すと、FINISH を待つ箇所で赤くなる。
 
 rclpy 要＝ホスト除外（CLAUDE.md の除外一覧に載せる）。
@@ -46,7 +48,8 @@ UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 60_000
 
 ROUTE_IDS = ('test_teach_finish_cancel', 'test_teach_finish_save', 'test_teach_finish_discard',
-             'test_teach_elapsed_a', 'test_teach_elapsed_b')
+             'test_teach_elapsed_a', 'test_teach_elapsed_b',
+             'test_teach_untilted_orig', 'test_teach_untilted_next')
 
 
 @pytest.mark.launch_test
@@ -72,6 +75,9 @@ def generate_test_description():
         parameters=[{
             # 途中経過 .wip を書かせない（この試験ではファイルを作らない）。
             'autosave_period_ms': 0,
+            # /map_session/open を用意しないので、地図の作り直しが「接続できない」で
+            # 2 秒かかる。その分が記録の用意の時間になる。
+            'use_map_frame': True,
         }],
         output='screen',
     )
@@ -375,3 +381,78 @@ class TestTeachFinishNode(unittest.TestCase):
         assert self._wait_state('IDLE', 'NONE'), '破棄しても IDLE へ移らない'
         self._spin(1.0)
         assert not os.path.exists(self._route_json(rid)), '破棄したのに経路ファイルができた'
+
+    # ── 一度も倒していない「終了」（SM-3.1.1-10） ──────────
+    def _select_untilted(self, arg: dict):
+        """経路を選んで、倒さないまま PAUSE にする。"""
+        res = self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'})
+        assert res.accepted, f'TEACH_MANUAL に入れない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
+        deadline = time.time() + 10.0
+        while time.time() < deadline:   # 経路の一覧が届くまでは選べない
+            res = self._trigger('ui.route_select', arg)
+            if res.accepted:
+                break
+            self._spin(0.3)
+        assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+
+    def _finish_untilted(self):
+        """「終了」が FINISH を通らず、確認の窓を出さず、破棄して IDLE へ抜けること。"""
+        n_states, n_effects = len(self._state_history), len(self._effect_history)
+        res = self._trigger('ui.finish')
+        assert res.accepted, f'「終了」が拒否された: {res.reject_reason_key}'
+        assert self._wait_state('IDLE', 'NONE'), '倒していないのに IDLE へ抜けない'
+        self._spin(3.0)   # 地図の作り直し（接続できず 2 秒）を待つ start_record があれば追い越す
+        states = [s.state for s in self._state_history[n_states:]]
+        assert 'FINISH' not in states, f'確認待ちを通った: {states}'
+        names = [e.name for e in self._effect_history[n_effects:]]
+        assert 'discard_route' in names, names
+        assert not [n for n in names if n.startswith('ask_save')], f'保存の窓を出した: {names}'
+        assert self._latest_points() == 0, '抜けたあとに記録が開いている'
+
+    def test_e_untilted_finish_leaves_without_asking(self):
+        rid, next_rid = ROUTE_IDS[5], ROUTE_IDS[6]
+        # 元の経路を 1 本作る。
+        self._to_recording(rid)
+        self._finish_waits()
+        assert self._trigger('ui.save').accepted
+        assert self._wait_state('IDLE', 'NONE')
+        with open(self._route_json(rid), 'rb') as f:
+            original = f.read()
+
+        # 「作り直す」で元の経路を選び、用意の途中で／用意ができてから、倒さずに終了する。
+        for wait_ready in (False, True):
+            self._select_untilted({'id': rid})
+            if wait_ready:
+                deadline = time.time() + 30.0
+                while self._state_history[-1].record_preparing and time.time() < deadline:
+                    self._spin(0.2)
+                assert not self._state_history[-1].record_preparing, '用意が終わらない'
+                assert self._latest_points() == 1
+            else:
+                self._spin(0.2)
+                assert self._state_history[-1].record_preparing, '試験の前提: まだ用意中'
+            self._finish_untilted()
+            assert os.path.exists(self._route_json(rid)), '元の経路が消えた'
+            with open(self._route_json(rid), 'rb') as f:
+                assert f.read() == original, '元の経路が書き換わった'
+            assert not os.path.exists(f'/root/th_data/routes/{rid}.prev'), '旧版へ退避した'
+
+        # 一度倒せば、その場で動かなくても（手を離した PAUSE からでも）確認の窓が出る。
+        self._select_untilted({'new': True, 'id': next_rid})
+        self._tilt()
+        assert self._trigger('ui.stop').accepted
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._finish_waits()
+        assert self._trigger('ui.discard').accepted
+        assert self._wait_state('IDLE', 'NONE')
+
+        # 続けて新しい教示を始め、記録して保存できる。走らせて手を離した PAUSE から終了する。
+        self._to_recording(next_rid)
+        assert self._trigger('ui.stop').accepted
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._finish_waits()
+        assert self._trigger('ui.save').accepted
+        assert self._wait_state('IDLE', 'NONE')
+        assert os.path.exists(self._route_json(next_rid))

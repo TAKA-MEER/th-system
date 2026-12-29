@@ -8,7 +8,7 @@
 （リースの満了より後まで動く）。姿勢と実測の速さを /odom に出す。
 
   1. 経路を選ぶと PAUSE。用意の間のスティックは拒否（teach_preparing・record_preparing）。
-     倒す前の「保存」「保存して終了」は拒否（teach_not_started）
+     倒す前の「保存」は拒否（teach_not_started）。倒す前の「終了」は確認の窓を出さずに抜ける
   2. 倒す・離すを 5 回（止まりきる前の倒し直し・リースの一瞬の途切れを含む）。経路は
      1 本で、実際の動きと合う（飛び・重複・逆戻りが無い。端は止まった所）。
      PAUSE の間は経過時間が進まない
@@ -263,17 +263,16 @@ class TestTeachLeaseNode(unittest.TestCase):
         self.pub_event.publish(ev)
 
     def _discard_while_preparing(self):
-        """用意の途中で破棄する。待っていた start_record は記録を開かない。"""
+        """用意の途中で終了する。待っていた start_record は記録を開かない。"""
         assert self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'}).accepted
         assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
         assert self._trigger('ui.route_select',
                              {'new': True, 'id': _ROUTE_ID + '_discarded'}).accepted
         assert self._wait_state('TEACH_MANUAL', 'PAUSE')
-        assert self._trigger('ui.finish').accepted
-        assert self._wait_state('TEACH_MANUAL', 'FINISH')
+        self._spin(0.2)
         self.assertTrue(self._states[-1].record_preparing, '試験の前提: まだ用意中')
-        assert self._trigger('ui.discard').accepted
-        assert self._wait_state('IDLE', 'NONE')
+        assert self._trigger('ui.finish').accepted
+        assert self._wait_state('IDLE', 'NONE'), '倒していないのに IDLE へ抜けない'
         self._spin(4.0)   # 地図の作り直し（2 秒）が終わるまで
         self.assertEqual(len(self._prep_seqs()), 1)
         self.assertNotIn(self._prep_seqs()[0], self._ready_seqs(),
@@ -334,14 +333,6 @@ class TestTeachLeaseNode(unittest.TestCase):
         res = self._trigger('ui.save')
         self.assertFalse(res.accepted, '一度も倒していないのに保存できた')
         self.assertEqual(res.reject_reason_key, 'teach_not_started')
-        assert self._trigger('ui.finish').accepted
-        assert self._wait_state('TEACH_MANUAL', 'FINISH')
-        res = self._trigger('ui.save')
-        self.assertFalse(res.accepted, '一度も倒していないのに保存して終了できた')
-        self.assertEqual(res.reject_reason_key, 'teach_not_started')
-        assert self._trigger('ui.finish_cancel').accepted
-        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
-
         # 倒す前に手で押して動かした分は経路に入れない（始点は倒した所）。
         for _ in range(3):
             self._pose[0] += 0.1
@@ -451,8 +442,6 @@ class TestTeachLeaseNode(unittest.TestCase):
         self.assertFalse(res.accepted, '2 回目の教示で一度も倒さずに保存できた')
         self.assertEqual(res.reject_reason_key, 'teach_not_started')
         assert self._trigger('ui.finish').accepted
-        assert self._wait_state('TEACH_MANUAL', 'FINISH')
-        assert self._trigger('ui.discard').accepted
         assert self._wait_state('IDLE', 'NONE')
         self._pose = [0.0, 0.0, 0.0]
         self._replay_cmd = (0.0, 0.0)

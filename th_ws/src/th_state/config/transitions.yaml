@@ -1396,6 +1396,24 @@
 # （記録を続けられる）。ROUTE_SEL／SAVED では未保存の記録が無いので C-08 のまま IDLE。
 # FINISH 中のスティックは拒否する（記録を黙って再開しない）。FINISH 中の回復フォルトは
 # C-03 が PAUSE へ、非常停止は ESTOP_RESUME_PAUSE_EXTRA 経由で PAUSE へ戻す（どちらも記録は残る）。
+# T-TEACH-07N: 教示（手動）で一度も倒していないときの「終了」は、保存するものが無いので
+# 確認の窓（FINISH）を出さず、記録を破棄してそのまま抜ける（-07 より先。ask_save は出さない）。
+# 教示（追従）には掛けない。用意の途中でも同じ（discard_route が start_record を取りやめる）。
+- id: T-TEACH-07N
+  layer: 10
+  mode: TEACH_MANUAL
+  state: PAUSE
+  event: ui.finish
+  guard: teach_not_started
+  to_mode: IDLE
+  to_state: NONE
+  effects:
+  - name: discard_route
+    args: {}
+  - name: clear_prev
+    args: {}
+  spec_ref: SM-3.1.1-10
+  override_common: true
 - id: T-TEACH-07
   layer: 10
   mode:
