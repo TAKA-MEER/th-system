@@ -2,6 +2,8 @@
 // 値は機体の /map_session/status（window.__thTestMapSession で種をまく）。
 import { test, expect } from '@playwright/test'
 import { gotoScreenWithOnsite, onsiteServiceCalls, setTestState, unlockOnsiteMap } from './helpers.js'
+import { center } from './mapTouch.js'
+import { openWorld, SESSION } from './personWorld.js'
 
 const session = (over = {}) => ({
   slot: 'VENUE', mode: 'MAPPING', dirty: false, instance_id: 'x',
@@ -201,6 +203,37 @@ test('S-14 LOCALIZE: 失っていなければ経路を選び直せず、明滅�
   await expect(reselect).toHaveAttribute('aria-disabled', 'true')
 })
 
+async function reselectRoute(page) {
+  await page.locator('#s14 [data-testid="s14-reselect"]').click()
+  await page.locator('#s14 [data-testid="s14-select-r1"]').click()
+  await page.locator('#s14 [data-testid="s14-proceed"]').click()
+}
+
+test('S-14 LOCALIZE: 選び直したら、位置探しの待ち時間は 0 から数え直す', async ({ page }) => {
+  await page.clock.install()
+  await openReplay(page, 'LOCALIZE', { route_map_lost: true })
+  await page.evaluate(() => { window.__thTestTrigger = { 'ui.route_select': { accepted: true } } })
+  const stuck = page.locator('#s14 [data-testid="s14-localize-stuck"]')
+  await page.clock.fastForward(40000)
+  await reselectRoute(page)
+  await expect(page.locator('#s14 [data-testid="s14-select-card"]')).toHaveCount(0)
+  // 前の待ち時間の残り（約 20 秒）が過ぎても出ない
+  await page.clock.fastForward(30000)
+  await expect(stuck).toHaveCount(0)
+  // 選び直しから 60 秒たつと出る
+  await page.clock.fastForward(31000)
+  await expect(stuck).toBeVisible()
+})
+
+test('S-14 LOCALIZE: 機体に断られた選び直しでは、経路の一覧を閉じない', async ({ page }) => {
+  await openReplay(page, 'LOCALIZE', { route_map_lost: true })
+  await page.evaluate(() => { window.__thTestTrigger = { 'ui.route_select': { accepted: false } } })
+  await reselectRoute(page)
+  await expect.poll(() => triggers(page)).toContain('ui.route_select')
+  await page.waitForTimeout(300) // 返事を受けたあとの描き直しを待つ
+  await expect(page.locator('#s14 [data-testid="s14-select-card"]')).toBeVisible()
+})
+
 // ── SM-3.1.2-167: 地図を失っている間の登録 ─────────────────
 const PANEL_PIN = (id, x) => ({ ...PIN, id, name: id, kind: 'PANEL', pose: { ...PIN.pose, position: { x, y: 0.3, z: 0 } } })
 const MAP = {
@@ -287,4 +320,20 @@ test('S-20: 人の位置での登録の途中で失ったら、登録の帯を�
   await expect(at(page, 's20-wizard')).toHaveCount(0)
   await expect(at(page, 's20-register-band')).toBeVisible()
   await expect(at(page, 's20-where-doing')).not.toContainText('登録中')
+})
+
+test('S-20 人の位置で: 失ったら、地図の上の人の候補が消えて選べない', async ({ page }) => {
+  const people = [{ id: 'a', x: 3.2, y: 2.6 }, { id: 'b', x: 3.0, y: 1.2 }]
+  await openWorld(page, 'S20', { world: { people } })
+  await at(page, 's20-method-person').click()
+  const marks = page.locator('[data-testid^="s20-map-person-"].rv-cand')
+  await expect(marks).toHaveCount(2)
+  const spot = await center(marks.first())
+
+  await setSession(page, { ...SESSION, venue_map_lost: true })
+  await expect(lostBand(page)).toBeVisible()
+  await expect(marks).toHaveCount(0)
+  await page.mouse.click(spot.x, spot.y)
+  await page.waitForTimeout(300)
+  expect(await triggers(page)).not.toContain('ui.select_target')
 })
