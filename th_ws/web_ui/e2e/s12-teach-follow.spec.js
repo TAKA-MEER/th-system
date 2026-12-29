@@ -132,7 +132,7 @@ test('S-12: レーダーのタップが ui.select_target を送る', async ({ pa
 })
 
 // WP-TRANSIT-04: 対象なしでは開始できない（押せない見た目＋理由）・再開もできない。
-test('S-12: 対象なしでは新しい経路も録り直すも押せず、理由が出る', async ({ page }) => {
+test('S-12: 対象なしでは新しい経路も作り直すも押せず、理由が出る', async ({ page }) => {
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, { targets: NO_TARGET })
   await expect(page.getByTestId('s12-entry-reason')).toContainText('押せません')
   await expect(page.getByTestId('s12-entry-reason')).toContainText('対象を選んでから')

@@ -39,9 +39,9 @@ for (const [name, screen, mode, state, original] of WAIT_CASES) {
 
 // 2. 対象外の状態は STOP でも札を変えない。
 for (const [mode, screen] of [['TEACH_MANUAL', 'S13'], ['TEACH_FOLLOW', 'S12']]) {
-  test(`${mode}/REC は STOP でも「記録中」のまま`, async ({ page }) => {
+  test(`${mode}/REC は STOP でも「経路を作成中」のまま`, async ({ page }) => {
     await gotoScreenWithLimiter(page, screen, { mode, state: 'REC', ...MOVING }, LIMITER_STOP)
-    await expect(pill(page)).toHaveText('記録中')
+    await expect(pill(page)).toHaveText('経路を作成中')
   })
 }
 

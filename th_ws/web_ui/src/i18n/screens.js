@@ -375,7 +375,7 @@ export const S10_RUN_DENY_FACE = '向いてから'
 export const S10_FACE_DENY_RUNNING = '走っています'
 export const S10_FACE_DENY_FACED = '向いています'
 export const S10_FACE_DENY_STOPPED = '止まっています'
-export const S12_SAVE_DENY_EMPTY = '記録がまだありません'
+export const S12_SAVE_DENY_EMPTY = '経路がまだありません'
 export const S12_SAVE_DENY_SAVED = '保存しました'
 // 2026-12-15（SM-3.1.2-016）: 保存の書き出し中。終わるまで「保存」は押せない。
 export const S12_SAVE_DENY_SAVING = '保存中です'
@@ -384,26 +384,19 @@ export const S12_SAVING = '保存しています…'
 // ---------------------------------------------------------------- S-13 (教示（手動）) ----
 // P5 / demo-teach-replay. Spec-transit.md §0.5 / U-5: 教示（手動）＝手動走行画面＋
 // 「教示」タブ 1 枚。走行部分は S-11 と完全に共通、教示タブに入るのは「経路の選択
-// （新規／既存）」と「記録の状況（距離・時間）」だけ。
+// （新規／既存）」と「経路の量（距離・時間）」だけ。
 // 走行に関する見出し（障害物／後退／手動操作）は S-11 の定数を再利用する。
-export const S13_TAB_TEACH = '教示'
-export const S13_TEACH_TITLE = '教示'
 export const S13_ROUTE_NAME_LABEL = '名前'
 export const S13_ROUTE_NAME_PLACEHOLDER = '経路名を入力'
 // 1b-7 S-13: 経路選択（Spec-webui.md §3.6「新規経路」／「既存経路の再設定」）。
-// 「記録開始」ボタンは無い（Spec-transit.md §3.2 手順 4）。選ぶとすぐに記録が始まる。
-export const S13_ROUTE_NEW_TITLE = '新規経路'
-export const S13_ROUTE_EXISTING_TITLE = '既存経路の再設定'
-export const S13_NEW_START = '新しい経路を記録する'
-// 既存の録り直し・同名の新規は上書き（旧版は 1 世代残る）なので二段階アーム式
+// 「記録開始」ボタンは無い（Spec-transit.md §3.2 手順 4）。選ぶとすぐに経路を作り始める。
+export const S13_NEW_START = '新しい経路を作る'
+// 既存の作り直し・同名の新規は上書き（旧版は 1 世代残る）なので二段階アーム式
 // （Spec-webui.md §6）。parts/ArmedButton.jsx の idle/armed に渡す。
-export const S13_RESELECT = '録り直す'
+export const S13_RESELECT = '作り直す'
 export const S13_RESELECT_ARMED = 'もう一度押すと上書き'
 // 入口のカードの経路の長さ（RouteEntryCard）
 export const ROUTE_LEN = (m) => `${Number(m).toFixed(1)} m`
-export const S13_RECORDING = '記録中'
-export const S13_PAUSED = '一時停止中'
-export const S13_PAUSE_HINT = 'スティックを操作すると続きから記録します'
 // 経路を選んだあと、まだ一度も倒していない間（SM-3.1.2-012。D162）
 export const S13_START_HINT = 'スティックを倒すと、経路を作り始めます'
 export const S13_SAVED = '保存しました'
@@ -413,14 +406,7 @@ export const S13_SAVE_FAILED = '保存されていません'
 // （Spec-transit.md §3.5。RouteStatus.map_save_failed）。
 export const S13_MAP_SAVE_WARNING =
   '地図の画像を保存できませんでした。この経路は途中からの再開と「地図全体から探す」が使えません（始点に置けば再生はできます）'
-export const S13_RECORDED_LABEL = '記録距離'
-export const S13_POINTS_LABEL = '点数'
-export const S13_ELAPSED_LABEL = '経過時間'
 export const ROUTE_UNNAMED_LABEL = '名前なし'
-export const S13_SEC = (s) => `${s} 秒`
-export const S13_M = (m) => `${m} m`
-// 1b-7 S-13: 選択直後から記録が始まる（Spec-transit.md §3.2 手順 2〜4）。
-export const S13_REC_DIRECTION = '新規か既存かを選ぶと、すぐに記録が始まります。保存するまで終点は確定しません。'
 
 // ---------------------------------------------------------------- S-14 (教示再生) ----
 // P5 / demo-teach-replay. Spec-webui.md §3.7 の簡略版。
@@ -437,7 +423,7 @@ export const S14_DIR_REASON_UNDECIDED = '位置が決まると選べます'
 export const S14_NOTE_AMBIGUOUS = '機体がいるのは始点側か終点側か、確かめてください'
 export const S14_NOTE_OPPOSITE_FAILED = '反対の端では位置が合いません'
 export const S14_PROCEED = 'この経路で進む'
-export const S14_PROCEED_NO_ROUTE = '記録した経路がありません'
+export const S14_PROCEED_NO_ROUTE = '作った経路がありません'
 export const S14_PROCEED_NO_SELECT = '経路を選んでください'
 export const S14_DELETE = '削除'
 export const S14_DELETE_FAILED = (message) => message || '削除できませんでした'
@@ -452,7 +438,7 @@ export const S14_POSE_LOCALIZE_TIMEOUT =
   '初期姿勢を推定できません。機体を始点マークに置き直すか、教示からやり直してください'
 export const S14_POSE_READY = `推定できました。地図と位置を確認して『${TOGGLE_REPLAY}』を押してください`
 export const S14_POSE_RUN = '再生中'
-export const S14_POSE_PAUSE = '一時停止（記録の終端に達しました。戻るなら再生する、終わるなら終了を押してください）'
+export const S14_POSE_PAUSE = '一時停止（経路の終端に達しました。戻るなら再生する、終わるなら終了を押してください）'
 // WS-9P (2026-09-04): PAUSE は終端到達だけでなくフォルト・ジョグ介入・停止ボタンでも
 // 起きる。以前はすべて上の「終了を押してください」を出していたため、ESP32 が一瞬
 // 途切れて止まっただけの操作者に「もう終わりだ」と誤って案内していた。

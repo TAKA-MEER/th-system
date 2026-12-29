@@ -153,7 +153,7 @@ for (const size of [SIZES[0], SIZES[2]]) {
   })
 }
 
-// 差し戻し: 「新しい経路を記録する」の語尾が右の名前欄に切られていた。
+// 差し戻し: 「新しい経路を作る」の語尾が右の名前欄に切られていた。
 // ボタン・一覧行の文字が要素からはみ出さず名前欄とも重ならないこと、および
 // 名前欄に8文字分の幅が残ることを、対象の有無・同名の二段階（arm後）でも縛る。
 async function openS12ForName(page, { size, selectedIndex, routes }) {
@@ -229,7 +229,7 @@ for (const size of SIZES) {
     test(`S-12 入口: 新規ボタンの文字が切れない（${size.name}・${label}）`, async ({ page }) => {
       await openS12ForName(page, { size, selectedIndex, routes: NAME_ROUTES })
       const btn = page.locator('[data-testid="s12-new-start"] button')
-      await expect(btn).toHaveText('新しい経路を記録する')
+      await expect(btn).toHaveText('新しい経路を作る')
       const fit = await textFit(page, btn, '新しい経路ボタン')
       expectDisjoint(fit.text, await inputRect(page), '新しい経路ボタン')
       const rows = page.getByTestId('s12-route-row')
@@ -245,7 +245,7 @@ for (const size of SIZES) {
     await openS12ForName(page, { size, selectedIndex: 0, routes: NAME_ROUTES })
     await page.getByTestId('s12-route-name').fill('廊下の往復')
     const btn = page.locator('[data-testid="s12-new-start"] button')
-    await expect(btn).toContainText('録り直す')
+    await expect(btn).toContainText('作り直す')
     let fit = await textFit(page, btn, '同名ボタン(1段目)')
     expectDisjoint(fit.text, await inputRect(page), '同名ボタン(1段目)')
     await btn.click()

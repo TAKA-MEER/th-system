@@ -4,7 +4,7 @@
 // 経路（OnsiteMap 小さく。押すと大小を入れ替え。入口は中央のカード）。
 // 左上＝終了・「ここを終点にして保存」と経路の量（D160）。
 // 右列 ① 対象までの距離 ② 停止│走行 ③ 向く ④ スティック常設（S-10 と同じ）。
-// 記録中の札はヘッダ（記録中。中立の札＋丸の印。STATE_NAMES の REC）。
+// 経路を作っている間の札はヘッダ（経路を作成中。中立の札。STATE_NAMES の REC）。
 //
 // FSM（th_state/config/transitions.yaml）:
 //   TEACH_FOLLOW: ROUTE_SEL --ui.route_select--> REC、REC --ui.stop--> PAUSE

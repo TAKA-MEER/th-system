@@ -60,7 +60,7 @@ export const BAND_GUIDES = {
   leash_not_connected: { name: 'リードデバイスが接続されていません', next: '接続を確かめる' },
   venue_save_failed: { name: '地図を保存できませんでした', next: 'もう一度保存する' },
   teach_save_failed: {
-    name: '教示を保存できませんでした', next: '記録は残っています。もう一度保存する', nextShort: 'もう一度保存する',
+    name: '教示を保存できませんでした', next: '経路は残っています。もう一度保存する', nextShort: 'もう一度保存する',
   },
   estop_held_at_boot: { name: '起動時に非常停止ボタンが押されたままです', next: '戻してください' },
 }

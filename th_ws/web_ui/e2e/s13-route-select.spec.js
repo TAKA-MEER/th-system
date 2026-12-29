@@ -72,7 +72,7 @@ test('S-13 既存経路の再設定 sends ui.route_select with the id (no new fl
   await openTeach(page)
 
   // 同名の上書きなので二段階アーム式（Spec-webui.md §6）。1 段目では送らない。
-  await page.getByRole('button', { name: '録り直す' }).click()
+  await page.getByRole('button', { name: '作り直す' }).click()
   expect(await routeSelectCalls(page), 'アームの1段目で送ってはいけない').toEqual([])
 
   await page.getByRole('button', { name: 'もう一度押すと上書き' }).click()
@@ -99,7 +99,7 @@ test('S-13 新規名が既存 id と衝突するときはアームを挟む（�
 
   await page.locator('[data-testid="s13-route-name"]').fill('route_a')
   const newBox = page.locator('[data-testid="s13-new-start"]')
-  await newBox.getByRole('button', { name: '録り直す' }).click()
+  await newBox.getByRole('button', { name: '作り直す' }).click()
   expect(await routeSelectCalls(page), 'アームの1段目で送ってはいけない').toEqual([])
 
   await newBox.getByRole('button', { name: 'もう一度押すと上書き' }).click()

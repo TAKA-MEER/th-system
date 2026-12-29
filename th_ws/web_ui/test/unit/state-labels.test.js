@@ -72,5 +72,5 @@ test('SAVING／SAVING_EXIT は「保存中」の札（中立）', async () => {
   assert.equal(STATE_CHIP_TONE.SAVING_EXIT, 'neutral')
   assert.equal(reasonLabel('teach_saving'), '保存中です。終わるまでお待ちください')
   assert.ok(reasonLabel('teach_finish_pending'))
-  assert.equal(guideLabel('teach_save_failed'), '教示を保存できませんでした。記録は残っています')
+  assert.equal(guideLabel('teach_save_failed'), '教示を保存できませんでした。経路は残っています')
 })

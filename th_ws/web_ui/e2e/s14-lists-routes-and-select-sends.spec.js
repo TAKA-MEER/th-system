@@ -37,7 +37,7 @@ test('S-14 shows empty message and disables proceed when no routes', async ({ pa
   await expect(page.getByTestId('s14-empty')).toBeVisible()
   await expect(page.getByTestId('s14-proceed')).toHaveAttribute('aria-disabled', 'true')
   await page.getByTestId('s14-proceed').click({ force: true })
-  await expect(page.getByTestId('s14-proceed-reason')).toContainText('記録した経路がありません')
+  await expect(page.getByTestId('s14-proceed-reason')).toContainText('作った経路がありません')
   const calls = await page.evaluate(() => window.__thTriggerCalls ?? [])
   expect(calls.filter((c) => c.trigger === 'ui.route_select')).toHaveLength(0)
 })
