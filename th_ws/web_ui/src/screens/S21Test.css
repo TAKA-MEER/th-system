@@ -79,5 +79,5 @@
    名前が無い間は語をボタンの中央に置く（D171）。ボタンの高さは名前の有無で変えない */
 #s21 [data-testid="s21-dest-next-panel"] > span{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
 #s21 [data-testid="s21-dest-next-panel"] > span[data-has-name="false"]{min-height:calc(1.15em + 16px)}
-#s21 [data-testid="s21-dest-next-panel"] > span[data-has-name="false"] .next-word{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%)}
+#s21 [data-testid="s21-dest-next-panel"] > span[data-has-name="false"] .next-word{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
 #s21 [data-testid="s21-dest-next-panel"] small{display:block;font-size:14px;font-weight:700;min-height:16px}

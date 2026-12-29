@@ -240,26 +240,56 @@ async function goto21(page, extra = {}, font = 'normal') {
 async function nextButtonMetrics(page) {
   const btn = page.getByTestId('s21-dest-next-panel')
   const box = await btn.boundingBox()
-  const word = await btn.locator('.next-word').boundingBox()
+  const wordEl = btn.locator('.next-word')
+  const wordText = await wordEl.textContent()
+  // 要素の箱ではなく、実際に描かれる字の範囲（行の箱の和）を測る
+  const word = await wordEl.evaluate((el) => {
+    const r = document.createRange()
+    r.selectNodeContents(el)
+    const b = r.getBoundingClientRect()
+    return { x: b.x, y: b.y, width: b.width, height: b.height, lines: [...r.getClientRects()].length }
+  })
   const nameEl = page.getByTestId('s21-next-panel-name')
   const name = await nameEl.boundingBox()
   const nameText = await nameEl.textContent()
-  return { box, word, name, nameText }
+  return { box, word, wordText, name, nameText }
+}
+
+// 字の中心がボタンの中心（横も縦も）に 1px 以内で一致すること
+function expectCentered(m, label) {
+  expect(m.word.height, `${label}: 語の枠が無い`).toBeGreaterThan(0)
+  const wordMidX = m.word.x + m.word.width / 2
+  const wordMidY = m.word.y + m.word.height / 2
+  const btnMidX = m.box.x + m.box.width / 2
+  const btnMidY = m.box.y + m.box.height / 2
+  expect(Math.abs(wordMidX - btnMidX), `${label}: 字の横の中心 ${wordMidX} とボタンの中心 ${btnMidX}`).toBeLessThanOrEqual(1)
+  expect(Math.abs(wordMidY - btnMidY), `${label}: 字の縦の中心 ${wordMidY} とボタンの中心 ${btnMidY}`).toBeLessThanOrEqual(1)
+  expect(m.word.lines, `${label}: 語が 1 行に収まっていない`).toBe(1)
 }
 
 for (const [label, width, height, font] of [['横長・標準', 1280, 720, 'normal'], ['縦長・特大', 800, 1280, 'xlarge']]) {
-  test(`D171 ${label}: 名前が無い間は「次の地点」の字をボタンの中央に置き、名前の有無でボタンの位置と高さを変えない`, async ({ context }) => {
+  test(`D171 ${label}: 名前が無い間は語をボタンの中央（横も縦も）に置き、名前の有無でボタンの位置と高さを変えない`, async ({ context }) => {
     const p1 = await context.newPage()
     await p1.setViewportSize({ width, height })
     await goto21(p1, {}, font)
     expect((await nextButtonMetrics(p1)).nameText).toBe('\u00a0')
     const none = await nextButtonMetrics(p1)
-    expect(none.word.height).toBeGreaterThan(0)
-    // 字の縦の中心 = ボタンの縦の中心（1px 以内）
-    const wordMid = none.word.y + none.word.height / 2
-    const btnMid = none.box.y + none.box.height / 2
-    expect(Math.abs(wordMid - btnMid), `字の中心 ${wordMid} とボタンの中心 ${btnMid}`).toBeLessThanOrEqual(1)
+    expect(none.wordText).toBe('次の地点')
+    expectCentered(none, `名前なし（${label}）`)
     await p1.close()
+
+    // 最後の地点のあとで待機場所ピンが無い形（「次の行き先」・名前なし）
+    const pHome = await context.newPage()
+    await pHome.setViewportSize({ width, height })
+    await goto21(pHome, { panelProgress: panelProgress('HOME', '') }, font)
+    expect((await nextButtonMetrics(pHome)).nameText).toBe('\u00a0')
+    const homeNone = await nextButtonMetrics(pHome)
+    expect(homeNone.wordText).toBe('次の行き先')
+    expectCentered(homeNone, `名前なし・次の行き先（${label}）`)
+    for (const k of ['x', 'y', 'width', 'height']) {
+      expect(Math.abs(homeNone.box[k] - none.box[k]), `「次の行き先」でボタンの ${k} が変わった`).toBeLessThanOrEqual(0.5)
+    }
+    await pHome.close()
 
     const p2 = await context.newPage()
     await p2.setViewportSize({ width, height })
@@ -270,7 +300,10 @@ for (const [label, width, height, font] of [['横長・標準', 1280, 720, 'norm
     for (const k of ['x', 'y', 'width', 'height']) {
       expect(Math.abs(named.box[k] - none.box[k]), `ボタンの ${k} が変わった`).toBeLessThanOrEqual(0.5)
     }
-    // 名前が出ているときは名前の行が語より下にある
+    // 名前が出ているときも語は横の中央、名前の行は語より下にある
+    const namedWordMidX = named.word.x + named.word.width / 2
+    const namedBtnMidX = named.box.x + named.box.width / 2
+    expect(Math.abs(namedWordMidX - namedBtnMidX), '名前ありの語の横の中心').toBeLessThanOrEqual(1)
     expect(named.name.y).toBeGreaterThan(named.word.y)
     await p2.close()
   })
