@@ -1,6 +1,6 @@
 // e2e/onoff-d166.spec.js — 「切│入」の切り替え（D166）・メニューの見出し（D169）・設定の行（D171）。Spec-webui §3.3.7・§3.3・§3.15。
 import { test, expect } from '@playwright/test'
-import { gotoScreen, gotoScreenWithOnsite, gotoScreenWithSpeaker, gotoScreenWithDevMode, setTestState, setTestDevMode, stubSetFlag, setFlagCalls, speakerParamCalls, devParamCalls } from './helpers.js'
+import { gotoScreen, gotoScreenWithOnsite, gotoScreenWithSpeaker, gotoScreenWithDevMode, gotoScreenWithParams, setTestState, setTestDevMode, stubSetFlag, setFlagCalls, speakerParamCalls, devParamCalls, paramsSetCalls } from './helpers.js'
 
 const PREP = { mode: 'PREP', state: 'MAPPING', tracker_enabled: false, auto_brake: false }
 const SPEAKER = { cue: { cue: 'none', enabled: false, volume: 60, manual_chime: true, test: false, rpi_ok: true }, status: null }
@@ -107,6 +107,53 @@ test('読み上げで、何の切り替えかと選んでいる側が分かる',
     await expect(g.getByRole('button', { name: '切', pressed: true })).toBeVisible()
     await expect(g.getByRole('button', { name: '入', pressed: false })).toBeVisible()
   }
+})
+
+test('切り替えられない間は、人検出の切│入が両側とも押せず、送信も 0 件（S-20・S-21）', async ({ page }) => {
+  for (const [scr, state, id] of [
+    ['S20', { mode: 'PREP', state: 'REGISTER', tracker_enabled: true, auto_brake: false }, 's20-person-detect'],
+    ['S21', { mode: 'SUMMON', state: 'POINT', tracker_enabled: true, auto_brake: true }, 's21-tracker'],
+  ]) {
+    await gotoScreenWithOnsite(page, scr, state, scr === 'S20' ? { mappingActive: true } : {})
+    await expect(page.getByTestId(`${id}-off`), scr).toBeDisabled()
+    await expect(page.getByTestId(`${id}-on`), scr).toBeDisabled()
+    await page.getByTestId(`${id}-off`).evaluate((e) => e.click())
+    await page.getByTestId(`${id}-on`).evaluate((e) => e.click())
+    expect(await setFlagCalls(page), scr).toEqual([])
+  }
+})
+
+test('設定の値を読めていない間は、自動ブレーキの既定はどちらも選ばず、両側とも押せず、送信も 0 件', async ({ page }) => {
+  await gotoScreenWithParams(page, 'S01', { mode: 'IDLE', tracker_enabled: true }, {
+    get: { effective: {}, pending: {} },
+    set: { success: true, message: 'OK' },
+  })
+  await openSettings(page, 'run')
+  await expect(page.getByTestId('s50-save-run')).toBeEnabled()
+  for (const id of ['s50-brake-outdoor', 's50-brake-indoor']) {
+    expect(await sides(page, id), id).toEqual(['false', 'false'])
+    await expect(page.getByTestId(`${id}-off`), id).toBeDisabled()
+    await expect(page.getByTestId(`${id}-on`), id).toBeDisabled()
+    await page.getByTestId(`${id}-off`).evaluate((e) => e.click())
+    await page.getByTestId(`${id}-on`).evaluate((e) => e.click())
+  }
+  await page.getByTestId('s50-save-run').click()
+  await expect(page.getByTestId('s50-status-preset')).toBeVisible()
+  expect(await paramsSetCalls(page)).toEqual([])
+})
+
+test('自動ブレーキの状態が届いていない間は、切│入のどちらも選ばず押せず送らない', async ({ page }) => {
+  await openPrep(page, { auto_brake: null })
+  const id = 's20-auto-brake'
+  expect(await sides(page, id)).toEqual(['false', 'false'])
+  await expect(page.getByTestId(`${id}-off`)).toBeDisabled()
+  await expect(page.getByTestId(`${id}-on`)).toBeDisabled()
+  await page.getByTestId(`${id}-off`).evaluate((e) => e.click())
+  await page.getByTestId(`${id}-on`).evaluate((e) => e.click())
+  expect(await setFlagCalls(page)).toEqual([])
+  await setTestState(page, { auto_brake: false })
+  await expect(page.getByTestId(`${id}-off`)).toBeEnabled()
+  await expect(page.getByTestId(`${id}-on`)).toBeEnabled()
 })
 
 for (const [o, size] of [['横長', { width: 1280, height: 720 }], ['縦長', { width: 960, height: 1280 }]]) {
