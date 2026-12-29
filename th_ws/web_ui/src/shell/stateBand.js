@@ -10,7 +10,7 @@ import {
   BAND_STOP_REASONS, BAND_TARGET_LOST, BAND_GUIDES, BAND_SAVING, BAND_SAVED, BAND_SAVED_LENGTH,
   BAND_BLOCKED_NAME, BAND_BLOCKED_NEXT, BAND_BLOCKED_NEXT_SHORT, BAND_BLOCKED_SEARCHING,
   BAND_BLOCKED_NO_PATH, BAND_BLOCKED_NO_PATH_SHORT, BAND_HELP_HINT, BAND_HELP_OFF,
-  BAND_CAMERA_OBSTACLE, BAND_DEPTH_CAMERA_LOST,
+  BAND_CAMERA_OBSTACLE, BAND_DEPTH_CAMERA_LOST, BAND_VENUE_LOST,
 } from '../i18n/band.js'
 
 // 「終わった」（白）が出ている時間
@@ -113,7 +113,7 @@ export function stateBandItems({
   estopUi = false, estopHw = false, estopFromUi = false, w1Active = false,
   stopReasonKey = null, guides = [], targetLost = false, registerLostShown = false,
   autoBrakeOff = false, save = null, arrivedEnd = '', blocked = null, helpHint = null,
-  cameraObstacle = null, depthCameraLost = false,
+  cameraObstacle = null, depthCameraLost = false, venueMapLost = false,
 } = {}) {
   // 「？」を押したときの一言（§3.3.6）。いちばん低い優先度で、並びの最後。
   // 機体からの知らせを縮めずに入るかは StateBand.jsx が測り、入らなければ「？」のそばに出す
@@ -137,6 +137,12 @@ export function stateBandItems({
 
   const yellow = []
   if (blocked) yellow.push(blockedItem(blocked))
+  // SM-3.1.2-167: 作っていた地図を失った。開き直すか作り直すまで残す（機体の値）。
+  // 試験準備と、そこから入った非常停止・手押しの間に出す。
+  if (venueMapLost && ['PREP', 'ESTOP', 'CARRY'].includes(mode)) {
+    const { name, next, nextShort } = BAND_VENUE_LOST
+    yellow.push(item('venue_map_lost', 'yellow', name, { next, nextShort, icon: 'warn' }))
+  }
   // W-1 の窓が説明している間は重ねて出さない。塞がれの知らせと同じことを言う理由も重ねない
   const sameAsBlocked = !!blocked && (stopReasonKey === 'obstacle' || stopReasonKey === 'blocked')
   const stop = BAND_STOP_REASONS[stopReasonKey]

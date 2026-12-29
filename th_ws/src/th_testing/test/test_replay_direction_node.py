@@ -39,8 +39,8 @@ from rclpy.qos import (QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile,
 from sensor_msgs.msg import LaserScan
 from tf2_msgs.msg import TFMessage
 
-from th_system_msgs.msg import (RouteList, RouteStatus, StateEffect,
-                                StateEvent, SystemState)
+from th_system_msgs.msg import (MapSessionStatus, RouteList, RouteStatus,
+                                StateEffect, StateEvent, SystemState)
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 _RES = 0.05
@@ -493,6 +493,40 @@ class TestReplayDirectionNode(unittest.TestCase):
             lambda: any(abs(c[1]) > 1e-9 or abs(c[2]) > 1e-9 for c in self.cmd_log),
             10.0, '再開して指令が出る')
         assert self.status.localize_quality != 'off_route', self.status
+
+    def test_17_lost_map_stops_output_even_while_run(self):
+        """SM-3.1.2-166: 経路の地図を失ったら、RUN のままでも速度を出さない。
+
+        state_manager の拒否だけでは走っている最中は止まらないので、
+        replay_runner 自身の確かめを縛る（非常停止を出すノードは起動していない）。
+        slam_control の代わりに試験が /map_session/status を出す。
+        """
+        pub = self.node.create_publisher(MapSessionStatus,
+                                         '/map_session/status', _LATCHED)
+
+        def lost(value):
+            pub.publish(MapSessionStatus(slot='VENUE', mode='UNLOADED',
+                                         route_map_lost=value))
+            self._spin(0.3)
+
+        self._ready('dir-a', _START)
+        self._ok('ui.run')
+        self._spin_until(lambda: self.true[0] > 2.5, 30.0, '走り出す')
+        lost(True)
+        self._assert_still(1.5)
+        assert self._state() == ('REPLAY', 'RUN'), self._state()
+        self._ok('ui.stop')
+        self._wait_state('REPLAY', 'PAUSE')
+        for trigger, arg in (('ui.run', None),
+                             ('ui.replay_direction', {'reverse': True})):
+            res = self._trigger(trigger, arg)
+            assert not res.accepted and res.reject_reason_key == 'replay_map_lost', \
+                (trigger, res.accepted, res.reject_reason_key)
+        self._assert_still(0.5)
+        lost(False)
+        x = self.true[0]
+        self._ok('ui.run')
+        self._spin_until(lambda: self.true[0] > x + 0.5, 30.0, '読み直し後に走る')
 
     def test_20_turn_back_midway_and_keep_it_through_estop(self):
         st = self._ready('dir-a', _START)

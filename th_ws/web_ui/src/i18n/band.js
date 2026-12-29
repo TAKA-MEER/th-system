@@ -35,6 +35,14 @@ export const BAND_DEPTH_CAMERA_LOST = {
   name: 'デプスカメラの映像が途絶えています', next: 'LiDAR だけで走ります',
 }
 
+// 地図を作っている間に自己位置推定が落ちた（Spec-webui.md §3.10。SM-3.1.2-167）。
+// 「保存」「待機場所に戻る」を押したときの理由も同じ文（reasons.js）。
+export const BAND_VENUE_LOST = {
+  name: '地図の作成が途切れました。この地図は保存できません',
+  next: '「終了」して入り直し、前回の続きから始めるか、新しく作る',
+  nextShort: '「終了」して入り直す',
+}
+
 // 経路が塞がれている（D136）。時間とボタンは StateBand.jsx が並べる。
 export const BAND_BLOCKED_NAME = '経路が塞がれています'
 export const BAND_BLOCKED_NEXT = '物をどける　空けば自動で続きを走ります'

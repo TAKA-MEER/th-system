@@ -8,7 +8,7 @@ const st = (mode, slot = 'VENUE') => parseMapSession({ slot, mode, dirty: false,
 test('parseMapSession: 読めなければ null', () => {
   assert.equal(parseMapSession(null), null)
   assert.equal(parseMapSession({}), null)
-  assert.deepEqual(st('LOCALIZING'), { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 0 })
+  assert.deepEqual(st('LOCALIZING'), { slot: 'VENUE', mode: 'LOCALIZING', dirty: false, instance_id: 'x', view_rotation_deg: 0, route_map_lost: false, venue_map_lost: false })
 })
 
 // D118: 機体に保存済みの表示の向き（度）をそのまま受け取る。古い機体が
@@ -33,4 +33,10 @@ test('resolveMapOpened: 機体の値を優先し、届く前だけローカル�
   assert.equal(resolveMapOpened(st('MAPPING'), true), false)
   assert.equal(resolveMapOpened(null, true), true)                     // 届く前は従来どおり
   assert.equal(resolveMapOpened(null, undefined), false)
+})
+
+test('parseMapSession: 地図を失った印を受け取る（SM-3.1.2-166・-167）', () => {
+  const s = parseMapSession({ slot: 'VENUE', mode: 'MAPPING', route_map_lost: true, venue_map_lost: true })
+  assert.equal(s.route_map_lost, true)
+  assert.equal(s.venue_map_lost, true)
 })

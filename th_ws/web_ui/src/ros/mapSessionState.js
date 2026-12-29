@@ -17,7 +17,8 @@ export function subscribeMapSession(ROSLIB, ros, topicName, messageType, onMessa
   return topic
 }
 
-// メッセージ -> { slot, mode, dirty, instance_id, view_rotation_deg }。読めなければ null。
+// メッセージ -> { slot, mode, dirty, instance_id, view_rotation_deg, route_map_lost,
+// venue_map_lost }。読めなければ null。
 // view_rotation_deg は D118 の会場地図の表示の向き（度）。古い機体は送らないので
 // 読めないときは 0（回していない）。
 export function parseMapSession(msg) {
@@ -29,6 +30,9 @@ export function parseMapSession(msg) {
     dirty: !!msg.dirty,
     instance_id: msg.instance_id ?? '',
     view_rotation_deg: Number.isFinite(rot) ? rot : 0,
+    // SM-3.1.2-166・-167: 推定が落ちて地図を失った（機体の値。古い機体は送らない＝偽）。
+    route_map_lost: msg.route_map_lost === true,
+    venue_map_lost: msg.venue_map_lost === true,
   }
 }
 

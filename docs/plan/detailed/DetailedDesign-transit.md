@@ -454,6 +454,8 @@ Nav2 のコントローラは局所回避を行う設計なので、この 2 つ
 | pub | `/cmd_vel_behavior` / `/system/event` / `/route/status` |
 | `ACTIVE_STATES` | `{"RUN"}` |
 
+`/map_session/status.route_map_lost` が真の間は、`RUN` でも速度を出さない（SM-3.1.2-166。再開の拒否は `state_manager`。[onsite](DetailedDesign-onsite.md) §3.7.3.0b）。
+
 ### 4.3 状態ごとの中身
 
 | 状態 | 中身 |

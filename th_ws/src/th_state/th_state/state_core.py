@@ -410,6 +410,10 @@ class Context:
     # 会場地図を持たない（/map_session/status の VENUE が UNLOADED）か。SM-3.1.2-119。
     # 未受信・LOCALIZING・MAPPING は False（塞がない。起動直後を巻き込まない）。
     venue_unloaded: bool = False
+    # SM-3.1.2-166・-167: 自己位置推定が落ちて、経路の地図／作っていた会場地図を
+    # 失ったか（/map_session/status）。未受信は偽。
+    route_map_lost: bool = False
+    venue_map_lost: bool = False
     # 8-g P5a: 測定機能の生存（measure_link のラッチ実効値。DetailedDesign-measure.md
     # §6.2 の入口ガード用）。state_manager が _measure_link_check() の値を詰める。
     # 既定は「ok」（既存のライザーは元々この情報を渡していなかったため）。

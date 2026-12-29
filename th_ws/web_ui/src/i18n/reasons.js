@@ -3,6 +3,7 @@
 // th_state never returns Japanese; the UI looks the key up here (only
 // when a button is actually pressed and rejected — §7.2 U-11).
 import { TOGGLE_RESUME } from './states.js'
+import { BAND_VENUE_LOST } from './band.js'
 export const REJECT_REASONS = {
   not_allowed: '今の状態ではこの操作はできません',
   pin_close_to_wall: 'このピンは壁に近すぎます（下の選択肢から選んでください）',
@@ -17,6 +18,10 @@ export const REJECT_REASONS = {
   goto_while_nav: `移動中・一時停止中は行き先を選べません。「${TOGGLE_RESUME}」で続きを走るか、「中断」してから選んでください`,
   // SM-3.1.2-119: 会場地図を持たない間は行き先を選べない・「走行」で再開できない。
   venue_not_loaded: '推定が立ち上がり直したため会場地図がありません。待機場所へ手で戻して地図を開き直してください',
+  // SM-3.1.2-166: 推定が落ちて経路の地図を失った。再生・再開・地図全体から探す。
+  replay_map_lost: '位置が分からなくなりました。経路を選び直してください',
+  // SM-3.1.2-167: 地図を作っている間に推定が落ちた。保存・待機場所に戻る。帯と同じ文。
+  venue_mapping_lost: `${BAND_VENUE_LOST.name}。${BAND_VENUE_LOST.next}`,
   // SM-3.1.2-144: PREP の「待機場所へ」。会場地図が無く地図作成も始まっていない。
   prep_map_not_started: '地図がまだありません。地図作成を開始してから戻ってください',
   estop_disabled_in_carry: '非常停止中は非常停止を操作できません',

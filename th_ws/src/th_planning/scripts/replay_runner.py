@@ -43,7 +43,7 @@ import tf2_ros
 from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import Odometry, Path
 from std_msgs.msg import Float32
-from th_system_msgs.msg import (RouteInfo, RouteStatus, StateEffect,
+from th_system_msgs.msg import (MapSessionStatus, RouteInfo, RouteStatus, StateEffect,
                                 StateEvent, SystemState)
 from th_system_msgs.srv import OpenMapSession
 
@@ -305,6 +305,7 @@ class ReplayRunner(Node):
         # 1b-11 SG-B14: 読み込んだ経路に保存地図があるか。/route/status の
         # has_map → state_manager の map_update_available の材料。
         self._route_has_map = False
+        self._route_map_lost = False      # SM-3.1.2-166
         self._localize_pending = False    # map TF 待ち（W-01 縮小）
         self._localize_deadline = 0.0
         self._localize_pending_arg = '{}'  # TF 待ちの末に evt.localize_done へ載せる arg_json
@@ -363,6 +364,14 @@ class ReplayRunner(Node):
         # effect コールバック（Reentrant）と並行実行できるようにする。
         self._map_session_client = self.create_client(
             OpenMapSession, '/map_session/open')
+
+        # SM-3.1.2-166: slam_control が「経路の地図を失った」と言う間は走らない
+        # （state_manager の拒否だけに頼らない）。latched。未受信は失っていない扱い。
+        map_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+                             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
+                             history=QoSHistoryPolicy.KEEP_LAST)
+        self.create_subscription(
+            MapSessionStatus, '/map_session/status', self._on_map_session, map_qos)
 
         # WS-9D: 同じ QoS で /odom（フォールバック源）と /odometry/filtered（EKF 出力、
         # 優先源）の両方を購読する。 /odom 購読はフォールバックに要るので消さない。
@@ -646,6 +655,9 @@ class ReplayRunner(Node):
             f'開いていた経路を手放した（{released_id}）: ROUTE_SEL へ戻る')
         # 次の周期 publish（500ms）を待たず、空の status をすぐ出す。
         self._status_timer()
+
+    def _on_map_session(self, msg: MapSessionStatus):
+        self._route_map_lost = bool(msg.route_map_lost)
 
     def _on_state(self, msg: SystemState):
         prev_mode, prev_state = self._mode, self._state
@@ -1256,8 +1268,10 @@ class ReplayRunner(Node):
             self._finish_arrival()
         pose = self._get_pose()
         # 走行条件が揃っていない → ランプで 0 へ戻す（急な 0 もステップになる）
+        # 経路の地図を失っていたら、地図の座標の経路は追わない（SM-3.1.2-166）。
+        lost = self._route_map_lost and self._route_frame == self._map_frame
         if self._mode != 'REPLAY' or self._state != 'RUN' or \
-                self._route is None or pose is None:
+                self._route is None or pose is None or lost:
             if self._was_moving:
                 self._publish_ramped(0.0, 0.0)
             return
