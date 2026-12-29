@@ -240,7 +240,7 @@ test('教示の保存は「保存しています」から「保存しました�
   await expect(items(page)).toHaveCount(0)
 })
 
-test('名前が届かないとき（機体は記録中の名前を出さない）は、作らずに省く', async ({ page }) => {
+test('名前が届かないとき（機体は経路を作成中の名前を出さない）は、作らずに省く', async ({ page }) => {
   await page.addInitScript(() => { window.__thTestRouteStatus = { recorded_m: 2.0, points: 20, saved: false } })
   await open(page, { screen: 'S13', state: { mode: 'TEACH_MANUAL', state: 'SAVING', auto_brake: true } })
   await expect(items(page)).toHaveText(['保存しています'])

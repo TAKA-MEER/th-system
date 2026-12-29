@@ -1,7 +1,7 @@
 // 1b-15 SG-B10: S-11 の自動ブレーキ切替（ロックの2回押し）・OFF 中の接近警告。
 //
 // 「ボタンがある」ではなく「押すと機体へ要求が送られる」ことを見る
-// （s11-stop-sends-ui-stop.spec.js と同じ理由。DetailedDesign-wp3.md §11 c6）。
+// （「在る」と「効く」は別に確かめる。DetailedDesign-wp3.md §11 c6）。
 // 送信は ros/useSetFlag.js の本番の経路（TEST_MODE の記録先 window.__thSetFlagCalls）。
 import { test, expect } from '@playwright/test'
 import { gotoScreenWithLimiter, stubStopDistance } from './helpers.js'

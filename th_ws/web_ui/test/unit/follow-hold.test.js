@@ -105,7 +105,7 @@ test('札: person_close は STOP でも保ちの間でも出さない', () => {
   assert.deepEqual(r, { shown: false, active: false, hold: null })
 })
 
-test('札: 教示（追従）の「記録中」は変えない。追従以外は理由を見ない。異常が先', () => {
+test('札: 教示（追従）の「経路を作成中」は変えない。追従以外は理由を見ない。異常が先', () => {
   assert.equal(waitingChip({ state: TEACH, limiterStatus: PASS, followHold: obstacle }).shown, false)
   assert.equal(waitingChip({ state: st('MANUAL', 'RUN'), limiterStatus: PASS, followHold: obstacle }).shown, false)
   assert.equal(waitingChip({ state: st('MANUAL', 'RUN'), limiterStatus: STOP, followHold: close }).shown, true)

@@ -73,8 +73,7 @@ export default function Header({
             <span className="d-short">{DEV_MODE_LABEL.short}</span>
           </div>
         )}
-        {stateText && <div id="modePill" data-tone={chipTone} className={stale ? 'unknown' : ''}
-          data-rec={!stale && !inEstop && stateName === 'REC' ? '' : undefined}>{stateText}</div>}
+        {stateText && <div id="modePill" data-tone={chipTone} className={stale ? 'unknown' : ''}>{stateText}</div>}
       </div>
       <div className="row2">
         <div id="faultBox">

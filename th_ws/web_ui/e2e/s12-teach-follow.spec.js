@@ -132,7 +132,7 @@ test('S-12: レーダーのタップが ui.select_target を送る', async ({ pa
 })
 
 // WP-TRANSIT-04: 対象なしでは開始できない（押せない見た目＋理由）・再開もできない。
-test('S-12: 対象なしでは新しい経路も録り直すも押せず、理由が出る', async ({ page }) => {
+test('S-12: 対象なしでは新しい経路も作り直すも押せず、理由が出る', async ({ page }) => {
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }, { targets: NO_TARGET })
   await expect(page.getByTestId('s12-entry-reason')).toContainText('押せません')
   await expect(page.getByTestId('s12-entry-reason')).toContainText('対象を選んでから')
@@ -214,14 +214,11 @@ test('S-12: レーダーは区画いっぱい。小さい地図は左下の枠�
   await expect(page.getByTestId('s12-map-map-tools')).toBeVisible()
 })
 
-test('S-12: 向くと保存は横に 2 つ並んで右列の幅いっぱい', async ({ page }) => {
+test('S-12: 向くは停止│走行の下に、右列の幅いっぱい（保存は左上へ。D160）', async ({ page }) => {
   await openS12(page, { mode: 'TEACH_FOLLOW', state: 'PAUSE', tracker_enabled: true })
   const face = await page.getByTestId('s12-face').boundingBox()
-  const save = await page.getByTestId('s12-save').boundingBox()
   const tog = await page.getByTestId('s12-stop-run').boundingBox()
-  expect(Math.abs(face.y - save.y), '向くと保存が横に並んでいない').toBeLessThanOrEqual(2)
-  expect(face.x + face.width, '向くが保存の左でない').toBeLessThanOrEqual(save.x + 1)
-  expect(face.x, '左端が揃っていない').toBeGreaterThanOrEqual(tog.x - 1)
-  expect(save.x + save.width, '右端が幅いっぱいでない').toBeGreaterThanOrEqual(tog.x + tog.width - 4)
+  expect(Math.abs(face.x - tog.x), '左端が揃っていない').toBeLessThanOrEqual(1)
+  expect(Math.abs(face.width - tog.width), '幅いっぱいでない').toBeLessThanOrEqual(1)
   expect(face.y, '向くが停止│走行の下でない').toBeGreaterThanOrEqual(tog.y + tog.height - 1)
 })

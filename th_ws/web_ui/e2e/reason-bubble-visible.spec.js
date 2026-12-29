@@ -48,7 +48,7 @@ const SCREENS = {
     await page.getByTestId('s01-group-drive').click()
   },
   'S-10': async (page) => gotoScreen(page, 'S10', { mode: 'FOLLOW', state: 'SELECT', tracker_enabled: true }),
-  'S-11': async (page) => gotoScreen(page, 'S11', { mode: 'MANUAL', state: 'PAUSE' }),
+  'S-12（経路を選ぶ前）': async (page) => gotoScreen(page, 'S12', { mode: 'TEACH_FOLLOW', state: 'ROUTE_SEL', tracker_enabled: true }),
   'S-13': async (page) => gotoScreen(page, 'S13', { mode: 'TEACH_MANUAL', state: 'SAVED' }),
   'S-14': async (page) => gotoScreen(page, 'S14', { mode: 'REPLAY', state: 'ROUTE_SEL' }),
   'S-20（人の検出が切）': async (page) => gotoScreenWithOnsite(page, 'S20', { mode: 'PREP', state: 'MAPPING', tracker_enabled: false }, ONSITE),
@@ -127,8 +127,8 @@ for (const [orientation, size] of SIZES) {
 }
 
 test('窓が開いたら、下の画面の理由は窓と幕の下に回る', async ({ page }) => {
-  await gotoScreenWithLimiter(page, 'S11', { mode: 'MANUAL', state: 'PAUSE', zone: 'OUT', speed_limit: 'v_max' }, null)
-  await page.getByTestId('s11-stop-run-stop').dispatchEvent('click')
+  await gotoScreenWithLimiter(page, 'S10', { mode: 'FOLLOW', state: 'PAUSE', zone: 'OUT', speed_limit: 'v_max' }, null)
+  await page.getByTestId('s10-face').dispatchEvent('click')
   const bubble = page.locator('.reason-bubble')
   await expect(bubble).toHaveCount(1)
   // 中央を上から調べて、吹き出しに当たるか

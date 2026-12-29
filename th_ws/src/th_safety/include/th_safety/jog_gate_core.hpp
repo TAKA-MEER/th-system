@@ -56,6 +56,7 @@ struct JogGateStateView {
   std::string mode;             // 18 モード（文字列）
   std::string state;            // サブステート（状態が無ければ "NONE"）
   double state_age_sec = 0.0;   // 受信から経過した時間（now - 受信時刻）
+  bool record_preparing = false;  // 教示（手動）の記録の用意中（D162）
 };
 
 // attributes.yaml を読み、jog 列だけを写像にする（J-4: th_state と同じファイル）。

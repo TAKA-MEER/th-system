@@ -101,7 +101,7 @@ test('S-14 は終端で経路名と「終点」が出て、再開の案内では
   })
   await expect(page.getByTestId('s14-ended')).toContainText('経路A')
   await expect(page.getByTestId('s14-ended')).toContainText('終点')
-  await expect(page.getByTestId('s14-pause-guide')).toContainText('記録の終端に達しました')
+  await expect(page.getByTestId('s14-pause-guide')).toContainText('経路の終端に達しました')
   // 着いた端へ向かう向きのまま（at_end）では「再生する」を押せない（D130）。
   await expect(page.getByTestId('stop-run-toggle-run')).toBeDisabled()
 })

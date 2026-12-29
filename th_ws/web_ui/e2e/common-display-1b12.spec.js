@@ -134,14 +134,14 @@ test('SG-C2: 確認中は確認だけが今の色（今の色が 2 つ並ばな�
   await expect(page.locator('[data-testid="opcard-harness"] .opsgrid .btn.on')).toHaveCount(1)
 })
 
-test('SG-C2: S-11 の「停止する」は新しい停止│走行トグルで右列いっぱい（古い操作カードは使わない）', async ({ page }) => {
-  await gotoScreen(page, 'S11', { mode: 'MANUAL', state: 'PAUSE' })
-  const toggle = page.locator('[data-testid="s11-stop-run"]')
+test('SG-C2: S-10 の停止│走行トグルは右列いっぱい（古い操作カードは使わない）', async ({ page }) => {
+  await gotoScreen(page, 'S10', { mode: 'FOLLOW', state: 'PAUSE' })
+  const toggle = page.locator('[data-testid="s10-stop-run"]')
   await expect(toggle).toBeVisible()
   const w = (await toggle.boundingBox()).width
-  const col = (await page.locator('#s11 [data-pos="toggle"]').boundingBox()).width
-  expect(w / col, '停止だけでも右列いっぱいに伸びる').toBeGreaterThan(0.9)
-  await expect(page.locator('#s11 .card.ops')).toHaveCount(0)
+  const col = (await page.locator('#s10 [data-pos="toggle"]').boundingBox()).width
+  expect(w / col, '右列いっぱいに伸びる').toBeGreaterThan(0.9)
+  await expect(page.locator('#s10 .card.ops')).toHaveCount(0)
 })
 
 // ── SG-C11: W-6 は操作カードの停止・確認・走行・保存で閉じる ──────────────

@@ -139,8 +139,6 @@ table{border-collapse:collapse;width:100%}
 #modePill[data-tone="go"]{background:var(--ok);color:#fff;box-shadow:inset 0 0 0 2px #ffffff}
 #modePill[data-tone="warn"]{background:var(--jis-y);color:var(--tx)}
 #modePill[data-tone="estop"]{background:#b71c1c;color:#fff}
-/* 記録中は中立の札＋丸の印（Spec-webui §3.3.1 D70。モックアップ .mst.rec-neutral::before） */
-#modePill[data-rec]::before{content:'';display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:1px}
 #modePill.unknown{background:var(--warn);color:#111}
 /* 下段（84）: 異常のときだけ出す（正常は空。D45）。非常停止の板の下に潜らないよう右を空ける */
 #hdr .row2{flex:1;display:flex;align-items:stretch;min-height:0;background:var(--hdr-row2,#d1d7e0);
@@ -1352,20 +1350,19 @@ table.lst td.r{text-align:right}
 #s01 .tile.nolink .tile-ic svg{width:30px;height:30px}
 #s01 .tile.nolink .sub{flex:0 0 100%;font-weight:400;padding:0;line-height:1.3;white-space:nowrap}
 #s01 .side{width:340px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0}
-#stage[data-orientation="portrait"] #s01 .side{width:auto;display:grid;grid-template-columns:1fr 1fr}
-#stage[data-orientation="portrait"] #s01 .side .full{grid-column:1/-1}
+#stage[data-orientation="portrait"] #s01 .side{width:auto}
 #s01 .sec{padding:2px;border:1px solid transparent;border-radius:8px}
 #s01 .opbar .push{margin-left:auto}
 #s01 .sec h3{font-size:15px;color:var(--mut);font-weight:700;margin-bottom:6px;letter-spacing:.05em}
 #s01 .sec .big{font-size:22px;font-weight:800}
 #s01 .kv{display:flex;align-items:center;gap:8px;font-size:16px}
 #s01 .kv.warn{color:var(--warn-tx);font-weight:700}
-/* 異常のときだけ出る接続の区画: 横長は右列の下（order）、縦長はバッテリーの右の空き（2 列目）に 1 行で。
+/* 異常のときだけ出る接続の区画: 右列の下（order）に 1 行で。
    出入りしても運用の終了のボタンを動かさない */
 #s01 .sec.net{order:10;min-width:0}
+#s01 .sec.net.net-blank{visibility:hidden}
 #s01 .sec.net .kv{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 #s01 .sec.esc{order:11}
-#stage[data-orientation="portrait"] #s01 .sec.net{order:0;grid-column:2;grid-row:1}
 #s01 .cnt{margin-left:auto;font-size:15px;padding:2px 10px;border-radius:999px;border:1px solid var(--warn);color:var(--warn-tx)}
 #s01 .cnt.none{border-color:var(--bd-hi);color:var(--mut)}
 #s01 .sec .help-wrap{display:block}

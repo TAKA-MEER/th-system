@@ -3,6 +3,7 @@
 // th_state never returns Japanese; the UI looks the key up here (only
 // when a button is actually pressed and rejected — §7.2 U-11).
 import { TOGGLE_RESUME } from './states.js'
+import { BAND_VENUE_LOST } from './band.js'
 export const REJECT_REASONS = {
   not_allowed: '今の状態ではこの操作はできません',
   pin_close_to_wall: 'このピンは壁に近すぎます（下の選択肢から選んでください）',
@@ -17,6 +18,10 @@ export const REJECT_REASONS = {
   goto_while_nav: `移動中・一時停止中は行き先を選べません。「${TOGGLE_RESUME}」で続きを走るか、「中断」してから選んでください`,
   // SM-3.1.2-119: 会場地図を持たない間は行き先を選べない・「走行」で再開できない。
   venue_not_loaded: '推定が立ち上がり直したため会場地図がありません。待機場所へ手で戻して地図を開き直してください',
+  // SM-3.1.2-166: 推定が落ちて経路の地図を失った。再生・再開・地図全体から探す。
+  replay_map_lost: '位置が分からなくなりました。経路を選び直してください',
+  // SM-3.1.2-167: 地図を作っている間に推定が落ちた。保存・待機場所に戻る。帯と同じ文。
+  venue_mapping_lost: `${BAND_VENUE_LOST.name}。${BAND_VENUE_LOST.next}`,
   // SM-3.1.2-144: PREP の「待機場所へ」。会場地図が無く地図作成も始まっていない。
   prep_map_not_started: '地図がまだありません。地図作成を開始してから戻ってください',
   estop_disabled_in_carry: '非常停止中は非常停止を操作できません',
@@ -48,12 +53,16 @@ export const REJECT_REASONS = {
   // 1b-15 SG-B10: 自動ブレーキの切替は手動系（手動走行・教示（手動）・ジョグ中）だけ。
   // 自律系は無効化できない（Spec-safety.md §2.1）。
   auto_brake_locked: 'この状態では自動ブレーキを切り替えられません',
-  // 1b-7 SG-B11: 保存＝記録の確定。SAVED で「走行」・スティックを拒否した
+  // 1b-7 SG-B11: 保存＝経路の確定。SAVED で「走行」・スティックを拒否した
   // ときの理由キー（T-TEACH-05/-05J/-05M。Spec-modes.md SM-3.1.2-017/-018）。
   // S-13 が state.last_reject_reason から出す。
-  teach_saved_finalized: '保存済みのため記録を続けられません',
+  teach_saved_finalized: '保存済みのため経路の続きは作れません',
   // 2026-12-15（SM-3.1.2-154）: 保存の書き出し中に走行・スティックを操作した（T-TEACH-16）。
   teach_saving: '保存中です。終わるまでお待ちください',
+  // D162（SM-3.1.2-012・-015）: 教示（手動）の地図の用意中にスティックを倒した。S-13 の札も同じ文。
+  teach_preparing: '地図を用意しています。少し待ってください',
+  // SM-3.1.2-016・-153: 一度も倒していない教示（手動）は保存できない。
+  teach_not_started: 'まだ経路を作っていません。スティックを倒して走らせてください',
   // D112（T-TEACH-11）: 「終了」の保存の確認待ちの間にスティックを操作した。
   teach_finish_pending: '保存の確認中です。窓で答えてください',
   target_lost: '対象を見失っています',

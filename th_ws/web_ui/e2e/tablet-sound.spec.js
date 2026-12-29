@@ -192,8 +192,9 @@ test('機体のボタンに故障が重なっていれば、故障の分は 10 �
 
 test('この端末の「停止する」では鳴らない', async ({ page }) => {
   await stubTrigger(page, { 'ui.stop': { accepted: true } })
-  await openManual(page)
-  await page.locator('#s11').getByRole('button', { name: '停止する' }).click()
+  await fakeDevice(page)
+  await gotoScreenWithLimiter(page, 'S10', { ...MANUAL, mode: 'FOLLOW', state: 'RUN' }, PASS)
+  await page.locator('#s10').getByRole('button', { name: '停止する' }).click()
   expect(await page.evaluate(() => window.__thTriggerCalls.map((c) => c.trigger))).toContain('ui.stop')
   await setTestState(page, { state: 'PAUSE' })
   await run(page, 15000)

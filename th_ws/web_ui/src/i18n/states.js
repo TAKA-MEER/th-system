@@ -11,7 +11,7 @@ export const STATE_NAMES = {
   // WP-TRANSIT-04: 教示（追従）の一時停止中の「向く」。PAUSE と同じ見せ方。
   CONFIRM_PAUSE: '一時停止中',
   RUN: '走行中',
-  REC: '記録中',
+  REC: '経路を作成中',
   NAV: '移動中',
   MAPPING: '地図作成中',
   SELECT: '対象選択中',
@@ -191,13 +191,13 @@ export const WIN_ESTOP_STEP_CHECK = '機体のまわりが安全か確かめる'
 export const WIN_ESTOP_STEP_KNOB = '機体のボタンを回して戻す'
 export const WIN_ESTOP_STEP_RELEASE = '下の「非常停止を解除する」を押す'
 export const WIN_CARRY_BODY = '非常停止ボタンが押されています。機体を動かさないでください。'
-// W-4 保存確認（教示の記録。1b-7 SG-B3）。ask_save（記録途切れ）／
+// W-4 保存確認（教示の経路。1b-7 SG-B3）。ask_save（記録途切れ）／
 // ask_save_if_unsaved（「終了」で未保存あり）で開く。はい→ ui.save（保存）、
 // いいえ→ ui.discard（破棄。同名の既存経路は押し出さない）。
-export const WIN_SAVE_TITLE = '記録を保存しますか'
-// 本文は記録の名前の 1 行（モックアップの「経路 4　8.6 m」。UIR-F4）
+export const WIN_SAVE_TITLE = '経路を保存しますか'
+// 本文は経路の名前の 1 行（モックアップの「経路 4　8.6 m」。UIR-F4）
 export function WIN_SAVE_BODY(routeDisplay) {
-  return routeDisplay || '教示の記録'
+  return routeDisplay || '教示の経路'
 }
 // A-16（SM-3.1.1-10）: 「終了」の未保存に試験場内地図（試験準備で作った地図とピン）を含む。
 export const WIN_SAVE_TITLE_MAP = '試験場内の地図を保存しますか'
@@ -209,7 +209,7 @@ export function WIN_SAVE_BODY_MAP({ routeId, route, routeDisplay }) {
     '破棄すると今回作った地図とピンは捨てられます。'
   if (!route) return map
   const shown = routeDisplay ?? routeId
-  const what = shown ? `「${shown}」の教示の記録` : '教示の記録'
+  const what = shown ? `「${shown}」の教示の経路` : '教示の経路'
   return `${map}あわせて${what}も保存されていません（保存で一緒に保存、破棄で一緒に捨てます）。`
 }
 export const WIN_SAVE_YES = '保存する'

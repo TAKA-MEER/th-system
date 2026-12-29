@@ -178,6 +178,14 @@ export default function S20Prep() {
   // D118: 機体に保存済みの会場地図の表示の向きを受けて同じ向きで出す。
   // ユーザーが回したらその向きを機体へ送る（publisher は初回 null の間送らない）。
   const mapSession = useMapSessionStatus(ros)
+  // SM-3.1.2-167: 地図を作っている間に推定が落ちた（機体の値。帯は shell/stateBand.js）。
+  const mapLost = mapSession?.venue_map_lost === true
+  // 入った時点（最初の 1 通）で失っていたら、地図ではなく入口のカードから始める
+  // （「終了」→ 入り直し・読み込み直し。地図作成は空の地図で動き続けている）。
+  const [lostAtEntry, setLostAtEntry] = useState(null)
+  useEffect(() => {
+    if (lostAtEntry === null && mapSession) setLostAtEntry(mapSession.venue_map_lost === true)
+  }, [mapSession, lostAtEntry])
   const [rotationSend, setRotationSend] = useState(null)
   useVenueMapRotationPublisher(ros, rotationSend)
   const setMapping = useStdSetBool('/slam_control/set_mapping')
@@ -260,7 +268,7 @@ export default function S20Prep() {
   const unsaved = Array.isArray(state?.unsaved) && state.unsaved.length > 0
   // 入口かどうかは機体の状態（地図作成中か）から導く（A-9）。H1-2 のラッチ中は
   // mapping_active の後からの変化では消さない（押す／本当に MAPPING に入るまで）。
-  const showMap = mapUnlocked || (!entryLatch && mappingActive === true)
+  const showMap = mapUnlocked || (!entryLatch && mappingActive === true && lostAtEntry !== true)
   // 入口（地図作成が止まっている間）は札「準備中」（モックアップの entry。機体の状態 MAPPING だけでは入口か分からない）
   useHeaderChip(showMap ? null : S20_ENTRY_CHIP)
   const returning = stateName === 'RETURN'
@@ -661,8 +669,8 @@ export default function S20Prep() {
       : (method === 'person' && needsPick) ? S20_REASON_REG_TARGET
         : null
   // 保存の押せなさと理由（スティックに触れている間は押せない。A-9）。
-  const saveDisabled = disabledAll || stickHeld || !mapOpAllowed || !showMap
-  const saveReason = !showMap ? S20_REASON_ENTRY : stickHeld ? S20_REASON_STICK_SAVE
+  const saveDisabled = disabledAll || stickHeld || !mapOpAllowed || !showMap || mapLost
+  const saveReason = mapLost ? reasonLabel('venue_mapping_lost') : !showMap ? S20_REASON_ENTRY : stickHeld ? S20_REASON_STICK_SAVE
     : !mapOpAllowed ? S20_REASON_SAVE_STOP
       : null
   // 順番の前後（配電盤の並びの中での移動）。
@@ -682,6 +690,22 @@ export default function S20Prep() {
           <span>{OP_LABELS.finish}</span>
         </button>
       </HelpTip>
+      <HelpTip helpKey="save">
+        <ReasonButton
+          className="save"
+          data-testid="s20-save"
+          reason={saveReason}
+          reasonTestId="s20-save-reason"
+          disabled={saveDisabled}
+          onClick={handleSave}
+        >
+          <span>{OP_LABELS.save}</span>
+        </ReasonButton>
+      </HelpTip>
+      {/* 「未保存」の印は保存に添える。無い間も場所を空けておき、右の切り替えを動かさない */}
+      {unsaved
+        ? <span className="pill ng" data-testid="s20-unsaved">{S20_UNSAVED}</span>
+        : <span className="pill ng gap" aria-hidden="true">{S20_UNSAVED}</span>}
       <PersonDetectToggle
         enabled={trackerEnabled}
         canToggle={!disabledAll && (!trackerEnabled || trackerCanStop)}
@@ -698,10 +722,6 @@ export default function S20Prep() {
           stateName={stateName}
         />
       </HelpTip>
-      {unsaved && <span className="pill ng" data-testid="s20-unsaved">{S20_UNSAVED}</span>}
-      {trackerErr && (
-        <span className="note" data-testid="s20-tracker-error">{trackerErr}</span>
-      )}
     </>
   )
 
@@ -1152,7 +1172,7 @@ export default function S20Prep() {
       </div>
       {/* 登録の結果・拒否の理由: #75 S-20 だけ別の置き場（.s20-notes）。地図の道具・
           人検出の窓・吹き出し・帯と重ならない位置で、折り返して全部見せる */}
-      {(hereMsg || returnErr) && (
+      {(hereMsg || returnErr || trackerErr) && (
         <div className="drv-notes s20-notes">
           {hereMsg && (
             <>
@@ -1161,6 +1181,7 @@ export default function S20Prep() {
             </>
           )}
           {returnErr && <div className="note err" role="alert" data-testid="s20-return-home-err">{returnErr}</div>}
+          {trackerErr && <div className="note err" role="alert" data-testid="s20-tracker-error">{trackerErr}</div>}
         </div>
       )}
       {showMap && (
@@ -1197,33 +1218,19 @@ export default function S20Prep() {
           />
         )}
         ops={(
-          <div className="row s20-ops">
-            <HelpTip helpKey="save">
-              <ReasonButton
-                className="save"
-                data-testid="s20-save"
-                reason={saveReason}
-                reasonTestId="s20-save-reason"
-                disabled={saveDisabled}
-                onClick={handleSave}
-              >
-                <span>{OP_LABELS.save}</span>
-              </ReasonButton>
-            </HelpTip>
-            <HelpTip helpKey="s20-return-home">
-              <ReasonButton
-                className="go"
-                data-testid="s20-return-home"
-                reason={!showMap ? S20_REASON_ENTRY : !homePinExists ? S20_REASON_NO_HOME
-                  : returning ? S20_REASON_RETURNING : isRegister ? S20_REASON_REG_BUSY : null}
-                reasonTestId="s20-return-home-reason"
-                disabled={disabledAll || !showMap || !homePinExists || returning || isRegister}
-                onClick={handleReturnHome}
-              >
-                <span>{S20_RETURN_HOME_SHORT}</span>
-              </ReasonButton>
-            </HelpTip>
-          </div>
+          <HelpTip helpKey="s20-return-home">
+            <ReasonButton
+              className="go"
+              data-testid="s20-return-home"
+              reason={mapLost ? reasonLabel('venue_mapping_lost') : !showMap ? S20_REASON_ENTRY : !homePinExists ? S20_REASON_NO_HOME
+                : returning ? S20_REASON_RETURNING : isRegister ? S20_REASON_REG_BUSY : null}
+              reasonTestId="s20-return-home-reason"
+              disabled={disabledAll || mapLost || !showMap || !homePinExists || returning || isRegister}
+              onClick={handleReturnHome}
+            >
+              <span>{S20_RETURN_HOME_SHORT}</span>
+            </ReasonButton>
+          </HelpTip>
         )}
         jog={(
           <>

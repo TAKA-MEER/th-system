@@ -55,7 +55,10 @@ SPEC_FANOUT = {
     # 2026-12-15 教示の保存の書き出し: T-TEACH-08 は SM-3.1.1-10 から SM-3.1.2-153 へ移した
     # （-10 は 8 行）。-152 は T-TEACH-14／-14X、-153 は -08／-13／-13N／-15、
     # -154 は T-TEACH-16／-17 の各複数行。
-    "SM-3.1.2-152": 2, "SM-3.1.2-153": 4, "SM-3.1.2-154": 2,
+    "SM-3.1.2-152": 2, "SM-3.1.2-153": 5, "SM-3.1.2-154": 2,
+    # D162: -015 = T-TEACH-03M・-03MX（用意中の拒否）、-016 = -04X（未走行の拒否）・
+    # -04。-153 に -08X（未走行の「保存して終了」の拒否）を足して 5 行。
+    "SM-3.1.2-015": 2, "SM-3.1.2-016": 2,
     # WP-TRANSIT-04: -012 = T-TEACH-01（手動）・-01FX（対象なし拒否）・-01F、
     # -014 = -03X（対象なし拒否）・-03、-156 = -20・-21、-157 = -22・-23、
     # -158 = -24・-24P・-25・-26、-159 = -27・-27C・-28。
@@ -90,6 +93,9 @@ SPEC_FANOUT = {
     "SM-3.1.2-101": 2, "SM-3.1.2-102": 2,
     # SM-3.1.2-119: 会場地図を持たない間の拒否。行き先（T-VUL-goto）と再開（T-VUL-run）の 2 行。
     "SM-3.1.2-119": 4,
+    # SM-3.1.2-166・-167: 地図を失っている間の拒否。経路（再生と再開・地図全体・向き）
+    # と試験準備（保存・待機場所・再開）の 3 行ずつ。
+    "SM-3.1.2-166": 3, "SM-3.1.2-167": 3,
     # SM-3.1.2-143（2026-11-12 A-12②）: SUMMON/POINT はジョグで PAUSE に落とさない。
     # ジョグ開始（T-SUM-18）とリース満了（T-SUM-19）の 2 行。
     "SM-3.1.2-143": 2,
@@ -222,6 +228,8 @@ _STATIC_GUARD_OVERRIDES = {
     "target_not_selected": {"target_selected": False},
     "target_confident": {"target_selected": True, "target_confident": True},
     "route_arg_valid": {"arg": {"new": True}},
+    "teach_preparing": {"teach_preparing": True},
+    "teach_not_started": {"teach_not_started": True},
     "route_exists": {"route_ids": ("R1",), "arg": {"id": "R1"}},
     "route_loaded": {"route_loaded": True},
     "route_at_end": {"route_at_end": True},
@@ -230,6 +238,8 @@ _STATIC_GUARD_OVERRIDES = {
                                     "route_reverse": False,
                                     "route_robot_end": "start"},
     "venue_unloaded": {"venue_unloaded": True},
+    "route_map_lost": {"route_map_lost": True},
+    "venue_map_lost": {"venue_map_lost": True},
     "venue_unloaded_nav_goto": {"venue_unloaded": True, "arg": {"kind": "PANEL"}},
     "home_pin_exists": {"pin_kinds": ("HOME",)},
     "map_update": {"flags": {"map_update": True}, "map_update_available": True},

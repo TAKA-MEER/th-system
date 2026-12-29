@@ -435,6 +435,10 @@ if(BUILD_TESTING)
   # 移動中・一時停止中は行き先を選べない（SM-3.1.2-118。遷移表の拒否行）
   ament_add_pytest_test(test_goto_while_nav
     test/test_goto_while_nav.py)
+  # 推定が落ちて地図を失ったあとの拒否行 T-RML-*・T-VML-*（SM-3.1.2-166・-167。ROS 不要）
+  ament_add_pytest_test(test_map_lost_transitions
+    test/test_map_lost_transitions.py
+    TIMEOUT 60)
   # 会場地図を持たない間は行き先と再開を拒否（SM-3.1.2-119。遷移表の拒否行 T-VUL-*）
   ament_add_pytest_test(test_venue_unloaded
     test/test_venue_unloaded.py)
@@ -909,6 +913,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_person_tracker_lost_gate_node
     test/test_person_tracker_lost_gate_node.py
     TIMEOUT 180)
+  # SM-3.1.2-166・-167: 推定が落ちたあとの再生の再開と試験準備の保存を断る
+  # （本物の slam_control〜replay_runner と推定の代役。launch_testing。ROS2・numpy 要）
+  ament_add_pytest_test(test_map_lost_node
+    test/test_map_lost_node.py
+    TIMEOUT 400)
   # 計画的な再起動の保留の Docker launch テスト（O-e3 §完了条件3。
   # 知らせ無しで検知・通知中は保留・上限超過で故障・publisher 死亡でも超過で故障）
   # 推定が落ちてすぐ起き直った場合（Spec-safety §3.5.0 D）。本物の slam_control・
@@ -1150,6 +1159,11 @@ if(BUILD_TESTING)
   # rclpy 要＝ホスト除外
   ament_add_pytest_test(test_teach_save_wait_node
     test/test_teach_save_wait_node.py
+    TIMEOUT 240)
+  # D162: 教示（手動）の手を離したら一時停止・止まりきるまでの記録・用意の間の拒否。
+  # state_manager＋route_recorder＋replay_runner と車輪の代役。rclpy 要＝ホスト除外
+  ament_add_pytest_test(test_teach_lease_node
+    test/test_teach_lease_node.py
     TIMEOUT 240)
   # 2026-12-15（WP-TRANSIT-04）: 教示（追従）TEACH_FOLLOW の一連の流れ。
   # 本物の state_manager＋follow_runner＋route_recorder＋twist_mux＋

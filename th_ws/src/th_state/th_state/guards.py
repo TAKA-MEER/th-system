@@ -394,6 +394,16 @@ def _venue_unloaded(mode, state, ctx) -> bool:
     return ctx.venue_unloaded
 
 
+def _route_map_lost(mode, state, ctx) -> bool:
+    """SM-3.1.2-166。読み込んだ経路の地図を失っている。"""
+    return ctx.route_map_lost
+
+
+def _venue_map_lost(mode, state, ctx) -> bool:
+    """SM-3.1.2-167。作っていた会場地図を失っている。"""
+    return ctx.venue_map_lost
+
+
 def _venue_unloaded_nav_goto(mode, state, ctx) -> bool:
     """SM-3.1.2-119。IDLE からの ui.goto のうち、会場地図が要る行き先（盤前移動・待機場所・
     呼び寄せ）だけを、会場地図が無いとき拒否する。他の kind は塞がない。"""
@@ -552,6 +562,14 @@ def _target_confident(mode, state, ctx) -> bool:
     return ctx.target_selected and ctx.target_confident
 
 
+def _teach_preparing(mode, state, ctx) -> bool:
+    return ctx.teach_preparing
+
+
+def _teach_not_started(mode, state, ctx) -> bool:
+    return ctx.teach_not_started
+
+
 def _route_arg_valid(mode, state, ctx) -> bool:
     if ctx.arg.get("new") is True:
         return True
@@ -669,6 +687,8 @@ GUARDS: Dict[str, Callable] = {
     "measure_prev_is_nav_or_blocked": _measure_prev_is_nav_or_blocked,
     "measure_prev_is_align": _measure_prev_is_align,
     "venue_unloaded": _venue_unloaded,
+    "route_map_lost": _route_map_lost,
+    "venue_map_lost": _venue_map_lost,
     "venue_unloaded_nav_goto": _venue_unloaded_nav_goto,
     "recoverable_fault_active": _recoverable_fault_active,
     "candidate_exists": _candidate_exists,
@@ -676,6 +696,8 @@ GUARDS: Dict[str, Callable] = {
     "target_not_selected": _target_not_selected,
     "target_confident": _target_confident,
     "route_arg_valid": _route_arg_valid,
+    "teach_preparing": _teach_preparing,
+    "teach_not_started": _teach_not_started,
     "route_exists": _route_exists,
     "enter_replay_no_route": _enter_replay_no_route,
     "route_loaded": _route_loaded,
@@ -724,7 +746,7 @@ GUARDS: Dict[str, Callable] = {
     "depth_loss_stops_mode": _depth_loss_stops_mode,
 }
 
-assert len(GUARDS) == 83, len(GUARDS)
+assert len(GUARDS) == 87, len(GUARDS)
 
 
 def build_guards(mode_entry: Dict, attributes: Dict | None = None) -> Dict[str, Callable]:

@@ -1,9 +1,9 @@
 // screens/S11Manual.jsx — S-11, 手動走行 (Spec-webui.md §3.4・§3.5)。
 //
 // 型「走らせる」（RunLayout）。主表示＝左に計器、右に機体のまわりの図。
-// 左上＝終了＋自動ブレーキの切り替え（ロック付き）。右列 ① は空けて位置を保ち、
-// ②「停止する」だけ（幅いっぱい。走行の契機はスティックだけ）、④ 速度のスライダ＋
-// スティック＋速度の段。タブは使わない。古い操作カードは使わない。
+// 左上＝終了＋自動ブレーキの切り替え（ロック付き）。右列は ④ 速度のスライダ＋スティック＋
+// 速度の段だけ。「停止する」は置かない（手を離せば止まる。D162）。①〜③ は空白のまま高さを残し、
+// スティックの位置を追従系とそろえる。タブは使わない。古い操作カードは使わない。
 import { useState } from 'react'
 import { useSystemState } from '../ros/useSystemState.js'
 import { useTrigger } from '../ros/useTrigger.js'
@@ -17,11 +17,10 @@ import { canToggleAutoBrake } from '../shell/autoBrake.js'
 import { RunLayout } from '../shell/Layouts.jsx'
 import AutoBrakeLockToggle from '../parts/AutoBrakeLockToggle.jsx'
 import HelpTip from '../parts/HelpTip.jsx'
-import ReasonButton from '../parts/ReasonButton.jsx'
 import SpeedGauge from '../parts/SpeedGauge.jsx'
 import SurroundView from '../parts/SurroundView.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
-import { JOG_HEADING, AB_CAP, STOPONE_DENY } from '../i18n/screens.js'
+import { JOG_HEADING, AB_CAP } from '../i18n/screens.js'
 import { guideFor, ROT_EPS } from '../parts/surroundGeom.js'
 import { isMoving } from '../parts/nearEdge.js'
 import { useStopDistance } from '../ros/useStopDistance.js'
@@ -133,22 +132,7 @@ export default function S11Manual({ onFinish }) {
           </div>
         )}
         where={<div aria-hidden="true" />}
-        toggle={(
-          // 「停止する」だけ（幅いっぱい・高さ 68。モックアップの .b.stopone）。走っている（RUN）間だけ押せる。
-          // 走行の契機はスティックだけ（Spec-webui §3.4）。止める操作なのでヘルプは付けない（§3.3.6）
-          <div className="stopone-wrap" data-testid="s11-stop-run">
-            <ReasonButton
-              className="stopone"
-              data-testid="s11-stop-run-stop"
-              disabled={disabledAll || stateName !== 'RUN'}
-              reason={STOPONE_DENY}
-              reasonTestId="s11-stop-reason"
-              onClick={() => sendTrigger('ui.stop')}
-            >
-              <span>停止する</span>
-            </ReasonButton>
-          </div>
-        )}
+        toggle={<div className="toggle-gap" aria-hidden="true" />}
         ops={<div aria-hidden="true" />}
         jog={(
           <>

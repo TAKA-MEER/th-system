@@ -49,7 +49,8 @@ from th_system_msgs.msg import RouteStatus, StateEffect, StateEvent, SystemState
 from th_system_msgs.srv import OpenMapSession, UiTrigger
 
 
-JOG_LEASE_MS = 300
+# 長くする: ここは保存の試験で、REC の間に満了させない（満了は test_teach_lease_node.py）。
+JOG_LEASE_MS = 600_000
 LINK_WAIT_TIMEOUT_MS = 120_000
 UI_ACTIVE_WINDOW_S = 5
 SCREEN_STALE_MS = 120_000
@@ -243,6 +244,18 @@ class TestTeachSaveWaitNode(unittest.TestCase):
         self.pub_event.publish(msg)
         self._spin(0.3)
 
+    def _tilt(self, mode: str = 'TEACH_MANUAL'):
+        """教示（手動）は PAUSE で始まる（D162・SM-3.1.2-012）。用意ができるのを
+        待ってスティックを倒し、REC にする。"""
+        deadline = time.time() + 30.0
+        while time.time() < deadline:
+            res = self._trigger('ui.jog.hold')
+            if res.accepted:
+                break
+            assert res.reject_reason_key == 'teach_preparing', res.reject_reason_key
+            self._spin(0.2)
+        assert self._wait_state(mode, 'REC'), 'スティックで REC に入らない'
+
     def _cur(self):
         s = self._state_history[-1] if self._state_history else None
         return (s.mode, s.state) if s else (None, None)
@@ -302,6 +315,9 @@ class TestTeachSaveWaitNode(unittest.TestCase):
         assert self._wait_state(mode, 'ROUTE_SEL')
         res = self._trigger('ui.route_select', {'new': True, 'id': rid})
         assert res.accepted, f'記録開始できない: {res.reject_reason_key}'
+        if mode == 'TEACH_MANUAL':
+            assert self._wait_state(mode, 'PAUSE')
+            self._tilt(mode)
         assert self._wait_state(mode, 'REC')
         self._drive(20)
         points = self._points()

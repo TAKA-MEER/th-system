@@ -341,6 +341,8 @@ test('緑の枠は相手を囲み、押下を通す。隠れた相手・戻る�
   const b = await save.boundingBox()
   expect(f.x).toBeLessThan(b.x - 4)
   expect(f.y).toBeLessThan(b.y - 4)
+  // 保存は左上の操作バー（D160）。枠の上の辺がヘッダの下に隠れない
+  expect(f.y).toBeGreaterThanOrEqual((await page.locator('#body').boundingBox()).y - 0.5)
   expect(f.x + f.width).toBeGreaterThan(b.x + b.width + 4)
   expect(f.y + f.height).toBeGreaterThan(b.y + b.height + 4)
   expect(await frame.evaluate((e) => [getComputedStyle(e).pointerEvents, getComputedStyle(e).animationDuration])).toEqual(['none', '2.4s'])
