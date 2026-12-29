@@ -49,6 +49,7 @@ import AutoBrakeToggle from '../parts/AutoBrakeToggle.jsx'
 import JogConsole from '../parts/JogConsole.jsx'
 import { isInZoneScreen } from '../screens/screenZone.js'
 import ArmedButton from '../parts/ArmedButton.jsx'
+import ReasonButton from '../parts/ReasonButton.jsx'
 import { routeDisplayName } from '../parts/routeDisplayName.js'
 import GuideBanner from './GuideBanner.jsx'
 import WindowShell from './WindowShell.jsx'
@@ -379,7 +380,12 @@ export default function Windows({
               <ArmedButton idleLabel={saveAsk.finish ? WIN_FINISH_NO_IDLE : WIN_SAVE_NO_IDLE}
                 armedLabel={saveAsk.finish ? WIN_FINISH_NO_ARMED : WIN_SAVE_NO_ARMED}
                 disabled={saveBusy} onConfirm={onSaveNo} />
-              <button type="button" className="btn" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{saveAsk.finish ? WIN_FINISH_YES : WIN_SAVE_YES}</button>
+              {saveAsk.notStarted ? (
+                // まだ経路が無い: 押せない見た目にして、押すと理由を出す（Spec-webui §3.3.3）
+                <ReasonButton data-testid="w4-save-yes" disabled reason={reasonLabel('teach_not_started')} reasonTestId="w4-save-reason">{WIN_FINISH_YES}</ReasonButton>
+              ) : (
+                <button type="button" className="btn" data-testid="w4-save-yes" disabled={saveBusy} onClick={onSaveYes}>{saveAsk.finish ? WIN_FINISH_YES : WIN_SAVE_YES}</button>
+              )}
             </>}>
             {/* 記録だけのときは経路の名前の 1 行（モックアップ .wl）。地図を含むときは何が捨てられるかを文で */}
             <p className="wl" data-testid="w4-save-body">

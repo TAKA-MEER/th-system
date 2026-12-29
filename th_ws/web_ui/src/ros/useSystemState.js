@@ -45,6 +45,7 @@ const TEST_STATE_DEFAULTS = {
   auto_brake: true,
   working: false,
   map_update: false,
+  record_preparing: false,
   unsaved: [],
   pause_reason: '',
   since: { sec: 0, nanosec: 0 },
