@@ -30,9 +30,10 @@ import { useOnsiteService } from '../ros/useOnsiteService.js'
 import { useStdTrigger } from '../ros/useStdTrigger.js'
 import { dispatchEffect, saveAskItems } from './effectDispatch.js'
 import { SAVE_ASK_FAILED } from '../i18n/states.js'
+import { teachNotStarted } from '../screens/teachStart.js'
 
 export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false,
-  finishSince = null, savingExit = false) {
+  finishSince = null, savingExit = false, state = null) {
   const effect = useSystemEffect(ros)
   const routeStatus = useRouteStatus(ros)
   const onsite = useOnsiteService()
@@ -103,6 +104,8 @@ export function useSaveConfirm(ros, unsaved, sendTrigger, finishPending = false,
   const finishAsk = finishPending && !finishAnswered
     ? {
         kind: 'finish', finish: true, route: true, venueMap: false, routeId: finishRouteId,
+        // 一度も倒していなければ「保存して終了」は機体に断られる（SM-3.1.2-153）
+        notStarted: teachNotStarted(state, routeStatus),
         routeName: routeStatus?.current?.name ?? null,
       }
     : null

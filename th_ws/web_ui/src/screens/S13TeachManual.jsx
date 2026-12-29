@@ -30,6 +30,7 @@ import { JOG_HEADING, AB_CAP } from '../i18n/screens.js'
 import { reasonLabel } from '../i18n/reasons.js'
 import { mapSaveWarningVisible } from './routeMapWarning.js'
 import { recordStart } from './recordStart.js'
+import { teachNotStarted } from './teachStart.js'
 import attributes from '../generated/attributes.json'
 import {
   S13_SAVED, S13_SAVE_FAILED, S13_MAP_SAVE_WARNING,
@@ -107,9 +108,10 @@ export default function S13TeachManual({ onFinish }) {
   const st = routeStatus
   const saved = st?.saved === true
   // 経路を選んだあと、まだ一度も倒していない（SM-3.1.2-012。選ぶと PAUSE で待つ）。
-  // 時間も見る: その場で回っただけなら距離は 0 のままだが、もう作り始めている。
-  // 量が届いていない間は決めつけず、保存は機体に任せる。
-  const notStarted = paused && st?.recorded_m === 0 && st?.elapsed_sec === 0
+  const notStarted = paused && teachNotStarted(state, st)
+  // 地図を用意している間はスティックが効かない（古い機体はこの項目が無い＝偽）。
+  const preparing = paused && !!state?.record_preparing
+  const preparingText = reasonLabel('teach_preparing')
   const mapSaveWarning = mapSaveWarningVisible(st)
   const rejectKey = state?.last_reject_reason ?? ''
 
@@ -173,7 +175,12 @@ export default function S13TeachManual({ onFinish }) {
             {(approachText || notStarted || savingState || savedState || (rejectKey === TEACH_SAVED_FINALIZED || rejectKey === TEACH_SAVING)) && (
               <div className="drv-notes">
                 {approachText && <span className="nearlab" role="alert" data-testid="s13-approach-warning">{approachText}</span>}
-                {notStarted && <span className="note hint" data-testid="s13-start-hint">{S13_START_HINT}</span>}
+                {/* 2 つの文の長いほうに札の大きさを合わせ、切り替わっても動かさない */}
+                {notStarted && (
+                  <span className="note hint start" data-testid="s13-start-hint" data-size-a={preparingText} data-size-b={S13_START_HINT}>
+                    <span>{preparing ? preparingText : S13_START_HINT}</span>
+                  </span>
+                )}
                 {savingState && (
                   <span className="note" data-testid="s13-saving">{S12_SAVING}</span>
                 )}

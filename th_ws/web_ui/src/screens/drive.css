@@ -43,6 +43,11 @@
 .drv-notes .note { margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; }
 /* 注意ではなく案内なので、黄にしない */
 .drv-notes .note.hint { background: var(--panel); border: 1px solid var(--bd-hi); color: var(--tx); }
+/* S-13 の始める前の札: 出ていない方の文も見えないまま重ね、大きさを変えない（擬似要素は文の取り出しに混ざらない） */
+.drv-notes .note.start { display: grid; text-align: center; }
+.drv-notes .note.start > span, .drv-notes .note.start::before, .drv-notes .note.start::after { grid-area: 1 / 1; }
+.drv-notes .note.start::before { content: attr(data-size-a); visibility: hidden; }
+.drv-notes .note.start::after { content: attr(data-size-b); visibility: hidden; }
 /* 保存（操作バー）はモックアップの .b（機体が動かないので塗らない・枠 1。Spec-webui §3.3.1） */
 :is(#s12, #s13, #s20) .opbar .btn.save { min-height: 56px; padding: 0 14px; font-size: 18px; background: var(--panel); border: 1px solid var(--bd-hi); color: var(--tx); font-weight: 600; white-space: nowrap; justify-content: center; }
 :is(#s12, #s13, #s20) .opbar .btn.save.dis { background: transparent; border-color: var(--bd); color: #7d8592; }
