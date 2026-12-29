@@ -7,7 +7,9 @@ route_recorder・replay_runner を起動する。推定の代役のプロセス�
 test_estimator_crash_node、合成の地図・スキャン・経路は
 test_replay_direction_node のものを使う。slam_toolbox のサービス・TF は試験が持つ。
 
-  a. 再生中に落ちて 0.3 秒で起き直る → 非常停止 → 戻る → 再開も向きの変更も
+  a. 経路をまだ開いていないときに、経路を開いている途中で落ちる → 開くのは失敗し、
+     経路の地図を失った印が立つ → 開き直すと下りる
+     再生中に落ちて 0.3 秒で起き直る → 非常停止 → 戻る → 再開も向きの変更も
      拒否され速度指令が出ない → 読み直しに失敗しても拒否のまま →
      経路を選び直すと走れる
   b. 会場地図を作っている最中に落ちる → 保存は画面からも効果からもサービスからも
@@ -139,6 +141,7 @@ class TestMapLostNode(unittest.TestCase):
         self.states, self.sessions, self.results, self.events = [], [], [], []
         self.status = self.catalog = None
         self._last_step = time.time()
+        self.crash_on_deserialize = False
 
         node.create_subscription(SystemState, '/system/state',
                                  self.states.append, _LATCHED)
@@ -202,6 +205,10 @@ class TestMapLostNode(unittest.TestCase):
         self.cmd_log.append((time.time(), msg.linear.x, msg.angular.z))
 
     def _deserialize(self, req, res):
+        if self.crash_on_deserialize and req.filename:
+            self.crash_on_deserialize = False
+            self.estimator.crash()
+            self.estimator.proc.wait()
         if req.filename and req.initial_pose is not None:
             self.true = [req.initial_pose.x, req.initial_pose.y,
                          req.initial_pose.theta]
@@ -313,11 +320,33 @@ class TestMapLostNode(unittest.TestCase):
                     and self.status is not None
                     and self.status.direction_decided, 60.0, 'READY')
 
+    def _crash_while_opening_route(self):
+        """何も開いていないときに、経路を開いている途中で落ちる。"""
+        req = OpenMapSession.Request()
+        req.slot, req.mode, req.session_id = 'ROUTE', 'reload', 'dir-a'
+        assert self._session() is None or not self._session().route_map_lost
+        old = self.estimator.proc
+        self.crash_on_deserialize = True
+        res = self._call(self.cli_open, req, 60.0)
+        assert not res.success, '落ちたのに開けたことになった'
+        self._until(lambda: self._session() is not None
+                    and self._session().route_map_lost, 3.0, 'route_map_lost')
+        self._until(lambda: self.estimator.proc is not old, 10.0, '起き直り')
+        self._spin(3.0)
+        if self._state()[0] == 'ESTOP':
+            self._recover('IDLE')
+        assert self._session().route_map_lost, '開き直す前に下りた'
+        res = self._call(self.cli_open, req, 60.0)
+        assert res.success, res.message
+        self._until(lambda: not self._session().route_map_lost, 5.0,
+                    '開き直しで下りる')
+
     # ── a. 教示再生 ───────────────────────────────────────
     def test_a_replay_refuses_to_resume_until_route_reselected(self):
         self._until(lambda: self.catalog is not None
                     and any(r.id == 'dir-a' for r in self.catalog.routes),
                     10.0, 'catalog')
+        self._crash_while_opening_route()
         self._ok('ui.enter_mode', {'mode': 'REPLAY'})
         self._until(lambda: self._state() == ('REPLAY', 'ROUTE_SEL'), 5.0,
                     'ROUTE_SEL')

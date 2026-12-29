@@ -439,6 +439,21 @@ class TestTeachLeaseNode(unittest.TestCase):
         # ── 4. 再生 ─────────────────────────────────────
         assert self._trigger('ui.finish').accepted
         assert self._wait_state('IDLE', 'NONE')
+
+        # 次の教示は「まだ倒していない」から始まる（前の教示で倒した印を持ち越さない）
+        assert self._trigger('ui.enter_mode', {'mode': 'TEACH_MANUAL'}).accepted
+        assert self._wait_state('TEACH_MANUAL', 'ROUTE_SEL')
+        assert self._trigger('ui.route_select',
+                             {'new': True, 'id': _ROUTE_ID + '_second'}).accepted
+        assert self._wait_state('TEACH_MANUAL', 'PAUSE')
+        self._wait_until(lambda: not self._states[-1].record_preparing, 30.0, '2 回目の用意')
+        res = self._trigger('ui.save')
+        self.assertFalse(res.accepted, '2 回目の教示で一度も倒さずに保存できた')
+        self.assertEqual(res.reject_reason_key, 'teach_not_started')
+        assert self._trigger('ui.finish').accepted
+        assert self._wait_state('TEACH_MANUAL', 'FINISH')
+        assert self._trigger('ui.discard').accepted
+        assert self._wait_state('IDLE', 'NONE')
         self._pose = [0.0, 0.0, 0.0]
         self._replay_cmd = (0.0, 0.0)
         self._wait_until(
