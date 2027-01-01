@@ -28,6 +28,8 @@ import time
 
 import pytest
 
+TH_REQUIRES = ('termios',)  # 実ソケットと PTY を使う（_host_collect.py）
+
 import websockets  # noqa: F401  (無ければ import で落とす。黙って飛ばさない)
 
 _SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts"))
