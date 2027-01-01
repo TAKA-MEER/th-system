@@ -11,14 +11,14 @@
 
 | 区分 | 数 | 実行方法 |
 | --- | --- | --- |
-| ROS2 不要（純コア・設定整合・静的検査） | 111 ファイル | ホストで `python3 -m pytest`（下記） |
-| ROS2 必須（`launch_testing`・`rclpy`・ビルド済み `th_system_msgs`。2 本は numpy・websockets） | 121 ファイル | コンテナで `colcon test`（下記） |
+| ROS2 不要（純コア・設定整合・静的検査） | 約 150 ファイル | ホストで `python3 -m pytest`（下記） |
+| ROS2 必須（`launch_testing`・`rclpy`・ビルド済み `th_system_msgs`。2 本は numpy・websockets） | 約 150 ファイル | コンテナで `colcon test`（下記） |
 | 故障注入（`fault_injection/` の 13 項目＋対照） | 14 本 | `colcon test` 経由。sim を起動する（下記） |
 | C++ の純コア（`th_safety/test/` の gtest） | 9 本 | `colcon test --packages-select th_safety` |
 | WebUI（`th_ws/web_ui`） | — | `npm run test:unit`（node）／ Playwright の e2e（下記） |
 
-**ROS2 が要るファイルの一覧の正は [CLAUDE.md](../CLAUDE.md)「環境の癖・注意点」の「除外する 121 ファイル」**。
-ROS が要る試験を足したら、そこにも足す（下のホストのコマンドはその行から `--ignore` を組み立てる）。
+**ROS2 が要るファイルは、ホストでは `conftest.py` が import を見て自動で外す**（`_host_collect.py`。2027-01-02）。一覧は持たない。
+`rclpy` のある環境（コンテナ）では何も外さない。import に表れない理由で外すファイルには `TH_REQUIRES = ('rclpy',)` のように書く。
 
 ---
 
@@ -29,11 +29,9 @@ ROS2 環境がなくてもテストできます（`state_core.py` / `route_repla
 `venue_nav_core.py` / `serial_framer.py` など）。
 
 ```bash
-# リポジトリルートから。ROS2 が要る 121 ファイル（CLAUDE.md の一覧）を除いて一括実行
+# リポジトリルートから一括実行（ROS2 が要る試験は自動で外れる。外した数はヘッダに出る）
 # （Windows の Git Bash では python3 を python に読み替える）
-python3 -m pytest th_ws/src/th_testing/test -q -p no:anyio $(
-  grep '^ *除外する' CLAUDE.md | grep -oE '`test_[A-Za-z0-9_]+\.py`' | tr -d '`' |
-  sed 's#^#--ignore=th_ws/src/th_testing/test/#')
+python3 -m pytest th_ws/src/th_testing/test -q -p no:anyio
 
 # 個別ファイル / 一部の試験だけ
 cd th_ws
@@ -87,7 +85,7 @@ colcon test --packages-select th_testing \
 colcon test-result --verbose
 ```
 
-ホストから 1 回で回すなら（実機の bringup や他の sim と混線しないよう `ROS_DOMAIN_ID` を変える。割り当ては CLAUDE.md「環境の癖」）:
+ホストから 1 回で回すなら（実機の bringup や他の sim と混線しないよう `ROS_DOMAIN_ID` を変える。割り当ては `.claude/skills/th-testing/SKILL.md`）:
 
 ```bash
 cd th_ws
@@ -123,7 +121,7 @@ colcon test --packages-select th_testing --ctest-args -R fault_injection \
 
 sim を起動して 1 項目ずつ故障を入れる。**`fault_injection_04` / `08` / `10` は実機専用で意図的に赤、
 `02` は `v_reverse` が実機計測待ち（`TBD_MEASURE`）で赤**（2026-10-05 時点の基準。負荷が高いと `11` と `control` も揺れる）。
-Windows（WSL2）で回すときの設定と、落ちたときの切り分けは CLAUDE.md「環境の癖」。
+Windows（WSL2）で回すときの設定と、落ちたときの切り分けは `.claude/skills/th-testing/SKILL.md`。
 
 ---
 
@@ -169,7 +167,7 @@ CI=1 PW_PORT=4401 npx playwright test     # e2e（e2e/*.spec.js）。本番ビ�
   → src/th_testing/CMakeLists.txt の if(BUILD_TESTING) に ament_add_pytest_test で登録
   → ROS2 ノード(scripts/<name>.py)はコアロジックを呼び出して配線するだけにする
   → ノード側の呼び出しの数行は、launch_testing で本物のノードを起動して確かめる
-     （ROS が要るので CLAUDE.md の一覧に足す）
+     （ホストでは自動で外れる）
 ```
 
 実例: `state_core.py`（状態機械）／`route_replay_core.py`（再生の pure-pursuit）／`venue_nav_core.py`
@@ -186,4 +184,4 @@ CI=1 PW_PORT=4401 npx playwright test     # e2e（e2e/*.spec.js）。本番ビ�
 > （`test_esp32_bridge_node.py` / `fault_injection` が実例）。
 
 > **ノードの試験は本番と同じ生成 yaml を先に渡してから dict で上書きする**（dict だけで渡すと、
-> registry の整数が生成 yaml に整数で載る本番の経路を通らず、型の食い違いを見逃す。CLAUDE.md「環境の癖」）。
+> registry の整数が生成 yaml に整数で載る本番の経路を通らず、型の食い違いを見逃す。`.claude/skills/th-testing/SKILL.md`）。

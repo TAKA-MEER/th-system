@@ -293,6 +293,10 @@ if(BUILD_TESTING)
     TIMEOUT 60)
 
   # ── 状態機械コア (th_state。ROS2 不要・純粋単体テスト。WP-STATE-01) ──
+  # ホストで集めない試験の自動判定（_host_collect.py。純粋単体テスト）
+  ament_add_pytest_test(test_host_collect
+    test/test_host_collect.py
+    TIMEOUT 60)
   ament_add_pytest_test(test_state_core
     test/test_state_core.py
     TIMEOUT 60)

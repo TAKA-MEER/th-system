@@ -100,6 +100,22 @@ def spec_modes_path() -> pathlib.Path:
 
 import pytest
 
+# ============================================================
+# ROS2 の無いホストでは、ROS が要る試験を集めない
+# ============================================================
+# 一覧は手で持たず import から決める（_host_collect.py）。rclpy がある環境では空。
+# ファイルを名指しで渡したときは外れず、import で落ちる。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _host_collect import files_to_ignore  # noqa: E402
+
+collect_ignore = files_to_ignore(os.path.dirname(os.path.abspath(__file__)))
+
+
+def pytest_report_header(config):
+    if collect_ignore:
+        return (f'th_testing: ROS2 などが無いので {len(collect_ignore)} ファイルを'
+                '集めない（コンテナの colcon test で回す）')
+
 
 def pytest_configure(config):
     config.addinivalue_line(

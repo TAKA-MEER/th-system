@@ -57,7 +57,7 @@
 
 | # | 原則 | 補足 |
 | --- | --- | --- |
-| 1 | **実装は codex → DeepAI Code → opencode の順に投げ、利用枠の上限が来たら次へ。窓口は herdr か orca**（いま開いている方を使う。DeepAI Code だけは MCP から） | 体数は固定しない。必要なだけ増やす（下記 §2.1） |
+| 1 | **小さな修正は直接直す（§2.1）。それより大きい実装は codex → DeepAI Code → opencode の順に投げ、利用枠の上限が来たら次へ。窓口は herdr か orca**（いま開いている方を使う。DeepAI Code だけは MCP から） | 体数は固定しない。必要なだけ増やす（下記 §2.1） |
 | 2 | **順番は「段階」ではなく「用途」で決める** | 実際の運用で先に要るものから埋める（§6）。~~前の段階が安全装置を用意してから次へ~~ という旧原則は、デモで段階 4・7 を飛ばして 5・6 に到達した時点で破れている |
 | 3 | **検証は必ず実装管理担当（人＋Claude）が自分で行う** | **実装エージェントの「テストが緑」報告は信用しない。**下記 §2.2 |
 | 4 | **実機はモータの電源だけ切って PC に繋ぐ**（ESP32 はラズパイに USB 接続） | 疎通確認・モード遷移・UI 操作・フォルト検知の時間測定まで**通電なしで**できる |
@@ -65,132 +65,26 @@
 
 **通電（モータを回す）が要るのは走行を伴う確認だけ**——制動距離の測定、物理非常停止の動作確認、直進・旋回の校正。
 
-### 2.1 実装エージェントの動かし方（herdr ／ orca ＋ codex ／ opencode）
+### 2.1 実装エージェントの動かし方
 
-**1 作業パケット ＝ 1 ブリーフ ＝ 1 エージェント**。並行数は作業の独立性で決める。
+**手順の正本は共通の `dev-process` の `tm-dispatch`**（非公開。2027-01-02 に移した。CLAUDE.md「作業の前に読むもの」）。th 固有の決まりだけをここに書く。
 
-**どのエージェントに投げるか**（2026-10-26 ユーザー決定、2026-11-19 に DeepAI Code を間に追加）: **まず codex。枠切れなら DeepAI Code。それも使えなければ opencode。**
-
-**UI 改善のうち、デザインの感覚が要る部分（絵・動き・配置・見た目・説明の文）は Opus に任せる**（2026-12-23 ユーザー決定。D143）。判定・通信・保存・試験などの残りは上の順のまま。1 つの改善を「見た目」と「それ以外」のパケットに分け、間の取り決め（部品の口・渡す値）を先に 1 枚書いてから投げる。
-
-DeepAI Code（Muse Ember などクレジットを消費しないモデル）は orca／herdr ではなく MCP サーバ `deepai-code` から投げる。手順・癖・任せられる規模の目安は Claude のスキル `deepai-code-dispatch` に置く（worktree は `~/.deepai-code/worktrees/` に作られ、gitignore 済みの `.briefs/` は無いので、ブリーフは本体リポジトリの `.briefs/` を絶対パスで渡す）。
-
-| 項目 | codex | opencode |
-| --- | --- | --- |
-| 起動（orca） | `--agent codex` | `--agent opencode` |
-| 指示ファイル | リポジトリ直下の `AGENTS.md`（「`CLAUDE.md` を読め」とだけ書いてある） | `CLAUDE.md` |
-| 利用枠 | ChatGPT の **無料プラン・30 日単位の枠**（**2026-11-10 に使い切った。2026-12-10 にも 0%（次は 2026-12-26 13:41）**。11-10 時点の残り 11〜12% で 2 件投げたら両方とも途中で止まり、opencode へ引き継いだ。次のリセット 2026-11-25 18:38）。**使い切ると約 1 か月戻らない** | 無料枠。上限に達すると idle のまま進まなくなる |
-| 枠の確かめ方 | codex の画面で `/status`、または `~/.codex/sessions/` の最新ログの `rate_limits.primary.used_percent` | — |
-| 試用状況 | **orca から 1 件通した**（2026-10-29・会場の Wi-Fi 道具・`b416718`。実装 1 回＋差し戻し 2 回、各 2〜4 分で枠を 8% 使った）。コミットまでは自分でやる。癖は下の orca の表 | 実績あり |
-
-以下の手順は opencode で確かめ、orca ＋ codex でも 2026-10-29 に通した（違いは orca の表に書いた）。
-
-**どちらの中で動いているかは環境変数で見分ける**（2026-10-01。herdr から orca への乗り換えを検討中で、両方を使う）。
-
-```bash
-env | grep -E '^(TERM_PROGRAM|ORCA_TERMINAL_HANDLE|HERDR_PANE_ID|HERDR_ENV)='
-```
-
-| 見えるもの | いる場所 | 使う手順 |
-| --- | --- | --- |
-| `TERM_PROGRAM=Orca` ／ `ORCA_TERMINAL_HANDLE=term_…` | **orca** | 下の「orca の場合」 |
-| `HERDR_PANE_ID` ／ `HERDR_ENV` | **herdr** | 下の「herdr の場合」。**※変数名は herdr 0.8.2 の実行ファイルから拾ったもので、ペイン内での実在は未確認。**初めて herdr の中で確かめたらこの注記を消す |
-| どちらも無い | 素の端末 | どちらかのコマンド（`orca status` ／ `herdr status`）が通る方を使う |
-
-#### herdr の場合
-
-```bash
-herdr tab list                                    # ImplementAgent タブの tab_id を確認
-herdr pane split --pane <既存pane> --direction right   # 体を増やすときはペインを分ける
-herdr agent list                                  # pane が agent="opencode" として自動検出されたか確認
-herdr agent rename <pane_id> <name>               # 名前を付ける（start ではなく rename）
-herdr agent prompt <name> "指示書は .briefs/brief-<ID>.md。全文を読み前提誤りを指摘、無ければ最後まで実装"
-herdr agent get <name>                            # agent_status を 10 秒間隔でポーリングして監視
-```
-
-| 項目 | 決まりごと | 理由 |
-| --- | --- | --- |
-| ブリーフの置き場 | **`.briefs/`（リポジトリ内・gitignore 済み）** | リポジトリ外に置くと opencode が「外部ディレクトリアクセス許可」で毎ターン止まる |
-| 一時ファイル | **`.briefs/tmp/`。`/tmp` を使わせない** | 同上。「Allow always」を選んでもターンを跨いで再発する |
-| 既に opencode が動いているペイン | **`agent start` を打たない。`agent rename` だけ**で登録する | `start` はシェルプロンプト待ちを期待するため、動作中のセッションに文字列を打ち込んで壊す |
-| 並行させるとき | **片方を `git worktree` に隔離する** | 同じファイルを 2 体が触ると衝突する。`herdr worktree` が helper を持つ |
-| 監視 | `herdr agent get` のポーリング | `herdr agent wait --until` は状態の遷移を取りこぼす |
-| 承認プロンプト | `herdr agent send-keys <name> Left Left Right Enter` で「Allow always」 | カーソル位置が読めないので左端へ寄せてから 1 つ右 |
-| コミット | **細かく切らせる** | **無料枠・クォータで途中で止まる前提。**opencode は上限に達すると idle のまま進まなくなる |
-| `git push` | **投げない。実装管理担当が検証してから押す** | — |
-
-#### orca の場合（2026-10-01 に故障注入 7 で試用・`89b8f09`）
-
-```bash
-orca worktree create --name <n> --no-parent --setup skip --agent codex --json      # worktree 作成と codex 起動を 1 回で（枠切れなら --agent opencode）
-git -C <worktreeのpath> branch -m <git ユーザー名>/<n> <種別>/<主題>     # orca はブランチ名を <git ユーザー名>/<n> にする（2026-10-29 時点）ので付け替える
-mkdir -p <worktreeのpath>/.briefs/tmp                    # .briefs は gitignore なので新しい worktree には無い。ブリーフもここに置く
-orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json   # satisfied:true を確かめてから送る
-orca terminal send --terminal <handle> --text "指示書は .briefs/brief-<ID>.md。…" --enter --json
-orca terminal read --terminal <handle> --limit 60        # 監視。画面に `esc interrupt`（codex は `esc to interrupt`）があれば作業中
-orca worktree rm --worktree id:<repoId>::<path> --force --json   # 片付け。フォルダ・ターミナル・ローカルブランチまで消える
-```
-
-| 項目 | 決まりごと | 理由 |
-| --- | --- | --- |
-| `worktree create` | **`--setup skip` を必ず付ける** | repo 設定のセットアップ hook が `pnpm install`（既定で実行）で、リポジトリ直下に `package.json` が無く失敗する |
-| worktree の置き場 | `~/orca/workspaces/th-system/<n>`（リポジトリの外） | `docker-compose.yml` は相対パスなので、worktree 内の `th_ws/` からそのまま使える |
-| 投入の確認 | `terminal send` の結果ではなく**画面を読んで**確かめる | opencode は `provider: unsupported` で、ターンが始まったことを orca が証明できない |
-| 監視 | `terminal read` を 30 秒間隔で読むスクリプトを Monitor で回す（`esc (to )?interrupt` が 2 回続けて無ければ停止） | ターン終了の通知が無い。**codex の表示は `esc to interrupt` で、`esc interrupt` では拾えない** |
-| codex の起動直後 | 「Update available」の選択画面で止まることがある。`--text $'\x1b'` で飛ばす（更新はしない） | グローバルの npm パッケージを黙って入れ替えない |
-| codex の権限 | `permissions: YOLO mode` で動き、承認プロンプトは出ない（ホストの `nmcli`・D-Bus もそのまま使えた）。監視で `permission` を拾うと起動画面のこの行に毎回反応するので拾わない | 範囲はブリーフで縛るしかない |
-| 承認プロンプト | `orca terminal send --text "" --enter` で既定の「Allow once」が通る（2026-10-05 確認）。中断は `--text $'\x1b'` を 2 回 | 矢印キーは送れないので「Allow always」は選べない。worktree 外の読み取り（パスの書き間違い・`/tmp`）で出ることが多い |
-| 片付けの前 | Docker が残した root 所有ファイルを `chown` で戻しておく | `git worktree` と同じ（`CLAUDE.md`「環境の癖」） |
-
-ブリーフ・一時ファイル・コミット・`git push` の決まりごとは herdr の表と同じ。
+- **小さな修正は委任せず直接直す**（2027-01-02 ユーザー決定。条件は `tm-small-fix`。安全・速度指令・状態遷移にかかわるものは除く）。
+- **投げる順は codex → DeepAI Code → opencode**（2026-10-26・11-19 ユーザー決定）。
+- **UI 改善のうち、デザインの感覚が要る部分（絵・動き・配置・見た目・説明の文）は Opus に任せる**（2026-12-23 ユーザー決定。D143）。判定・通信・保存・試験などの残りは上の順のまま。1 つの改善を「見た目」と「それ以外」のパケットに分け、間の取り決め（部品の口・渡す値）を先に 1 枚書いてから投げる。
+- orca では `--setup skip` を必ず付ける。Docker を使った worktree は、片付ける前に root 所有のファイルを `chown` で戻す（`th-testing`）。
 
 ### 2.2 受け入れ検査（実装管理担当がやること）
 
-**実装は信用してよい。テストは絶対に信用しない。**（実際に、通るだけで何も検出しないテストが繰り返し出てきた）
-
-1. ホスト `pytest` / `npm run test:unit` / `npx playwright test` を**自分で回す**
-2. **変異チェックを 1〜2 件は自分で再実行する** — 実装ファイルを `sed` で壊し、該当テストが赤くなるか。
-   **Python は毎回 `__pycache__` を消し、`python3 -B -m pytest -p no:cacheprovider` で回す**（同じ秒の中で同じ長さに書き換えて戻すと古い `.pyc` が使われ、赤・緑が入れ替わる。2026-10-29 に一括の変異で実際に揺れた）。
-   エージェント自身の変異は純関数側だけのことが多い。**呼び出し側（CLI の配線・ノード本体）を壊す変異を自分で足す**（2026-10-29 の codex でも配線の変異が 2 回すり抜けた）
-3. `git show <commit>` で差分がブリーフの範囲内かを目視する
-4. ROS2 が要るものは Docker で `colcon build` ＋ 起動スモークまで自分で
-   （ホストだけで走る試験の範囲は `CLAUDE.md`「環境の癖」を見る）
-
-**機器が揃っていなくても検証できる。**`dev_mode:=true dev_ignore:=link` で起動すれば（2026-09-23 改定で
-`dev_mode:=true` だけでは何も外れなくなった）、実機・ラズパイ・
-ESP32 のどれかが無くても `IDLE` まで進んで画面と FSM を確かめられる
-（使い方は `CLAUDE.md`「開発モードを使う」）。**ただし開発モードで通した結果を
-通常モードの結果と取り違えないこと。**
+**手順の正本は `dev-process` の `tm-accept`。**th では、ホストの pytest・`npm run test:unit`・`npx playwright test` を回し、ROS2 が要るものは Docker で `colcon build` ＋ 起動スモークまで自分で行う（回し方と基準で落ちる試験は `.claude/skills/th-testing/SKILL.md`）。
+機器が揃っていなければ開発モードで確かめる（`th-run`）。**開発モードで通した結果を、通常モードの結果と取り違えない。**
 
 ### 2.3 git の運用（実装管理担当が持つ）
 
 **ブランチ・マージ・push・掃除はすべて実装管理担当の責任**（2026-09-20 ユーザー決定）。
-実装エージェントは**自分の作業ブランチにコミットするところまで**で、それ以外の git 操作はしない。
+実装エージェントは自分の作業ブランチにコミットするところまで。命名・`--no-ff`・コミットメッセージ・掃除の手順は `dev-process` の `tm-accept`「git」。
 
-| 操作 | 誰が | 備考 |
-| --- | --- | --- |
-| ブランチを切る | **実装管理担当** | ブリーフを渡す前に切り、エージェントにはブランチ名を伝える |
-| コミットする | 実装エージェント | **細かく切らせる**（クォータで途中停止する前提。§2.1） |
-| `main` へマージ | **実装管理担当** | §2.2 の受け入れ検査を通してから |
-| `git push` | **実装管理担当** | エージェントには投げさせない |
-| ブランチの掃除 | **実装管理担当** | 下記「掃除」 |
-
-#### ブランチ
-
-- 命名は **`<種別>/<主題>`**。種別は実績に合わせて `feat` / `fix` / `docs` / `tune` / `chore` / `test`。
-  作業パケット単位なら記号を入れる（例: `feat/wp-safe-05-localization-lost`）。
-- **1 作業パケット ＝ 1 ブランチ。**複数のパケットを 1 本に混ぜない
-  （混ぜると片方だけ差し戻せない。`git add -p` が使えない環境なので後から分割もできない）。
-- **文書だけの修正は `main` へ直接コミットしてよい。**コードを含むものは必ずブランチを切る。
-- **並行させるときは片方を `git worktree` に隔離する**（§2.1）。同じファイルを 2 体が触ると衝突する。
-
-#### マージ
-
-- **`--no-ff` でマージする。**作業の単位が履歴に残る。
-- **squash しない。**`EXCEPTION-LEDGER.md` や設計文書がコミットハッシュを名指しで参照しているため、
-  潰すと追跡が切れる。
-- マージコミットの本文に**検証の結果を数字で書く**（例: ホスト pytest 910 passed、web_ui 208 e2e passed）。
-  後から「何を根拠にマージしたか」を追えるようにする。
+2026-09-20 に消した 37 本のブランチの SHA は、コミット `BRANCH-CLEANUP` のメッセージにある（`git log --grep='ブランチを棚卸し'`）。
 
 #### 計画書を都度更新する（2026-09-23 ユーザー決定）
 
@@ -211,21 +105,6 @@ ESP32 のどれかが無くても `IDLE` まで進んで画面と FSM を確か�
 - **§6 から次の作業を選ぶ前に**、`git log --merges --since=<最終同期日> main` と突き合わせる。
   食い違っていたら、選ぶ前に計画書を直す。
 
-#### コミットメッセージ
-
-`<種別>(<範囲>): <日本語の 1 行>` ＋ 本文に**何をなぜ**（どう直したかは差分を見れば分かる）。
-末尾の帰属行は会話の指示に従う。
-
-#### 掃除
-
-- **マージしたブランチはその場で消す**（ローカル・`origin` とも）。溜めない。
-- **放置されたブランチは四半期ごとに棚卸しする。**`main` が大きく動いたあとは、古いブランチの
-  土台が古すぎて rebase より作り直しが速いことが多い。
-- **2026-09-20 に棚卸しして 37 本を消した**（`main` が 412 コミット動き、全部が古い土台だった）。
-  内訳は未マージ 15 本 ＋ `main` へ取り込み済み 22 本。**消したブランチの SHA は
-  コミット `BRANCH-CLEANUP` のメッセージに残してある**（`git log --grep='ブランチを棚卸し'`）。
-  必要なら `git branch <name> <sha>` で復元できる。
-
 #### 長期保管するブランチ（`main` には統合しない）
 
 **本来の機能ではないので `main` に入れない。展示などで必要になったときに使う**
@@ -235,12 +114,6 @@ ESP32 のどれかが無くても `IDLE` まで進んで画面と FSM を確か�
 | --- | --- |
 | `tune/exhibition-demo` | 展示ブース用の `FACING` モード（人の方を向く）＋ 旋回速度上限の WebUI 調整 ＋ 音声 |
 | `feat/zundamon-voice` | 展示専用の話者切替（ずんだもん） |
-
-#### `CLAUDE.md` と重複させない
-
-作業前の `git status` 確認、自分が変更したファイルだけをステージする、`git add -A` を使わない、
-`git add -p` が使えないので 1 ファイルに複数の関心事を混ぜない ── これらは
-`CLAUDE.md`「作業開始前のルール」が正。ここには書かない。
 
 ### 2.4 課題の受付（GitHub Issues。2026-12-16 ユーザー決定）
 
