@@ -56,7 +56,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **小さな修正は自分で直接直す**（2027-01-02 ユーザー決定）。条件と手順は `tm-small-fix`。
   **安全・速度指令・状態遷移・非常停止・在席にかかわるものは、小さくても小修正にしない。**
-- **それより大きい実装は、ブリーフを書いて実装エージェントに投げる**（`tm-dispatch`。codex → DeepAI Code → opencode の順）。
+- **それより大きい実装は、ブリーフを書いて実装エージェントに投げる**（`tm-dispatch`。codex → `free-ai-relay` → DeepAI Code → opencode の順。**codex の使用率が 10% 以上なら、作業の切れ目で `free-ai-relay` を先頭、codex を 2 番目にする**）。
 - **検証は必ず自分でやる**（`tm-accept`）。エージェントの「テストが緑」は信用しない。**呼び出し側（ノードの配線）を壊す変異を自分で入れて確かめる。**
 - ブランチ・`main` へのマージ（`--no-ff`、squash しない）・push・掃除は実装管理担当が持つ。エージェントは自分のブランチへのコミットまで。
 - `tune/exhibition-demo` と `feat/zundamon-voice` は展示用の長期保管ブランチ。`main` に統合しない・消さない。
