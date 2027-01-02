@@ -1,6 +1,6 @@
 // mapExtent.js — 地図の「全体表示」の範囲と見え方（Spec-webui.md §6.1「地図の大きさ」・D129）。
 //
-// ふだんは地図データの全部ではなく「機体を使う所」を枠いっぱいに出す。ここは純関数だけ。
+// ふだんは地図データの全部ではなく「機体を使う所」を中央に大きく出す。ここは純関数だけ。
 //
 // 座標は 3 つ。
 //   map 座標 [m]     ピン・機体・経路。
@@ -168,96 +168,55 @@ function shownRange(info, data, rotDeg, rect, core) {
   return core ? union(cut, core) : cut
 }
 
-const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)))
-
 // 範囲を枠 { w, h }（viewBox）に収めるカメラ。k は viewBox の 1 単位が何 CSS px か。
 // marks は印と名前を出す点（map 座標）、avoid は枠に重ねたボタンの矩形（viewBox）。
-// clearRange なら、印だけでなく出す範囲そのものもボタンの下に入れず（その分縮める）、枠の中央に置く。
+// 出す範囲の中心を枠の中心に置き、範囲も印もボタンの下に入らない大きさまで縮める（#94）。
 export function fitCamera({
-  mapData, points, robot = null, rotDeg = 0, frame, k = 1, marks = [], avoid = [], clearRange = false,
+  mapData, points, robot = null, rotDeg = 0, frame, k = 1, marks = [], avoid = [],
 }) {
   const { info } = mapData
   const { rect, core } = extentRect({ mapData, points, robot, rotDeg })
   const maxPpm = Math.min(frame.w, frame.h) / ZOOM_IN_MIN_SPAN_M
   const at = marks.map((p) => orientedFromWorld(info, rotDeg, p.x, p.y))
-  // 余白 ins のときのカメラ（画面の向き）
-  const place = (ins) => {
-    const innerW = Math.max(frame.w * 0.2, frame.w - ins.l - ins.r)
-    const innerH = Math.max(frame.h * 0.2, frame.h - ins.t - ins.b)
-    const ppm = Math.min(
-      maxPpm,
-      frame.w / (rect.x1 - rect.x0), frame.h / (rect.y1 - rect.y0),
-      core && core.x1 > core.x0 ? innerW / (core.x1 - core.x0) : Infinity,
-      core && core.y1 > core.y0 ? innerH / (core.y1 - core.y0) : Infinity,
-    )
-    let u = (rect.x0 + rect.x1) / 2
-    let v = (rect.y0 + rect.y1) / 2
-    if (core) {
-      u = clamp(u, core.x1 - (frame.w / 2 - ins.r) / ppm, core.x0 + (frame.w / 2 - ins.l) / ppm)
-      v = clamp(v, core.y1 - (frame.h / 2 - ins.b) / ppm, core.y0 + (frame.h / 2 - ins.t) / ppm)
-    }
-    return { u, v, ppm }
-  }
   // ボタンの下に入れない範囲。地図ができている所の外（何も無い所）は隠れてもよい
-  const shown = clearRange ? shownRange(info, mapData.data, rotDeg, rect, core) : rect
+  const shown = shownRange(info, mapData.data, rotDeg, rect, core)
   const m = {
     l: MARK_INSET_PX.l / k, r: MARK_INSET_PX.r / k, t: MARK_INSET_PX.t / k, b: MARK_INSET_PX.b / k,
   }
-  // 印や名前がボタンの下に入るなら、余白を広げて取り直す。上下と左右のうち大きく出せる方
+  // 印や名前がボタンの下に入るか
   const hitOf = (cam) => {
     for (const [mu, mv] of at) {
       const x = frame.w / 2 + (mu - cam.u) * cam.ppm, y = frame.h / 2 + (mv - cam.v) * cam.ppm
       for (const a of avoid) {
         if (x + m.r <= a.x + 1e-6 || x - m.l >= a.x + a.w - 1e-6) continue
         if (y + m.b <= a.y + 1e-6 || y - m.t >= a.y + a.h - 1e-6) continue
-        return a
+        return true
       }
     }
-    return null
+    return false
   }
-  if (clearRange) {
-    // 出す範囲の中心を枠の中心に置いたまま、範囲も印もボタンの下に入らない大きさまで縮める
-    const u = (shown.x0 + shown.x1) / 2, v = (shown.y0 + shown.y1) / 2
-    const clear = (ppm) => {
-      const box = (b) => ({
-        x0: frame.w / 2 + (b.x0 - u) * ppm, x1: frame.w / 2 + (b.x1 - u) * ppm,
-        y0: frame.h / 2 + (b.y0 - v) * ppm, y1: frame.h / 2 + (b.y1 - v) * ppm,
-      })
-      const s = box(shown), c = core && box(core)
-      return s.x0 >= 0 && s.y0 >= 0 && s.x1 <= frame.w && s.y1 <= frame.h
-        && (!c || (c.x0 >= m.l && c.y0 >= m.t && c.x1 <= frame.w - m.r && c.y1 <= frame.h - m.b))
-        && !avoid.some((a) => s.x1 > a.x && s.x0 < a.x + a.w && s.y1 > a.y && s.y0 < a.y + a.h)
-        && !hitOf({ u, v, ppm })
-    }
-    let hi = Math.min(maxPpm, frame.w / (rect.x1 - rect.x0), frame.h / (rect.y1 - rect.y0))
-    let lo = hi * 0.1
-    if (clear(hi)) lo = hi
-    for (let i = 0; lo < hi && i < 20; i += 1) {
-      const mid = (lo + hi) / 2
-      if (clear(mid)) lo = mid
-      else hi = mid
-    }
-    const [x, y] = worldFromOriented(info, rotDeg, u, v)
-    return { x, y, ppm: lo }
+  const u = (shown.x0 + shown.x1) / 2, v = (shown.y0 + shown.y1) / 2
+  const clear = (ppm) => {
+    const box = (b) => ({
+      x0: frame.w / 2 + (b.x0 - u) * ppm, x1: frame.w / 2 + (b.x1 - u) * ppm,
+      y0: frame.h / 2 + (b.y0 - v) * ppm, y1: frame.h / 2 + (b.y1 - v) * ppm,
+    })
+    const s = box(shown), c = core && box(core)
+    return s.x0 >= 0 && s.y0 >= 0 && s.x1 <= frame.w && s.y1 <= frame.h
+      && (!c || (c.x0 >= m.l && c.y0 >= m.t && c.x1 <= frame.w - m.r && c.y1 <= frame.h - m.b))
+      && !avoid.some((a) => s.x1 > a.x && s.x0 < a.x + a.w && s.y1 > a.y && s.y0 < a.y + a.h)
+      && !hitOf({ u, v, ppm })
   }
-  const fits = (i) => i.l + i.r < frame.w * 0.8 && i.t + i.b < frame.h * 0.8
-  // 印や名前がボタンの下に入らなくなるまで、余白を広げて取り直す
-  let ins = { ...m }
-  let cam = place(ins)
-  for (let pass = 0; pass < 6; pass += 1) {
-    const a = hitOf(cam)
-    if (!a) break
-    const vertical = a.y + a.h / 2 > frame.h / 2
-      ? { ...ins, b: Math.max(ins.b, frame.h - a.y + m.b) }
-      : { ...ins, t: Math.max(ins.t, a.y + a.h + m.t) }
-    const sideways = a.x + a.w / 2 > frame.w / 2
-      ? { ...ins, r: Math.max(ins.r, frame.w - a.x + m.r) }
-      : { ...ins, l: Math.max(ins.l, a.x + a.w + m.l) }
-    ins = fits(sideways) && place(sideways).ppm > place(vertical).ppm ? sideways : vertical
-    cam = place(ins)
+  let hi = Math.min(maxPpm, frame.w / (rect.x1 - rect.x0), frame.h / (rect.y1 - rect.y0))
+  let lo = hi * 0.1
+  if (clear(hi)) lo = hi
+  for (let i = 0; lo < hi && i < 20; i += 1) {
+    const mid = (lo + hi) / 2
+    if (clear(mid)) lo = mid
+    else hi = mid
   }
-  const [x, y] = worldFromOriented(info, rotDeg, cam.u, cam.v)
-  return { x, y, ppm: cam.ppm }
+  const [x, y] = worldFromOriented(info, rotDeg, u, v)
+  return { x, y, ppm: lo }
 }
 
 // 使う所が枠の外へ出そうなときだけ、いま見えている所を保ったまま広げる。

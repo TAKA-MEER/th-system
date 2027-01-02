@@ -91,22 +91,22 @@ test('印と名前の大きさの分を内側に取る（画面の大きさで�
   near(fitCamera({ mapData: ROOM, points: WALLSIDE, frame: { w: 230, h: 1000 }, k: 2 }), { ppm: 186 / 18 })
 })
 
-test('ボタンの下に印が入るときは、下の余白を広げて避ける', () => {
+test('ボタンに隠れるときは、中央に置いたまま、隠れなくなる所まで縮める（上下・左右の大きく出せる方）', () => {
   const frame = { w: 1000, h: 400 }
-  const avoid = [{ x: 0, y: 340, w: 400, h: 60 }]
-  const cam = fitCamera({ mapData: OPEN, points: WALLSIDE, frame, marks: WALLSIDE, avoid })
-  // (11,11) の印の中心がボタンの上端から 36 px 上（y=304）になる
-  near({ y: 200 + (cam.y - 11) * cam.ppm }, { y: 304 }, 0.01)
-  near(cam, { ppm: 400 / 15.2 })
+  // 縦 15.2 m の下半分 7.6 m が、ボタンの上端（y=340）に接する
+  near(fitCamera({ mapData: OPEN, points: WALLSIDE, frame, marks: WALLSIDE, avoid: [{ x: 0, y: 340, w: 400, h: 60 }] }),
+    { x: 20, y: 15, ppm: 140 / 7.6 }, 0.01)
+  const points = [{ x: 18, y: 11 }, { x: 22, y: 19 }, { x: 18, y: 19 }]
+  near(fitCamera({ mapData: OPEN, points, frame, marks: points, avoid: [{ x: 0, y: 0, w: 450, h: 80 }] }),
+    { x: 20, y: 15, ppm: 120 / 5.6 }, 0.01)
 })
 
-test('横に空きがあるときは、縮めずに横へよけてボタンを避ける', () => {
-  const frame = { w: 1000, h: 400 }
-  const points = [{ x: 18, y: 11 }, { x: 22, y: 19 }, { x: 18, y: 19 }]
-  const cam = fitCamera({ mapData: OPEN, points, frame, marks: points, avoid: [{ x: 0, y: 0, w: 450, h: 80 }] })
-  // 縦 8 m + 20% = 11.2 m の倍率のまま、左の点がボタンの右端から 44 px
-  near(cam, { ppm: 400 / 11.2 })
-  near({ x: 500 + (18 - cam.x) * cam.ppm }, { x: 494 }, 0.01)
+test('印と名前だけがボタンに隠れるときも縮める', () => {
+  // 範囲の端の近くの印は、名前の分（上 24 px）だけ範囲より外へ出る
+  const frame = { w: 1000, h: 400 }, points = [{ x: 1, y: 1 }, { x: 39, y: 29 }]
+  const avoid = [{ x: 0, y: 0, w: 1000, h: 60 }]
+  const cam = fitCamera({ mapData: OPEN, points, frame, marks: points, avoid })
+  near(cam, { x: 20, y: 15, ppm: (200 - 60 - 24) / 14 }, 0.01)
 })
 
 test('枠の中にあれば何も変えない', () => {
@@ -178,7 +178,7 @@ test('走った所は凸包で持つ: 内側や同じ所では増えない', () 
   assert.equal(addToTrail(hull, 8, 2).length, 5)
 })
 
-test('clearRange: 出す範囲も重ねたボタンの下に入れず、枠の中央に置く（#94）', () => {
+test('出す範囲も重ねたボタンの下に入れず、枠の中央に置く（#94）', () => {
   const avoid = [
     { x: 0, y: 0, w: 300, h: 60 }, { x: 0, y: 350, w: 350, h: 50 }, { x: 900, y: 250, w: 100, h: 150 },
   ]
@@ -191,7 +191,7 @@ test('clearRange: 出す範囲も重ねたボタンの下に入れず、枠の�
         const x = (e) => frame.w / 2 + (e - u) * cam.ppm, y = (e) => frame.h / 2 + (e - v) * cam.ppm
         return { x0: x(rect.x0), x1: x(rect.x1), y0: y(rect.y0), y1: y(rect.y1) }
       }
-      const r = screen(fitCamera({ ...args, clearRange: true }))
+      const r = screen(fitCamera(args))
       assert.ok(r.x0 > -0.01 && r.y0 > -0.01 && r.x1 < frame.w + 0.01 && r.y1 < frame.h + 0.01)
       // 回した地図は壁の端まで含めて中央に置くので、rect の中心とは比べない
       if (!rotDeg) near({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }, { x: frame.w / 2, y: frame.h / 2 }, 0.01)
@@ -200,15 +200,12 @@ test('clearRange: 出す範囲も重ねたボタンの下に入れず、枠の�
       }
     }
   }
-  // 避けるボタンが無ければ今までと同じ
-  const plain = { mapData: ROOM, points: WALLSIDE, frame: { w: 1000, h: 400 } }
-  near(fitCamera({ ...plain, clearRange: true }), fitCamera(plain))
 })
 
-test('clearRange: ピンが片側に寄っていても、部屋を枠の中央に置く（#94）', () => {
+test('ピンが片側に寄っていても、部屋を枠の中央に置く（#94）', () => {
   // 40 m × 30 m の部屋。余白 20%（6 m）は左の壁の 2 m 手前で切れる
   const cam = fitCamera({
-    mapData: OPEN, points: [{ x: 8, y: 3 }, { x: 38, y: 27 }], frame: { w: 1000, h: 800 }, clearRange: true,
+    mapData: OPEN, points: [{ x: 8, y: 3 }, { x: 38, y: 27 }], frame: { w: 1000, h: 800 },
   })
   near(cam, { x: 20, y: 15 })
 })

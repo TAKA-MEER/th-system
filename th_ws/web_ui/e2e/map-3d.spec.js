@@ -52,7 +52,7 @@ async function open3d(page) {
 }
 // 地図の点が画面のどこに出ているか（試験のときだけある口）と、そこの色
 const at = (page, x, y, z) => page.evaluate((p) => window.__thMap3dPoint(...p), [x, y, z])
-async function colour(page, x, y, z) {
+async function colour(page, x, y, z, dx = 0) {
   const [px, py] = await at(page, x, y, z)
   const png = (await page.screenshot({ animations: 'disabled' })).toString('base64')
   return page.evaluate(async ([b64, X, Y]) => {
@@ -63,7 +63,7 @@ async function colour(page, x, y, z) {
     const g = c.getContext('2d')
     g.drawImage(img, 0, 0)
     return [...g.getImageData(Math.round(X), Math.round(Y), 1, 1).data].slice(0, 3)
-  }, [png, px, py])
+  }, [png, px + dx, py])
 }
 const red = ([r, g, b]) => r > g + 40 && r > b + 40
 const green = ([r, g, b]) => g > r + 12 && g > b + 12
@@ -124,7 +124,10 @@ for (const [width, height, name] of [[1280, 720, 'landscape'], [960, 1280, 'port
       expect(b.y).toBeGreaterThan(whole.y)
       expect(b.y + b.height).toBeLessThan(bar.y)
     }
-    expect(Math.max(...await colour(page, 6, 1, 0.3))).toBeLessThan(150)
+    // 柱は幅 1 px。丸めで隣の画素に描かれることがあるので、左右 1 px も見る
+    const post = []
+    for (const dx of [-1, 0, 1]) post.push(Math.max(...await colour(page, 6, 1, 0.3, dx)))
+    expect(Math.min(...post)).toBeLessThan(150)
     const low = await at(page, 4.25, 3, 0.1)
     const high = await at(page, 4.25, 3, 1.9)
     expect(high[1]).toBeLessThan(low[1] - 20)

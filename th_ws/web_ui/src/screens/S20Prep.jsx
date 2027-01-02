@@ -1150,7 +1150,6 @@ export default function S20Prep() {
               testId="s20"
               mapKey={mapSession?.instance_id ?? ''}
               trailId={mapSession?.slot === 'VENUE' ? mapSession.instance_id : ''}
-              clearButtons
               onShortTap={method === 'tap' && bandCls.startsWith(' reg') && !regDisabled && !selectedPinId ? flashReg : null}
               place={placing ? {
                 kind: placing.kind, pin: placePin, near: placeNear, params: pinParams, act: placeAct,
