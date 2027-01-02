@@ -17,7 +17,7 @@
 #   MANUAL_SIM_DEPTH_MODE  深度カメラの選択（off/on/avoid・§7.1。画面からも変えられる）
 #   MANUAL_SIM_DEPTH_AVAILABLE=1  Xvfb のある像か（無い像ではカメラを付けない・§7.4）
 #   MANUAL_SIM_SRC_ROOT / MANUAL_SIM_SCENE_DIR / MANUAL_SIM_WS /
-#   MANUAL_SIM_PREP_DIR / MANUAL_SIM_ROS_SETUP  置き場所の上書き（既定は本番の値）
+#   MANUAL_SIM_PREP_DIR / MANUAL_SIM_ROS_SETUP / MANUAL_SIM_X11_DIR  置き場所の上書き（既定は本番の値）
 
 set -o pipefail
 
@@ -26,6 +26,7 @@ SCENE_DIR="${MANUAL_SIM_SCENE_DIR:-/scene}"
 WS="${MANUAL_SIM_WS:-/root/th_ws}"
 PREP_DIR="${MANUAL_SIM_PREP_DIR:-/root/th_data/sim_prepared}"
 ROS_SETUP="${MANUAL_SIM_ROS_SETUP:-/opt/ros/humble/setup.bash}"
+X11_DIR="${MANUAL_SIM_X11_DIR:-/tmp/.X11-unix}"
 
 fail() {
     echo "エラー: $1" >&2
@@ -142,7 +143,7 @@ ROBOT_YAW="${MANUAL_SIM_ROBOT_YAW:-0}"
 # 外れたら前の値のままにする（受け付けない値で起動し直さない）。
 DEPTH_MODE="off"
 case "${MANUAL_SIM_DEPTH_MODE:-off}" in
-    off|on|avoid) DEPTH_MODE="${MANUAL_SIM_DEPTH_MODE}" ;;
+    off|on|avoid) DEPTH_MODE="${MANUAL_SIM_DEPTH_MODE:-off}" ;;
     *) echo "注意: MANUAL_SIM_DEPTH_MODE の値を受け付けません（off で起動します）" >&2 ;;
 esac
 DEPTH_AVAILABLE="1"
@@ -162,6 +163,7 @@ DEPTH_REQUEST_FILE="$PREP_DIR/depth_request.txt"
 # 深度カメラの描画には画面が要る。Xvfb を 1 つだけ起こして DISPLAY を渡す
 # （xvfb-run で包むと、止める合図が launch に届かない）。起動し直しの
 # たびに増やさず、終了時に止める。
+# 「なし」のときは起こさず DISPLAY も渡さない（今までの動きと変えない）。
 XVFB_PID=""
 stop_xvfb() {
     if [ -n "$XVFB_PID" ]; then
@@ -170,23 +172,25 @@ stop_xvfb() {
         XVFB_PID=""
     fi
 }
-if [ "$DEPTH_AVAILABLE" = "1" ] && [ -z "${DISPLAY:-}" ]; then
-    if command -v Xvfb >/dev/null 2>&1; then
-        Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
-        XVFB_PID=$!
-        export DISPLAY=":99"
-        if ! kill -0 "$XVFB_PID" 2>/dev/null; then
-            echo "注意: Xvfb を起こせなかったため深度カメラなしで起動します" >&2
-            DEPTH_AVAILABLE="0"
-            DEPTH_MODE="off"
-            XVFB_PID=""
-            unset DISPLAY
-        fi
-    else
-        echo "注意: Xvfb が無い像のため深度カメラなしで起動します" >&2
-        DEPTH_AVAILABLE="0"
-        DEPTH_MODE="off"
+start_xvfb() {
+    if [ -n "$XVFB_PID" ] && kill -0 "$XVFB_PID" 2>/dev/null; then
+        return 0
     fi
+    Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
+    XVFB_PID=$!
+    # 描画の口ができるまで待つ（無いと launch が DISPLAY の点検で止まる）。
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e "$X11_DIR/X99" ] && return 0
+        kill -0 "$XVFB_PID" 2>/dev/null || break
+        sleep 0.5
+    done
+    stop_xvfb
+    return 1
+}
+if [ "$DEPTH_AVAILABLE" = "1" ] && ! command -v Xvfb >/dev/null 2>&1; then
+    echo "注意: Xvfb が無い像のため深度カメラは使えません" >&2
+    DEPTH_AVAILABLE="0"
+    DEPTH_MODE="off"
 fi
 
 # ── 起動（launch とビューアサーバ）────────────────────────────
@@ -226,6 +230,16 @@ cleanup() {
 trap cleanup INT TERM HUP
 
 while true; do
+    LAUNCH_ENV=()
+    if [ "$DEPTH_MODE" != "off" ]; then
+        if start_xvfb; then
+            LAUNCH_ENV=(env DISPLAY=:99)
+        else
+            echo "注意: 仮想画面を起こせなかったため深度カメラなしで起動します" >&2
+            DEPTH_AVAILABLE="0"
+            DEPTH_MODE="off"
+        fi
+    fi
     SERVER_ARGS=(--scene-dir "$PREP_DIR" --web-dir "$WS/sim_viewer/web"
                  --webui-dist "$WS/web_ui/dist" --bind 0.0.0.0)
     if [ "${MANUAL_SIM_LAN:-0}" = "1" ]; then
@@ -263,7 +277,7 @@ while true; do
         --ros-args -p use_sim_time:=true &
     SERVER_PID=$!
 
-    ros2 "${LAUNCH_ARGS[@]}" &
+    "${LAUNCH_ENV[@]}" ros2 "${LAUNCH_ARGS[@]}" &
     LAUNCH_PID=$!
 
     # どちらか先に落ちたらもう一方も止める（固まった画面を出し続けない）。

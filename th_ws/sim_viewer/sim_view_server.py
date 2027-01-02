@@ -498,6 +498,8 @@ class SimViewNode(Node):
             if not core.should_send_depth(self._depth_sent_t, now_t):
                 return
             self._depth_sent_t = now_t
+            # 同じ点を送り直さない（途絶えたことが画面で分かるように）。
+            self._depth_latest = None
         stamp, points = latest
         self.broadcast(core.build_depth_message(stamp, points))
 

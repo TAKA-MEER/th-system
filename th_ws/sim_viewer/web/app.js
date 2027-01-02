@@ -176,6 +176,7 @@ for (let i = 1; i <= 6; i += 1) {
   )
   mesh.visible = false
   mesh.userData.boxId = `sim_box_${i}`
+  mesh.userData.placeZ = 0.3
   scene.add(mesh)
   boxMeshes.set(mesh.userData.boxId, mesh)
 }
@@ -189,6 +190,7 @@ for (let i = 1; i <= 3; i += 1) {
   )
   mesh.visible = false
   mesh.userData.boxId = `sim_low_${i}`
+  mesh.userData.placeZ = 0.09
   scene.add(mesh)
   lowBoxMeshes.set(mesh.userData.boxId, mesh)
 }
@@ -216,6 +218,7 @@ for (let i = 1; i <= 2; i += 1) {
   const mesh = makeDesk()
   mesh.visible = false
   mesh.userData.boxId = `sim_desk_${i}`
+  mesh.userData.placeZ = 0
   mesh.traverse((obj) => { obj.userData.boxId = mesh.userData.boxId })
   scene.add(mesh)
   deskMeshes.set(mesh.userData.boxId, mesh)
@@ -389,7 +392,7 @@ function updateDepthStatusText() {
   statusDepth.textContent = pure.formatDepthStatus({
     hasCamera: hasDepthCamera(),
     count: lastDepth?.p?.length ?? 0,
-    lastSeenMs,
+    lastSeenMs: lastDepthMs,
     nowMs: performance.now(),
   })
   statusDepth.className = lastDepthMs === null || performance.now() - lastDepthMs > pure.DEPTH_STALE_MS
@@ -430,7 +433,15 @@ function checkDepthRestart() {
     restartBanner.hidden = false
   }
 }
-setInterval(checkDepthRestart, 1000)
+setInterval(() => {
+  checkDepthRestart()
+  updateDepthStatusText()
+  // 途絶えたら、古い点を今見えている物のように残さない。
+  if (lastDepth && performance.now() - lastDepthMs > pure.DEPTH_STALE_MS) {
+    lastDepth = null
+    updateDepthPoints()
+  }
+}, 1000)
 
 // ── WebSocket ──────────────────────────────────────────────────
 function send(message) {
@@ -521,33 +532,14 @@ function frame() {
     personObj.rotation.y = pose.person[2] ?? 0
     clearDestinationMarker()
     const byId = new Map((pose.boxes ?? []).map((b) => [b[0], b]))
-    for (const [id, mesh] of boxMeshes) {
+    for (const [id, mesh] of [...boxMeshes, ...lowBoxMeshes, ...deskMeshes]) {
       const box = byId.get(id)
       mesh.visible = Boolean(box)
       if (box) {
-        mesh.position.copy(threePos([box[1], box[2], 0.3]))
+        mesh.position.copy(threePos([box[1], box[2], mesh.userData.placeZ]))
         mesh.rotation.y = 0
       }
     }
-    const byLowId = new Map((pose.low_boxes ?? []).map((b) => [b[0], b]))
-    for (const [id, mesh] of lowBoxMeshes) {
-      const box = byLowId.get(id)
-      mesh.visible = Boolean(box)
-      if (box) {
-        mesh.position.copy(threePos([box[1], box[2], 0.09]))
-        mesh.rotation.y = 0
-      }
-    }
-    const byDeskId = new Map((pose.desks ?? []).map((b) => [b[0], b]))
-    for (const [id, mesh] of deskMeshes) {
-      const desk = byDeskId.get(id)
-      mesh.visible = Boolean(desk)
-      if (desk) {
-        mesh.position.copy(threePos([desk[1], desk[2], 0]))
-        mesh.rotation.y = 0
-      }
-    }
-    if (hasDepthCamera()) updateDepthStatusText()
     appendTrail(pose.robot)
     const cmdText = pure.formatVelocity('指令', pose.cmd, stale)
     if (cmdText !== lastCmdText) { statusCmd.textContent = cmdText; lastCmdText = cmdText }
@@ -737,6 +729,7 @@ depthModeSelect.addEventListener('change', () => {
   }
   pendingDepth = requested
   pendingDepthSinceMs = performance.now()
+  depthModeSelect.disabled = true // 起動し直しの途中で重ねて頼まない
   restartBanner.textContent = '深度カメラの切り替えで起動し直しています。機体・人・物は最初の位置に戻ります（保存した地図と経路は残ります）。しばらくお待ちください…'
   restartBanner.hidden = false
   send({ type: 'depth_mode', mode: requested })

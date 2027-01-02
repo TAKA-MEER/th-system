@@ -320,7 +320,9 @@ class TestPointCloudAndTransform:
         assert msg == {'type': 'depth', 't': 1.5, 'p': []}
         many = [[float(i), 0.0, 0.0] for i in range(3000)]
         msg = core.build_depth_message(1.5, many)
-        assert len(msg['p']) == core.DEPTH_MAX_POINTS
+        # 先頭で切らず、全体から間引く。
+        assert 0 < len(msg['p']) <= core.DEPTH_MAX_POINTS
+        assert msg['p'][0][0] == 0.0 and msg['p'][-1][0] > 2990.0
 
     def test_should_send_depth_interval(self):
         assert core.should_send_depth(None, 1.0)
@@ -335,8 +337,8 @@ class TestPointCloudAndTransform:
             'sim_desk_2': [3.0, 4.0, 0.0, 0.0],
         }
         msg = core.build_pose_message(1.0, models, None, None)
-        assert msg['low_boxes'] == [['sim_low_1', 1.0, 2.0]]
-        assert msg['desks'] == [['sim_desk_2', 3.0, 4.0]]
+        assert msg['boxes'] == [['sim_low_1', 1.0, 2.0],
+                                ['sim_desk_2', 3.0, 4.0]]
 
 
 def _stub_module(name, **attrs):
@@ -810,6 +812,11 @@ class TestNodeWithRealMsgShapes:
         node._depth_timer()
         assert sent[-1]['type'] == 'depth'
         assert sent[-1]['p'] == [[1.0, 0.0, 0.5]]
+        # 新しい点が来なければ送り直さない（画面が途絶に気づけるように）。
+        node._sim_t = 5.0
+        node._depth_timer()
+        assert len(sent) == 1
+        node._depth_sent_t = 2.0
         # 5 Hz の間隔内は送らない。
         callback(self._cloud_msg(2.0, [(2.0, 0.0, 0.5)]))
         node._sim_t = 2.1

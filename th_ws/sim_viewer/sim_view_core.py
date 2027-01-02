@@ -435,9 +435,8 @@ def build_pose_message(t, models, cmd, vel, person_hidden=False):
         'robot': pose3('th_robot'),
         'person': pose3('inspector'),
         'person_hidden': bool(person_hidden),
-        'boxes': placed(BOX_NAMES),
-        'low_boxes': placed(LOW_BOX_NAMES),
-        'desks': placed(DESK_NAMES),
+        # 置いた物は 1 つの並び。種類は名前（sim_box_／sim_low_／sim_desk_）で分かる。
+        'boxes': placed(BOX_NAMES + LOW_BOX_NAMES + DESK_NAMES),
         'cmd': [float(cmd[0]), float(cmd[1])] if cmd else [0.0, 0.0],
         'vel': [float(vel[0]), float(vel[1])] if vel else [0.0, 0.0],
     }
@@ -594,7 +593,10 @@ def should_send_depth(last_sent_t, now_t, interval_s=DEPTH_SEND_INTERVAL_S):
 def build_depth_message(t, world_points):
     """→画面 5 Hz の depth メッセージ。点が 0 個でも送る（消えたことが分かる）。"""
     points = []
-    for point in (world_points or [])[:DEPTH_MAX_POINTS]:
+    source = world_points or []
+    # 多すぎるときは間引く（先頭で切ると、見えている範囲の片側だけが消える）。
+    stride = max(1, math.ceil(len(source) / DEPTH_MAX_POINTS))
+    for point in source[::stride]:
         try:
             values = [float(point[0]), float(point[1]), float(point[2])]
         except (TypeError, ValueError, IndexError):

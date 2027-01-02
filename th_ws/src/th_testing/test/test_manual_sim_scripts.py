@@ -1504,7 +1504,7 @@ esac
 exec "$FAKE_REAL_PYTHON" "$@"
 ''')
         _write_shim(fakebin / 'ros2', '''#!/bin/sh
-echo "launch $*" >> "$FAKE_ENTRY_RECORD"
+echo "launch $* display=[$DISPLAY]" >> "$FAKE_ENTRY_RECORD"
 if [ -n "$FAKE_LAUNCH_EXIT" ]; then exit "$FAKE_LAUNCH_EXIT"; fi
 if [ -n "$FAKE_LAUNCH_IGNORE_INT" ]; then
   trap '' INT
@@ -1515,6 +1515,8 @@ while :; do sleep 0.2; done
 ''')
         _write_shim(fakebin / 'Xvfb', '''#!/bin/sh
 echo "xvfb $*" >> "$FAKE_ENTRY_RECORD"
+if [ -n "$FAKE_XVFB_BROKEN" ]; then exit 1; fi
+: > "$MANUAL_SIM_X11_DIR/X99"
 trap 'echo xvfb-stopped >> "$FAKE_ENTRY_RECORD"; exit 0' INT TERM
 while :; do sleep 0.2; done
 ''')
@@ -1551,6 +1553,9 @@ exit 0
         env['MANUAL_SIM_WS'] = _bash_path(str(tmp_path / 'ws'))
         env['MANUAL_SIM_PREP_DIR'] = _bash_path(str(tmp_path / 'prep'))
         env['MANUAL_SIM_ROS_SETUP'] = _bash_path(str(ros_setup))
+        x11 = tmp_path / 'x11'
+        x11.mkdir()
+        env['MANUAL_SIM_X11_DIR'] = _bash_path(str(x11))
         env['FAKE_ENTRY_RECORD'] = _bash_path(str(tmp_path / 'record.txt'))
         env['FAKE_REAL_PYTHON'] = _bash_path(real_python)
         env['MANUAL_SIM_DEPTH_MODE'] = 'off'
@@ -1598,6 +1603,11 @@ exit 0
         assert len(servers) == 2, record
         assert '--depth-mode off' in servers[0], servers
         assert '--depth-mode on' in servers[1], servers
+        # 「なし」では DISPLAY を渡さない（今までの動きと変えない）。
+        assert 'display=[]' in launches[0], record
+        assert 'display=[:99]' in launches[1], record
+        assert record.index(launches[0]) < next(
+            i for i, l in enumerate(record) if l.startswith('xvfb ')), record
         # Xvfb は 1 回だけ起こされ、終了時に止まる。
         assert len([l for l in record if l.startswith('xvfb ')]) == 1, record
         assert 'xvfb-stopped' in record, record
@@ -1619,6 +1629,7 @@ exit 0
     def test_other_server_exit_stops_everything(self, tmp_path):
         tmp, env = self._setup(tmp_path)
         result = self._run_entry(tmp, env, {
+            'MANUAL_SIM_DEPTH_MODE': 'on',
             'FAKE_SERVER_FIRST_EXIT': '3',
         })
         record = self._record(tmp)
@@ -1626,6 +1637,33 @@ exit 0
         assert result.returncode == 3, result.stdout + result.stderr
         assert len(launches) == 1, record
         assert 'xvfb-stopped' in record, record
+
+    def test_broken_xvfb_starts_without_camera(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'MANUAL_SIM_DEPTH_MODE': 'on',
+            'FAKE_XVFB_BROKEN': '1',
+            'FAKE_SERVER_FIRST_EXIT': '3',
+        })
+        record = self._record(tmp)
+        launches = [line for line in record if line.startswith('launch ')]
+        servers = [line for line in record if line.startswith('server ')]
+        assert result.returncode == 3, result.stdout + result.stderr
+        assert len(launches) == 1 and 'depth_camera' not in launches[0], record
+        assert '--depth-mode off' in servers[0], servers
+        assert '--depth-available 0' in servers[0], servers
+
+    def test_on_again_does_not_add_xvfb(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        self._run_entry(tmp, env, {
+            'MANUAL_SIM_DEPTH_MODE': 'on',
+            'FAKE_SERVER_FIRST_REQUEST': 'avoid',
+            'FAKE_SERVER_FIRST_EXIT': '75',
+            'FAKE_SERVER_SECOND_EXIT': '7',
+        })
+        record = self._record(tmp)
+        assert len([l for l in record if l.startswith('launch ')]) == 2, record
+        assert len([l for l in record if l.startswith('xvfb ')]) == 1, record
 
     def test_bad_request_file_keeps_previous_mode(self, tmp_path):
         tmp, env = self._setup(tmp_path)
@@ -1663,6 +1701,7 @@ exit 0
         # 試験環境（git-bash）ではバックグラウンドプロセスへの SIGINT は届かないため、
         # 同じ trap に繋がる SIGTERM で確かめる（本番は前景で Ctrl-C が届く）。
         tmp, env = self._setup(tmp_path)
+        env['MANUAL_SIM_DEPTH_MODE'] = 'on'
         env.update({
             'FAKE_SERVER_FIRST_REQUEST': 'on',
             'FAKE_SERVER_FIRST_EXIT': '75',
