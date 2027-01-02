@@ -1429,3 +1429,372 @@ class TestSimCmd:
         result, _ = run_sim([], env_extra={'FAKE_WSL_BASH_EXIT': '130'})
         assert result.returncode == 130, result.stdout + result.stderr
         assert 'エラーで止まりました' not in result.stdout
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestDepthCameraDryRun:
+    """--depth-camera の値検証と、コンテナへの渡し方（dry-run）。"""
+
+    def test_depth_mode_values_passed_to_container(self, scene_dir):
+        for value in ('off', 'on', 'avoid'):
+            result = _run_bash(
+                ['--scene', scene_dir, '--dry-run',
+                 '--depth-camera', value])
+            assert result.returncode == 0, result.stderr
+            assert f'MANUAL_SIM_DEPTH_MODE={value}' in result.stdout, (
+                result.stdout)
+            assert 'MANUAL_SIM_DEPTH_AVAILABLE=1' in result.stdout
+
+    def test_depth_mode_equals_form_and_default(self, scene_dir):
+        result = _run_bash(
+            ['--scene', scene_dir, '--dry-run', '--depth-camera=on'])
+        assert 'MANUAL_SIM_DEPTH_MODE=on' in result.stdout
+        result = _run_bash(['--scene', scene_dir, '--dry-run'])
+        assert 'MANUAL_SIM_DEPTH_MODE=off' in result.stdout
+
+    def test_bad_depth_mode_rejected(self, scene_dir):
+        for bad in ('bogus', 'ON', '', 'true'):
+            result = _run_bash(
+                ['--scene', scene_dir, '--dry-run',
+                 f'--depth-camera={bad}'])
+            assert result.returncode == 2, (bad, result.stdout)
+        result = _run_bash(['--scene', scene_dir, '--dry-run',
+                            '--depth-camera'])
+        assert result.returncode == 2
+
+
+def _write_shim(path, body):
+    path.write_text(body, encoding='utf-8')
+    subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(path))}'],
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestContainerEntryDepthRestart:
+    """本物の container_entry.sh を ros2 / python3 / Xvfb / colcon の
+    代役で動かし、終了コード 75 の起動し直しと通常終了を確かめる。"""
+
+    def _setup(self, tmp_path):
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir()
+        real_python = shutil.which('python') or shutil.which('python3')
+        assert real_python, '実 python が見つかりません'
+        # python3 の代役: sim_view_server.py のときだけ代役サーバになり、
+        # それ以外（sync_tree・world_prep）は実 python へ委譲する。
+        _write_shim(fakebin / 'python3', '''#!/bin/sh
+case " $* " in
+  *"sim_view_server.py"*)
+    echo "server $*" >> "$FAKE_ENTRY_RECORD"
+    count=$(grep -c '^server ' "$FAKE_ENTRY_RECORD" || true)
+    if [ "$count" -le 1 ]; then
+      if [ -n "$FAKE_SERVER_FIRST_REQUEST" ]; then
+        prev=""
+        for a in "$@"; do
+          if [ "$prev" = "--depth-request-file" ]; then
+            printf %s "$FAKE_SERVER_FIRST_REQUEST" > "$a"
+          fi
+          prev="$a"
+        done
+      fi
+      exit "${FAKE_SERVER_FIRST_EXIT:-0}"
+    fi
+    exit "${FAKE_SERVER_SECOND_EXIT:-0}"
+    ;;
+esac
+exec "$FAKE_REAL_PYTHON" "$@"
+''')
+        _write_shim(fakebin / 'ros2', '''#!/bin/sh
+echo "launch $*" >> "$FAKE_ENTRY_RECORD"
+if [ -n "$FAKE_LAUNCH_EXIT" ]; then exit "$FAKE_LAUNCH_EXIT"; fi
+if [ -n "$FAKE_LAUNCH_IGNORE_INT" ]; then
+  trap '' INT
+else
+  trap 'exit 0' INT TERM
+fi
+while :; do sleep 0.2; done
+''')
+        _write_shim(fakebin / 'Xvfb', '''#!/bin/sh
+echo "xvfb $*" >> "$FAKE_ENTRY_RECORD"
+trap 'echo xvfb-stopped >> "$FAKE_ENTRY_RECORD"; exit 0' INT TERM
+while :; do sleep 0.2; done
+''')
+        _write_shim(fakebin / 'colcon', '''#!/bin/sh
+echo "colcon $*" >> "$FAKE_ENTRY_RECORD"
+mkdir -p "$MANUAL_SIM_WS/install"
+: > "$MANUAL_SIM_WS/install/setup.bash"
+exit 0
+''')
+        src_root = tmp_path / 'src_root'
+        for name in ('src', 'scripts'):
+            (src_root / name).mkdir(parents=True)
+        viewer = src_root / 'sim_viewer'
+        viewer.mkdir(parents=True)
+        shutil.copy2(os.path.join(_TH_WS, 'sim_viewer', 'world_prep.py'),
+                     viewer / 'world_prep.py')
+        (viewer / 'sim_view_server.py').write_text('# 代役が止める\n',
+                                                    encoding='utf-8')
+        scene = tmp_path / 'scene'
+        scene.mkdir()
+        (scene / 'world.world').write_text(
+            '<sdf version="1.6"><world name="w">'
+            '<plugin name="gazebo_ros_state" '
+            'filename="libgazebo_ros_state.so"/></world></sdf>',
+            encoding='utf-8')
+        (scene / 'scene.json').write_text('{}', encoding='utf-8')
+        ros_setup = tmp_path / 'ros_setup.bash'
+        ros_setup.write_text('', encoding='utf-8')
+        env = dict(os.environ)
+        env.pop('DISPLAY', None)
+        env['FAKEBIN'] = _bash_path(str(fakebin))
+        env['MANUAL_SIM_SRC_ROOT'] = _bash_path(str(src_root))
+        env['MANUAL_SIM_SCENE_DIR'] = _bash_path(str(scene))
+        env['MANUAL_SIM_WS'] = _bash_path(str(tmp_path / 'ws'))
+        env['MANUAL_SIM_PREP_DIR'] = _bash_path(str(tmp_path / 'prep'))
+        env['MANUAL_SIM_ROS_SETUP'] = _bash_path(str(ros_setup))
+        env['FAKE_ENTRY_RECORD'] = _bash_path(str(tmp_path / 'record.txt'))
+        env['FAKE_REAL_PYTHON'] = _bash_path(real_python)
+        env['MANUAL_SIM_DEPTH_MODE'] = 'off'
+        env['MANUAL_SIM_DEPTH_AVAILABLE'] = '1'
+        (tmp_path / 'ws').mkdir(exist_ok=True)
+        return tmp_path, env
+
+    def _run_entry(self, tmp_path, env, extra_env=None, timeout=90):
+        full = dict(env)
+        if extra_env:
+            full.update(extra_env)
+        # PATH の差し替えは bash の中で行う（Windows の区切りでは順序が保てない）。
+        wrapper = tmp_path / 'run_entry.sh'
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            'export PATH="$FAKEBIN:$PATH"\n'
+            f'exec bash {_bash_path(_ENTRY)}\n', encoding='utf-8')
+        return subprocess.run(
+            [BASH, _bash_path(str(wrapper))],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding='utf-8', errors='replace', env=full, timeout=timeout)
+
+    def _record(self, tmp_path):
+        path = tmp_path / 'record.txt'
+        if not path.exists():
+            return []
+        return path.read_text(encoding='utf-8', errors='replace').splitlines()
+
+    def test_75_restarts_with_requested_depth_mode(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'FAKE_SERVER_FIRST_REQUEST': 'on',
+            'FAKE_SERVER_FIRST_EXIT': '75',
+            'FAKE_SERVER_SECOND_EXIT': '7',
+        })
+        record = self._record(tmp)
+        launches = [line for line in record if line.startswith('launch ')]
+        servers = [line for line in record if line.startswith('server ')]
+        assert result.returncode == 7, result.stdout + result.stderr
+        assert len(launches) == 2, record
+        assert 'operator:=true' in launches[0]
+        assert 'depth_camera' not in launches[0], record
+        assert 'depth_camera:=true' in launches[1], record
+        assert 'depth_planning:=false' in launches[1], record
+        assert len(servers) == 2, record
+        assert '--depth-mode off' in servers[0], servers
+        assert '--depth-mode on' in servers[1], servers
+        # Xvfb は 1 回だけ起こされ、終了時に止まる。
+        assert len([l for l in record if l.startswith('xvfb ')]) == 1, record
+        assert 'xvfb-stopped' in record, record
+
+    def test_avoid_restarts_with_planning_on(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'FAKE_SERVER_FIRST_REQUEST': 'avoid',
+            'FAKE_SERVER_FIRST_EXIT': '75',
+            'FAKE_SERVER_SECOND_EXIT': '7',
+        })
+        record = self._record(tmp)
+        launches = [line for line in record if line.startswith('launch ')]
+        assert result.returncode == 7, result.stdout + result.stderr
+        assert len(launches) == 2, record
+        assert 'depth_camera:=true' in launches[1], record
+        assert 'depth_planning:=true' in launches[1], record
+
+    def test_other_server_exit_stops_everything(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'FAKE_SERVER_FIRST_EXIT': '3',
+        })
+        record = self._record(tmp)
+        launches = [line for line in record if line.startswith('launch ')]
+        assert result.returncode == 3, result.stdout + result.stderr
+        assert len(launches) == 1, record
+        assert 'xvfb-stopped' in record, record
+
+    def test_bad_request_file_keeps_previous_mode(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'FAKE_SERVER_FIRST_REQUEST': 'bogus',
+            'FAKE_SERVER_FIRST_EXIT': '75',
+            'FAKE_SERVER_SECOND_EXIT': '7',
+        })
+        record = self._record(tmp)
+        launches = [line for line in record if line.startswith('launch ')]
+        servers = [line for line in record if line.startswith('server ')]
+        assert result.returncode == 7, result.stdout + result.stderr
+        assert len(launches) == 2, record
+        assert 'depth_camera' not in launches[1], record
+        assert '--depth-mode off' in servers[1], servers
+
+    def test_unavailable_image_never_starts_xvfb_or_camera(self, tmp_path):
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'MANUAL_SIM_DEPTH_AVAILABLE': '0',
+            'MANUAL_SIM_DEPTH_MODE': 'on',
+            'FAKE_SERVER_FIRST_EXIT': '7',
+        })
+        record = self._record(tmp)
+        launches = [line for line in record if line.startswith('launch ')]
+        servers = [line for line in record if line.startswith('server ')]
+        assert result.returncode == 7, result.stdout + result.stderr
+        assert not [l for l in record if l.startswith('xvfb ')], record
+        assert 'depth_camera' not in launches[0], record
+        assert '--depth-mode off' in servers[0], servers
+        assert '--depth-available 0' in servers[0], servers
+
+    def test_int_during_restart_wait_still_exits_130(self, tmp_path):
+        # 起動し直しの途中（launch の停止待ち）で合図が来ても cleanup が効くこと。
+        # 試験環境（git-bash）ではバックグラウンドプロセスへの SIGINT は届かないため、
+        # 同じ trap に繋がる SIGTERM で確かめる（本番は前景で Ctrl-C が届く）。
+        tmp, env = self._setup(tmp_path)
+        env.update({
+            'FAKE_SERVER_FIRST_REQUEST': 'on',
+            'FAKE_SERVER_FIRST_EXIT': '75',
+            'FAKE_LAUNCH_IGNORE_INT': '1',
+        })
+        out_file = tmp / 'entry-out.txt'
+        pid_file = tmp / 'entry-pid.txt'
+        rc_file = tmp / 'entry-rc.txt'
+        wrapper = tmp / 'run_entry.sh'
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            'export PATH="$FAKEBIN:$PATH"\n'
+            f'bash {_bash_path(_ENTRY)} > {_bash_path(str(out_file))} 2>&1 &\n'
+            'echo $! > "' + _bash_path(str(pid_file)) + '"\n'
+            'wait $!\n'
+            'echo $? > "' + _bash_path(str(rc_file)) + '"\n',
+            encoding='utf-8')
+        proc = subprocess.Popen(
+            [BASH, _bash_path(str(wrapper))], env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding='utf-8', errors='replace')
+        try:
+            # entry が「起動し直します」と出して launch の停止待ちに入った合図を待つ。
+            deadline = time.monotonic() + 60
+            seen = ''
+            while time.monotonic() < deadline:
+                if out_file.exists():
+                    seen = out_file.read_text(encoding='utf-8', errors='replace')
+                    if '起動し直します' in seen:
+                        break
+                if rc_file.exists():
+                    break
+                time.sleep(0.1)
+            assert '起動し直します' in seen, seen
+            entry_pid = pid_file.read_text(encoding='utf-8').strip()
+            assert entry_pid.isdigit(), entry_pid
+            subprocess.run(
+                [BASH, '-c', f'kill -TERM {entry_pid}'],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+            proc.communicate(timeout=60)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
+        assert rc_file.exists(), 'entry が合図の後も終わらなかった'
+        assert rc_file.read_text(encoding='utf-8').strip() == '130'
+        record = self._record(tmp)
+        assert 'xvfb-stopped' in record, record
+
+
+@pytest.mark.skipif(BASH is None, reason='bash が無い')
+class TestXvfbImagePatch:
+    """前の像に Xvfb を足す補い（manual_sim.sh 実走・偽 docker）。"""
+
+    def _make_fake_docker_x(self, tmp_path, xvfb_present, build_exit):
+        fakebin = tmp_path / 'fakebin'
+        fakebin.mkdir(exist_ok=True)
+        record = tmp_path / 'docker-record.txt'
+        shim = fakebin / 'docker'
+        shim.write_text(
+            '#!/bin/sh\n'
+            'echo "$*" >> "$FAKE_DOCKER_X_RECORD"\n'
+            'case "$1" in\n'
+            f'  run) case "$*" in *"--entrypoint sh"*) exit {0 if xvfb_present else 1} ;; *) echo "fake docker run $*"; exit 0 ;; esac ;;\n'
+            f'  build) exit {build_exit} ;;\n'
+            '  image) exit 0 ;;\n'
+            '  ps) exit 0 ;;\n'
+            '  volume) exit 0 ;;\n'
+            '  stop) exit 0 ;;\n'
+            'esac\n'
+            'exit 0\n', encoding='utf-8')
+        subprocess.run([BASH, '-c', f'chmod +x {_bash_path(str(shim))}'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        return fakebin, record
+
+    def _run_with_fake(self, tmp_path, fakebin, record, scene_dir, extra):
+        port, = _free_ports(1)
+        dist_index, created = _ensure_dist()
+        try:
+            env = dict(os.environ)
+            env['PYTHONIOENCODING'] = 'utf-8'
+            env['TH_MANUAL_SIM_PORTS'] = str(port)
+            env['TH_SIM_LOG_DIR'] = _bash_path(str(tmp_path / 'logs'))
+            env['FAKE_DOCKER_X_RECORD'] = _bash_path(str(record))
+            wrapper = tmp_path / 'run.sh'
+            wrapper.write_text(
+                '#!/usr/bin/env bash\n'
+                f'export PATH="{_bash_path(str(fakebin))}:$PATH"\n'
+                f'exec bash {_bash_path(_SH)} "$@"\n', encoding='utf-8')
+            return subprocess.run(
+                [BASH, _bash_path(str(wrapper)), '--scene', scene_dir,
+                 '--no-webui-build'] + extra,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding='utf-8', errors='replace', env=env, timeout=60)
+        finally:
+            _cleanup_dist(dist_index, created)
+
+    def test_patch_builds_derived_image_when_xvfb_missing(self, scene_dir,
+                                                           tmp_path):
+        fakebin, record = self._make_fake_docker_x(tmp_path, False, 0)
+        result = self._run_with_fake(
+            tmp_path, fakebin, record, scene_dir,
+            ['--depth-camera', 'on'])
+        assert result.returncode == 0, result.stdout + result.stderr
+        lines = record.read_text(encoding='utf-8').splitlines()
+        assert any(line.startswith('build ') and 'xvfb' in line
+                   for line in lines), lines
+        runs = [line for line in lines
+                if line.startswith('run ') and '--name th_manual_sim' in line]
+        assert runs and 'th-manual-sim:latest-xvfb' in runs[0], lines
+        assert 'MANUAL_SIM_DEPTH_AVAILABLE=1' in result.stdout
+        assert 'MANUAL_SIM_DEPTH_MODE=on' in result.stdout
+
+    def test_patch_failure_falls_back_to_camera_off(self, scene_dir, tmp_path):
+        fakebin, record = self._make_fake_docker_x(tmp_path, False, 1)
+        result = self._run_with_fake(
+            tmp_path, fakebin, record, scene_dir,
+            ['--depth-camera', 'on'])
+        # 起動は続ける（カメラなし）。
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert 'MANUAL_SIM_DEPTH_AVAILABLE=0' in result.stdout, result.stdout
+        assert 'MANUAL_SIM_DEPTH_MODE=off' in result.stdout, result.stdout
+        assert '深度カメラなしで起動します' in (
+            result.stdout + result.stderr), result.stdout + result.stderr
+
+    def test_no_patch_when_xvfb_present(self, scene_dir, tmp_path):
+        fakebin, record = self._make_fake_docker_x(tmp_path, True, 0)
+        result = self._run_with_fake(
+            tmp_path, fakebin, record, scene_dir,
+            ['--depth-camera', 'avoid'])
+        assert result.returncode == 0, result.stdout + result.stderr
+        lines = record.read_text(encoding='utf-8').splitlines()
+        assert not any(line.startswith('build ') for line in lines), lines
+        assert 'MANUAL_SIM_DEPTH_AVAILABLE=1' in result.stdout
+        assert 'MANUAL_SIM_DEPTH_MODE=avoid' in result.stdout

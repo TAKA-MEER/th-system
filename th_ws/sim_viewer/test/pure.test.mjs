@@ -184,7 +184,7 @@ test('rtfClass は 0.9 未満で警告色', () => {
 
 test('ツールバーは役割ごとに色と形を分け、札を分かりやすい言葉にする', () => {
   for (const text of ['視点', 'クリックで:', '操作しない', '一度押す:',
-    '人を消す', '箱を全部消す', '機体に戻す', 'LiDAR の点']) {
+    '人を消す', '物を全部消す', '機体に戻す', 'LiDAR の点']) {
     assert.ok(htmlSource.includes(text), text)
   }
   assert.ok(!htmlSource.includes('床をクリック'))
@@ -197,6 +197,63 @@ test('ツールバーは役割ごとに色と形を分け、札を分かりや�
   assert.match(cssSource, /button\.seg\.role-view\.active/)
   assert.match(htmlSource, /id="hidePerson"[^>]*>人を消す/)
   assert.match(htmlSource, /id="resetOrbit"[^>]*>機体に戻す/)
+})
+
+test('カメラの選択と新しい物（低い箱・机・物を消す）の札を出す', () => {
+  for (const text of ['低い箱を置く', '机を置く', '物を消す', 'カメラの点',
+                      'なし', '付ける', '付けて避ける']) {
+    assert.ok(htmlSource.includes(text), text)
+  }
+  assert.match(htmlSource, /id="depthModeSelect"/)
+  assert.match(htmlSource, /id="showDepth"[^>]*checked/)
+  assert.match(htmlSource, /id="statusDepth"/)
+  assert.match(htmlSource, /class="seg role-camera"/)
+  assert.match(cssSource, /select\.seg\.role-camera/)
+  assert.match(cssSource, /select\.seg\.role-camera:disabled/)
+  assert.match(htmlSource, /id="restartBanner"/)
+})
+
+test('floorClickMessage は低い箱と机の置く操作をメッセージにする', () => {
+  assert.deepEqual(pure.floorClickMessage('low_box_put', 1, 2),
+    { type: 'low_box_put', x: 1, y: 2 })
+  assert.deepEqual(pure.floorClickMessage('desk_put', 1, 2),
+    { type: 'desk_put', x: 1, y: 2 })
+})
+
+test('depthRestartDecision は待つ・読み直す・案内を切り替える', () => {
+  const ready = { depth_mode: 'on', mode: 'IDLE' }
+  // 依頼していなければ待つ。
+  assert.equal(pure.depthRestartDecision({ requested: null, status: ready, elapsedMs: 0 }), 'wait')
+  // 揃っていれば読み直す。
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: ready, elapsedMs: 1000 }), 'reload')
+  // depth_mode が頼んだ値でなければ待つ。
+  const notYet = { depth_mode: 'off', mode: 'IDLE' }
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: notYet, elapsedMs: 1000 }), 'wait')
+  // mode が届いていなければ待つ。
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: { depth_mode: 'on', mode: '' }, elapsedMs: 1000 }), 'wait')
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: null, elapsedMs: 1000 }), 'wait')
+  // 120 秒来なければ案内（ちょうど境界と、揃ったときは120秒後でも読み直しを優先）。
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: notYet, elapsedMs: 119999 }), 'wait')
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: notYet, elapsedMs: 120000 }), 'guide')
+  assert.equal(pure.depthRestartDecision({ requested: 'on', status: ready, elapsedMs: 120000 }), 'reload')
+})
+
+test('formatDepthStatus はなし・点数・途絶を出し分ける', () => {
+  assert.equal(pure.formatDepthStatus({ hasCamera: false, count: 3, lastSeenMs: 0, nowMs: 0 }), 'カメラ: なし')
+  assert.equal(pure.formatDepthStatus({ hasCamera: true, count: 42, lastSeenMs: 1000, nowMs: 2000 }), 'カメラ: 障害物 42 点')
+  // 2 秒来なければ途絶（ちょうど 2 秒はまだ途絶ではない）。
+  assert.equal(pure.formatDepthStatus({ hasCamera: true, count: 42, lastSeenMs: 1000, nowMs: 3000 }), 'カメラ: 障害物 42 点')
+  assert.equal(pure.formatDepthStatus({ hasCamera: true, count: 42, lastSeenMs: 1000, nowMs: 3001 }), 'カメラ: 途絶')
+  // まだ来ていない場合も途絶にする。
+  assert.equal(pure.formatDepthStatus({ hasCamera: true, count: 0, lastSeenMs: null, nowMs: 99999 }), 'カメラ: 途絶')
+})
+
+test('カメラの選択は使えない像で押せなくし、点の表示はカメラなしでは出さない', () => {
+  assert.equal(pure.depthModeSelectEnabled(true), true)
+  assert.equal(pure.depthModeSelectEnabled(false), false)
+  assert.equal(pure.depthPointsShouldBeVisible(true, true), true)
+  assert.equal(pure.depthPointsShouldBeVisible(true, false), false)
+  assert.equal(pure.depthPointsShouldBeVisible(false, true), false)
 })
 
 test('floorClickMessage は操作しないを送らず、床クリックの操作をメッセージにする', () => {

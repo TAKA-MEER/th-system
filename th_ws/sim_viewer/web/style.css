@@ -27,6 +27,9 @@
   --display: #4a3180;
   --display-bg: #f0eafb;
   --display-bd: #a48cc8;
+  --camera: #8a4d00;
+  --camera-bg: #fff7e8;
+  --camera-bd: #d7a34a;
 }
 
 * { box-sizing: border-box; }
@@ -162,6 +165,31 @@ button.seg.role-once:hover { background: #ffe6b3; }
 .toolbar .check.role-display:has(input:checked) {
   border-style: solid;
   border-color: var(--display);
+}
+
+/* カメラの選択: 橙の角丸セレクト（使えないときは灰）。 */
+select.seg.role-camera {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  border: 2px solid var(--camera-bd);
+  border-radius: 6px;
+  background: var(--camera-bg);
+  color: var(--camera);
+  font-weight: 700;
+  cursor: pointer;
+}
+select.seg.role-camera:disabled {
+  border-color: var(--bd-hi);
+  background: var(--ctrl);
+  color: var(--mut);
+  cursor: not-allowed;
+}
+
+.banner.restart {
+  top: 52px;
+  max-width: calc(100% - 24px);
+  background: var(--brand);
 }
 
 button.seg.active::before { content: "✓ "; }

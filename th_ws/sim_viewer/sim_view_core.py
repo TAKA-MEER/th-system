@@ -5,10 +5,12 @@
 （配線は sim_view_server.py）。ホストの pytest で直接試験する。
 """
 
+import bisect
 import math
 import mimetypes
 import os
 import re
+import struct
 from urllib.parse import unquote, urlparse
 
 PERSON_RADIUS_M = 0.25
@@ -23,6 +25,30 @@ PERSON_HIDDEN_Z = -5.0
 BOX_NAMES = tuple(f'sim_box_{i}' for i in range(1, 7))
 _BOX_NAME_RE = re.compile(r'^sim_box_[1-6]$')
 _LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
+
+# ── 深度カメラ（DetailedDesign-manualsim.md §7）─────────────────
+# 画面で選べる値。launch へ渡す引数への写像は container_entry.sh が持つ。
+DEPTH_MODES = ('off', 'on', 'avoid')
+# 終了コード 75 は「依頼ファイルの新しい値で起動し直す」の合図（§7.2）。
+DEPTH_RESTART_EXIT_CODE = 75
+# 画面へ送る点の上限と間隔（§7.3: 5 Hz まで・2000 点まで）。
+DEPTH_MAX_POINTS = 2000
+DEPTH_SEND_INTERVAL_S = 0.2
+# 点の変換に使う機体姿勢の保持（直近 2 秒分・守ること 4）。
+POSE_HISTORY_WINDOW_S = 2.0
+
+# LiDAR に写らない物（§7.3）。箱と同じく床下に用意して動かす。
+LOW_BOX_NAMES = tuple(f'sim_low_{i}' for i in range(1, 4))
+DESK_NAMES = tuple(f'sim_desk_{i}' for i in range(1, 3))
+_LOW_BOX_NAME_RE = re.compile(r'^sim_low_[1-3]$')
+_DESK_NAME_RE = re.compile(r'^sim_desk_[1-2]$')
+# 置くときのモデルの高さ（中心の z）。机は天板上面 0.70 になるよう原点で置く。
+LOW_BOX_PLACE_Z = 0.09
+DESK_PLACE_Z = 0.0
+# 机は機体の中心から 1.0 m 以内には置けない（§7.3）。
+DESK_ROBOT_MIN_DIST_M = 1.0
+# 床下へ退かす高さは箱と同じ。
+OBJECT_HIDDEN_Z = -5.0
 
 
 def is_finite_number(value):
@@ -148,7 +174,7 @@ def point_in_obstacle(x, y, primitives, radius_m=PERSON_RADIUS_M):
 
 
 def validate_point(msg, bounds, robot_xy, radius_m=PERSON_RADIUS_M,
-                   primitives=None):
+                   primitives=None, min_robot_dist_m=ROBOT_PLACE_MIN_DIST_M):
     """置く系の入力 {x, y} を確かめて (x, y) を返す。壊れていれば例外。"""
     if not isinstance(msg, dict):
         raise ValueError('入力が JSON オブジェクトではありません')
@@ -161,7 +187,7 @@ def validate_point(msg, bounds, robot_xy, radius_m=PERSON_RADIUS_M,
         raise ValueError('位置がシーンの範囲外です')
     if robot_xy is not None:
         dist = math.hypot(x - robot_xy[0], y - robot_xy[1])
-        if dist < ROBOT_PLACE_MIN_DIST_M + 1e-9:
+        if dist < float(min_robot_dist_m) + 1e-9:
             raise ValueError('機体のすぐ上には置けません')
     if primitives is not None and point_in_obstacle(x, y, primitives, radius_m):
         raise ValueError('障害物の中には置けません')
@@ -186,13 +212,128 @@ def is_box_name(value):
     return isinstance(value, str) and bool(_BOX_NAME_RE.match(value))
 
 
-def find_free_box(models):
-    """床下にある（まだ置かれていない）箱の名前を1つ返す。無ければ None。"""
-    for name in BOX_NAMES:
+def is_low_box_name(value):
+    return isinstance(value, str) and bool(_LOW_BOX_NAME_RE.match(value))
+
+
+def is_desk_name(value):
+    return isinstance(value, str) and bool(_DESK_NAME_RE.match(value))
+
+
+def is_removable_object_name(value):
+    """「物を消す」で消せる名前か（箱・低い箱・机）。"""
+    return is_box_name(value) or is_low_box_name(value) or is_desk_name(value)
+
+
+def _find_free_named(models, names):
+    """床下にある（まだ置かれていない）物の名前を1つ返す。無ければ None。"""
+    for name in names:
         pose = (models or {}).get(name)
         if pose is None or pose[2] <= -1.0:
             return name
     return None
+
+
+def find_free_box(models):
+    """床下にある（まだ置かれていない）箱の名前を1つ返す。無ければ None。"""
+    return _find_free_named(models, BOX_NAMES)
+
+
+def find_free_low_box(models):
+    """床下にある低い箱の名前を1つ返す。無ければ None。"""
+    return _find_free_named(models, LOW_BOX_NAMES)
+
+
+def find_free_desk(models):
+    """床下にある机の名前を1つ返す。無ければ None。"""
+    return _find_free_named(models, DESK_NAMES)
+
+
+# ── 深度カメラの選択（§7.1・§7.2）──────────────────────────────
+
+def is_depth_mode(value):
+    return isinstance(value, str) and value in DEPTH_MODES
+
+
+def normalize_depth_mode(value):
+    """起動時の値。3 つの値以外は 'off'（既定の動き）へ寄せる。"""
+    return value if is_depth_mode(value) else 'off'
+
+
+def resolve_depth_request(msg, current_mode, available):
+    """画面からの depth_mode の依頼を確かめる。
+
+    3 つの値以外・いまと同じ値・使えないとき（Xvfb の無い像）は捨てて
+    None を返す。受け付けるときは新しい値を返す。
+    """
+    if not isinstance(msg, dict):
+        return None
+    mode = msg.get('mode')
+    if not is_depth_mode(mode):
+        return None
+    if not available:
+        return None
+    current = normalize_depth_mode(current_mode)
+    if mode == current:
+        return None
+    return mode
+
+
+class PoseHistory:
+    """時刻付きの機体姿勢（直近 window 秒分）。
+
+    点群の変換は「点群の stamp の時刻に一番近い姿勢」を使う（いまの姿勢では
+    走行中にずれるため）。時刻の順序は受信順（sim 時刻は単調に進む前提）。
+    """
+
+    def __init__(self, window_s=POSE_HISTORY_WINDOW_S):
+        self._window_s = float(window_s)
+        self._stamps = []
+        self._poses = []
+
+    def add(self, t, pose):
+        if not is_finite_number(t):
+            return
+        stamp = float(t)
+        values = [float(v) for v in (pose or [])[:3]]
+        if len(values) < 3 or not all(math.isfinite(v) for v in values):
+            return
+        # 同じ時刻の重複は新しい姿勢で置く。
+        if self._stamps and stamp <= self._stamps[-1]:
+            index = bisect.bisect_left(self._stamps, stamp)
+            if index < len(self._stamps) and self._stamps[index] == stamp:
+                self._poses[index] = values
+                return
+            self._stamps.insert(index, stamp)
+            self._poses.insert(index, values)
+        else:
+            self._stamps.append(stamp)
+            self._poses.append(values)
+        # 直近 window 秒より古いものを落とす（いちばん新しい姿勢は残す）。
+        cutoff = self._stamps[-1] - self._window_s
+        drop = bisect.bisect_left(self._stamps, cutoff)
+        # cutoff とちょうどの姿勢は残すため、drop は cutoff 未満の数。
+        if drop:
+            del self._stamps[:drop]
+            del self._poses[:drop]
+
+    def pose_at(self, t):
+        """時刻 t に一番近い姿勢 [x, y, yaw]。履歴が空なら None。"""
+        if not self._stamps or not is_finite_number(t):
+            return None
+        stamp = float(t)
+        index = bisect.bisect_left(self._stamps, stamp)
+        candidates = []
+        if index < len(self._stamps):
+            candidates.append(index)
+        if index > 0:
+            candidates.append(index - 1)
+        best = min(candidates,
+                   key=lambda i: abs(self._stamps[i] - stamp))
+        return list(self._poses[best])
+
+    def __len__(self):
+        return len(self._stamps)
 
 
 class PersonMotion:
@@ -280,18 +421,23 @@ def build_pose_message(t, models, cmd, vel, person_hidden=False):
         pose = models.get(name) or [0.0, 0.0, 0.0, 0.0]
         return [float(pose[0]), float(pose[1]), float(pose[3])]
 
-    boxes = []
-    for name in BOX_NAMES:
-        pose = models.get(name)
-        if pose is not None and float(pose[2]) > -1.0:
-            boxes.append([name, float(pose[0]), float(pose[1])])
+    def placed(names):
+        out = []
+        for name in names:
+            pose = models.get(name)
+            if pose is not None and float(pose[2]) > -1.0:
+                out.append([name, float(pose[0]), float(pose[1])])
+        return out
+
     return {
         'type': 'pose',
         't': float(t),
         'robot': pose3('th_robot'),
         'person': pose3('inspector'),
         'person_hidden': bool(person_hidden),
-        'boxes': boxes,
+        'boxes': placed(BOX_NAMES),
+        'low_boxes': placed(LOW_BOX_NAMES),
+        'desks': placed(DESK_NAMES),
         'cmd': [float(cmd[0]), float(cmd[1])] if cmd else [0.0, 0.0],
         'vel': [float(vel[0]), float(vel[1])] if vel else [0.0, 0.0],
     }
@@ -327,15 +473,138 @@ def build_scan_message(scan, robot_pose):
     }
 
 
-def build_status_message(state, rtf):
-    """→画面 変化時＋1 Hz の status メッセージ。"""
+def build_status_message(state, rtf, depth_mode=None):
+    """→画面 変化時＋1 Hz の status メッセージ。
+
+    depth_mode を渡したときだけ載せる（画面の起動し直し判定が頼んだ値と
+    照らすため・§7.2）。渡さなければキーは付けない。
+    """
     state = state or {}
-    return {
+    msg = {
         'type': 'status',
         'mode': state.get('mode', ''),
         'state': state.get('state', ''),
         'estop': bool(state.get('estop_ui') or state.get('estop_hw')),
         'rtf': (float(rtf) if rtf is not None and math.isfinite(rtf) else None),
+    }
+    if depth_mode is not None:
+        msg['depth_mode'] = normalize_depth_mode(depth_mode)
+    return msg
+
+
+# ── 点群（PointCloud2）の読み取りとワールドへの変換（§7.3）─────
+# sensor_msgs/PointField の datatype（humble の定義どおり）。
+_POINT_DATATYPES = {
+    1: ('b', 1), 2: ('B', 1), 3: ('h', 2), 4: ('H', 2),
+    5: ('i', 4), 6: ('I', 4), 7: ('f', 4), 8: ('d', 8),
+}
+
+
+def read_pointcloud2(msg):
+    """PointCloud2 風の dict から (x, y, z) の点列を読む。壊れていれば空。
+
+    msg のキー: data（bytes）・point_step・fields（name/offset/datatype を
+    持つ dict の並び）・width・height・is_bigendian（省略可）。
+    point_step と各 field の offset を見て読む。有限でない点は捨てる。
+    """
+    if not isinstance(msg, dict):
+        return []
+    try:
+        data = msg.get('data') or b''
+        point_step = int(msg.get('point_step') or 0)
+    except (TypeError, ValueError):
+        return []
+    if point_step <= 0 or not isinstance(data, (bytes, bytearray)):
+        return []
+    fields = {}
+    for field in msg.get('fields') or []:
+        if not isinstance(field, dict):
+            continue
+        name = field.get('name')
+        try:
+            offset = int(field.get('offset', -1))
+            datatype = int(field.get('datatype', 0))
+        except (TypeError, ValueError):
+            continue
+        if name in ('x', 'y', 'z') and datatype in _POINT_DATATYPES:
+            fields[name] = (offset, datatype)
+    if not all(axis in fields for axis in ('x', 'y', 'z')):
+        return []
+    # 1 点の途中で切れた data は、全部読める点だけを読む。
+    available = len(data) // point_step
+    try:
+        declared = int(msg.get('width') or 0) * int(msg.get('height') or 0)
+    except (TypeError, ValueError):
+        declared = 0
+    count = available if declared <= 0 else min(available, declared)
+    endian = '>' if msg.get('is_bigendian') else '<'
+    readers = {}
+    for axis, (offset, datatype) in fields.items():
+        fmt_char, size = _POINT_DATATYPES[datatype]
+        if offset < 0 or offset + size > point_step:
+            return []
+        readers[axis] = (offset, f'{endian}{fmt_char}')
+    points = []
+    for index in range(count):
+        base = index * point_step
+        point = []
+        for axis in ('x', 'y', 'z'):
+            offset, fmt = readers[axis]
+            try:
+                value = struct.unpack_from(fmt, data, base + offset)[0]
+            except struct.error:
+                return points
+            point.append(float(value))
+        if all(math.isfinite(v) for v in point):
+            points.append(point)
+    return points
+
+
+def depth_points_to_world(points, robot_pose):
+    """機体の座標の点を、姿勢 [x, y, yaw] の時刻の部屋の座標へ直す。
+
+    z は床基準（base_footprint）のまま（姿勢は水平位置だけを持つ）。
+    """
+    if robot_pose is None:
+        return []
+    rx, ry, yaw = float(robot_pose[0]), float(robot_pose[1]), float(robot_pose[2])
+    cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+    out = []
+    for point in points or []:
+        try:
+            x, y, z = float(point[0]), float(point[1]), float(point[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+            continue
+        out.append([rx + x * cos_yaw - y * sin_yaw,
+                    ry + x * sin_yaw + y * cos_yaw, z])
+    return out
+
+
+def should_send_depth(last_sent_t, now_t, interval_s=DEPTH_SEND_INTERVAL_S):
+    """前回の深度送信から間隔が空いたか。初回と壊れた時刻は送ってよいとする。"""
+    if last_sent_t is None:
+        return True
+    if not (is_finite_number(last_sent_t) and is_finite_number(now_t)):
+        return True
+    return float(now_t) - float(last_sent_t) >= float(interval_s)
+
+
+def build_depth_message(t, world_points):
+    """→画面 5 Hz の depth メッセージ。点が 0 個でも送る（消えたことが分かる）。"""
+    points = []
+    for point in (world_points or [])[:DEPTH_MAX_POINTS]:
+        try:
+            values = [float(point[0]), float(point[1]), float(point[2])]
+        except (TypeError, ValueError, IndexError):
+            continue
+        if all(math.isfinite(v) for v in values):
+            points.append(values)
+    return {
+        'type': 'depth',
+        't': float(t) if is_finite_number(t) else 0.0,
+        'p': points,
     }
 
 

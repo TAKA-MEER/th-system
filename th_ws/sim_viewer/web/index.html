@@ -21,6 +21,7 @@
   <span id="statusCmd" class="status">指令: -</span>
   <span id="statusVel" class="status">実際: -</span>
   <span id="statusRtf" class="status unknown">RTF: -</span>
+  <span id="statusDepth" class="status" hidden>カメラ: -</span>
   <a id="webuiLink" class="status link" href="#" target="_blank" rel="noopener">WebUI を別タブで開く</a>
   <span class="report">
     <button type="button" id="reportBug" title="GitHub の報告フォームを開く。いまの状況は自動で入る">バグ報告</button>
@@ -42,21 +43,33 @@
         <button type="button" data-tool="person_goto" class="seg role-click">人を歩かせる</button>
         <button type="button" data-tool="person_place" class="seg role-click">人を置く</button>
         <button type="button" data-tool="box_put" class="seg role-click">箱を置く</button>
-        <button type="button" data-tool="box_remove" class="seg role-click">箱を消す</button>
+        <button type="button" data-tool="low_box_put" class="seg role-click">低い箱を置く</button>
+        <button type="button" data-tool="desk_put" class="seg role-click">机を置く</button>
+        <button type="button" data-tool="box_remove" class="seg role-click">物を消す</button>
       </div>
       <div class="group" role="group" aria-label="一度押すだけの操作">
         <span class="group-label">一度押す:</span>
         <button type="button" id="hidePerson" class="seg role-once">人を消す</button>
-        <button type="button" id="clearBoxes" class="seg role-once">箱を全部消す</button>
+        <button type="button" id="clearBoxes" class="seg role-once">物を全部消す</button>
         <button type="button" id="resetOrbit" class="seg role-once">機体に戻す</button>
       </div>
       <div class="group" role="group" aria-label="表示の切り替え">
         <label class="check role-display"><input type="checkbox" id="showScan"> LiDAR の点</label>
+        <label class="check role-display" id="depthPointsLabel" hidden><input type="checkbox" id="showDepth" checked> カメラの点</label>
+      </div>
+      <div class="group" role="group" aria-label="深度カメラの選択">
+        <span class="group-label" id="depthModeLabel">カメラ:</span>
+        <select id="depthModeSelect" class="seg role-camera" aria-labelledby="depthModeLabel">
+          <option value="off">なし</option>
+          <option value="on">付ける</option>
+          <option value="avoid">付けて避ける</option>
+        </select>
       </div>
     </div>
     <div class="canvasWrap" id="canvasWrap">
       <div id="scene"></div>
       <div id="staleBanner" class="banner" hidden>映像が止まっています</div>
+      <div id="restartBanner" class="banner restart" role="status" hidden>深度カメラの切り替えで起動し直しています。機体・人・物は最初の位置に戻ります（保存した地図と経路は残ります）。しばらくお待ちください…</div>
       <div id="noticeBanner" class="notice" role="status" aria-live="polite" hidden></div>
     </div>
   </section>

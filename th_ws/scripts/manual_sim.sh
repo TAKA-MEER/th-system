@@ -3,6 +3,7 @@
 #
 #   th_ws/scripts/manual_sim.sh [--scene DIR] [--lan] [--image NAME]
 #                               [--no-webui-build] [--dry-run] [--open]
+#                               [--depth-camera off|on|avoid]
 #
 # --scene DIR は world.world と scene.json（robot.pose = [x, y, yaw]）と
 # 任意の scene.glb を持つフォルダ。--scene default で panel_room を強制する。
@@ -11,6 +12,8 @@
 # コンテナ th_manual_sim（ROS_DOMAIN_ID=81）の中で launch とビューアを
 # 起こす。詳しい使い方は docs/simulation.md「人が操作するシミュレーション」。
 # --open は画面の準備ができた行（開く:）を見てブラウザを 1 回だけ開く。
+# --depth-camera は最初から付ける深度カメラの選択（off/on/avoid・§7.1）。
+# 画面からも後で切り替えられる（起動し直しになる）。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 TH_WS_DIR="$(dirname "$SCRIPT_DIR")"
@@ -24,11 +27,12 @@ DRY_RUN=0
 OPEN=0
 RESET_DATA=0
 WEBUI_DOCKER=0
+DEPTH_MODE="off"
 ORIGINAL_ARGS=("$@")
 
 usage() {
     cat <<'EOF'
-使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open] [--reset-data] [--webui-docker]
+使い方: manual_sim.sh [--scene DIR] [--lan] [--image NAME] [--no-webui-build] [--dry-run] [--open] [--reset-data] [--webui-docker] [--depth-camera off|on|avoid]
 
   --scene DIR        シーンのフォルダ（world.world / scene.json / 任意で scene.glb）
                      default で既定の panel_room を強制する
@@ -39,6 +43,7 @@ usage() {
   --open             画面の準備ができたらブラウザを 1 回だけ開く
   --reset-data       起動の前にデータのボリューム th_manual_sim_data を消す
   --webui-docker     WebUI の dist を node のコンテナで作る
+  --depth-camera VAL 最初から付ける深度カメラ（off/on/avoid。既定 off）
 EOF
 }
 
@@ -60,12 +65,22 @@ while [ $# -gt 0 ]; do
         --open) OPEN=1; shift ;;
         --reset-data) RESET_DATA=1; shift ;;
         --webui-docker) WEBUI_DOCKER=1; shift ;;
+        --depth-camera)
+            [ $# -ge 2 ] || { err "--depth-camera の値がありません"; exit 2; }
+            DEPTH_MODE="$2"; shift 2 ;;
+        --depth-camera=*) DEPTH_MODE="${1#--depth-camera=}"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "知らない引数です: $1"; usage >&2; exit 2 ;;
     esac
 done
 
 [ -n "$IMAGE" ] || { err "--image が空です"; exit 2; }
+case "$DEPTH_MODE" in
+    off|on|avoid) ;;
+    *) err "--depth-camera の値が不正です（off/on/avoid のいずれか）: $DEPTH_MODE"; exit 2 ;;
+esac
+# 深度カメラが使えるか（Xvfb のある像か・§7.4）。実走のときに確かめて決める。
+DEPTH_AVAILABLE=1
 
 # ── シーンの解決 ───────────────────────────────────────────────
 STAGING_DIR=""
@@ -414,6 +429,45 @@ elif ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
         || { err "像のビルドが失敗しました"; exit 1; }
 fi
 
+# ── データの初期化（--reset-data）──────────────────────────────
+# WebUI と像の用意が済んだ後、コンテナを起動する直前に、名前付き
+# ボリューム th_manual_sim_data を消す（地図・経路・配電盤の登録が
+# 初期状態に戻る）。th_manual_sim_ws は消さない。ボリュームが無ければ
+# 何もしない。
+if [ "$RESET_DATA" -eq 1 ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "+ docker volume rm th_manual_sim_data  # データのボリュームを消す"
+    elif docker volume inspect th_manual_sim_data >/dev/null 2>&1; then
+        docker volume rm th_manual_sim_data >/dev/null \
+            || { err "データのボリューム th_manual_sim_data を消せません（使っているコンテナが無いか確認してください）"; exit 1; }
+        echo "データのボリューム th_manual_sim_data を消しました"
+    fi
+fi
+
+# ── 前のイメージへの Xvfb の補い（§7.4）────────────────────────
+# 2026-12-25 より前に作った像には Xvfb が無く、深度カメラの描画ができない。
+# 起動前に確かめ、無ければその像の上に xvfb・xauth だけを足す（全部は
+# 作り直さない）。入れられなければカメラなしで起動し、画面の切り替えは
+# 使えない（理由を出す）。--dry-run では像を確認せず、使える前提で表示する。
+if [ "$DRY_RUN" -eq 0 ]; then
+    if docker run --rm --entrypoint sh "$IMAGE" \
+            -c 'command -v Xvfb >/dev/null 2>&1' >/dev/null 2>&1; then
+        DEPTH_AVAILABLE=1
+    else
+        echo "像 $IMAGE に Xvfb が無いため、xvfb・xauth だけを足します…"
+        XVFB_IMAGE="${IMAGE}-xvfb"
+        if printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends xvfb xauth && rm -rf /var/lib/apt/lists/*\n' "$IMAGE" \
+                | docker build --network host -t "$XVFB_IMAGE" - >/dev/null 2>&1; then
+            IMAGE="$XVFB_IMAGE"
+            DEPTH_AVAILABLE=1
+        else
+            echo "注意: Xvfb を入れられなかったため深度カメラなしで起動します（画面のカメラの選択は使えません）" >&2
+            DEPTH_AVAILABLE=0
+            DEPTH_MODE="off"
+        fi
+    fi
+fi
+
 # ── コンテナの起動 ─────────────────────────────────────────────
 # 値の無い -e（COMMIT・LOG_NAME）は、ログを作ったあとに export した値が渡る。
 # ネットワークは既定のブリッジでポートだけ公開する（--network host と
@@ -437,6 +491,8 @@ DOCKER_RUN=(
     -e "MANUAL_SIM_ROBOT_Y=$ROBOT_Y"
     -e "MANUAL_SIM_ROBOT_YAW=$ROBOT_YAW"
     -e "MANUAL_SIM_DEFAULT_SCENE=$DEFAULT_SCENE"
+    -e "MANUAL_SIM_DEPTH_MODE=$DEPTH_MODE"
+    -e "MANUAL_SIM_DEPTH_AVAILABLE=$DEPTH_AVAILABLE"
     -e MANUAL_SIM_COMMIT
     -e MANUAL_SIM_LOG_NAME
     -v "$TH_WS_DIR/src:/manual_src/src:ro"
@@ -449,21 +505,6 @@ DOCKER_RUN=(
     "$IMAGE"
     bash /manual_src/sim_viewer/container_entry.sh
 )
-
-# ── データの初期化（--reset-data）──────────────────────────────
-# WebUI と像の用意が済んだ後、コンテナを起動する直前に、名前付き
-# ボリューム th_manual_sim_data を消す（地図・経路・配電盤の登録が
-# 初期状態に戻る）。th_manual_sim_ws は消さない。ボリュームが無ければ
-# 何もしない。
-if [ "$RESET_DATA" -eq 1 ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "+ docker volume rm th_manual_sim_data  # データのボリュームを消す"
-    elif docker volume inspect th_manual_sim_data >/dev/null 2>&1; then
-        docker volume rm th_manual_sim_data >/dev/null \
-            || { err "データのボリューム th_manual_sim_data を消せません（使っているコンテナが無いか確認してください）"; exit 1; }
-        echo "データのボリューム th_manual_sim_data を消しました"
-    fi
-fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
     print_cmd "${DOCKER_RUN[@]}"

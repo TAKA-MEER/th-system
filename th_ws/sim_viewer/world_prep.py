@@ -9,6 +9,9 @@
     初期位置（--person、無ければ空いた所）だけを pose へ反映する。
   - 置いておく箱 `sim_box_1`〜`sim_box_6`（0.3×0.3×0.6・static）を
     床下（z = -5）に足す（既にある名前は足さない）。
+  - LiDAR に写らない物として、低い箱 `sim_low_1`〜`3`（0.4×0.4×0.18）と
+    机 `sim_desk_1`〜`2`（天板 1.0×0.6・上面 0.70・厚さ 0.04、脚 4 本
+    0.05 角・`static`）も床下に足す（§7.3・既にある名前は足さない）。
   - 当たり判定の形（箱・円柱）を位置・向き・色つきで `primitives.json` へ。
   - 人の遮蔽の線分を `occlusion.json` へ（高さ 1.0 m 以上の箱の対角線 2 本）。
 
@@ -32,6 +35,21 @@ SIM_BOX_PREFIX = 'sim_box_'
 SIM_BOX_COUNT = 6
 SIM_BOX_SIZE = (0.3, 0.3, 0.6)
 SIM_BOX_UNDERGROUND_Z = -5.0
+# 低い箱（LiDAR の面より下・§7.3）。
+SIM_LOW_BOX_PREFIX = 'sim_low_'
+SIM_LOW_BOX_COUNT = 3
+SIM_LOW_BOX_SIZE = (0.4, 0.4, 0.18)
+# 机（天板・脚。§7.3）。天板上面が 0.70 m・厚さ 0.04・脚は天板の下端まで。
+SIM_DESK_PREFIX = 'sim_desk_'
+SIM_DESK_COUNT = 2
+SIM_DESK_TOP_SIZE = (1.0, 0.6, 0.04)
+SIM_DESK_TOP_Z = 0.68
+SIM_DESK_LEG_SIZE = 0.05
+SIM_DESK_LEG_Z = 0.33
+SIM_DESK_LEG_OFFSETS = ((0.475, 0.275), (0.475, -0.275),
+                        (-0.475, 0.275), (-0.475, -0.275))
+# 画面側で動かす物は primitives.json（静的な描画）には載せない。
+SIM_OBJECT_PREFIXES = (SIM_BOX_PREFIX, SIM_LOW_BOX_PREFIX, SIM_DESK_PREFIX)
 PERSON_RADIUS_M = 0.25
 # 人の初期位置を「空いた所」に置くときの余裕（人の半径に重ねる分）。
 PERSON_SEARCH_MARGIN_M = 0.05
@@ -167,7 +185,8 @@ def extract_primitives(world):
 
     def walk_model(model, parent_pose):
         name = model.get('name', '')
-        if name in SKIP_PRIMITIVE_MODELS or name.startswith(SIM_BOX_PREFIX):
+        if (name in SKIP_PRIMITIVE_MODELS
+                or name.startswith(SIM_OBJECT_PREFIXES)):
             return
         model_pose = pose_of(model, parent_pose)
         for child in model:
@@ -374,6 +393,17 @@ def ensure_inspector(world, person_xy):
     _material(visual, (0.95, 0.75, 0.55, 1.0))
 
 
+def _box_link(model, link_name, pose_text, size, color):
+    link = _sub(model, 'link', attrib={'name': link_name})
+    _sub(link, 'pose', pose_text)
+    collision = _sub(link, 'collision', attrib={'name': 'col'})
+    _box_geometry(collision, size)
+    visual = _sub(link, 'visual', attrib={'name': 'vis'})
+    _box_geometry(visual, size)
+    _material(visual, color)
+    return link
+
+
 def ensure_sim_boxes(world):
     existing = {elem.get('name') for elem in world.findall('model')}
     for index in range(1, SIM_BOX_COUNT + 1):
@@ -384,12 +414,48 @@ def ensure_sim_boxes(world):
         model = _sub(world, 'model', attrib={'name': name})
         _sub(model, 'static', 'true')
         _sub(model, 'pose', f'{x} 0 {SIM_BOX_UNDERGROUND_Z} 0 0 0')
-        link = _sub(model, 'link', attrib={'name': 'link'})
-        collision = _sub(link, 'collision', attrib={'name': 'col'})
-        _box_geometry(collision, SIM_BOX_SIZE)
-        visual = _sub(link, 'visual', attrib={'name': 'vis'})
-        _box_geometry(visual, SIM_BOX_SIZE)
-        _material(visual, (0.2, 0.45, 0.85, 1.0))
+        _box_link(model, 'link', '0 0 0 0 0 0', SIM_BOX_SIZE,
+                  (0.2, 0.45, 0.85, 1.0))
+
+
+def ensure_sim_low_boxes(world):
+    """低い箱 sim_low_1〜3（0.4×0.4×0.18・static）を床下に足す。"""
+    existing = {elem.get('name') for elem in world.findall('model')}
+    for index in range(1, SIM_LOW_BOX_COUNT + 1):
+        name = f'{SIM_LOW_BOX_PREFIX}{index}'
+        if name in existing:
+            continue
+        x = -4.5 + index * 1.0
+        model = _sub(world, 'model', attrib={'name': name})
+        _sub(model, 'static', 'true')
+        _sub(model, 'pose', f'{x} 0 {SIM_BOX_UNDERGROUND_Z} 0 0 0')
+        _box_link(model, 'link', '0 0 0 0 0 0', SIM_LOW_BOX_SIZE,
+                  (0.85, 0.55, 0.15, 1.0))
+
+
+def ensure_sim_desks(world):
+    """机 sim_desk_1〜2（天板と脚 4 本・static）を床下に足す。
+
+    モデルの原点を床とし、天板上面は 0.70 m・厚さ 0.04（中心 z 0.68）。
+    脚は天板の下端（0.66 m）までで、原点から ±0.475 / ±0.275 の位置。
+    """
+    existing = {elem.get('name') for elem in world.findall('model')}
+    for index in range(1, SIM_DESK_COUNT + 1):
+        name = f'{SIM_DESK_PREFIX}{index}'
+        if name in existing:
+            continue
+        x = -3.5 + index * 2.0
+        model = _sub(world, 'model', attrib={'name': name})
+        _sub(model, 'static', 'true')
+        _sub(model, 'pose', f'{x} 0 {SIM_BOX_UNDERGROUND_Z} 0 0 0')
+        _box_link(model, 'top', f'0 0 {SIM_DESK_TOP_Z} 0 0 0',
+                  SIM_DESK_TOP_SIZE, (0.45, 0.3, 0.15, 1.0))
+        leg_size = (SIM_DESK_LEG_SIZE, SIM_DESK_LEG_SIZE,
+                    SIM_DESK_TOP_Z - SIM_DESK_TOP_SIZE[2] / 2.0)
+        for leg_index, (lx, ly) in enumerate(SIM_DESK_LEG_OFFSETS, 1):
+            _box_link(model, f'leg_{leg_index}',
+                      f'{lx} {ly} {SIM_DESK_LEG_Z} 0 0 0', leg_size,
+                      (0.3, 0.3, 0.3, 1.0))
 
 
 # ── 入口 ───────────────────────────────────────────────────────
@@ -408,6 +474,8 @@ def prepare_world(world_path, out_dir, person=None):
     ensure_gazebo_ros_state(world)
     ensure_inspector(world, person_xy)
     ensure_sim_boxes(world)
+    ensure_sim_low_boxes(world)
+    ensure_sim_desks(world)
 
     os.makedirs(out_dir, exist_ok=True)
     ET.indent(tree, space='  ')
