@@ -412,6 +412,11 @@ for (const [how, leave] of Object.entries(LEAVE)) {
   test(`寄せるのは始めの一度だけで、終わったら元の見え方に戻る（${how}）`, async ({ page }) => {
     await openWorld(page, 'S20', { world: { people: THREE, selected: 'a' } })
     await page.waitForTimeout(150)
+    // 全体表示は寄せた見え方と同じになりうるので、拡大してから始める
+    const m = await center(at(page, 's20-map'))
+    await page.mouse.move(m.x, m.y)
+    for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -100)
+    await page.waitForTimeout(150)
     const before = await view(page)
     await at(page, 's20-method-person').click()
     await page.waitForTimeout(150)
