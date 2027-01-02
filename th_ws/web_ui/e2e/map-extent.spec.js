@@ -35,8 +35,7 @@ const pin = (id, x, y, kind = 'PANEL') => ({
 })
 const PINS = [pin('home', 5, 5, 'HOME'), pin('a', 5, 15), pin('b', 25, 15), pin('c', 25, 5)]
 const PATH = [{ x: 5, y: 5 }, { x: 5, y: 15 }, { x: 25, y: 15 }, { x: 25, y: 5 }]
-// 使う所は x=5..25・y=5..15。余白 4 m を壁の内側の 3..27・3..17 で切る → 24 m × 14 m
-const EXTENT = { w: 24, h: 14 }
+// 使う所は x=5..25・y=5..15。余白 4 m を壁の内側で切った 3..27・3..17（＝部屋）が出す範囲
 const NO_TARGETS = { candidates: [], selected_index: -1, confidence: 0, is_lost: false, lost_reason: '' }
 const SESSION = (id) => ({ slot: 'VENUE', session_id: 'venue', mode: 'LOCALIZING', dirty: false, instance_id: id, view_rotation_deg: 0 })
 const SIZES = { 横長: { width: 1280, height: 720 }, 縦長: { width: 960, height: 1280 } }
@@ -132,38 +131,31 @@ async function expectNoOverlap(page, s) {
 for (const s of ['S13', 'S14', 'S20', 'S21']) {
   for (const size of Object.keys(SIZES)) {
     for (const font of ['normal', 'xlarge']) {
-      test(`${s} ${size} 文字=${font}: 使う所を枠いっぱいに出し、重ならない`, async ({ page }) => {
+      test(`${s} ${size} 文字=${font}: 使う所を中央に大きく出し、重ならない`, async ({ page }) => {
         await page.setViewportSize(SIZES[size])
         await page.addInitScript((f) => window.localStorage.setItem('th.fontScale', f), font)
         await openScreen(page, s)
         const raster = await settled(page, s)
         const f = await frameOf(page, s)
         for (const p of [...PATH, POSE]) expect(inside(f, screenOf(raster, p), 12), JSON.stringify(p)).toBe(true)
-        const use = Math.max((EXTENT.w * pxPerM(raster)) / f.w, (EXTENT.h * pxPerM(raster)) / f.h)
-        expect(use).toBeLessThan(1.02)
-        if (s !== 'S20') {
-          // 24 m × 14 m が枠の縦か横のどちらかをいっぱいに使う
-          expect(use).toBeGreaterThan(0.97)
-        } else {
-          // 試験準備は、出す範囲（部屋）を中央に置き、ボタンの下に入れない（#94）
-          const k = await page.locator('[data-map-bar]').evaluate((el) => el.getBoundingClientRect().height / el.offsetHeight)
-          const buttons = await Promise.all(['.mapctl', '.mapTools', '[data-map-bar]'].map((q) => rectOf(page.locator(q).first())))
-          const mid = { x: f.x + f.w / 2, y: f.y + f.h / 2 }
-          const c = screenOf(raster, { x: 15, y: 10 })
-          expect(Math.hypot(c.x - mid.x, c.y - mid.y)).toBeLessThan(3)
-          // z 倍に広げたときに、部屋か印（名前の分を含む）がボタンか枠に当たるか
-          const blocked = (z) => {
-            const at = (p) => { const q = screenOf(raster, p); return { x: mid.x + (q.x - mid.x) * z, y: mid.y + (q.y - mid.y) * z } }
-            const a = at({ x: 3, y: 17 }), b = at({ x: 27, y: 3 })
-            const boxes = [{ x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }, ...PINS.map((p) => {
-              const q = at(p.pose.position)
-              return { x: q.x - 44 * k, y: q.y - 24 * k, w: 88 * k, h: 60 * k }
-            })]
-            return boxes.some((r) => buttons.some((o) => hit(r, o)) || !inside(f, r, -2) || !inside(f, { x: r.x + r.w, y: r.y + r.h }, -2))
-          }
-          expect(blocked(0.99)).toBe(false)
-          expect(blocked(1.04), '無駄に縮めない').toBe(true)
+        // 出す範囲（部屋）を中央に置き、ボタンの下に入れない（#94）
+        const k = await page.locator('[data-map-bar]').evaluate((el) => el.getBoundingClientRect().height / el.offsetHeight)
+        const buttons = await Promise.all((await page.locator('.mapctl, .mapTools, [data-map-bar]').all()).map(rectOf))
+        const mid = { x: f.x + f.w / 2, y: f.y + f.h / 2 }
+        const c = screenOf(raster, { x: 15, y: 10 })
+        expect(Math.hypot(c.x - mid.x, c.y - mid.y)).toBeLessThan(3)
+        // z 倍に広げたときに、部屋か印（名前の分を含む）がボタンか枠に当たるか
+        const blocked = (z) => {
+          const at = (p) => { const q = screenOf(raster, p); return { x: mid.x + (q.x - mid.x) * z, y: mid.y + (q.y - mid.y) * z } }
+          const a = at({ x: 3, y: 17 }), b = at({ x: 27, y: 3 })
+          const boxes = [{ x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }, ...(s === 'S20' || s === 'S21' ? PINS.map((p) => p.pose.position) : [PATH[0], PATH.at(-1)]).map((p) => {
+            const q = at(p)
+            return { x: q.x - 44 * k, y: q.y - 24 * k, w: 88 * k, h: 60 * k }
+          })]
+          return boxes.some((r) => buttons.some((o) => hit(r, o)) || !inside(f, r, -2) || !inside(f, { x: r.x + r.w, y: r.y + r.h }, -2))
         }
+        expect(blocked(0.99)).toBe(false)
+        expect(blocked(1.04), '無駄に縮めない').toBe(true)
         // 枠の両脇・上下を余らせない（SVG の viewBox が枠と同じ縦横比）
         const vb = await t(page, s, 'map').getAttribute('viewBox')
         const [, , vw, vh] = vb.split(' ').map(Number)

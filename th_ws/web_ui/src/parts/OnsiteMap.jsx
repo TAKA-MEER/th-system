@@ -26,7 +26,7 @@
 // 両方無ければ何も描かない。
 //
 // 「全体表示」（D129）: 地図データの全部ではなく、機体を使う所（ピン・機体・親が渡す
-// extentPoints・試験準備は走った所）を枠いっぱいに出す。範囲の計算は mapExtent.js。
+// extentPoints・試験準備は走った所）を、ボタンに隠れない大きさで中央に出す。範囲の計算は mapExtent.js。
 // 走っている間は見え方を変えず、使う所が枠の外へ出そうなときだけ広げる。
 // 指で動かしたあとは広げない。「機体を追う」は D128 の寄せ方（jogFollowView）を使う。
 //
@@ -204,8 +204,6 @@ export default function OnsiteMap({
   fitKey = '',
   // 試験準備だけ: 機体が走った所も使う所にする。値は会場地図の識別子。
   trailId = null,
-  // 試験準備だけ: 「全体表示」で、出す範囲を地図に重ねたボタンの下に入れない（#94）。
-  clearButtons = false,
   // 仮のピンを置く所でないときに、地図の何も無い所を短く押した（#93）。
   onShortTap = null,
 }) {
@@ -430,7 +428,7 @@ export default function OnsiteMap({
   // 「全体表示」には仮のピンも入れる（置いた・動かしただけでは合わせ直さない）
   const fitPoints = place?.pin ? [...usePoints, { x: place.pin.x, y: place.pin.y }] : usePoints
   const fit = () => fitCamera({
-    mapData, points: fitPoints, robot, rotDeg, frame, k: displayK, marks, clearRange: clearButtons,
+    mapData, points: fitPoints, robot, rotDeg, frame, k: displayK, marks,
     avoid: avoid.map(([x, y, w, h]) => ({ x: x * vbW, y: y * vbH, w: w * vbW, h: h * vbH })),
   })
   // 合わせ直すきっかけ。走っているだけでは変わらないものだけを並べる。
