@@ -41,7 +41,7 @@ from rclpy.qos import (  # noqa: E402
 from gazebo_msgs.msg import ModelStates  # noqa: E402
 from gazebo_msgs.srv import SetEntityState  # noqa: E402
 from geometry_msgs.msg import Twist  # noqa: E402
-from sensor_msgs.msg import LaserScan  # noqa: E402
+from sensor_msgs.msg import LaserScan, PointCloud2  # noqa: E402
 from th_system_msgs.msg import SystemState  # noqa: E402
 from websockets.asyncio.server import serve as ws_serve  # noqa: E402
 
@@ -188,6 +188,10 @@ def viewer_config(args, primitives):
         'commit': args.commit,
         'log': args.log_name,
         'default_scene': bool(args.default_scene),
+        # 深度カメラの選択（画面のカメラの札と起動し直しの判定に使う・§7）。
+        'depth_mode': core.normalize_depth_mode(
+            getattr(args, 'depth_mode', 'off')),
+        'depth_available': bool(getattr(args, 'depth_available', True)),
     }
 
 
@@ -235,7 +239,7 @@ class ClientSession:
     """相手ごとの送信者。種類別（pose/scan/status）に最新 1 件だけ持ち、
     送信タスクは 1 本。溜めず、失敗・時間切れなら接続を閉じる。"""
 
-    _ORDER = ('pose', 'scan', 'status', 'notice')
+    _ORDER = ('pose', 'scan', 'status', 'notice', 'depth')
 
     def __init__(self, websocket, send_timeout_s=0.5):
         self.websocket = websocket
@@ -286,12 +290,19 @@ class ClientSession:
 class SimViewNode(Node):
     """ROS の購読と、ビューアへの配信・操作の配線だけを持つ。"""
 
-    def __init__(self, scene_dir, lan=False):
+    def __init__(self, scene_dir, lan=False, depth_mode='off',
+                 depth_request_file='', depth_available=True,
+                 restart_event=None):
         super().__init__('sim_view_server')
         # use_sim_time は Node が自分で宣言済みのため、ここでは宣言しない
         # （二重宣言で ParameterAlreadyDeclaredException になる）。
         self._scene_dir = scene_dir
         self._lan = lan
+        self._depth_mode = core.normalize_depth_mode(depth_mode)
+        self._depth_request_file = depth_request_file or ''
+        self._depth_available = bool(depth_available)
+        self._restart_event = restart_event
+        self.depth_restart_requested = False
         self._primitives = _load_primitives(scene_dir)
         self._bounds = core.bounds_from_primitives(self._primitives)
 
@@ -313,6 +324,10 @@ class SimViewNode(Node):
         self._latest_pose = None     # 接続した直後に配る最新 pose
         self._last_pose_t = None     # 最後に配信した sim 時刻
         self._status_key = None      # 最後に配信した状態の要約
+        # 深度点群の変換に使う直近 2 秒分の機体姿勢（撮った時刻の姿勢を使う）。
+        self._pose_history = core.PoseHistory()
+        self._depth_latest = None    # (stamp, ワールド点) 最新の変換結果
+        self._depth_sent_t = None    # 最後に画面へ送った sim 時刻
         self._incoming = queue.Queue()
         self._http_ready = False
         self._ready_printed = False
@@ -332,11 +347,16 @@ class SimViewNode(Node):
             history=QoSHistoryPolicy.KEEP_LAST)
         self.create_subscription(
             SystemState, '/system/state', self._on_state, state_qos)
+        # カメラの障害物の点（カメラが無いときは誰も出さないので何も起きない）。
+        self.create_subscription(
+            PointCloud2, '/depth_camera/obstacles', self._on_depth,
+            qos_profile_sensor_data)
         self._set_entity_cli = self.create_client(
             SetEntityState, '/gazebo/set_entity_state')
 
         # pose は _on_models の受信駆動で配信する（ポーリングはしない）。
         self.create_timer(0.1, self._scan_timer)     # 10 Hz
+        self.create_timer(0.2, self._depth_timer)    # 深度の点は 5 Hz まで
         self.create_timer(0.05, self._person_timer)  # 操作の処理と歩行
         self.create_timer(1.0, self._status_timer)   # 変化時＋1 Hz
 
@@ -366,7 +386,8 @@ class SimViewNode(Node):
     def _status_message(self):
         with self._lock:
             state = dict(self._state)
-        return core.build_status_message(state, self._rtf.value)
+        return core.build_status_message(
+            state, self._rtf.value, depth_mode=self._depth_mode)
 
     def broadcast(self, message):
         if self._loop is None or not self._sessions:
@@ -414,6 +435,8 @@ class SimViewNode(Node):
             person_hidden = self._person_hidden
         robot = models['th_robot']
         robot_pose = [robot[0], robot[1], robot[3]]
+        with self._lock:
+            self._pose_history.add(float(t), robot_pose)
         if self._prev_robot is not None and self._prev_robot_t is not None:
             dt = t - self._prev_robot_t
             if 0.0 < dt <= 1.0:
@@ -443,6 +466,42 @@ class SimViewNode(Node):
         with self._lock:
             self._scan = scan
             self._scan_serial += 1
+
+    def _on_depth(self, msg):
+        stamp = msg.header.stamp
+        t = stamp.sec + stamp.nanosec * 1e-9
+        cloud = {
+            'data': bytes(msg.data or b''),
+            'point_step': msg.point_step,
+            'width': msg.width,
+            'height': msg.height,
+            'is_bigendian': bool(msg.is_bigendian),
+            'fields': [
+                {'name': field.name, 'offset': field.offset,
+                 'datatype': field.datatype, 'count': field.count}
+                for field in (msg.fields or [])
+            ],
+        }
+        points = core.read_pointcloud2(cloud)
+        with self._lock:
+            # 撮った時刻の姿勢で直す（走行中にいまの姿勢ではずれる・守ること 4）。
+            robot_pose = self._pose_history.pose_at(t)
+            self._depth_latest = (
+                t, core.depth_points_to_world(points, robot_pose))
+
+    def _depth_timer(self):
+        with self._lock:
+            latest = self._depth_latest
+            now_t = self._sim_t
+            if latest is None:
+                return
+            if not core.should_send_depth(self._depth_sent_t, now_t):
+                return
+            self._depth_sent_t = now_t
+            # 同じ点を送り直さない（途絶えたことが画面で分かるように）。
+            self._depth_latest = None
+        stamp, points = latest
+        self.broadcast(core.build_depth_message(stamp, points))
 
     def _on_cmd(self, msg):
         with self._lock:
@@ -560,26 +619,71 @@ class SimViewNode(Node):
                 self._person.set_pose([x, y, self._person.pose[2]])
                 self._set_entity('inspector', x, y, base_z,
                                  self._person.pose[2])
-            elif mtype == 'box_put':
+            elif mtype in ('box_put', 'low_box_put', 'desk_put'):
                 with self._lock:
                     robot = self._models.get('th_robot')
                     robot_xy = [robot[0], robot[1]] if robot else None
                     models = dict(self._models)
-                x, y = core.validate_point(
-                    message, self._bounds, robot_xy,
-                    primitives=self._primitives)
-                name = core.find_free_box(models)
+                if mtype == 'desk_put':
+                    # 机は機体の中心から 1.0 m 以内には置けない（§7.3）。
+                    x, y = core.validate_point(
+                        message, self._bounds, robot_xy,
+                        primitives=self._primitives,
+                        min_robot_dist_m=core.DESK_ROBOT_MIN_DIST_M)
+                    name = core.find_free_desk(models)
+                    place_z = core.DESK_PLACE_Z
+                elif mtype == 'low_box_put':
+                    x, y = core.validate_point(
+                        message, self._bounds, robot_xy,
+                        primitives=self._primitives)
+                    name = core.find_free_low_box(models)
+                    place_z = core.LOW_BOX_PLACE_Z
+                else:
+                    x, y = core.validate_point(
+                        message, self._bounds, robot_xy,
+                        primitives=self._primitives)
+                    name = core.find_free_box(models)
+                    place_z = 0.3
                 if name is not None:
-                    self._set_entity(name, x, y, 0.3, 0.0)
+                    self._set_entity(name, x, y, place_z, 0.0)
             elif mtype == 'box_remove':
+                # 「物を消す」: 箱・低い箱・机のどれでも消せる（§7.3）。
                 name = message.get('id')
-                if core.is_box_name(name):
-                    self._set_entity(name, 0.0, 0.0, -5.0, 0.0)
+                if core.is_removable_object_name(name):
+                    self._set_entity(name, 0.0, 0.0, core.OBJECT_HIDDEN_Z, 0.0)
             elif mtype == 'box_clear':
-                for name in core.BOX_NAMES:
-                    self._set_entity(name, 0.0, 0.0, -5.0, 0.0)
+                for name in (core.BOX_NAMES + core.LOW_BOX_NAMES
+                             + core.DESK_NAMES):
+                    self._set_entity(name, 0.0, 0.0, core.OBJECT_HIDDEN_Z, 0.0)
+            elif mtype == 'depth_mode':
+                self._handle_depth_mode(message)
         except ValueError as e:
             self.get_logger().warn(f'ビューアからの入力を捨てました: {e}')
+
+    def _handle_depth_mode(self, message):
+        """画面からのカメラの切り替え依頼（§7.2）。
+
+        正しい依頼だけを受け付け、依頼ファイルへ書いて終了コード 75 で
+        終わる合図（restart_event）を出す。container_entry.sh が新しい値で
+        launch とサーバを起こし直す。
+        """
+        mode = core.resolve_depth_request(
+            message, self._depth_mode, self._depth_available)
+        if mode is None or not self._depth_request_file:
+            return
+        try:
+            target = self._depth_request_file
+            tmp = f'{target}.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                f.write(mode)
+            os.replace(tmp, target)
+        except OSError as e:
+            self.get_logger().warn(
+                f'深度カメラの依頼を書けませんでした: {e}')
+            return
+        self.depth_restart_requested = True
+        if self._restart_event is not None:
+            self._restart_event.set()
 
     def _set_entity(self, name, x, y, z, yaw):
         if not self._set_entity_cli.service_is_ready():
@@ -664,6 +768,14 @@ def main(argv=None, shutdown_event=None):
                     help='th_ws/sim_logs のログの名前（報告のフォームに書く）')
     ap.add_argument('--default-scene', action='store_true',
                     help='公開の既定シーン。付けなければ報告に位置とログの名前を書かない')
+    ap.add_argument('--depth-mode', default='off',
+                    choices=list(core.DEPTH_MODES),
+                    help='深度カメラの選択（off/on/avoid・§7.1）')
+    ap.add_argument('--depth-request-file', default='',
+                    help='画面からの切替依頼を書くファイル（無ければ切替を受けない）')
+    ap.add_argument('--depth-available', default='1',
+                    choices=('0', '1'),
+                    help='Xvfb のある像か（無い像では切替ボタンを押せない・§7.4）')
     # container_entry.sh は `--ros-args -p use_sim_time:=true` を付けてくる。
     # ROS の引数は rclpy.init には元の引数を渡し（use_sim_time が効く）、
     # 自分の argparse には remove_ros_args で除いたものだけを渡す。
@@ -673,7 +785,14 @@ def main(argv=None, shutdown_event=None):
     host = args.bind
 
     rclpy.init(args=original_argv)
-    node = SimViewNode(args.scene_dir, lan=args.lan)
+    # 深度カメラの切替依頼（終了コード 75）の合図と試験用の停止を 1 つにまとめる。
+    stop_event = shutdown_event if shutdown_event is not None \
+        else threading.Event()
+    node = SimViewNode(
+        args.scene_dir, lan=args.lan, depth_mode=args.depth_mode,
+        depth_request_file=args.depth_request_file,
+        depth_available=(args.depth_available == '1'),
+        restart_event=stop_event)
     shutting_down = threading.Event()
     spin_thread = threading.Thread(
         target=_spin_guard,
@@ -696,7 +815,7 @@ def main(argv=None, shutdown_event=None):
               '（先にビルドしてください）', flush=True)
     node.set_http_ready()
     try:
-        asyncio.run(_main_async(args, node, shutdown_event))
+        asyncio.run(_main_async(args, node, stop_event))
     except KeyboardInterrupt:
         pass
     finally:
@@ -709,6 +828,9 @@ def main(argv=None, shutdown_event=None):
         node.destroy_node()
         rclpy.shutdown()
         spin_thread.join(timeout=5.0)
+    # 切替依頼があった終わり方は 75（ほかの終わり方と区別する・§7.2）。
+    if node.depth_restart_requested:
+        return core.DEPTH_RESTART_EXIT_CODE
     return 0
 
 

@@ -14,13 +14,20 @@
 #   MANUAL_SIM_DEFAULT_SCENE=1  公開の既定シーン（報告に位置を書いてよい）
 #   MANUAL_SIM_COMMIT      動かしているコミット（報告のフォームに書く）
 #   MANUAL_SIM_LOG_NAME    ログの名前（同上）
+#   MANUAL_SIM_DEPTH_MODE  深度カメラの選択（off/on/avoid・§7.1。画面からも変えられる）
+#   MANUAL_SIM_DEPTH_AVAILABLE=1  Xvfb のある像か（無い像ではカメラを付けない・§7.4）
+#   MANUAL_SIM_SRC_ROOT / MANUAL_SIM_SCENE_DIR / MANUAL_SIM_WS /
+#   MANUAL_SIM_PREP_DIR / MANUAL_SIM_ROS_SETUP / MANUAL_SIM_X11_DIR /
+#   MANUAL_SIM_STOP_WAIT_SEC  置き場所の上書き（既定は本番の値）
 
 set -o pipefail
 
 SRC_ROOT="${MANUAL_SIM_SRC_ROOT:-/manual_src}"
 SCENE_DIR="${MANUAL_SIM_SCENE_DIR:-/scene}"
-WS="/root/th_ws"
-PREP_DIR="/root/th_data/sim_prepared"
+WS="${MANUAL_SIM_WS:-/root/th_ws}"
+PREP_DIR="${MANUAL_SIM_PREP_DIR:-/root/th_data/sim_prepared}"
+ROS_SETUP="${MANUAL_SIM_ROS_SETUP:-/opt/ros/humble/setup.bash}"
+X11_DIR="${MANUAL_SIM_X11_DIR:-/tmp/.X11-unix}"
 
 fail() {
     echo "エラー: $1" >&2
@@ -110,7 +117,7 @@ fi
 
 # ── ビルド ─────────────────────────────────────────────────────
 # shellcheck disable=SC1091
-source /opt/ros/humble/setup.bash || fail "ROS2 の setup.bash が読めません"
+source "$ROS_SETUP" || fail "ROS2 の setup.bash が読めません"
 cd "$WS" || fail "$WS へ移動できません"
 echo "ビルド中（数分かかることがあります）…"
 colcon build --symlink-install || fail "colcon build が失敗しました"
@@ -132,79 +139,216 @@ ROBOT_X="${MANUAL_SIM_ROBOT_X:-0}"
 ROBOT_Y="${MANUAL_SIM_ROBOT_Y:-0}"
 ROBOT_YAW="${MANUAL_SIM_ROBOT_YAW:-0}"
 
+# ── 深度カメラの選択（§7.1）──────────────────────────────────
+# 起動時の値と画面からの依頼ファイルの値は、どちらも 3 つの値か確かめる。
+# 外れたら前の値のままにする（受け付けない値で起動し直さない）。
+DEPTH_MODE="off"
+case "${MANUAL_SIM_DEPTH_MODE:-off}" in
+    off|on|avoid) DEPTH_MODE="${MANUAL_SIM_DEPTH_MODE:-off}" ;;
+    *) echo "注意: MANUAL_SIM_DEPTH_MODE の値を受け付けません（off で起動します）" >&2 ;;
+esac
+DEPTH_AVAILABLE="1"
+if [ "${MANUAL_SIM_DEPTH_AVAILABLE:-1}" = "0" ]; then
+    DEPTH_AVAILABLE="0"
+fi
+if [ "$DEPTH_AVAILABLE" != "1" ] && [ "$DEPTH_MODE" != "off" ]; then
+    echo "注意: 深度カメラを使えない像のためカメラなしで起動します" >&2
+    DEPTH_MODE="off"
+fi
+
+# 画面からの切替依頼をサーバが書くファイル（起動し直しのときに読む）。
+mkdir -p "$PREP_DIR"
+DEPTH_REQUEST_FILE="$PREP_DIR/depth_request.txt"
+
+# ── 仮想画面（Xvfb）───────────────────────────────────────────
+# 深度カメラの描画には画面が要る。Xvfb を 1 つだけ起こして DISPLAY を渡す
+# （xvfb-run で包むと、止める合図が launch に届かない）。起動し直しの
+# たびに増やさず、終了時に止める。
+# 「なし」のときは起こさず DISPLAY も渡さない（今までの動きと変えない）。
+XVFB_PID=""
+stop_xvfb() {
+    if [ -n "$XVFB_PID" ]; then
+        kill -TERM "$XVFB_PID" 2>/dev/null
+        wait "$XVFB_PID" 2>/dev/null
+        XVFB_PID=""
+    fi
+}
+start_xvfb() {
+    if [ -n "$XVFB_PID" ] && kill -0 "$XVFB_PID" 2>/dev/null; then
+        return 0
+    fi
+    Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
+    XVFB_PID=$!
+    # 描画の口ができるまで待つ（無いと launch が DISPLAY の点検で止まる）。
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e "$X11_DIR/X99" ] && return 0
+        kill -0 "$XVFB_PID" 2>/dev/null || break
+        sleep 0.5
+    done
+    stop_xvfb
+    return 1
+}
+if [ "$DEPTH_AVAILABLE" = "1" ] && ! command -v Xvfb >/dev/null 2>&1; then
+    echo "注意: Xvfb が無い像のため深度カメラは使えません" >&2
+    DEPTH_AVAILABLE="0"
+    DEPTH_MODE="off"
+fi
+
 # ── 起動（launch とビューアサーバ）────────────────────────────
 # コンテナ内はブリッジ公開を受けるため 0.0.0.0 で待ち、公開範囲は
 # manual_sim.sh の -p（--lan のときだけ 0.0.0.0）が決める。--lan は
 # Origin 検査と config.json の lan にだけ効く（--bind では緩めない）。
-SERVER_ARGS=(--scene-dir "$PREP_DIR" --web-dir "$WS/sim_viewer/web"
-             --webui-dist "$WS/web_ui/dist" --bind 0.0.0.0)
-if [ "${MANUAL_SIM_LAN:-0}" = "1" ]; then
-    SERVER_ARGS+=(--lan)
-fi
-SERVER_ARGS+=(--commit "${MANUAL_SIM_COMMIT:-}"
-              --log-name "${MANUAL_SIM_LOG_NAME:-}")
-if [ "${MANUAL_SIM_DEFAULT_SCENE:-0}" = "1" ]; then
-    SERVER_ARGS+=(--default-scene)
+# サーバが終了コード 75 で終わったときだけ、新しい値で起こし直す
+# （ビルドと前処理はしない）。75 以外は今までどおり全部止める。
+LAUNCH_PID=""
+SERVER_PID=""
+LAUNCH_STOP_WAIT_SEC="${MANUAL_SIM_STOP_WAIT_SEC:-20}"
+LAUNCH_GROUP=()
+if command -v setsid >/dev/null 2>&1; then
+    LAUNCH_GROUP=(setsid)
 fi
 
-python3 "$WS/sim_viewer/sim_view_server.py" "${SERVER_ARGS[@]}" \
-    --ros-args -p use_sim_time:=true &
-SERVER_PID=$!
+# launch の子がまだ残っているか（launch は専用のプロセスグループで動かす）。
+launch_group_alive() {
+    kill -0 -- "-$1" 2>/dev/null || kill -0 "$1" 2>/dev/null
+}
 
-ros2 launch th_bringup gazebo.launch.py \
-    operator:=true \
-    gui:=false \
-    rviz:=false \
-    obstacle:=false \
-    person_motion:=none \
-    "person_occlusion_file:=$PREP_DIR/occlusion.json" \
-    "world:=$PREP_DIR/world.world" \
-    "robot_x:=$ROBOT_X" \
-    "robot_y:=$ROBOT_Y" \
-    "robot_yaw:=$ROBOT_YAW" &
-LAUNCH_PID=$!
+stop_launch() {
+    # launch を止めて、子（gzserver など）が全部消えるのを待つ。1 つでも残ると、
+    # 次の起動で Gazebo のポートが塞がり、機体が現れない。
+    # launch は子を INT → 5 秒 → TERM → 5 秒 → KILL の順に止めるので、
+    # それが終わる時間（20 秒）を待ってから残りを止める。
+    local _pid="${1:-$LAUNCH_PID}" _sig _
+    [ -n "$_pid" ] || return 0
+    kill -INT "$_pid" 2>/dev/null
+    for _ in $(seq 1 "$LAUNCH_STOP_WAIT_SEC"); do
+        launch_group_alive "$_pid" || break
+        sleep 1
+    done
+    for _sig in TERM KILL; do
+        launch_group_alive "$_pid" || break
+        kill "-$_sig" -- "-$_pid" 2>/dev/null
+        kill "-$_sig" "$_pid" 2>/dev/null
+        for _ in 1 2 3 4 5 6; do
+            launch_group_alive "$_pid" || break
+            sleep 0.5
+        done
+    done
+    wait "$_pid" 2>/dev/null
+    return 0
+}
 
 cleanup() {
     trap - INT TERM HUP
     echo "終了します（launch へ INT を送ります）…"
-    kill -INT "$LAUNCH_PID" 2>/dev/null
-    # launch の子ノードまで止まる猶予を持たせ、残れば TERM。
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        kill -0 "$LAUNCH_PID" 2>/dev/null || break
-        sleep 1
-    done
-    kill -TERM "$LAUNCH_PID" 2>/dev/null
-    kill -TERM "$SERVER_PID" 2>/dev/null
-    wait "$LAUNCH_PID" 2>/dev/null
-    wait "$SERVER_PID" 2>/dev/null
+    stop_launch "$LAUNCH_PID"
+    if [ -n "$SERVER_PID" ]; then
+        kill -TERM "$SERVER_PID" 2>/dev/null
+        wait "$SERVER_PID" 2>/dev/null
+    fi
+    stop_xvfb
     exit 130
 }
 trap cleanup INT TERM HUP
 
-# どちらか先に落ちたらもう一方も止める（固まった画面を出し続けない）。
-while kill -0 "$LAUNCH_PID" 2>/dev/null && kill -0 "$SERVER_PID" 2>/dev/null; do
-    sleep 1
-done
+while true; do
+    LAUNCH_ENV=()
+    if [ "$DEPTH_MODE" != "off" ]; then
+        if start_xvfb; then
+            LAUNCH_ENV=(DISPLAY=:99)
+        else
+            echo "注意: 仮想画面を起こせなかったため深度カメラなしで起動します" >&2
+            DEPTH_AVAILABLE="0"
+            DEPTH_MODE="off"
+        fi
+    fi
+    SERVER_ARGS=(--scene-dir "$PREP_DIR" --web-dir "$WS/sim_viewer/web"
+                 --webui-dist "$WS/web_ui/dist" --bind 0.0.0.0)
+    if [ "${MANUAL_SIM_LAN:-0}" = "1" ]; then
+        SERVER_ARGS+=(--lan)
+    fi
+    SERVER_ARGS+=(--commit "${MANUAL_SIM_COMMIT:-}"
+                  --log-name "${MANUAL_SIM_LOG_NAME:-}")
+    if [ "${MANUAL_SIM_DEFAULT_SCENE:-0}" = "1" ]; then
+        SERVER_ARGS+=(--default-scene)
+    fi
+    SERVER_ARGS+=(--depth-mode "${DEPTH_MODE:-off}"
+                  --depth-request-file "${DEPTH_REQUEST_FILE:-$PREP_DIR/depth_request.txt}"
+                  --depth-available "${DEPTH_AVAILABLE:-1}")
 
-if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-    wait "$SERVER_PID" 2>/dev/null
-    SERVER_STATUS=$?
-    echo "ビューアサーバが先に落ちたので launch を止めます（終了コード $SERVER_STATUS）" >&2
-    kill -INT "$LAUNCH_PID" 2>/dev/null
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        kill -0 "$LAUNCH_PID" 2>/dev/null || break
+    LAUNCH_ARGS=(
+        launch th_bringup gazebo.launch.py
+        operator:=true
+        gui:=false
+        rviz:=false
+        obstacle:=false
+        person_motion:=none
+        "person_occlusion_file:=$PREP_DIR/occlusion.json"
+        "world:=$PREP_DIR/world.world"
+        "robot_x:=$ROBOT_X"
+        "robot_y:=$ROBOT_Y"
+        "robot_yaw:=$ROBOT_YAW"
+    )
+    case "${DEPTH_MODE:-off}" in
+        on)    LAUNCH_ARGS+=(depth_camera:=true depth_planning:=false) ;;
+        avoid) LAUNCH_ARGS+=(depth_camera:=true depth_planning:=true) ;;
+        *)     : ;;  # off のときは launch の引数を足さない（今までと同じ）
+    esac
+
+    python3 "$WS/sim_viewer/sim_view_server.py" "${SERVER_ARGS[@]}" \
+        --ros-args -p use_sim_time:=true &
+    SERVER_PID=$!
+
+    # 専用のプロセスグループにする（stop_launch が子まで確かめて止める）。
+    # 背景で起こすと INT が無視の設定で引き継がれるので、元へ戻して渡す。
+    "${LAUNCH_GROUP[@]}" env --default-signal=INT "${LAUNCH_ENV[@]}" \
+        ros2 "${LAUNCH_ARGS[@]}" &
+    LAUNCH_PID=$!
+
+    # どちらか先に落ちたらもう一方も止める（固まった画面を出し続けない）。
+    while kill -0 "$LAUNCH_PID" 2>/dev/null && kill -0 "$SERVER_PID" 2>/dev/null; do
         sleep 1
     done
-    kill -TERM "$LAUNCH_PID" 2>/dev/null
-    wait "$LAUNCH_PID" 2>/dev/null
-    if [ "$SERVER_STATUS" -eq 0 ]; then
-        SERVER_STATUS=1
-    fi
-    exit "$SERVER_STATUS"
-fi
 
-wait "$LAUNCH_PID"
-STATUS=$?
-kill -TERM "$SERVER_PID" 2>/dev/null
-wait "$SERVER_PID" 2>/dev/null
-exit "$STATUS"
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+        wait "$SERVER_PID" 2>/dev/null
+        SERVER_STATUS=$?
+        if [ "$SERVER_STATUS" -eq 75 ]; then
+            # 新しい値で起こし直す。ファイルの値もここで確かめる。
+            if [ -f "${DEPTH_REQUEST_FILE:-}" ]; then
+                REQUESTED_MODE="$(cat "${DEPTH_REQUEST_FILE}")"
+                case "$REQUESTED_MODE" in
+                    off|on|avoid)
+                        if [ "$DEPTH_AVAILABLE" = "1" ]; then
+                            DEPTH_MODE="$REQUESTED_MODE"
+                        else
+                            echo "注意: 深度カメラを使えない像のため依頼を受け付けません" >&2
+                        fi
+                        ;;
+                    *) echo "注意: 依頼ファイルの値を受け付けません（前の値のまま起動し直します）" >&2 ;;
+                esac
+            fi
+            echo "深度カメラの選択が変わったため起動し直します（$DEPTH_MODE）…"
+            stop_launch "$LAUNCH_PID"
+            LAUNCH_PID=""
+            SERVER_PID=""
+            continue
+        fi
+        echo "ビューアサーバが先に落ちたので launch を止めます（終了コード $SERVER_STATUS）" >&2
+        stop_launch "$LAUNCH_PID"
+        stop_xvfb
+        if [ "$SERVER_STATUS" -eq 0 ]; then
+            SERVER_STATUS=1
+        fi
+        exit "$SERVER_STATUS"
+    fi
+
+    wait "$LAUNCH_PID"
+    STATUS=$?
+    if [ -n "$SERVER_PID" ]; then
+        kill -TERM "$SERVER_PID" 2>/dev/null
+        wait "$SERVER_PID" 2>/dev/null
+    fi
+    stop_xvfb
+    exit "$STATUS"
+done

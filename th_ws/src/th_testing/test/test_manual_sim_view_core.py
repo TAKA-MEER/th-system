@@ -176,6 +176,170 @@ class TestOriginAndPaths:
         assert not core.is_box_name('sim_box_7')
         assert not core.is_box_name('inspector')
 
+    def test_low_box_and_desk_names(self):
+        models = {'sim_low_1': [0, 0, 0.09, 0], 'sim_low_2': [0, 0, -5.0, 0],
+                  'sim_desk_1': [0, 0, -5.0, 0], 'sim_desk_2': [1, 1, 0.0, 0]}
+        assert core.find_free_low_box(models) == 'sim_low_2'
+        assert core.find_free_desk(models) == 'sim_desk_1'
+        assert core.is_low_box_name('sim_low_3')
+        assert not core.is_low_box_name('sim_low_4')
+        assert core.is_desk_name('sim_desk_2')
+        assert not core.is_desk_name('sim_desk_3')
+        # 「物を消す」は箱・低い箱・机のどれでも消せる。
+        for name in ('sim_box_1', 'sim_low_1', 'sim_desk_1'):
+            assert core.is_removable_object_name(name), name
+        assert not core.is_removable_object_name('inspector')
+
+    def test_desk_min_robot_distance_is_one_meter(self):
+        # 机は機体の中心から 1.0 m 以内には置けない（§7.3）。
+        with pytest.raises(ValueError):
+            core.validate_point(
+                {'x': 1.0, 'y': 0.0}, BOUND, [0.0, 0.0],
+                min_robot_dist_m=core.DESK_ROBOT_MIN_DIST_M)
+        assert core.validate_point(
+            {'x': 1.01, 'y': 0.0}, BOUND, [0.0, 0.0],
+            min_robot_dist_m=core.DESK_ROBOT_MIN_DIST_M) == (1.01, 0.0)
+
+
+class TestDepthMode:
+    def test_resolve_accepts_only_new_valid_value_when_available(self):
+        assert core.resolve_depth_request(
+            {'mode': 'on'}, 'off', True) == 'on'
+        assert core.resolve_depth_request(
+            {'mode': 'avoid'}, 'on', True) == 'avoid'
+
+    def test_resolve_rejects_bad_same_and_unavailable(self):
+        for msg, current, available in (
+                ({'mode': 'bogus'}, 'off', True),
+                ({'mode': ''}, 'off', True),
+                ({'mode': 1}, 'off', True),
+                ({}, 'off', True),
+                (None, 'off', True),
+                ('on', 'off', True),
+                ({'mode': 'on'}, 'on', True),     # いまと同じ値
+                ({'mode': 'avoid'}, 'avoid', True),
+                ({'mode': 'on'}, 'off', False),   # 使えない像（§7.4）
+                ({'mode': 'off'}, 'on', False)):
+            assert core.resolve_depth_request(msg, current, available) is None, (
+                msg, current, available)
+
+    def test_normalize_depth_mode(self):
+        assert core.normalize_depth_mode('avoid') == 'avoid'
+        assert core.normalize_depth_mode('bogus') == 'off'
+        assert core.normalize_depth_mode(None) == 'off'
+
+    def test_status_depth_mode_only_when_given(self):
+        # depth_mode を渡さなければキーは付かない（既定の形を保つ）。
+        plain = core.build_status_message({'mode': 'IDLE'}, 1.0)
+        assert 'depth_mode' not in plain
+        with_mode = core.build_status_message(
+            {'mode': 'IDLE'}, 1.0, depth_mode='on')
+        assert with_mode['depth_mode'] == 'on'
+
+
+class TestPoseHistory:
+    def test_pose_at_picks_nearest_stamp(self):
+        history = core.PoseHistory()
+        history.add(1.0, [0.0, 0.0, 0.0])
+        history.add(1.2, [1.0, 0.0, 0.0])
+        assert history.pose_at(1.05) == [0.0, 0.0, 0.0]
+        assert history.pose_at(1.15) == [1.0, 0.0, 0.0]
+        assert history.pose_at(5.0) == [1.0, 0.0, 0.0]
+
+    def test_empty_history_returns_none(self):
+        assert core.PoseHistory().pose_at(1.0) is None
+
+    def test_window_drops_old_poses_but_keeps_boundary(self):
+        history = core.PoseHistory(window_s=2.0)
+        history.add(0.0, [0.0, 0.0, 0.0])
+        history.add(1.0, [1.0, 0.0, 0.0])
+        history.add(2.0, [2.0, 0.0, 0.0])
+        # 2 秒前（ちょうど cutoff）の姿勢は残す。
+        assert history.pose_at(0.0) == [0.0, 0.0, 0.0]
+        history.add(2.5, [2.5, 0.0, 0.0])
+        # 0 秒の姿勢は窓の外へ落ちる。
+        assert history.pose_at(0.0) == [1.0, 0.0, 0.0]
+        assert len(history) == 3
+
+
+def _cloud_bytes(points, point_step=32, offsets=(0, 4, 8), datatype=7):
+    import struct as _struct
+    fields = [{'name': name, 'offset': offset, 'datatype': datatype,
+               'count': 1}
+              for name, offset in zip(('x', 'y', 'z'), offsets)]
+    data = bytearray()
+    for point in points:
+        row = bytearray(point_step)
+        for value, offset in zip(point, offsets):
+            _struct.pack_into('<f', row, offset, value)
+        data += row
+    return {'data': bytes(data), 'point_step': point_step, 'fields': fields,
+            'width': len(points), 'height': 1, 'is_bigendian': False}
+
+
+class TestPointCloudAndTransform:
+    def test_read_pointcloud2_uses_step_and_offsets(self):
+        # 余分な詰め物（point_step 32・offset ずらし）を読めること。
+        cloud = _cloud_bytes([(1.0, 2.0, 0.5), (3.0, 4.0, 0.25)],
+                             point_step=32, offsets=(4, 12, 20))
+        points = core.read_pointcloud2(cloud)
+        assert points == [[1.0, 2.0, 0.5], [3.0, 4.0, 0.25]]
+
+    def test_read_pointcloud2_drops_non_finite_and_survives_broken(self):
+        cloud = _cloud_bytes([(1.0, 2.0, 0.5),
+                              (float('nan'), 0.0, 0.0),
+                              (float('inf'), 1.0, 1.0)])
+        assert core.read_pointcloud2(cloud) == [[1.0, 2.0, 0.5]]
+        # 途中で切れた data・壊れた dict でも落ちない。
+        broken = dict(cloud)
+        broken['data'] = cloud['data'][:10]
+        assert core.read_pointcloud2(broken) == []
+        assert core.read_pointcloud2(None) == []
+        assert core.read_pointcloud2({'data': b'', 'point_step': 0}) == []
+        missing_z = _cloud_bytes([(1.0, 2.0, 3.0)])
+        missing_z['fields'] = missing_z['fields'][:2]
+        assert core.read_pointcloud2(missing_z) == []
+
+    def test_transform_uses_pose_at_capture_time(self):
+        # 走行中の姿勢（stamp の時刻）で直す。いまの姿勢で直すとずれる。
+        history = core.PoseHistory()
+        history.add(1.0, [0.0, 0.0, 0.0])      # 撮った時刻の姿勢
+        history.add(2.0, [10.0, 0.0, 0.0])     # いまの姿勢（使わない）
+        pose = history.pose_at(1.0)
+        world = core.depth_points_to_world([[1.0, 0.0, 0.5]], pose)
+        assert world == [[1.0, 0.0, 0.5]]
+        # yaw 90° では前方 1 m が +y 側になる。
+        rotated = core.depth_points_to_world(
+            [[1.0, 0.0, 0.5]], [1.0, 2.0, math.pi / 2])
+        assert rotated[0][0] == pytest.approx(1.0)
+        assert rotated[0][1] == pytest.approx(3.0)
+        assert rotated[0][2] == pytest.approx(0.5)
+
+    def test_depth_message_zero_points_and_cap(self):
+        msg = core.build_depth_message(1.5, [])
+        assert msg == {'type': 'depth', 't': 1.5, 'p': []}
+        many = [[float(i), 0.0, 0.0] for i in range(3000)]
+        msg = core.build_depth_message(1.5, many)
+        # 先頭で切らず、全体から間引く。
+        assert 0 < len(msg['p']) <= core.DEPTH_MAX_POINTS
+        assert msg['p'][0][0] == 0.0 and msg['p'][-1][0] > 2990.0
+
+    def test_should_send_depth_interval(self):
+        assert core.should_send_depth(None, 1.0)
+        assert not core.should_send_depth(1.0, 1.1)
+        assert core.should_send_depth(1.0, 1.21)
+
+    def test_pose_message_includes_low_boxes_and_desks(self):
+        models = {
+            'th_robot': [0.0, 0.0, 0.0, 0.0],
+            'sim_low_1': [1.0, 2.0, 0.09, 0.0],
+            'sim_low_2': [0.0, 0.0, -5.0, 0.0],
+            'sim_desk_2': [3.0, 4.0, 0.0, 0.0],
+        }
+        msg = core.build_pose_message(1.0, models, None, None)
+        assert msg['boxes'] == [['sim_low_1', 1.0, 2.0],
+                                ['sim_desk_2', 3.0, 4.0]]
+
 
 def _stub_module(name, **attrs):
     module = types.ModuleType(name)
@@ -273,6 +437,30 @@ class _LaserScan:
         self.ranges = []
         self.range_min = 0.0
         self.range_max = 0.0
+
+
+class _PointField:
+    __slots__ = ('name', 'offset', 'datatype', 'count')
+
+    def __init__(self, name='', offset=0, datatype=7, count=1):
+        self.name, self.offset, self.datatype, self.count = (
+            name, offset, datatype, count)
+
+
+class _PointCloud2:
+    __slots__ = ('header', 'height', 'width', 'fields', 'is_bigendian',
+                 'point_step', 'row_step', 'data', 'is_dense')
+
+    def __init__(self):
+        self.header = _Header()
+        self.height = 0
+        self.width = 0
+        self.fields = []
+        self.is_bigendian = False
+        self.point_step = 0
+        self.row_step = 0
+        self.data = b''
+        self.is_dense = True
 
 
 class _SystemState:
@@ -442,7 +630,8 @@ def _server_module():
     install('geometry_msgs', _stub_module('geometry_msgs'))
     install('geometry_msgs.msg', _stub_module('geometry_msgs.msg', Twist=_Twist))
     install('sensor_msgs', _stub_module('sensor_msgs'))
-    install('sensor_msgs.msg', _stub_module('sensor_msgs.msg', LaserScan=_LaserScan))
+    install('sensor_msgs.msg', _stub_module(
+        'sensor_msgs.msg', LaserScan=_LaserScan, PointCloud2=_PointCloud2))
     install('th_system_msgs', _stub_module('th_system_msgs'))
     install('th_system_msgs.msg', _stub_module('th_system_msgs.msg',
                                                SystemState=_SystemState))
@@ -588,6 +777,136 @@ class TestNodeWithRealMsgShapes:
         assert server._enable_tcp_nodelay(ws) is True
         level, optname, value = calls[0]
         assert optname == 1 and value == 1  # TCP_NODELAY
+
+    def test_depth_in_send_order_and_subscribed(self, node_and_server):
+        server, node, _sent = node_and_server
+        # 送信の種類に depth を足したとき ClientSession._ORDER に無いと捨てられる。
+        assert 'depth' in server.ClientSession._ORDER
+        assert '/depth_camera/obstacles' in node.subscriptions
+
+    def _cloud_msg(self, stamp_s, points):
+        import struct as _struct
+        msg = _PointCloud2()
+        msg.header.stamp = _Stamp(sec=int(stamp_s),
+                                  nanosec=int((stamp_s % 1) * 1e9))
+        msg.point_step = 12
+        msg.row_step = 12 * len(points)
+        msg.width = len(points)
+        msg.height = 1
+        msg.fields = [_PointField('x', 0), _PointField('y', 4),
+                      _PointField('z', 8)]
+        data = bytearray()
+        for point in points:
+            data += _struct.pack('<fff', *point)
+        msg.data = bytes(data)
+        return msg
+
+    def test_depth_converted_with_capture_pose_and_throttled(
+            self, node_and_server):
+        _server, node, sent = node_and_server
+        node._pose_history.add(1.0, [0.0, 0.0, 0.0])   # 撮った時刻の姿勢
+        node._pose_history.add(2.0, [10.0, 0.0, 0.0])  # いまの姿勢（使わない）
+        callback = node.subscriptions['/depth_camera/obstacles'][1]
+        callback(self._cloud_msg(1.0, [(1.0, 0.0, 0.5)]))
+        node._sim_t = 2.0
+        node._depth_timer()
+        assert sent[-1]['type'] == 'depth'
+        assert sent[-1]['p'] == [[1.0, 0.0, 0.5]]
+        # 新しい点が来なければ送り直さない（画面が途絶に気づけるように）。
+        node._sim_t = 5.0
+        node._depth_timer()
+        assert len(sent) == 1
+        node._depth_sent_t = 2.0
+        # 5 Hz の間隔内は送らない。
+        callback(self._cloud_msg(2.0, [(2.0, 0.0, 0.5)]))
+        node._sim_t = 2.1
+        node._depth_timer()
+        assert len(sent) == 1
+        # 間隔が空けば最新が送られる（姿勢は撮った時刻・2.0 秒のもの）。
+        node._sim_t = 2.25
+        node._depth_timer()
+        assert len(sent) == 2
+        assert sent[-1]['p'] == [[12.0, 0.0, 0.5]]
+
+    def test_depth_mode_request_writes_file_and_marks_restart(
+            self, node_and_server, tmp_path):
+        _server, node, _sent = node_and_server
+        request_file = tmp_path / 'depth_request.txt'
+        import threading
+        event = threading.Event()
+        node._depth_request_file = str(request_file)
+        node._restart_event = event
+        node._depth_available = True
+        node._depth_mode = 'off'
+        node.enqueue_incoming({'type': 'depth_mode', 'mode': 'on'})
+        node._person_timer()
+        assert request_file.read_text(encoding='utf-8') == 'on'
+        assert node.depth_restart_requested is True
+        assert event.is_set()
+
+    def test_depth_mode_request_rejections_do_not_write(
+            self, node_and_server, tmp_path):
+        _server, node, _sent = node_and_server
+        request_file = tmp_path / 'depth_request.txt'
+        node._depth_request_file = str(request_file)
+        node._depth_available = True
+        node._depth_mode = 'off'
+        for bad in ({'type': 'depth_mode', 'mode': 'bogus'},
+                    {'type': 'depth_mode', 'mode': 'off'},   # いまと同じ
+                    {'type': 'depth_mode'}):
+            node.enqueue_incoming(bad)
+        node._person_timer()
+        assert not request_file.exists()
+        assert node.depth_restart_requested is False
+        # 使えない像では受け付けない。
+        node._depth_available = False
+        node.enqueue_incoming({'type': 'depth_mode', 'mode': 'on'})
+        node._person_timer()
+        assert not request_file.exists()
+        assert node.depth_restart_requested is False
+
+    def test_status_includes_depth_mode(self, node_and_server):
+        _server, node, _sent = node_and_server
+        node._depth_mode = 'avoid'
+        msg = node._status_message()
+        assert msg['depth_mode'] == 'avoid'
+
+    def test_low_box_and_desk_put_and_clear(self, node_and_server):
+        _server, node, _sent = node_and_server
+        # 机の最小距離の判定には機体の位置がいる。
+        callback = node.subscriptions['/gazebo/model_states'][1]
+        node._clock.ns = 1_000_000_000
+        callback(_ModelStates(['th_robot'], [_model('th_robot', 0.0, 0.0)]))
+        node.enqueue_incoming({'type': 'low_box_put', 'x': 2.0, 'y': 2.0})
+        node._person_timer()
+        client = node.clients[0]
+        req = client.calls[-1]
+        assert req.state.name == 'sim_low_1'
+        assert (req.state.pose.position.x, req.state.pose.position.y,
+                req.state.pose.position.z) == (2.0, 2.0, 0.09)
+        node.enqueue_incoming({'type': 'desk_put', 'x': 2.0, 'y': -2.0})
+        node._person_timer()
+        req = client.calls[-1]
+        assert req.state.name == 'sim_desk_1'
+        assert req.state.pose.position.z == 0.0
+        # 机は機体（原点）から 1.0 m 以内には置けない。
+        before = len(client.calls)
+        node.enqueue_incoming({'type': 'desk_put', 'x': 0.5, 'y': 0.0})
+        node._person_timer()
+        assert len(client.calls) == before
+        # 「物を消す」は机も消せる。
+        node.enqueue_incoming({'type': 'box_remove', 'id': 'sim_desk_1'})
+        node._person_timer()
+        assert client.calls[-1].state.name == 'sim_desk_1'
+        assert client.calls[-1].state.pose.position.z == -5.0
+        # 「物を全部消す」は箱・低い箱・机を全部床下へ戻す。
+        before = len(client.calls)
+        node.enqueue_incoming({'type': 'box_clear'})
+        node._person_timer()
+        cleared = {call.state.name for call in client.calls[before:]}
+        assert cleared == ({f'sim_box_{i}' for i in range(1, 7)}
+                           | {f'sim_low_{i}' for i in range(1, 4)}
+                           | {f'sim_desk_{i}' for i in range(1, 3)})
 
 
 class _FakeWs:

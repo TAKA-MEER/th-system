@@ -168,6 +168,57 @@ class TestPrepare:
             size = model.findtext('.//collision/geometry/box/size')
             assert [float(v) for v in size.split()] == [0.3, 0.3, 0.6]
 
+    def test_sim_low_boxes_added_underground(self, prep):
+        src, out_dir = prep
+        world_prep.prepare_world(src, out_dir)
+        root = _world_tree(out_dir).getroot()
+        world = root.find('world')
+        for index in range(1, 4):
+            model = _find_model(world, f'sim_low_{index}')
+            assert model is not None, f'sim_low_{index} が無い'
+            assert model.findtext('static') == 'true'
+            z = float(model.findtext('pose').split()[2])
+            assert z == pytest.approx(-5.0)
+            size = model.findtext('.//collision/geometry/box/size')
+            assert [float(v) for v in size.split()] == [0.4, 0.4, 0.18]
+
+    def test_sim_desks_added_underground(self, prep):
+        src, out_dir = prep
+        world_prep.prepare_world(src, out_dir)
+        root = _world_tree(out_dir).getroot()
+        world = root.find('world')
+        for index in range(1, 3):
+            model = _find_model(world, f'sim_desk_{index}')
+            assert model is not None, f'sim_desk_{index} が無い'
+            assert model.findtext('static') == 'true'
+            z = float(model.findtext('pose').split()[2])
+            assert z == pytest.approx(-5.0)
+            # 天板（top リンク）: 1.0×0.6・中心 z 0.68（上面 0.70・厚さ 0.04）。
+            top = model.find("link[@name='top']")
+            assert top is not None
+            top_pose = top.findtext('pose').split()
+            assert float(top_pose[2]) == pytest.approx(0.68)
+            top_size = top.findtext('.//collision/geometry/box/size')
+            assert [float(v) for v in top_size.split()] == [1.0, 0.6, 0.04]
+            # 脚 4 本: 0.05 角・天板の下端（0.66）まで。
+            legs = [link for link in model.findall('link')
+                    if link.get('name') != 'top']
+            assert len(legs) == 4
+            for leg in legs:
+                leg_pose = leg.findtext('pose').split()
+                assert float(leg_pose[2]) == pytest.approx(0.33)
+                size = leg.findtext('.//collision/geometry/box/size')
+                assert [float(v) for v in size.split()] == [0.05, 0.05, 0.66]
+
+    def test_movable_objects_not_in_primitives(self, prep):
+        src, out_dir = prep
+        world_prep.prepare_world(src, out_dir)
+        prims = json.load(open(
+            os.path.join(out_dir, 'primitives.json'), encoding='utf-8'))['primitives']
+        names = {p['model'] for p in prims}
+        assert not any(name.startswith('sim_low_') for name in names)
+        assert not any(name.startswith('sim_desk_') for name in names)
+
     def test_outputs_written(self, prep):
         src, out_dir = prep
         result = world_prep.prepare_world(src, out_dir)

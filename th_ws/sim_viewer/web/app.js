@@ -17,6 +17,10 @@ const statusMode = $('statusMode')
 const statusCmd = $('statusCmd')
 const statusVel = $('statusVel')
 const statusRtf = $('statusRtf')
+const statusDepth = $('statusDepth')
+const restartBanner = $('restartBanner')
+const depthModeSelect = $('depthModeSelect')
+const depthPointsLabel = $('depthPointsLabel')
 
 const host = location.hostname || 'localhost'
 $('webuiFrame').src = `http://${host}:5173/`
@@ -36,6 +40,13 @@ let ws = null
 let config = null
 let lastStatus = null
 let modeHistory = []
+// 深度カメラの選択と起動し直しの待ち（§7）。
+let depthMode = 'off'
+let depthAvailable = true
+let pendingDepth = null        // 頼んだ値（起動し直しが終わるまで）
+let pendingDepthSinceMs = null
+let lastDepth = null           // 最後に受けた depth メッセージ
+let lastDepthMs = null
 
 // ── three の用意 ───────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -165,8 +176,52 @@ for (let i = 1; i <= 6; i += 1) {
   )
   mesh.visible = false
   mesh.userData.boxId = `sim_box_${i}`
+  mesh.userData.placeZ = 0.3
   scene.add(mesh)
   boxMeshes.set(mesh.userData.boxId, mesh)
+}
+
+// 低い箱（0.4×0.4×0.18。LiDAR に写らない物・§7.3）。
+const lowBoxMeshes = new Map()
+for (let i = 1; i <= 3; i += 1) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.18, 0.4),
+    new THREE.MeshLambertMaterial({ color: '#d98a1f' }),
+  )
+  mesh.visible = false
+  mesh.userData.boxId = `sim_low_${i}`
+  mesh.userData.placeZ = 0.09
+  scene.add(mesh)
+  lowBoxMeshes.set(mesh.userData.boxId, mesh)
+}
+
+// 机（天板 1.0×0.6・上面 0.70・厚さ 0.04、脚 4 本 0.05 角・§7.3）。
+function makeDesk() {
+  const group = new THREE.Group()
+  const top = new THREE.Mesh(
+    new THREE.BoxGeometry(1.0, 0.04, 0.6),
+    new THREE.MeshLambertMaterial({ color: '#8a5a2b' }),
+  )
+  top.position.y = 0.68
+  group.add(top)
+  const legMaterial = new THREE.MeshLambertMaterial({ color: '#4d4d4d' })
+  for (const [lx, lz] of [[0.475, 0.275], [0.475, -0.275], [-0.475, 0.275], [-0.475, -0.275]]) {
+    const leg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.66, 0.05), legMaterial)
+    leg.position.set(lx, 0.33, lz)
+    group.add(leg)
+  }
+  return group
+}
+const deskMeshes = new Map()
+for (let i = 1; i <= 2; i += 1) {
+  const mesh = makeDesk()
+  mesh.visible = false
+  mesh.userData.boxId = `sim_desk_${i}`
+  mesh.userData.placeZ = 0
+  mesh.traverse((obj) => { obj.userData.boxId = mesh.userData.boxId })
+  scene.add(mesh)
+  deskMeshes.set(mesh.userData.boxId, mesh)
 }
 
 // 通った跡（追加分だけを書き込む。上限で一周したら描き直す）。
@@ -216,6 +271,30 @@ function updateScanPoints() {
   }
   attr.needsUpdate = true
   scanGeometry.setDrawRange(0, n)
+}
+
+// カメラの点（LiDAR とは色を分ける・§7.3）。最大 2000 点。
+const DEPTH_MAX_POINTS = 2000
+const depthGeometry = new THREE.BufferGeometry()
+depthGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * DEPTH_MAX_POINTS), 3))
+const depthPoints = new THREE.Points(depthGeometry,
+  new THREE.PointsMaterial({
+    color: '#ff8c00', size: 4, sizeAttenuation: false, depthTest: false,
+  }))
+depthPoints.renderOrder = 11
+depthPoints.visible = false
+depthPoints.frustumCulled = false
+scene.add(depthPoints)
+function updateDepthPoints() {
+  const pts = lastDepth?.p ?? []
+  const attr = depthGeometry.getAttribute('position')
+  const n = Math.min(pts.length, DEPTH_MAX_POINTS)
+  for (let i = 0; i < n; i += 1) {
+    const p = pure.worldToThree(pts[i])
+    attr.setXYZ(i, p[0], p[1], p[2])
+  }
+  attr.needsUpdate = true
+  depthGeometry.setDrawRange(0, n)
 }
 
 // ── シーンの読み込み（scene.glb があればそれ、無ければ primitives） ──
@@ -291,18 +370,78 @@ async function loadScene() {
   }
 }
 
+function hasDepthCamera() {
+  return depthMode !== 'off'
+}
+
+// config.json の depth_mode / depth_available を画面へ写す（§7.3・§7.4）。
+function syncDepthUi() {
+  depthModeSelect.value = depthMode
+  const enabled = pure.depthModeSelectEnabled(depthAvailable)
+  depthModeSelect.disabled = !enabled
+  depthModeSelect.title = enabled
+    ? '深度カメラを付け外しする（切り替えると起動し直します）'
+    : 'この像には Xvfb が無く深度カメラを使えません'
+  depthPointsLabel.hidden = !hasDepthCamera()
+  statusDepth.hidden = !hasDepthCamera()
+  syncDepthVisibility()
+  updateDepthStatusText()
+}
+
+function updateDepthStatusText() {
+  statusDepth.textContent = pure.formatDepthStatus({
+    hasCamera: hasDepthCamera(),
+    count: lastDepth?.p?.length ?? 0,
+    lastSeenMs: lastDepthMs,
+    nowMs: performance.now(),
+  })
+  statusDepth.className = lastDepthMs === null || performance.now() - lastDepthMs > pure.DEPTH_STALE_MS
+    ? 'status warn' : 'status'
+}
+
 async function init() {
   try {
     const res = await fetch('./config.json')
     if (res.ok) {
       config = await res.json()
       if (Array.isArray(config.bounds)) bounds = config.bounds
+      if (config.depth_mode) depthMode = config.depth_mode
+      if (config.depth_available === false) depthAvailable = false
     }
   } catch (_e) { /* 既定の範囲で続ける */ }
   buildFloor()
   await loadScene()
+  syncDepthUi()
 }
 init()
+
+// 起動し直しの待ち判定（pure.depthRestartDecision）。status が来ない間も
+// 経過時間で案内へ切り替えるため、受信時と 1 秒ごとの両方で確かめる。
+function checkDepthRestart() {
+  if (!pendingDepth) return
+  const decision = pure.depthRestartDecision({
+    requested: pendingDepth,
+    status: lastStatus,
+    elapsedMs: performance.now() - pendingDepthSinceMs,
+  })
+  if (decision === 'reload') {
+    pendingDepth = null
+    pendingDepthSinceMs = null
+    location.reload()
+  } else if (decision === 'guide') {
+    restartBanner.textContent = '起動し直しに時間がかかっています。黒い窓の表示を確認してください（まだ終わっていないときは、もう少し待ってからページを読み込み直してください）'
+    restartBanner.hidden = false
+  }
+}
+setInterval(() => {
+  checkDepthRestart()
+  updateDepthStatusText()
+  // 途絶えたら、古い点を今見えている物のように残さない。
+  if (lastDepth && performance.now() - lastDepthMs > pure.DEPTH_STALE_MS) {
+    lastDepth = null
+    updateDepthPoints()
+  }
+}, 1000)
 
 // ── WebSocket ──────────────────────────────────────────────────
 function send(message) {
@@ -328,6 +467,11 @@ function connect() {
     } else if (msg.type === 'scan') {
       lastScan = msg
       if (scanPoints.visible) updateScanPoints()
+    } else if (msg.type === 'depth') {
+      lastDepth = msg
+      lastDepthMs = performance.now()
+      if (depthPoints.visible) updateDepthPoints()
+      updateDepthStatusText()
     } else if (msg.type === 'notice') {
       clearDestinationMarker('notice')
       noticeBanner.textContent = msg.text
@@ -342,6 +486,11 @@ function connect() {
       statusRtf.textContent = msg.rtf === null || msg.rtf === undefined
         ? 'RTF: -' : `RTF: ${Number(msg.rtf).toFixed(2)}`
       statusRtf.className = `status ${cls}`
+      if (msg.depth_mode) {
+        depthMode = msg.depth_mode
+        if (!pendingDepth) syncDepthUi()
+      }
+      checkDepthRestart()
     }
   }
   ws.onclose = () => {
@@ -383,11 +532,11 @@ function frame() {
     personObj.rotation.y = pose.person[2] ?? 0
     clearDestinationMarker()
     const byId = new Map((pose.boxes ?? []).map((b) => [b[0], b]))
-    for (const [id, mesh] of boxMeshes) {
+    for (const [id, mesh] of [...boxMeshes, ...lowBoxMeshes, ...deskMeshes]) {
       const box = byId.get(id)
       mesh.visible = Boolean(box)
       if (box) {
-        mesh.position.copy(threePos([box[1], box[2], 0.3]))
+        mesh.position.copy(threePos([box[1], box[2], mesh.userData.placeZ]))
         mesh.rotation.y = 0
       }
     }
@@ -505,8 +654,14 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   )
   raycaster.setFromCamera(pointer, camera)
   if (tool === 'box_remove') {
-    const hits = raycaster.intersectObjects(
-      [...boxMeshes.values()].filter((m) => m.visible), false)
+    // 「物を消す」: 箱・低い箱・机のどれでも消せる（§7.3）。
+    const targets = [
+      ...[...boxMeshes.values(), ...lowBoxMeshes.values()]
+        .filter((m) => m.visible),
+      ...[...deskMeshes.values()].filter((m) => m.visible)
+        .flatMap((g) => g.children),
+    ]
+    const hits = raycaster.intersectObjects(targets, false)
     if (hits.length > 0) {
       send({ type: 'box_remove', id: hits[0].object.userData.boxId })
     }
@@ -550,9 +705,35 @@ function syncScanVisibility() {
   scanPoints.visible = pure.scanPointsShouldBeVisible($('showScan').checked)
   if (scanPoints.visible) updateScanPoints()
 }
+function syncDepthVisibility() {
+  depthPoints.visible = pure.depthPointsShouldBeVisible(
+    $('showDepth').checked, hasDepthCamera())
+  if (depthPoints.visible) updateDepthPoints()
+}
 $('showScan').addEventListener('change', syncScanVisibility)
+$('showDepth').addEventListener('change', syncDepthVisibility)
 window.addEventListener('pageshow', syncScanVisibility)
 syncScanVisibility()
+window.addEventListener('pageshow', syncDepthVisibility)
+syncDepthVisibility()
+
+// カメラの選択（§7.1・§7.2）。切り替えは起動し直しになるため確認を出す。
+depthModeSelect.addEventListener('change', () => {
+  const requested = depthModeSelect.value
+  if (requested === depthMode) return
+  const ok = window.confirm(
+    '深度カメラの選択を変えると起動し直します。機体・人・物は最初の位置に戻ります（保存した地図と経路は残ります）。よろしいですか？')
+  if (!ok) {
+    depthModeSelect.value = depthMode
+    return
+  }
+  pendingDepth = requested
+  pendingDepthSinceMs = performance.now()
+  depthModeSelect.disabled = true // 起動し直しの途中で重ねて頼まない
+  restartBanner.textContent = '深度カメラの切り替えで起動し直しています。機体・人・物は最初の位置に戻ります（保存した地図と経路は残ります）。しばらくお待ちください…'
+  restartBanner.hidden = false
+  send({ type: 'depth_mode', mode: requested })
+})
 
 report.attachReportButtons({
   bugButton: $('reportBug'),

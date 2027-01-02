@@ -5,9 +5,17 @@
 
 export const INTERP_DELAY_MS = 40
 export const STALE_MS = 500
+// 深度カメラの切替で起動し直すときの待ち時間（§7.2: 120 秒）。
+export const DEPTH_RESTART_TIMEOUT_MS = 120000
+// カメラの点がこの間来なければ「途絶」にする（§7.3）。
+export const DEPTH_STALE_MS = 2000
 
 export function scanPointsShouldBeVisible(checked) {
   return Boolean(checked)
+}
+
+export function depthPointsShouldBeVisible(checked, hasCamera) {
+  return Boolean(hasCamera) && Boolean(checked)
 }
 
 export function shouldEndPointerDrag(buttons) {
@@ -22,6 +30,8 @@ export function floorClickMessage(tool, x, y, speed = 0.8) {
   if (tool === 'person_goto') return { type: 'person_goto', x, y, speed }
   if (tool === 'person_place') return { type: 'person_place', x, y }
   if (tool === 'box_put') return { type: 'box_put', x, y }
+  if (tool === 'low_box_put') return { type: 'low_box_put', x, y }
+  if (tool === 'desk_put') return { type: 'desk_put', x, y }
   return null
 }
 
@@ -331,4 +341,43 @@ export function formatVelocity(label, values, stale) {
 export function rtfClass(rtf) {
   if (rtf === null || rtf === undefined || !Number.isFinite(rtf)) return 'unknown'
   return rtf >= 0.9 ? 'ok' : 'warn'
+}
+
+// ── 深度カメラの選択と起動し直し（§7.1・§7.2）─────────────────
+
+// Xvfb の無い像では選択できない（§7.4）。available が false のときだけ不可。
+export function depthModeSelectEnabled(available) {
+  return available !== false
+}
+
+// 起動し直しの判定。頼んだ値と status（depth_mode・mode）と経過時間で決める:
+//   'wait'   … 待つ（まだ揃っていない）
+//   'reload' … status の depth_mode が頼んだ値になり mode も届いたので読み直す
+//   'guide'  … 120 秒来なかったので黒い窓を見るよう案内する
+export function depthRestartDecision({ requested, status, elapsedMs,
+                                     timeoutMs = DEPTH_RESTART_TIMEOUT_MS } = {}) {
+  if (!requested) return 'wait'
+  const ready = Boolean(status)
+    && status.depth_mode === requested
+    && typeof status.mode === 'string'
+    && status.mode.length > 0
+  if (ready) return 'reload'
+  if (Number.isFinite(elapsedMs) && Number.isFinite(timeoutMs)
+      && elapsedMs >= timeoutMs) {
+    return 'guide'
+  }
+  return 'wait'
+}
+
+// 上の帯の「カメラ: …」の表示（§7.3）。
+// カメラなし → 'カメラ: なし' / 2 秒来ない（まだ来ていない場合も）→ 'カメラ: 途絶'
+// それ以外 → 'カメラ: 障害物 N 点'。
+export function formatDepthStatus({ hasCamera, count, lastSeenMs, nowMs,
+                                  staleMs = DEPTH_STALE_MS } = {}) {
+  if (!hasCamera) return 'カメラ: なし'
+  const idle = !Number.isFinite(lastSeenMs) || !Number.isFinite(nowMs)
+    || nowMs - lastSeenMs > staleMs
+  if (idle) return 'カメラ: 途絶'
+  const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+  return `カメラ: 障害物 ${n} 点`
 }

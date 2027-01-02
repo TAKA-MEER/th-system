@@ -318,7 +318,8 @@ def _server_module():
     install('gazebo_msgs.msg', module('gazebo_msgs.msg', ModelStates=object))
     install('gazebo_msgs.srv', module('gazebo_msgs.srv', SetEntityState=object))
     install('geometry_msgs.msg', module('geometry_msgs.msg', Twist=object))
-    install('sensor_msgs.msg', module('sensor_msgs.msg', LaserScan=object))
+    install('sensor_msgs.msg', module(
+        'sensor_msgs.msg', LaserScan=object, PointCloud2=object))
     install('th_system_msgs.msg', module('th_system_msgs.msg', SystemState=object))
     try:
         spec = importlib.util.spec_from_file_location('sim_view_server_under_test', SERVER_PATH)
@@ -493,7 +494,7 @@ class TestViewerConfig:
             server.rclpy.shutdown = stopped.set
 
             class FakeNode(_Node):
-                def __init__(self, scene_dir, lan=False):
+                def __init__(self, scene_dir, lan=False, **kwargs):
                     pass
 
                 def set_http_ready(self):

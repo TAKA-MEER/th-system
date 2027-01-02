@@ -43,12 +43,16 @@ const heading = (yaw) => `${Math.round((yaw * 180) / Math.PI) + 0}°`
 
 function poseLines(pose, stale) {
   if (!pose) return []
-  const boxes = pose.boxes ?? []
+  const placed = pose.boxes ?? []
+  const boxes = placed.filter((b) => String(b[0]).startsWith('sim_box_'))
+  const unseen = placed.filter((b) => !String(b[0]).startsWith('sim_box_'))
+  const names = (b) => `${String(b[0]).startsWith('sim_desk_') ? '机' : '低い箱'}${point(b[1], b[2])}`
   return [
     `機体: ${point(pose.robot[0], pose.robot[1])} 向き ${heading(pose.robot[2] ?? 0)}`
       + (stale ? '（映像が止まっている。最後の位置）' : ''),
     `人: ${point(pose.person[0], pose.person[1])}`,
     `箱: ${boxes.length ? boxes.map((b) => point(b[1], b[2])).join(' ') : 'なし'}`,
+    ...(unseen.length ? [`LiDAR に写らない物: ${unseen.map(names).join(' ')}`] : []),
     `速度: 指令 ${fixed(pose.cmd[0])} m/s, ${fixed(pose.cmd[1])} rad/s`
       + `・実際 ${fixed(pose.vel[0])} m/s, ${fixed(pose.vel[1])} rad/s`,
   ]
