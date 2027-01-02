@@ -218,13 +218,14 @@ export function clearRectOutside(frame, panel) {
 // rotDeg は地図の回転表示（viewW/viewH の中心まわり）。
 export function jogFollowView({
   mapData, viewW, viewH, insetPx = 0, pose, clear, baseZoom = 1, rotDeg = 0,
-  maxZoom = 8, radiusM = JOG_FOLLOW_RADIUS_M,
+  maxZoom = 8, radiusM = JOG_FOLLOW_RADIUS_M, keepZoom = false,
 }) {
   const at = (zoom) => onsiteMapTransform(mapData, viewW, viewH, 24, insetPx, { zoom })
   const one = at(1)
   if (!one.view) return null
   const fit = (one.view.mPerPx * Math.min(clear.w, clear.h)) / (2 * radiusM)
-  const zoom = Math.min(maxZoom, Math.max(baseZoom, fit))
+  // keepZoom: 人が拡大・縮小したあとは、その大きさのまま追う
+  const zoom = keepZoom ? baseZoom : Math.min(maxZoom, Math.max(baseZoom, fit))
   const [rx, ry] = at(zoom).toPx(pose.x, pose.y)
   // 回転は pan のあとに掛かるので、行き先の点を回転の手前へ戻してから差を取る
   const [tx, ty] = unrotateViewPoint(clear.x + clear.w / 2, clear.y + clear.h / 2,

@@ -58,6 +58,10 @@
 #s20 .s20-band > .help-wrap > .reason-wrap{flex:1;min-width:0;display:flex}
 #s20 .s20-band .btn{min-height:56px;margin:0;padding:0 8px;font-size:17px;font-weight:600;white-space:nowrap}
 #s20 .s20-band > .help-wrap .btn{flex:1;min-width:0;width:100%}
+/* #93: 登録先を押さずに地図を押したときの知らせ。0.5 秒で 2 回（大きさも位置も変えない） */
+#s20 .s20-band.flash > .help-wrap .btn{outline:4px solid var(--sel-bg);outline-offset:-1px;animation:s20-reg-flash .25s steps(1) infinite}
+@keyframes s20-reg-flash{50%{outline-color:transparent}}
+@media (prefers-reduced-motion:reduce){#s20 .s20-band.flash > .help-wrap .btn{animation:none}}
 /* 人の状態の 1 行のぶん、どの方式でもボタンを上へ寄せておく（方式を替えても動かない） */
 #s20 .s20-band.reg{padding-bottom:18px}
 #s20 .s20-band .person-line{position:absolute;left:14px;right:14px;bottom:3px;font-size:14px;line-height:18px;color:var(--mut);

@@ -399,6 +399,8 @@ test('キーボードでも選べる', async ({ page }) => {
 })
 
 const view = async (page) => { const g = await geometry(page); return { ...g.toScreen(0, 0), s: g.scale } }
+// 見え方の違い: 原点と、そこから 6 m 先の動きの大きい方（px）
+const moved = (a, b) => Math.max(Math.hypot(a.x - b.x, a.y - b.y), Math.abs(a.s - b.s) * 6)
 const sameView = (a, b) => { near(a, b, 1.5); expect(a.s).toBeCloseTo(b.s, 0) }
 const LEAVE = {
   登録: async (page) => { await at(page, 's20-wiz-press').click(); await walk(page, 3.8, 2.6); await at(page, 's20-wiz-press').click() },
@@ -410,11 +412,16 @@ for (const [how, leave] of Object.entries(LEAVE)) {
   test(`寄せるのは始めの一度だけで、終わったら元の見え方に戻る（${how}）`, async ({ page }) => {
     await openWorld(page, 'S20', { world: { people: THREE, selected: 'a' } })
     await page.waitForTimeout(150)
+    // 全体表示は寄せた見え方と同じになりうるので、拡大してから始める
+    const m = await center(at(page, 's20-map'))
+    await page.mouse.move(m.x, m.y)
+    for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -100)
+    await page.waitForTimeout(150)
     const before = await view(page)
     await at(page, 's20-method-person').click()
     await page.waitForTimeout(150)
     const close = await view(page)
-    expect(Math.hypot(close.x - before.x, close.y - before.y)).toBeGreaterThan(10)
+    expect(moved(close, before)).toBeGreaterThan(10)
     await page.evaluate(() => { window.__world.robot.x += 0.3 })
     await page.waitForTimeout(250)
     sameView(await view(page), close) // 機体が動いてもついて行かない
@@ -422,13 +429,13 @@ for (const [how, leave] of Object.entries(LEAVE)) {
     await page.waitForTimeout(200)
     sameView(await view(page), close)
     await leave(page)
-    await expect.poll(async () => { const v = await view(page); return Math.hypot(v.x - before.x, v.y - before.y) }).toBeLessThan(1.5)
+    await expect.poll(async () => { return moved(await view(page), before) }).toBeLessThan(3)
     if (how === '非常停止') return
     // 次の登録でもう一度寄せる
     await setWorld(page, { selected: 'a', people: THREE })
     await expect(at(page, 's20-reg-panel')).toBeEnabled()
     await at(page, 's20-reg-panel').click()
-    await expect.poll(async () => { const v = await view(page); return Math.hypot(v.x - before.x, v.y - before.y) }).toBeGreaterThan(10)
+    await expect.poll(async () => { return moved(await view(page), before) }).toBeGreaterThan(10)
   })
 }
 

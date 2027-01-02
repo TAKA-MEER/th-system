@@ -177,3 +177,28 @@ test('走った所は凸包で持つ: 内側や同じ所では増えない', () 
   assert.equal(addToTrail(hull, 4.05, 0.05), hull)
   assert.equal(addToTrail(hull, 8, 2).length, 5)
 })
+
+test('clearRange: 出す範囲も重ねたボタンの下に入れず、残りを使い切る（#94）', () => {
+  const avoid = [
+    { x: 0, y: 0, w: 300, h: 60 }, { x: 0, y: 350, w: 350, h: 50 }, { x: 900, y: 250, w: 100, h: 150 },
+  ]
+  for (const frame of [{ w: 1000, h: 400 }, { w: 1000, h: 900 }]) {
+    for (const rotDeg of [0, 30]) {
+      const args = { mapData: ROOM, points: WALLSIDE, rotDeg, frame, marks: WALLSIDE, avoid }
+      const { rect } = extentRect({ mapData: ROOM, points: WALLSIDE, rotDeg })
+      const screen = (cam) => {
+        const [u, v] = orientedFromWorld(ROOM.info, rotDeg, cam.x, cam.y)
+        const x = (e) => frame.w / 2 + (e - u) * cam.ppm, y = (e) => frame.h / 2 + (e - v) * cam.ppm
+        return { x0: x(rect.x0), x1: x(rect.x1), y0: y(rect.y0), y1: y(rect.y1) }
+      }
+      const r = screen(fitCamera({ ...args, clearRange: true }))
+      assert.ok(r.x0 > -0.01 && r.y0 > -0.01 && r.x1 < frame.w + 0.01 && r.y1 < frame.h + 0.01)
+      for (const a of avoid) {
+        assert.ok(r.x1 < a.x + 0.01 || r.x0 > a.x + a.w - 0.01 || r.y1 < a.y + 0.01 || r.y0 > a.y + a.h - 0.01)
+      }
+    }
+  }
+  // 避けるボタンが無ければ今までと同じ
+  const plain = { mapData: ROOM, points: WALLSIDE, frame: { w: 1000, h: 400 } }
+  near(fitCamera({ ...plain, clearRange: true }), fitCamera(plain))
+})

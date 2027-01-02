@@ -131,6 +131,7 @@ function yawDeg(pin) {
   return (deg % 360 + 360) % 360
 }
 
+const REG_FLASH_MS = 500
 const METHODS = [
   { id: 'person', label: S20_METHOD_PERSON },
   { id: 'pose', label: S20_METHOD_POSE },
@@ -234,6 +235,15 @@ export default function S20Prep() {
   // 登録の方式。試験準備に入ったときは「いまの姿勢で」を選んだ状態にする（D115）。
   // 入っている間は選び直した方式を保つ（この state がそのまま保つ）。
   const [method, setMethod] = useState('pose')
+  // 「地図で指定」で、どちらを登録するか押さずに地図を押した（#93）: 2 つのボタンの枠を点滅させる
+  const [regFlash, setRegFlash] = useState(false)
+  const regFlashTimer = useRef(0)
+  useEffect(() => () => clearTimeout(regFlashTimer.current), [])
+  const flashReg = () => {
+    clearTimeout(regFlashTimer.current)
+    setRegFlash(true)
+    regFlashTimer.current = setTimeout(() => setRegFlash(false), REG_FLASH_MS)
+  }
   // ピン（地図で選択。吹き出しで編集する）。
   const [selectedPinId, setSelectedPinId] = useState(null)
   const [pinNameDraft, setPinNameDraft] = useState('')
@@ -1050,7 +1060,7 @@ export default function S20Prep() {
       </div>
     )
   } else {
-    bandCls = ' reg'
+    bandCls = regFlash ? ' reg flash' : ' reg'
     band = (
       <>
         {method === 'person' && (
@@ -1140,6 +1150,8 @@ export default function S20Prep() {
               testId="s20"
               mapKey={mapSession?.instance_id ?? ''}
               trailId={mapSession?.slot === 'VENUE' ? mapSession.instance_id : ''}
+              clearButtons
+              onShortTap={method === 'tap' && bandCls.startsWith(' reg') && !regDisabled && !selectedPinId ? flashReg : null}
               place={placing ? {
                 kind: placing.kind, pin: placePin, near: placeNear, params: pinParams, act: placeAct,
                 number: placePin ? nextPinNumber(pins, placePin.kind, placePin.reregId) : null,

@@ -17,5 +17,6 @@
   <depend>sensor_msgs</depend>
   <depend>builtin_interfaces</depend>
   <depend>th_system_msgs</depend>
+  <depend>lifecycle_msgs</depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

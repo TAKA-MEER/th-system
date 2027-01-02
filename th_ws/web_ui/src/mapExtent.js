@@ -154,19 +154,33 @@ export function extentRect({ mapData, points, robot = null, rotDeg = 0 }) {
   return { rect, core }
 }
 
+// rect のうち地図ができている所（使う所 core は必ず含める）
+function shownRange(info, data, rotDeg, rect, core) {
+  const known = knownBounds(info, data, rotDeg)
+  if (!known) return rect
+  const cut = {
+    x0: Math.max(rect.x0, known.x0), y0: Math.max(rect.y0, known.y0),
+    x1: Math.min(rect.x1, known.x1), y1: Math.min(rect.y1, known.y1),
+  }
+  if (!(cut.x1 > cut.x0 && cut.y1 > cut.y0)) return rect
+  return core ? union(cut, core) : cut
+}
+
 const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)))
 
 // 範囲を枠 { w, h }（viewBox）に収めるカメラ。k は viewBox の 1 単位が何 CSS px か。
 // marks は印と名前を出す点（map 座標）、avoid は枠に重ねたボタンの矩形（viewBox）。
+// clearRange なら、印だけでなく出す範囲そのものもボタンの下に入れない（その分縮める）。
 export function fitCamera({
-  mapData, points, robot = null, rotDeg = 0, frame, k = 1, marks = [], avoid = [],
+  mapData, points, robot = null, rotDeg = 0, frame, k = 1, marks = [], avoid = [], clearRange = false,
 }) {
   const { info } = mapData
   const { rect, core } = extentRect({ mapData, points, robot, rotDeg })
   const maxPpm = Math.min(frame.w, frame.h) / ZOOM_IN_MIN_SPAN_M
   const at = marks.map((p) => orientedFromWorld(info, rotDeg, p.x, p.y))
   // 余白 ins のときのカメラ（画面の向き）
-  const place = (ins) => {
+  const place = (ins, clear) => {
+    if (clear) return placeClear(ins, clear)
     const innerW = Math.max(frame.w * 0.2, frame.w - ins.l - ins.r)
     const innerH = Math.max(frame.h * 0.2, frame.h - ins.t - ins.b)
     const ppm = Math.min(
@@ -183,6 +197,26 @@ export function fitCamera({
     }
     return { u, v, ppm }
   }
+  // ボタンの下に入れない範囲。地図ができている所の外（何も無い所）は隠れてもよい
+  const shown = clearRange ? shownRange(info, mapData.data, rotDeg, rect, core) : rect
+  // 出す範囲は clear、使う所は ins の内側に入る、いちばん大きいカメラ
+  const placeClear = (ins, clear) => {
+    const boxes = core ? [[shown, clear], [core, ins]] : [[shown, clear]]
+    let ppm = Math.min(maxPpm, frame.w / (rect.x1 - rect.x0), frame.h / (rect.y1 - rect.y0))
+    for (const [a, i] of boxes) {
+      for (const [b, j] of boxes) {
+        const w = a.x1 - b.x0, h = a.y1 - b.y0
+        if (w > 0) ppm = Math.min(ppm, Math.max(frame.w * 0.2, frame.w - i.r - j.l) / w)
+        if (h > 0) ppm = Math.min(ppm, Math.max(frame.h * 0.2, frame.h - i.b - j.t) / h)
+      }
+    }
+    const axis = (lo, hi, size, near, far) => clamp(
+      (shown[lo] + shown[hi]) / 2 + (clear[far] - clear[near]) / 2 / ppm,
+      Math.max(...boxes.map(([b, i]) => b[hi] - (size / 2 - i[far]) / ppm)),
+      Math.min(...boxes.map(([b, i]) => b[lo] + (size / 2 - i[near]) / ppm)),
+    )
+    return { u: axis('x0', 'x1', frame.w, 'l', 'r'), v: axis('y0', 'y1', frame.h, 't', 'b'), ppm }
+  }
   const m = {
     l: MARK_INSET_PX.l / k, r: MARK_INSET_PX.r / k, t: MARK_INSET_PX.t / k, b: MARK_INSET_PX.b / k,
   }
@@ -198,21 +232,45 @@ export function fitCamera({
     }
     return null
   }
-  let ins = { ...m }
-  let cam = place(ins)
-  for (let pass = 0; pass < 6; pass += 1) {
-    const a = hitOf(cam)
-    if (!a) break
-    const vertical = a.y + a.h / 2 > frame.h / 2
-      ? { ...ins, b: Math.max(ins.b, frame.h - a.y + m.b) }
-      : { ...ins, t: Math.max(ins.t, a.y + a.h + m.t) }
-    const sideways = a.x + a.w / 2 > frame.w / 2
-      ? { ...ins, r: Math.max(ins.r, frame.w - a.x + m.r) }
-      : { ...ins, l: Math.max(ins.l, a.x + a.w + m.l) }
-    const fits = (i) => i.l + i.r < frame.w * 0.8 && i.t + i.b < frame.h * 0.8
-    ins = fits(sideways) && place(sideways).ppm > place(vertical).ppm ? sideways : vertical
-    cam = place(ins)
+  const fits = (i) => i.l + i.r < frame.w * 0.8 && i.t + i.b < frame.h * 0.8
+  // 印や名前がボタンの下に入らなくなるまで、余白を広げて取り直したカメラ
+  const settle = (clear) => {
+    let ins = { ...m }
+    let cam = place(ins, clear)
+    for (let pass = 0; pass < 6; pass += 1) {
+      const a = hitOf(cam)
+      if (!a) break
+      const vertical = a.y + a.h / 2 > frame.h / 2
+        ? { ...ins, b: Math.max(ins.b, frame.h - a.y + m.b) }
+        : { ...ins, t: Math.max(ins.t, a.y + a.h + m.t) }
+      const sideways = a.x + a.w / 2 > frame.w / 2
+        ? { ...ins, r: Math.max(ins.r, frame.w - a.x + m.r) }
+        : { ...ins, l: Math.max(ins.l, a.x + a.w + m.l) }
+      ins = fits(sideways) && place(sideways, clear).ppm > place(vertical, clear).ppm ? sideways : vertical
+      cam = place(ins, clear)
+    }
+    return cam
   }
+  let cam = null
+  if (clearRange) {
+    // ボタンごとに上下と左右のどちらへよけるかを全部試し、いちばん大きく出せるものを選ぶ。
+    // 大きさがほぼ同じ（5% 以内）なら、枠の中央に近い方
+    let options = [{ l: 0, r: 0, t: 0, b: 0 }]
+    for (const a of avoid) {
+      options = options.flatMap((i) => [
+        a.y + a.h / 2 > frame.h / 2
+          ? { ...i, b: Math.max(i.b, frame.h - a.y) } : { ...i, t: Math.max(i.t, a.y + a.h) },
+        a.x + a.w / 2 > frame.w / 2
+          ? { ...i, r: Math.max(i.r, frame.w - a.x) } : { ...i, l: Math.max(i.l, a.x + a.w) },
+      ])
+    }
+    const offCentre = (c) => Math.hypot(
+      ((shown.x0 + shown.x1) / 2 - c.u) * c.ppm, ((shown.y0 + shown.y1) / 2 - c.v) * c.ppm)
+    const cams = options.filter(fits).map(settle)
+    const best = Math.max(...cams.map((c) => c.ppm))
+    cam = cams.filter((c) => c.ppm >= best * 0.95).sort((a, b) => offCentre(a) - offCentre(b))[0]
+  }
+  cam ??= settle(null)
   const [x, y] = worldFromOriented(info, rotDeg, cam.u, cam.v)
   return { x, y, ppm: cam.ppm }
 }

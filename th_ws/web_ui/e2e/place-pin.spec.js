@@ -24,7 +24,7 @@ const handleAt = (page) => center(id(page, 's20-map-place-handle').locator('circ
 // 印の向き（丸は地図の端やボタンの近くで、向きの先からずれる）
 const shapeDeg = async (page) => Number(/rotate\((-?[\d.]+)/.exec(await id(page, 's20-map-place-shape').getAttribute('transform'))[1])
 
-async function open(page, { kind = 'panel', rot = 0, font = 'normal', seeds = {}, state = PREP, start = true } = {}) {
+async function open(page, { kind = 'panel', rot = 0, font = 'normal', seeds = {}, state = PREP, start = true, zoomOut = false } = {}) {
   await page.addInitScript(([f, v, s, sd, ok]) => {
     localStorage.setItem('th.fontScale', f)
     window.__thTunableStubs = { pin_registrar: { values: v } }
@@ -40,6 +40,12 @@ async function open(page, { kind = 'panel', rot = 0, font = 'normal', seeds = {}
   for (let i = 0; i < rot; i += 1) await id(page, 's20-map-rotate-right').click()
   await id(page, 's20-method-tap').click()
   await page.waitForTimeout(150)
+  if (zoomOut) { // 丸が枠の端やボタンを避けてずれない大きさにする
+    const m = await center(id(page, 's20-map'))
+    await page.mouse.move(m.x, m.y)
+    for (let i = 0; i < 3; i += 1) await page.mouse.wheel(0, 100)
+    await page.waitForTimeout(150)
+  }
   const g = await geometry(page)
   if (start) await id(page, `s20-reg-${kind}`).click()
   return g
@@ -54,7 +60,7 @@ for (const [device, make] of [['マウス', mouse], ['指', finger]]) {
     test.use({ hasTouch: device === '指' })
 
     test('置く → 動かす → 回す → 登録。機体へ送る 2 点は、画面の仮のピンの位置と向き', async ({ page }) => {
-      const g = await open(page)
+      const g = await open(page, { zoomOut: true })
       const d = await make(page)
       await expect(band(page)).toHaveText('地図を押して、仮のピンを置く')
       await expect(id(page, 's20-maptap-confirm')).toHaveCount(0)
@@ -755,4 +761,36 @@ test('「全体表示」を押すと、枠の外へ行った仮のピンも入�
   await id(page, 's20-map-reset-view').click()
   const p = await pinAt(page)
   expect(p.x > f.x && p.x < f.x + f.width && p.y > f.y && p.y < f.y + f.height).toBe(true)
+})
+
+// #93: どちらを登録するか押さずに地図を押したら、2 つのボタンの枠を約 0.5 秒点滅させる
+test('登録先を押さずに地図を短く押すと、登録ボタンの枠が点滅してすぐ消える', async ({ page }) => {
+  const g = await open(page, { start: false })
+  const flash = page.locator('#s20 .s20-band.flash')
+  const at = g.toScreen(3, 2.4)
+  await page.mouse.click(at.x, at.y)
+  await expect(flash).toBeVisible()
+  for (const kind of ['home', 'panel']) {
+    expect(await id(page, `s20-reg-${kind}`).evaluate((el) => getComputedStyle(el).animationName)).toBe('s20-reg-flash')
+  }
+  await expect(flash).toHaveCount(0, { timeout: 1500 })
+  await expect(placed(page)).toHaveCount(0)
+  // 長押し・地図の移動・ほかの方式・登録先を選んだあとは点滅しない
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.waitForTimeout(700)
+  await page.mouse.up()
+  await expect(flash).toHaveCount(0)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 60, at.y + 20, { steps: 4 })
+  await page.mouse.up()
+  await expect(flash).toHaveCount(0)
+  await id(page, 's20-method-pose').click()
+  await page.mouse.click(at.x, at.y)
+  await expect(flash).toHaveCount(0)
+  await id(page, 's20-method-tap').click()
+  await id(page, 's20-reg-panel').click()
+  await page.mouse.click(at.x, at.y)
+  await expect(placed(page)).toBeVisible()
+  await expect(flash).toHaveCount(0)
 })

@@ -74,6 +74,7 @@ twist_mux の設定と ROS2 の慣行がこの形であり、変えると既存�
 | `twist_mux` | （外部） | — | 多重化 |
 | `connectivity_checker` | `th_state` | `scripts/connectivity_checker.py` | 起動時の疎通確認 |
 | **`localization_health`** | **`th_state`** | **`scripts/localization_health.py`** | **自己位置推定の健全性（WP-SAFE-05。`map→odom` の鮮度＋推定ノードの有無）** |
+| **`nav2_startup_guard`** | **`th_state`** | **`scripts/nav2_startup_guard.py`** | **Nav2 の起動が途中で止まったら残りを有効にし、全部有効になったら終了する（2027-01-02 #95。`lifecycle_manager` が返事を無期限に待つため）** |
 | **`fault_recorder`** | **`th_state`** | **`scripts/fault_recorder.py`** | **フォルト履歴の記録（Spec-safety.md §3.5.5）。`/safety/active_faults` と `/system/state` を購読し `/system/fault_history` とファイルへ書くだけ。純コアは `th_state/fault_history_core.py`。挙動に影響しない** |
 | **`speaker_announcer`** | **`th_state`** | **`scripts/speaker_announcer.py`** | **機体スピーカーの報知判定（Spec-safety.md §11）。`/system/state` と `/safety/limiter_status` を見て `/speaker/cue`（`std_msgs/String` の JSON）へ 2 Hz。純コアは `th_state/speaker_announce_core.py`。報知は安全装置ではない** |
 | `follow_runner` | `th_planning` | `scripts/follow_runner.py` | `FOLLOW` / `TEACH_FOLLOW` / `PREP` の走行 |

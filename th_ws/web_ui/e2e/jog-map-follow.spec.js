@@ -192,7 +192,7 @@ for (const s of Object.keys(SCREENS)) {
       await expectCentered(page, s)
     })
 
-    test(`${s} ${size}: ホイール・全体表示でも追うのをやめる`, async ({ page }) => {
+    test(`${s} ${size}: ホイールでは大きさを変えて追い続け、全体表示では追うのをやめる`, async ({ page }) => {
       await setup(page, s, size)
       const before = round(await viewOf(page, s))
       const scale = await scaleText(page, s)
@@ -205,6 +205,18 @@ for (const s of Object.keys(SCREENS)) {
           await page.mouse.move(f.x + 40, f.y + 40)
           await page.mouse.wheel(0, -100)
           await expect.poll(async () => (await viewOf(page, s)).w).toBeGreaterThan(followed.w * 1.1)
+          const w = (await viewOf(page, s)).w
+          await movePose(page, { ...POSE, x: -1.5 })
+          await expectCentered(page, s)
+          expect(Math.abs((await viewOf(page, s)).w - w)).toBeLessThan(1)
+          // 寄せたときより小さくもできる
+          for (let i = 0; i < 3; i += 1) await page.mouse.wheel(0, 100)
+          await expect.poll(async () => (await viewOf(page, s)).w).toBeLessThan(followed.w * 0.9)
+          await expectCentered(page, s)
+          await closeByButton(page)
+          await movePose(page, POSE)
+          await expectRestored(page, s, before, scale)
+          continue
         } else {
           await page.getByTestId(`${prefix(s)}-map-reset-view`).click()
           await expect.poll(async () => round(await viewOf(page, s))).toEqual(before)
@@ -303,9 +315,9 @@ for (const size of Object.keys(SIZES)) {
   })
 }
 
-// 2 本指の拡大（タブレット）でも追うのをやめる。閉じれば戻る
+// 2 本指の拡大（タブレット）でも追い続ける（#96）。閉じれば戻る
 for (const s of Object.keys(SCREENS)) {
-  test(`${s}: 2 本指で拡大したら追わない`, async ({ page }) => {
+  test(`${s}: 2 本指で拡大しても追い続ける`, async ({ page }) => {
     await setup(page, s, '縦長')
     const before = round(await viewOf(page, s))
     const scale = await scaleText(page, s)
@@ -323,10 +335,10 @@ for (const s of Object.keys(SCREENS)) {
       send('pointerup', 12, 180)
     })
     await expect.poll(async () => (await viewOf(page, s)).w / followed).toBeGreaterThan(1.5)
-    const kept = round(await viewOf(page, s))
+    const w = (await viewOf(page, s)).w
     await movePose(page, { ...POSE, x: -1.5 })
-    await page.waitForTimeout(200)
-    expect(round(await viewOf(page, s))).toEqual(kept)
+    await expectCentered(page, s)
+    expect(Math.abs((await viewOf(page, s)).w - w)).toBeLessThan(1)
     await closeByButton(page)
     await movePose(page, POSE)
     await expectRestored(page, s, before, scale)
