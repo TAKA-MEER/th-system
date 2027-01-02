@@ -1505,6 +1505,14 @@ exec "$FAKE_REAL_PYTHON" "$@"
 ''')
         _write_shim(fakebin / 'ros2', '''#!/bin/sh
 echo "launch $* display=[$DISPLAY]" >> "$FAKE_ENTRY_RECORD"
+if [ -n "$FAKE_LAUNCH_CHILD" ]; then
+  # 前の世代の子（gzserver の代わり）が残っていれば記録し、INT・TERM を無視する子を残す。
+  if [ -f "$FAKE_LAUNCH_CHILD" ] && kill -0 "$(cat "$FAKE_LAUNCH_CHILD")" 2>/dev/null; then
+    echo "child-left" >> "$FAKE_ENTRY_RECORD"
+  fi
+  sh -c 'trap "" INT TERM; n=0; while [ $n -lt 300 ]; do sleep 0.2; n=$((n+1)); done' &
+  echo $! > "$FAKE_LAUNCH_CHILD"
+fi
 if [ -n "$FAKE_LAUNCH_EXIT" ]; then exit "$FAKE_LAUNCH_EXIT"; fi
 if [ -n "$FAKE_LAUNCH_IGNORE_INT" ]; then
   trap '' INT
@@ -1559,6 +1567,7 @@ exit 0
         env['FAKE_ENTRY_RECORD'] = _bash_path(str(tmp_path / 'record.txt'))
         env['FAKE_REAL_PYTHON'] = _bash_path(real_python)
         env['MANUAL_SIM_DEPTH_MODE'] = 'off'
+        env['MANUAL_SIM_STOP_WAIT_SEC'] = '2'
         env['MANUAL_SIM_DEPTH_AVAILABLE'] = '1'
         (tmp_path / 'ws').mkdir(exist_ok=True)
         return tmp_path, env
@@ -1652,6 +1661,24 @@ exit 0
         assert len(launches) == 1 and 'depth_camera' not in launches[0], record
         assert '--depth-mode off' in servers[0], servers
         assert '--depth-available 0' in servers[0], servers
+
+    @pytest.mark.skipif(shutil.which('setsid') is None,
+                        reason='setsid が無い環境（Windows）では子を追えない')
+    def test_children_are_gone_before_restart(self, tmp_path):
+        """launch が先に終わっても子が残る場合に、消してから次を起こす。"""
+        tmp, env = self._setup(tmp_path)
+        result = self._run_entry(tmp, env, {
+            'FAKE_SERVER_FIRST_REQUEST': 'on',
+            'FAKE_SERVER_FIRST_EXIT': '75',
+            'FAKE_SERVER_SECOND_EXIT': '7',
+            'FAKE_LAUNCH_CHILD': _bash_path(str(tmp_path / 'child.pid')),
+        })
+        record = self._record(tmp)
+        assert result.returncode == 7, result.stdout + result.stderr
+        assert len([l for l in record if l.startswith('launch ')]) == 2, record
+        assert 'child-left' not in record, record
+        pid = int((tmp_path / 'child.pid').read_text())
+        assert not os.path.exists(f'/proc/{pid}'), '終わったあとに子が残っている'
 
     def test_on_again_does_not_add_xvfb(self, tmp_path):
         tmp, env = self._setup(tmp_path)

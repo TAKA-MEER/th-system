@@ -17,7 +17,8 @@
 #   MANUAL_SIM_DEPTH_MODE  深度カメラの選択（off/on/avoid・§7.1。画面からも変えられる）
 #   MANUAL_SIM_DEPTH_AVAILABLE=1  Xvfb のある像か（無い像ではカメラを付けない・§7.4）
 #   MANUAL_SIM_SRC_ROOT / MANUAL_SIM_SCENE_DIR / MANUAL_SIM_WS /
-#   MANUAL_SIM_PREP_DIR / MANUAL_SIM_ROS_SETUP / MANUAL_SIM_X11_DIR  置き場所の上書き（既定は本番の値）
+#   MANUAL_SIM_PREP_DIR / MANUAL_SIM_ROS_SETUP / MANUAL_SIM_X11_DIR /
+#   MANUAL_SIM_STOP_WAIT_SEC  置き場所の上書き（既定は本番の値）
 
 set -o pipefail
 
@@ -201,17 +202,38 @@ fi
 # （ビルドと前処理はしない）。75 以外は今までどおり全部止める。
 LAUNCH_PID=""
 SERVER_PID=""
+LAUNCH_STOP_WAIT_SEC="${MANUAL_SIM_STOP_WAIT_SEC:-20}"
+LAUNCH_GROUP=()
+if command -v setsid >/dev/null 2>&1; then
+    LAUNCH_GROUP=(setsid)
+fi
+
+# launch の子がまだ残っているか（launch は専用のプロセスグループで動かす）。
+launch_group_alive() {
+    kill -0 -- "-$1" 2>/dev/null || kill -0 "$1" 2>/dev/null
+}
 
 stop_launch() {
-    # launch を止めて子（gzserver など）が消えるのを待つ。
-    local _pid="${1:-$LAUNCH_PID}"
+    # launch を止めて、子（gzserver など）が全部消えるのを待つ。1 つでも残ると、
+    # 次の起動で Gazebo のポートが塞がり、機体が現れない。
+    # launch は子を INT → 5 秒 → TERM → 5 秒 → KILL の順に止めるので、
+    # それが終わる時間（20 秒）を待ってから残りを止める。
+    local _pid="${1:-$LAUNCH_PID}" _sig _
     [ -n "$_pid" ] || return 0
     kill -INT "$_pid" 2>/dev/null
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        kill -0 "$_pid" 2>/dev/null || break
+    for _ in $(seq 1 "$LAUNCH_STOP_WAIT_SEC"); do
+        launch_group_alive "$_pid" || break
         sleep 1
     done
-    kill -TERM "$_pid" 2>/dev/null
+    for _sig in TERM KILL; do
+        launch_group_alive "$_pid" || break
+        kill "-$_sig" -- "-$_pid" 2>/dev/null
+        kill "-$_sig" "$_pid" 2>/dev/null
+        for _ in 1 2 3 4 5 6; do
+            launch_group_alive "$_pid" || break
+            sleep 0.5
+        done
+    done
     wait "$_pid" 2>/dev/null
     return 0
 }
@@ -233,7 +255,7 @@ while true; do
     LAUNCH_ENV=()
     if [ "$DEPTH_MODE" != "off" ]; then
         if start_xvfb; then
-            LAUNCH_ENV=(env DISPLAY=:99)
+            LAUNCH_ENV=(DISPLAY=:99)
         else
             echo "注意: 仮想画面を起こせなかったため深度カメラなしで起動します" >&2
             DEPTH_AVAILABLE="0"
@@ -277,7 +299,10 @@ while true; do
         --ros-args -p use_sim_time:=true &
     SERVER_PID=$!
 
-    "${LAUNCH_ENV[@]}" ros2 "${LAUNCH_ARGS[@]}" &
+    # 専用のプロセスグループにする（stop_launch が子まで確かめて止める）。
+    # 背景で起こすと INT が無視の設定で引き継がれるので、元へ戻して渡す。
+    "${LAUNCH_GROUP[@]}" env --default-signal=INT "${LAUNCH_ENV[@]}" \
+        ros2 "${LAUNCH_ARGS[@]}" &
     LAUNCH_PID=$!
 
     # どちらか先に落ちたらもう一方も止める（固まった画面を出し続けない）。
