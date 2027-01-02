@@ -178,7 +178,7 @@ test('走った所は凸包で持つ: 内側や同じ所では増えない', () 
   assert.equal(addToTrail(hull, 8, 2).length, 5)
 })
 
-test('clearRange: 出す範囲も重ねたボタンの下に入れず、残りを使い切る（#94）', () => {
+test('clearRange: 出す範囲も重ねたボタンの下に入れず、枠の中央に置く（#94）', () => {
   const avoid = [
     { x: 0, y: 0, w: 300, h: 60 }, { x: 0, y: 350, w: 350, h: 50 }, { x: 900, y: 250, w: 100, h: 150 },
   ]
@@ -193,6 +193,8 @@ test('clearRange: 出す範囲も重ねたボタンの下に入れず、残り�
       }
       const r = screen(fitCamera({ ...args, clearRange: true }))
       assert.ok(r.x0 > -0.01 && r.y0 > -0.01 && r.x1 < frame.w + 0.01 && r.y1 < frame.h + 0.01)
+      // 回した地図は壁の端まで含めて中央に置くので、rect の中心とは比べない
+      if (!rotDeg) near({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }, { x: frame.w / 2, y: frame.h / 2 }, 0.01)
       for (const a of avoid) {
         assert.ok(r.x1 < a.x + 0.01 || r.x0 > a.x + a.w - 0.01 || r.y1 < a.y + 0.01 || r.y0 > a.y + a.h - 0.01)
       }
@@ -201,4 +203,12 @@ test('clearRange: 出す範囲も重ねたボタンの下に入れず、残り�
   // 避けるボタンが無ければ今までと同じ
   const plain = { mapData: ROOM, points: WALLSIDE, frame: { w: 1000, h: 400 } }
   near(fitCamera({ ...plain, clearRange: true }), fitCamera(plain))
+})
+
+test('clearRange: ピンが片側に寄っていても、部屋を枠の中央に置く（#94）', () => {
+  // 40 m × 30 m の部屋。余白 20%（6 m）は左の壁の 2 m 手前で切れる
+  const cam = fitCamera({
+    mapData: OPEN, points: [{ x: 8, y: 3 }, { x: 38, y: 27 }], frame: { w: 1000, h: 800 }, clearRange: true,
+  })
+  near(cam, { x: 20, y: 15 })
 })
