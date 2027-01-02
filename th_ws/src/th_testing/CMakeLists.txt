@@ -1256,6 +1256,12 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_nav2_progress_checker_node
     test/test_nav2_progress_checker_node.py
     TIMEOUT 240)
+  # Nav2 の起動が途中で止まっても有効になる（#95。本物の navigation_launch.py）
+  ament_add_pytest_test(test_nav2_startup_core
+    test/test_nav2_startup_core.py)
+  ament_add_pytest_test(test_nav2_startup_guard_node
+    test/test_nav2_startup_guard_node.py
+    TIMEOUT 180)
   ament_add_pytest_test(test_teach_map_reset_node
     test/test_teach_map_reset_node.py
     TIMEOUT 120)

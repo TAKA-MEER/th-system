@@ -101,6 +101,7 @@ const PIN_DIM = 0.4
 // 手動操作パネル（W-6）で追っている間、この距離（viewBox の単位）より短い指の
 // 揺れは「地図を動かした」と数えない（地図を押しただけで追うのをやめない）。
 const JOG_PAN_SLOP = 4
+const SHORT_TAP_MS = 500 // onShortTap: これより長く押したら数えない
 
 const Map3D = lazy(() => import('./Map3D.jsx'))
 
@@ -203,6 +204,10 @@ export default function OnsiteMap({
   fitKey = '',
   // 試験準備だけ: 機体が走った所も使う所にする。値は会場地図の識別子。
   trailId = null,
+  // 試験準備だけ: 「全体表示」で、出す範囲を地図に重ねたボタンの下に入れない（#94）。
+  clearButtons = false,
+  // 仮のピンを置く所でないときに、地図の何も無い所を短く押した（#93）。
+  onShortTap = null,
 }) {
   // 占有格子ラスタ → dataURL。useRouteMap 由来の mapData.info/data。
   const [mapUrl, setMapUrl] = useState(null)
@@ -299,6 +304,7 @@ export default function OnsiteMap({
   // jogView＝指やボタンで動かしたあとの見え方。null の間は機体を追う。
   const jogOpen = !!useContext(JogPanelContext)?.isOpen
   const [jogView, setJogView] = useState(null)
+  const [jogPpm, setJogPpm] = useState(null) // 追ったまま拡大・縮小したときの大きさ（#96）
   const [show3d, setShow3d] = useState(false)
   const [cut3d, setCut3d] = useState(HEIGHT_MAX)
   const [open3dView, setOpen3dView] = useState(null)
@@ -353,6 +359,7 @@ export default function OnsiteMap({
   useEffect(() => {
     if (!jogOpen) {
       setJogView(null)
+      setJogPpm(null)
       setClearRect(null)
       return undefined
     }
@@ -392,6 +399,7 @@ export default function OnsiteMap({
     if (prev && prev !== mapKey) {
       setManual(null)
       setJogView(null)
+      setJogPpm(null)
     }
   }, [mapKey])
   // 点の色の基準（止める距離）は機体から読む。点群を描く画面だけ読みに行く（D137）
@@ -422,7 +430,7 @@ export default function OnsiteMap({
   // 「全体表示」には仮のピンも入れる（置いた・動かしただけでは合わせ直さない）
   const fitPoints = place?.pin ? [...usePoints, { x: place.pin.x, y: place.pin.y }] : usePoints
   const fit = () => fitCamera({
-    mapData, points: fitPoints, robot, rotDeg, frame, k: displayK, marks,
+    mapData, points: fitPoints, robot, rotDeg, frame, k: displayK, marks, clearRange: clearButtons,
     avoid: avoid.map(([x, y, w, h]) => ({ x: x * vbW, y: y * vbH, w: w * vbW, h: h * vbH })),
   })
   // 合わせ直すきっかけ。走っているだけでは変わらないものだけを並べる。
@@ -451,24 +459,27 @@ export default function OnsiteMap({
     manual, follow, mapKey, setManual, setFollow,
   })
   // 「機体を追う」と W-6 の寄せ方は同じ処理。位置が地図の座標で分かるときだけ寄せる。
+  // base.zoomed（人が拡大・縮小した）なら、その大きさのまま寄せる。
   const followCamera = (clear, base) => {
     const v = jogFollowView({
       mapData, viewW: vbW, viewH: vbH, pose: robotPose, clear, rotDeg,
       baseZoom: toView(base).zoom,
+      keepZoom: !!base.zoomed,
       maxZoom: (Math.min(vbW, vbH) / ZOOM_IN_MIN_SPAN_M) * info.resolution
         / Math.min(vbW / info.width, vbH / info.height),
     })
     return v ? viewToCamera(info, frame, v) : null
   }
   let cam = null
+  let jogCam = null
   if (info) {
     const base = manual
       ?? (follow && canFollow ? followCamera({ x: 0, y: 0, w: vbW, h: vbH }, follow) : null)
       ?? auto
-    const jogCam = jogOpen && !jogView && clearRect && robotPose?.frame === 'map'
+    jogCam = jogOpen && !jogView && clearRect && robotPose?.frame === 'map'
       ? followCamera({
         x: clearRect.x * vbW, y: clearRect.y * vbH, w: clearRect.w * vbW, h: clearRect.h * vbH,
-      }, base)
+      }, jogPpm ? { ...base, ppm: jogPpm, zoomed: true } : base)
       : null
     cam = (jogOpen ? (jogView ?? jogCam) : null) ?? base
   }
@@ -479,6 +490,15 @@ export default function OnsiteMap({
     } else {
       setManual((prev) => fn(prev ?? cam))
       setFollow(null)
+    }
+  }
+  // 拡大・縮小は、機体を追っている間は追ったまま大きさだけ変える（#96）。
+  function zoomView(fn) {
+    if (jogOpen ? jogCam : follow && canFollow && !manual) {
+      if (jogOpen) setJogPpm((prev) => fn(prev ? { ...cam, ppm: prev } : cam).ppm)
+      else setFollow((prev) => ({ ...fn(prev?.zoomed ? prev : cam), zoomed: true }))
+    } else {
+      updateView(fn)
     }
   }
   const zoomFloor = () => Math.min(wholeMapPpm(info, rotDeg, frame), auto.ppm)
@@ -618,7 +638,7 @@ export default function OnsiteMap({
     if (!t.view || grabRef.current) return
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
     const floor = zoomFloor()
-    updateView((c) => zoomCamera(c, factor, frame, floor))
+    zoomView((c) => zoomCamera(c, factor, frame, floor))
   }
 
   function pointerDist(a, b) {
@@ -656,7 +676,8 @@ export default function OnsiteMap({
       return
     }
     if (startGrab(e.pointerId, pos)) return
-    panRef.current = { last: pos, start: pos, moved: false, tap: placing && !place.locked && !(e.button > 0) }
+    panRef.current = { last: pos, start: pos, moved: false, tap: placing && !place.locked && !(e.button > 0),
+      shortTap: !placing && onShortTap && !(e.button > 0) ? e.timeStamp : null }
   }
 
   function handlePointerMove(e) {
@@ -669,7 +690,7 @@ export default function OnsiteMap({
       if (pinchRef.current.dist > 0) {
         const factor = pointerDist(a, b) / pinchRef.current.dist
         const next = zoomCamera(pinchRef.current.cam, factor, frame, zoomFloor())
-        updateView((c) => ({ ...c, ppm: next.ppm }))
+        zoomView((c) => ({ ...c, ppm: next.ppm }))
       }
       return
     }
@@ -680,8 +701,8 @@ export default function OnsiteMap({
     } else if (panRef.current) {
       const [lx, ly] = panRef.current.last
       const dx = pos[0] - lx, dy = pos[1] - ly
-      if ((placing || panRef.current.person) && !panRef.current.moved && screenDist(pos, panRef.current.start) <= PLACE_TAP_SLOP) return
-      if (jogOpen && !jogView && !panRef.current.moved && Math.hypot(dx, dy) < JOG_PAN_SLOP) return
+      if ((placing || panRef.current.person || panRef.current.shortTap != null) && !panRef.current.moved && screenDist(pos, panRef.current.start) <= PLACE_TAP_SLOP) return
+      if ((following || (jogOpen && !jogView)) && !panRef.current.moved && Math.hypot(dx, dy) < JOG_PAN_SLOP) return
       panRef.current = { ...panRef.current, last: pos, moved: true }
       if (!t.view) return
       // カメラは画面の向きで動かすので、回した地図でも指と同じ向きに動く（H2-2）。
@@ -700,6 +721,8 @@ export default function OnsiteMap({
       if (!pan.moved) pickPerson?.(pan.person)
     } else if (pan?.tap && !pan.moved && place && !place.locked && t.view) {
       tapPlace(pan.start)
+    } else if (pan?.shortTap != null && !pan.moved && e.timeStamp - pan.shortTap <= SHORT_TAP_MS) {
+      onShortTap?.()
     }
   }
 
@@ -750,6 +773,7 @@ export default function OnsiteMap({
   function handleFollow() {
     if (jogOpen) {
       setJogView(null)
+      setJogPpm(null)
       return
     }
     setManual(null)

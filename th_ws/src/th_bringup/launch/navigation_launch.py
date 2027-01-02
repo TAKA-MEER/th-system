@@ -44,7 +44,8 @@
 # 消去法でこのファイルをフォークし、該当ノードの remappings に直接手を入れる
 # のが唯一の確実な方法という判断（実装管理者からの指示、2026-08-27）。
 #
-# 元ファイルからの変更点は次の2つだけ:
+# 元ファイルからの変更点は次の3つだけ（3 は末尾の nav2_startup_guard。起動が途中で
+# 止まったら残りを有効にする。2027-01-02 #95）:
 #
 #   1. behavior_server の remappings に `('cmd_vel', 'cmd_vel_behavior')` を追加。
 #      `/cmd_vel_behavior` は th_safety/config/twist_mux.yaml の priority 20
@@ -322,5 +323,14 @@ def generate_launch_description():
     # Add the actions to launch all of the navigation nodes
     ld.add_action(load_nodes)
     ld.add_action(load_composable_nodes)
+    # #95: lifecycle_manager は change_state の返事を無期限に待つので、起動時に返事が
+    # 1 つ失われると Nav2 が有効にならないまま止まる。止まっていたら残りを進める。
+    ld.add_action(Node(
+        package='th_state',
+        executable='nav2_startup_guard.py',
+        name='nav2_startup_guard',
+        namespace=namespace,
+        output='screen',
+        parameters=[{'node_names': lifecycle_nodes}]))
 
     return ld

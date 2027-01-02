@@ -16,6 +16,7 @@ install(PROGRAMS
   scripts/localization_health.py
   scripts/fault_recorder.py
   scripts/speaker_announcer.py
+  scripts/nav2_startup_guard.py
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})

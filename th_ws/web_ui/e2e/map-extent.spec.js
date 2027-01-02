@@ -145,17 +145,19 @@ for (const s of ['S13', 'S14', 'S20', 'S21']) {
           // 24 m × 14 m が枠の縦か横のどちらかをいっぱいに使う
           expect(use).toBeGreaterThan(0.97)
         } else {
-          // 試験準備は左上と左下にボタンがある。そこに角のピンが来る横長では、ボタンに
-          // 重ならない範囲で使い切る（どこかのピンが、ボタンか枠の内側の限りに接する）
-          const tl = await rectOf(page.locator('.mapctl'))
-          const bar = await rectOf(page.locator('[data-map-bar]'))
-          const k = bar.h / (await page.locator('[data-map-bar]').evaluate((el) => el.offsetHeight))
-          const corners = PINS.map((p) => screenOf(raster, p.pose.position))
-          const gaps = corners.flatMap((c) => [
-            (c.y - (tl.y + tl.h)) / k - 24, (bar.y - c.y) / k - 36,
-            (c.x - (tl.x + tl.w)) / k - 44, (c.x - (bar.x + bar.w)) / k - 44,
-          ])
-          expect(use > 0.97 || gaps.some((g) => Math.abs(g) < 4), `use=${use} gaps=${gaps.map(Math.round)}`).toBe(true)
+          // 試験準備は、出す範囲（部屋）もボタンの下に入れない（#94）。ボタンを避けた残りの
+          // 縦か横のどちらかを使い切る（無駄に縮めない）
+          const c = { a: screenOf(raster, { x: 3, y: 17 }), b: screenOf(raster, { x: 27, y: 3 }) }
+          const [tl, tools, bar] = await Promise.all(['.mapctl', '.mapTools', '[data-map-bar]'].map((q) => rectOf(page.locator(q).first())))
+          const room = { x: c.a.x, y: c.a.y, w: c.b.x - c.a.x, h: c.b.y - c.a.y }
+          for (const r of [tl, tools, bar]) expect(hit(room, r)).toBe(false)
+          const left = [0, tl.x + tl.w - f.x, bar.x + bar.w - f.x], right = [0, f.x + f.w - tools.x]
+          const top = [0, tl.y + tl.h - f.y], bottom = [0, f.y + f.h - bar.y, f.y + f.h - tools.y]
+          const slack = [
+            ...left.flatMap((l) => right.map((r) => f.w - l - r - room.w)),
+            ...top.flatMap((l) => bottom.map((r) => f.h - l - r - room.h)),
+          ]
+          expect(slack.some((g) => Math.abs(g) < 6), `slack=${slack.map(Math.round)}`).toBe(true)
         }
         // 枠の両脇・上下を余らせない（SVG の viewBox が枠と同じ縦横比）
         const vb = await t(page, s, 'map').getAttribute('viewBox')
@@ -258,6 +260,45 @@ for (const s of ['S13', 'S14', 'S20', 'S21']) {
       await expect.poll(() => rasterOf(page, s)).toEqual(before)
     })
   }
+}
+
+// #96: 拡大・縮小しても追い続け、その大きさを保つ
+for (const how of ['ホイール', '2 本指']) {
+  test(`S20: 「機体を追う」の間に${how}で拡大・縮小しても追い続ける`, async ({ page }) => {
+    await page.setViewportSize(SIZES.横長)
+    await openScreen(page, 'S20')
+    const f = await frameOf(page, 'S20')
+    const button = t(page, 'S20', 'map-follow')
+    await button.click()
+    let w = (await settled(page, 'S20')).w
+    for (const [dir, x] of [[1, 8], [-1, 20], [-1, 12]]) {
+      if (how === 'ホイール') {
+        await page.mouse.move(f.x + f.w / 2 + 60, f.y + f.h / 2)
+        for (let i = 0; i < 3; i += 1) await page.mouse.wheel(0, -100 * dir)
+      } else {
+        await t(page, 'S20', 'map').evaluate((svg, d) => {
+          const r = svg.getBoundingClientRect()
+          const send = (type, id, px) => svg.dispatchEvent(new PointerEvent(type,
+            { pointerId: id, clientX: r.x + px, clientY: r.y + 200, bubbles: true }))
+          send('pointerdown', 11, 200)
+          send('pointermove', 11, 202) // 2 本目が触れるまでのわずかな揺れ
+          send('pointerdown', 12, 300)
+          send('pointermove', 12, d > 0 ? 350 : 260)
+          send('pointerup', 11, 202)
+          send('pointerup', 12, 260)
+        }, dir)
+      }
+      await expect.poll(async () => dir * ((await rasterOf(page, 'S20')).w / w - 1)).toBeGreaterThan(0.2)
+      w = (await settled(page, 'S20')).w
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+      await moveRobot(page, 'S20', { ...POSE, x })
+      await expect.poll(async () => {
+        const c = screenOf(await rasterOf(page, 'S20'), { x, y: 10 })
+        return Math.hypot(c.x - f.x - f.w / 2, c.y - f.y - f.h / 2)
+      }).toBeLessThan(4)
+      expect(Math.abs((await settled(page, 'S20')).w - w)).toBeLessThan(2)
+    }
+  })
 }
 
 for (const size of Object.keys(SIZES)) {
